@@ -34,14 +34,14 @@ def antenas(c, cx, y, dx, h, ponta=True):
                 for j in (0, 1): c.px(cx + s * (dx + 3) - i + (1 if s > 0 else 0), y - h - 1 + j - 1 + 1)
 
 def pena(c, cx, y, dx, h):
-    # antena de polilla: haste com dentes de pente
+    # antena de polilla: haste com pares de dentes de pente (3 pontos nos de baixo, 2 no alto), colados na haste
     for s in (-1, 1):
         linha(c, cx + s * dx, y, cx + s * (dx + 3), y - h)
-        for k in (1, 3):
-            yy = y - k
-            if yy > y - h:
-                xx = cx + s * (dx + (3 * k) // h)
-                c.px(xx + s * 2, yy - 1)
+        for k, n in ((2, 3), (4, 3), (6, 2)):
+            xs = dx + int(round(3 * k / h))
+            for i in range(1, n + 1):
+                c.px(cx + s * (xs + i), y - k)
+                c.px(cx + s * (xs - i), y - k)
 
 def f_ovo(c, est, dy=0):
     # ovo unico centralizado (OVO do app: casca oval com pintas)
@@ -103,15 +103,14 @@ def asa_rot(c, cx, cy, rx, ry, ang, tr, folga=None):
 
 def f_mariposa(c, est, dy=0):
     # mariposa-atlas: asas largas em leque, corpo peludo, antenas de pente; so olhos
-    cx, hy = 30, 17 + dy
-    folga = ~elipse(cx, hy, 13, 12)
+    cx, hy = 30, 18 + dy
     for s in (-1, 1):
-        asa_rot(c, cx + s * 16, hy + 8, 14, 8, s * 25, XADD & ((s * (X - cx) > 20) | (Y > hy + 14)), folga)
+        asa_rot(c, cx + s * 16, hy + 8, 14, 8, s * 25, XADD & ((s * (X - cx) > 20) | (Y > hy + 14)))
         asa_rot(c, cx + s * 11, hy + 19, 9, 7, -s * 30, XADD & (Y > hy + 22))
         c.parte(elipse(cx + s * 19, hy + 11, 2, 2))      # janelinha da asa
     c.parte(elipse(cx, hy + 17, 4, 9), trama=XADD & (X > cx + 1))
-    pena(c, cx, hy - 10, 4, 6)
-    c.parte(elipse(cx, hy, 12, 10), trama=XADD & ((Y > hy + 7) | (X > cx + 9)))
+    c.parte(elipse(cx, hy, 12, 10), trama=XADD & (Y > hy + 7))   # cabeca por cima das asas: um so contorno
+    pena(c, cx, hy - 10, 5, 7)
     rosto(c, est, cx, hy - 1, 5, 4, 0, 0, boca_on=False)
     return hy - 17
 
@@ -129,6 +128,10 @@ def quadro(fase, est):
     elif est == 'evoluir' and fase in ('larvinha', 'lagarta'):
         for sx, sy in [(4, 4), (55, 4), (4, 16)]:
             c.pts([(sx, sy - 2), (sx, sy - 1), (sx, sy), (sx, sy + 1), (sx, sy + 2), (sx - 2, sy), (sx - 1, sy), (sx + 1, sy), (sx + 2, sy)])
+    elif est == 'feliz' and fase in ('larvinha', 'lagarta'):   # coracao no canto de cima a esquerda, longe das antenas
+        for r, s in enumerate(['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...']):
+            for i, ch in enumerate(s):
+                if ch == '#': c.px(5 + i, 3 + r)
     elif est in ('feliz', 'evoluir') and fase in ('mariposa', 'larvinha', 'lagarta'): sobre(c, est, 30, topo)
     return c.g
 
