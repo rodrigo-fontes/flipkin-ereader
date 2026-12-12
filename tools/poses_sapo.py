@@ -101,16 +101,23 @@ def pose(nome):
         for x in (26, 40, 54, 68): c.parte('cobertor', 13, c.ret(x, 84, x + 2, 86), 3, sombra=False)
         c.parte('cobertor', 14, c.arco([28, 68, 72, 90], 200, 340, 2), 3, sombra=False)
     elif nome == 'comer':
-        corpo_base(c); olhos_abertos(c, pupila=(-1, -1)); oculos(c)
-        c.parte('boca', 11, c.linha([(44, 66), (56, 66)], 2), 0, sombra=False)
-        c.parte('boca', 11, c.arco([40, 61, 60, 71], 20, 160, 2), 0, sombra=False)
-        for x in (26, 74): c.parte('bochecha', 12, c.elipse(x, 62, 6, 4), 5, sombra=False)
-        mordida = c.elipse(100, 70, 8, 8)
-        pao = c.poli([(70, 84), (72, 70), (80, 64), (92, 64), (98, 72), (98, 84), (88, 88), (76, 88)])
+        corpo_base(c)
+        # olhos fechados de satisfação (arcos para cima), sem óculos
+        for x in (33, 67): c.parte('olhos', 7, c.arco([x - 7, 34, x + 7, 46], 200, 340, 3), 0, sombra=False)
+        # bochechas coradas bem visíveis
+        for x in (24, 76): c.parte('bochecha', 12, c.elipse(x, 56, 6, 4), 4, sombra=False)
+        # pão mordido segurado à frente da boca (a boca fica escondida)
+        mordida = c.elipse(70, 64, 7, 7)
+        pao = c.poli([(30, 66), (34, 56), (44, 50), (56, 50), (66, 54), (72, 62), (72, 76), (64, 84), (38, 84), (30, 76)])
         c.parte('pao', 13, pao, 5, fora=mordida)
-        c.parte('pao', 14, c.linha([(74, 80), (90, 78)], 1), 2, sombra=False)
-        for (x, y) in ((64, 90), (70, 94), (80, 92), (92, 92), (86, 96)):
-            c.parte('farelo', 15, c.ret(x, y, x + 2, y + 2), 1, sombra=False)
+        c.parte('pao', 14, c.linha([(36, 66), (62, 62)], 1), 2, sombra=False)
+        c.parte('pao', 14, c.linha([(40, 76), (62, 74)], 1), 2, sombra=False)
+        # mãos segurando o pão, uma de cada lado
+        for x, y in ((28, 74), (74, 74)):
+            c.parte('mao', 16, c.elipse(x, y, 6, 5), 3)
+        # migalhas caindo
+        for (x, y) in ((40, 90), (52, 94), (64, 92), (28, 88), (76, 90)):
+            c.parte('farelo', 17, c.ret(x, y, x + 2, y + 2), 1, sombra=False)
     elif nome == 'ler':
         corpo_base(c)
         olhos_abertos(c, pupila=(0, 3)); oculos(c)
