@@ -27,11 +27,15 @@ Decisões do Rodrigo em 11/12/2026 e 12/12/2026. O que não foi decidido está m
 Igual ao pareamento de TV e apps de streaming, sem digitar um código longo no aparelho:
 
 1. O aparelho mostra um código curto e a instrução para digitá-lo no FlipKin.
-2. O usuário digita o código no app do FlipKin (ou na página do FlipKin, a definir).
+2. O usuário digita o código no app do FlipKin, na tela de ajustes ("Conectar aparelho").
 3. O servidor associa o código ao aparelho e entrega um token, guardado no aparelho.
 4. O código expira depois de um tempo curto e não pode ser reutilizado.
 
-Valores a definir: tamanho do código (proposta: 8 caracteres, sem caracteres que se confundem, como 0/O e 1/I), validade (proposta: 10 minutos) e a página de digitação.
+Valores decididos:
+
+- Código de 8 caracteres, em maiúsculas e números, sem os que se confundem (0, O, 1, I, L). Exibido em dois blocos de 4, para leitura.
+- Validade de 10 minutos. Depois disso, o aparelho gera um código novo.
+- Digitação no app do FlipKin, e não em página web, para não criar uma segunda superfície de produto.
 
 Estados da tela: aguardando código, pareado, código expirado, código inválido.
 
@@ -82,6 +86,5 @@ Esta mudança mexe na API. Entra como Issue no `flipkin`, com referência aqui.
 
 ## Pendências
 
-- Tamanho do código de pareamento, validade e página de digitação (ver seção 2).
 - Elementos do layout do app que entram na tela de descanso: somente os do layout aprovado do sapo, por enquanto.
 - Parecer do `advogado` e do `comercial`, conforme `docs/projeto.md`.
