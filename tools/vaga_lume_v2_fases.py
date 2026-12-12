@@ -1,6 +1,6 @@
 # Vaga-lume em pixel puro (padrao do sapo v2): 5 fases x 7 estados, grade 60 x 46, 10 px por ponto.
-# Fases do app (app/pets/especies.mjs, vaga_lume): ovos (sem rosto: so 'parado'), larva (olho e e boca m),
-# pupa, jovem e sabio (so olho e no app; a boca aqui segue o padrao do sapo v2).
+# Fases do app (app/pets/especies.mjs, vaga_lume): ovos (sem rosto: so 'parado'), larva (olho e boca),
+# pupa, jovem e sabio (so olhos no app, por isso sem boca nessas fases).
 # Uso: python3 -B tools/vaga_lume_v2_fases.py [pasta_saida]   (padrao: assets/tela-descanso/pets/vaga_lume_v2)
 import os, sys
 from collections import deque
@@ -73,11 +73,14 @@ def olho(c, cx, cy, r, est, lado=1):
             x = cx - k // 2 + j if lado > 0 else cx + k // 2 - j
             for g in range(grosso):
                 c.px(x, cy - k + j + g); c.px(x, cy + k - j - g)
-    elif est == 'triste':                                # T T
+    elif est == 'triste':                                # T T com sobrancelha inclinada para dentro
         k = r - 2
         for g in range(grosso):
             for i in range(-k, k + 1): c.px(cx + i, cy - 2 + g)
             for j in range(k + 1): c.px(cx + g - grosso // 2, cy - 1 + j)
+        for i in range(-2, 3):                           # 5 px, ponta de dentro um degrau mais baixa
+            t = (i + 2) / 4 if lado > 0 else 1 - (i + 2) / 4
+            c.px(cx + i, cy - r - 1 + round(t))
     elif est == 'evoluir':                               # O (susto): anel preto, miolo branco
         ri = r - 1
         c.g[elipse(cx, cy, ri, ri) & ~elipse(cx, cy, ri - 1, ri - 1)] = 0
@@ -88,7 +91,7 @@ PAT = {
     'ler': ['#####'],                                    # linha reta
     'dormindo': ['..#..'],                               # respiracao pequena
     'feliz': ['#####', '#+++#', '.###.'],                # D aberto com lingua
-    'triste': ['.###.', '#...#'],                        # frown, pontas para baixo
+    'triste': ['..###..', '.#...#.', '#.....#'],         # arco de franzido: meio alto, pontas bem para baixo
     'comer': ['.##.', '#..#', '.##.'],                   # 'o' de mastigacao
     'evoluir': ['.###.', '#...#', '#...#', '.###.'],     # 'O' de susto
 }
@@ -151,37 +154,30 @@ def f_larva(c, est, dy=0):
     boca(c, 46, 29 + dy, est)
 
 def f_pupa(c, est, dy=0):
-    c.parte(elipse(30, 29 + dy, 13, 15), trama=XADD & (Y > 31 + dy))     # casulo
-    for yy in (35 + dy, 40 + dy):
-        c.g[(Y == yy) & elipse(30, 29 + dy, 9.5, 15)] = 0               # anéis de segmento
-    c.parte(elipse(30, 16 + dy, 10, 8), trama=XADD & (Y > 20 + dy))      # cabeca
-    disco(c, 25, 13 + dy, 3); disco(c, 35, 13 + dy, 3)
-    olho(c, 25, 13 + dy, 3, est, 1); olho(c, 35, 13 + dy, 3, est, -1)
-    boca(c, 30, 19 + dy, est)
+    # Capsula unica, sem linha de cabeca; faixa de seda em trama no meio; so olhos no topo.
+    c.parte(elipse(30, 27 + dy, 12, 16), trama=XADD & (Y >= 29 + dy) & (Y <= 33 + dy))
+    disco(c, 25, 18 + dy, 3); disco(c, 35, 18 + dy, 3)
+    olho(c, 25, 18 + dy, 3, est, 1); olho(c, 35, 18 + dy, 3, est, -1)
 
 def f_jovem(c, est, dy=0):
     c.linha(26, 8 + dy, 20, 2 + dy); c.linha(34, 8 + dy, 40, 2 + dy)     # antenas
     for x in (19, 41):
         c.parte(elipse(x, 27 + dy, 3, 6))                                 # asas (laterais)
     c.parte(elipse(30, 30 + dy, 11, 10), trama=XADD & (Y > 31 + dy))     # corpo
-    c.parte(elipse(30, 36 + dy, 4, 2.5))                                 # lanterna (clara)
     c.pts([(24, 43 + dy), (30, 44 + dy), (36, 43 + dy)])                 # brilhos
     c.parte(elipse(30, 15 + dy, 10, 8), trama=XADD & (Y > 19 + dy))      # cabeca
     disco(c, 26, 12 + dy, 3); disco(c, 34, 12 + dy, 3)
     olho(c, 26, 12 + dy, 3, est, 1); olho(c, 34, 12 + dy, 3, est, -1)
-    boca(c, 30, 19 + dy, est)
 
 def f_sabio(c, est, dy=0):
     c.linha(25, 5 + dy, 17, 2 + dy); c.linha(35, 5 + dy, 43, 2 + dy)     # antenas longas
     c.parte(elipse(16, 28 + dy, 6, 11), trama=XADD & (X > 16) & (Y > 22 + dy))   # asa esquerda
     c.parte(elipse(44, 28 + dy, 6, 11), trama=XADD & (X < 44) & (Y > 22 + dy))   # asa direita
     c.parte(elipse(30, 30 + dy, 9, 11), trama=XADD & (Y > 31 + dy))     # corpo
-    c.parte(elipse(30, 36 + dy, 4.5, 2.5))                               # lanterna (clara)
     c.pts([(23, 43 + dy), (30, 44 + dy), (37, 43 + dy)])                 # brilhos
     c.parte(elipse(30, 12 + dy, 10, 8), trama=XADD & (Y > 16 + dy))      # cabeca
     disco(c, 25, 11 + dy, 3); disco(c, 35, 11 + dy, 3)
     olho(c, 25, 11 + dy, 3, est, 1); olho(c, 35, 11 + dy, 3, est, -1)
-    boca(c, 30, 16 + dy, est)
 
 FN = {'ovos': f_ovos, 'larva': f_larva, 'pupa': f_pupa, 'jovem': f_jovem, 'vaga_lume': f_sabio}
 
