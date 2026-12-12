@@ -89,7 +89,12 @@ d.polygon([(cx - 24, 378), (cx + 22, 378), (cx - 2, 410)], fill=0)
 d.polygon([(cx - 12, 378), (cx + 10, 378), (cx - 2, 398)], fill=255)
 
 # pet grande
-img.paste(pet_img, ((W_ - pw) // 2, 392), pet_mask)
+img.paste(pet_img, ((W_ - pw) // 2, 380), pet_mask)
+# nome do pet, centralizado abaixo da sombra
+nome = 'SAPO LEITOR'; f_nome = SILK7(34)
+larg = sum(d.textlength(ch, font=f_nome) + 6 for ch in nome) - 6; x = W_ / 2 - larg / 2
+for ch in nome:
+    d.text((x, 1066), ch, font=f_nome, fill=0); x += d.textlength(ch, font=f_nome) + 6
 
 # faixa do livro: título, progresso em blocos e %
 caixa(64, 1110, W_ - 64, 1222, u=10, so=12)
