@@ -86,20 +86,22 @@ def f_larva(c, est, dy=0):
     return 8
 
 def f_pupa(c, est, dy=0):
-    # casulo: ponta no topo, base arredondada (nao le como ovo); sem rosto
-    top, bot = 9 + dy, 44 + dy
+    # capsula de casulo: pontas arredondadas, topo mais estreito, base mais larga; listras em segmentos; fio de seda; sem rosto
+    top, bot, cap = 11 + dy, 44 + dy, 9.0
     u = np.clip((Y - top) / float(bot - top), 0, 1)
-    pk = 0.62
-    larg = np.where(u <= pk, 15.5 * (u / pk) ** 0.9,
-                    15.5 * np.sqrt(np.clip(1 - ((u - pk) / (1 - pk)) ** 2, 0, 1)))
+    e = np.minimum(Y - top, bot - Y).astype(float)
+    f = np.sqrt(np.clip(1 - ((cap - np.minimum(e, cap)) / cap) ** 2, 0, 1))
+    larg = (9.5 + 2.5 * u) * f
     m = (np.abs(X - 30) <= larg) & (Y >= top) & (Y <= bot)
-    c.parte(m, trama=XADD & ((Y > 37 + dy) | (X > 38)))
-    # listras no terco de cima e uma embaixo
-    for y0 in (17, 22, 38):
-        xs = np.where(m[y0 + dy])[0]
-        for x in range(xs.min(), xs.max() + 1): c.px(x, y0 + dy)
-    # brilho curvo e vertical, alto a esquerda, fora do eixo (4 pontos)
-    for x, y in [(24, 27), (23, 28), (23, 29), (24, 30)]: c.px(x, y + dy)
+    c.parte(m, trama=XADD & (X > 31))
+    # listras em segmentos por todo o corpo, levemente arqueadas
+    for y0 in (17, 22, 27, 32, 37):
+        for x in range(18, 43):
+            y = y0 + dy + (abs(x - 30) ** 2) // 60
+            if m[y, x] and m[y, x - 1] and m[y, x + 1]: c.px(x, y)
+    # fio de seda ate o topo do quadro, com um no
+    for y in range(0, top): c.px(30, y)
+    c.px(29, 3); c.px(31, 3)
     return top
 
 def corpo_joaninha(c, est, dy, esc, pintas):
