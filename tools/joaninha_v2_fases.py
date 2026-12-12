@@ -1,6 +1,6 @@
 # Joaninha em pixel puro (padrao do sapo v2): 5 fases x 7 estados, grade 60 x 46, 10 px por ponto.
 # Fases do app (especies.mjs): ovos, larva, pupa, jovem, joaninha (sete pintas).
-# Fase 1 (ovos) e fase 2 (larva) so 'parado'. A larva tem rosto no app ('e' e 'm'); a pupa nao, aqui ganha rosto como no sapo.
+# Fase 1 (ovos) e fase 2 (larva) so 'parado'. A larva tem rosto no app ('e' e 'm'); a pupa nao (sem rosto, so estados de corpo).
 # Elitras: trama xadrez (era vermelho) e pintas pretas; contorno continuo; comer e ler so mostram o rosto.
 # Uso: python3 tools/joaninha_v2_fases.py [pasta_saida]   (padrao: assets/tela-descanso/pets/joaninha_v2)
 import os, sys
@@ -16,11 +16,12 @@ NOME = {'ovos': 'Ovos', 'larva': 'Larva', 'pupa': 'Pupa', 'jovem': 'Joaninha jov
 def mancha(c, cx, cy, r):
     c.g[elipse(cx, cy, r, r)] = 0
 
-def antenas(c, cx, y, dx, dy):
+def antenas(c, cx, y, dx, dy, curta=False):
+    n = 3 if curta else 4      # curta: 1 ponto a menos, para caber no quadro em feliz/evoluir da adulta
     for s in (-1, 1):
-        for k in range(4):
+        for k in range(n):
             c.px(cx + s * (dx + k // 2 * 1), y - k)
-        c.px(cx + s * (dx + 2), y - 4); c.px(cx + s * (dx + 3), y - 4); c.px(cx + s * (dx + 3), y - 3)
+        c.px(cx + s * (dx + 2), y - n); c.px(cx + s * (dx + 3), y - n); c.px(cx + s * (dx + 3), y - n + 1)
 
 def olho_j(c, cx, cy, r, est, lado, fora=None, gota=True):
     """Olho com ajustes: dormindo em arco U fechado; triste com gota unica afastada para fora."""
@@ -90,9 +91,8 @@ def f_pupa(c, est, dy=0):
     for y0, w in [(33, 13), (38, 11)]:
         for x in range(30 - w, 30 + w + 1): c.px(x, y0 + dy)
     for cx, cy in [(21, 35), (39, 35), (30, 41)]: c.px(cx, cy + dy)
-    rr = 5 if est != 'susto' else 6
-    for cx in (23, 37): disco(c, cx, 18 + dy, rr); (olho_j(c, cx, 18 + dy, rr, est, 1 if cx < 30 else -1, gota=False) if est in ('dormindo','triste') and est=='dormindo' else olho(c, cx, 18 + dy, rr, est, 1 if cx < 30 else -1))
-    boca_dorme(c, 30, 27 + dy, 5) if est == 'dormindo' else boca(c, 30, 27 + dy, 8, est, curta=True)
+    # sem rosto: o app nao desenha rosto na pupa; so brilho no casulo
+    for x in range(25, 36): c.px(x, 21 + dy)
     return 9 + dy
 
 def corpo_joaninha(c, est, dy, esc, pintas):
@@ -135,7 +135,7 @@ def corpo_joaninha(c, est, dy, esc, pintas):
         mancha(c, cx, by - 1, 3)
     # cabeca por cima
     c.parte(elipse(cx, hy, hrx, hry), trama=XADD & (Y > hy + hry - 3))
-    antenas(c, cx, int(hy - hry + 1), 4 if esc == 1 else 3, 0)
+    antenas(c, cx, int(hy - hry + 1), 4 if esc == 1 else 3, 0, curta=(esc == 1 and est in ('feliz', 'susto')))
     rr = er + (1 if est == 'susto' else 0)
     for sx in (-ex, ex): disco(c, cx + sx, ey + dy, rr); olho_j(c, cx + sx, ey + dy, rr, est, 1 if sx < 0 else -1)
     if est == 'dormindo': boca_dorme(c, cx, my + dy, 3)
@@ -151,6 +151,7 @@ def quadro(fase, est):
     c = Cv()
     e = 'susto' if est == 'evoluir' else est
     dy = {'feliz': -2, 'triste': 1}.get(est, 0)
+    if fase == 'joaninha' and est == 'feliz': dy = -1   # antenas curtas + 1 ponto: topo em y=1, corpo inteiro no quadro
     topo = FN[fase](c, e, dy) if fase not in ('ovos', 'larva') else FN[fase](c, e)
     if est == 'dormindo' and fase in ('jovem', 'joaninha'):   # ZZZ afastado da cabeca
         for dx, dy2 in [(4, 6), (10, 0)]:
