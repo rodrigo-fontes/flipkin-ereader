@@ -10,3 +10,14 @@ Pergunte ao advogado, sem decidir no lugar do Rodrigo:
 6. Uso pessoal de aparelho com jailbreak: algum risco se for só para o Rodrigo?
 
 Não tratar como decidido: o parecer é opinião. A decisão de produto é do Rodrigo.
+
+## Decisões do Rodrigo (11/12/2026), após a primeira leitura
+
+1. Plugin: sem código derivado. Os projetos de referência (silverfish, bookorbit, bookbridge) são só base de estudo. Escrita do zero.
+2. Bookorbit: sem copiar código nem recursos. Melhorar a ideia, como no item 1.
+3. Destaques e notas: manter o limite de 280 caracteres.
+4. Dados de leitura e LGPD: o advogado decide a base legal, o que é sincronizado e o prazo de guarda.
+5. Nomes KOReader e Kindle: não usar. O FlipKin é protótipo de P&D, sem intenção de venda.
+6. Jailbreak: mesma decisão do item 5, uso de P&D sem venda.
+
+Observação: a primeira leitura do advogado (agente) não substitui advogado humano. Itens 1, 5 e 6 seguem a decisão do Rodrigo, e o item 4 precisa de parecer humano antes de qualquer sincronização real.
