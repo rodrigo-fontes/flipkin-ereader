@@ -15,6 +15,7 @@ Este repositório é só para a especificação deste produto. Não mistura com 
 - [Escopo](docs/escopo.md): o que o produto faz e o que não faz
 - [Perguntas abertas](docs/perguntas-abertas.md): o que o Rodrigo ainda precisa decidir
 - [Riscos](docs/riscos.md): jailbreak, distribuição, marca, dados e custo
+- [Referências](docs/referencias.md): projetos estudados, com licenças e pontos para o `advogado`
 
 ## Regras herdadas do FlipKin
 

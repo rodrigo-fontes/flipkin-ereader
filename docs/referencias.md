@@ -1,0 +1,21 @@
+# Referências
+
+Projetos de referência para o FlipKin eReader. Servem para estudar ideias e arquitetura. Não são para copiar código, salvo parecer do `advogado` sobre a licença.
+
+| Projeto | Para quê | Licença | Observação |
+|---|---|---|---|
+| `theusmaoliveiras/silverfish.koplugin` | Plugin de pet para o KOReader | GPL-3.0 | Referência para o plugin do KOReader (#1511) |
+| `bookorbit/bookorbit` | Plataforma de biblioteca | AGPL-3.0 | Referência de biblioteca e de arquitetura |
+| `cporcellijr.github.io/bookbridge` | Serviço de sincronização de progresso | MIT | Referência para a sincronização do modo offline |
+| `getbookbrood.com` | App de celular anunciado pelo projeto silverfish | Não verificada | Só referência de produto; licença a conferir |
+
+## Pontos para o `advogado`
+
+- **GPL-3.0 e AGPL-3.0:** código desses projetos não entra num produto fechado sem cumprir a licença. Se o FlipKin for distribuído, o código derivado pode exigir publicação.
+- **MIT:** permite reuso com aviso de copyright e da licença.
+- **Ideia contra código:** estudar a ideia de um projeto não é copiar o código. Mesmo assim, a linha entre os dois precisa de revisão.
+
+## Pontos para o Rodrigo
+
+- A #1511 (plugin do KOReader, no `flipkin`) ainda não tem essa anotação de referência. Quem atualiza a Issue é o `flipkin`, por PR ou comentário, fora deste repositório.
+- A #959 (destaques do Kindle, R1) segue aberta, e a #997 que a levou para a R1 está fechada.
