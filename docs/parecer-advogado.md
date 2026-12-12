@@ -8,6 +8,7 @@ Pergunte ao advogado, sem decidir no lugar do Rodrigo:
 4. Dados de leitura sincronizados: base legal, tratamento e prazo de guarda (LGPD).
 5. Uso do nome KOReader e do Kindle no produto.
 6. Uso pessoal de aparelho com jailbreak: algum risco se for só para o Rodrigo?
+7. Usar o KOReader como plataforma em runtime, sem copiar código: isso o licenciamento (GPL/AGPL) cobre? O que muda se o plugin for distribuído, e se o nome do KOReader aparecer na interface do aparelho? **Pendente de parecer.** A opção A (KOReader como plataforma, plugin escrito do zero) foi decidida pelo Rodrigo em 12/12/2026; o parecer é só opinião, e a decisão de produto é do Rodrigo.
 
 Não tratar como decidido: o parecer é opinião. A decisão de produto é do Rodrigo.
 

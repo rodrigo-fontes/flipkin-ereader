@@ -11,10 +11,12 @@ Respostas do Rodrigo em 11/12/2026, quando não marcado. Só o que falta está e
 6. **Pet e polvo:** o pet entra na fase 1; o polvo companheiro fica para depois da fase 1.
 7. **Conta:** pareamento por código de 8 caracteres, mostrado no aparelho e digitado no app, na tela "Conectar aparelho" (decidido em 12/12/2026).
 8. **Custo:** aprovado em 11/12/2026. Envio em lotes, 30 minutos depois de entrar na tela de descanso, com intervalo mínimo de 15 minutos entre envios (decidido em 12/12/2026); só o que mudou; sem capas nem imagens; limite de 2 MB e 1000 registros por dia por aparelho, revisar com o comercial antes do lançamento aberto. Ver `docs/regras-de-sincronizacao.md`.
+9. **KOReader como plataforma:** opção A decidida pelo Rodrigo em 12/12/2026. O KOReader é a plataforma e o motor de exibição; o plugin do FlipKin é próprio, escrito do zero, sem copiar código. Ver "Fronteira com o KOReader" em `docs/projeto.md`.
 
 ## Pendências
 
 - `comercial`: revisar o limite de 2 MB e 1000 registros por dia por aparelho (pergunta 8), em `docs/regras-de-sincronizacao.md`.
+- `advogado`: pergunta 7 de `docs/parecer-advogado.md` (uso do KOReader como plataforma em runtime, GPL/AGPL, distribuição e nome na interface), pendente de parecer. A decisão de produto é do Rodrigo.
 - `flipkin`: fechar ou reescrever a Issue #1514 (pergunta 1).
 
 ## Pareceres necessários

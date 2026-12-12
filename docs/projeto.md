@@ -28,6 +28,29 @@ Nota: KOReader e Kindle são nome técnico interno; não usar em produto nem em 
 - Fase 2 (futuro): UI própria do FlipKin, com os dados do app (estante, progresso, pet, registros), fora do KOReader. Só depois da fase 1.
 - Multi-aparelho (mais de um aparelho por pessoa): futuro, R2 em diante.
 
+## Fronteira com o KOReader (opção A, decidida em 12/12/2026)
+
+Decisão do Rodrigo: o KOReader é a plataforma e o motor de exibição. O plugin do FlipKin é próprio, escrito do zero. O plugin não copia código do KOReader; usa a API dele como plataforma.
+
+| Do KOReader, usado como base | Nosso, escrito do zero |
+|---|---|
+| A tela e o motor de renderização do texto | Pareamento |
+| A paginação para exibição | Sessão de leitura |
+| A leitura das anotações pela API dele | Fila e envio |
+| O ciclo de vida do plugin | Sincronização |
+| | Estante |
+| | Tela de descanso com o pet |
+| | Ajustes, avisos e medição |
+| | Posição canônica por porcentagem do texto |
+
+Regras:
+
+1. O plugin não copia código do KOReader. Só chama a API pública dele.
+2. Fixar a versão do KOReader junto com o firmware do aparelho. Atualizar um sem o outro só depois de testar o plugin.
+3. A sincronização não depende da paginação do KOReader: a posição é calculada pelo texto do EPUB (porcentagem do texto), nunca pelo número de página dele.
+
+Licenciamento do uso em runtime: pergunta 7 em `docs/parecer-advogado.md`, pendente de parecer.
+
 ## Pareamento e sincronização
 
 - Pareamento por código de 8 caracteres, como TV e apps de streaming: ordem: (a) o aparelho gera e mostra o código; (b) a pessoa o digita no app do FlipKin, na tela "Conectar aparelho"; (c) o servidor passa a conhecer o código no momento em que o app o envia. O código vira token do aparelho. Na primeira abertura, a tela de pareamento abre com a opção "Ler sem conectar". Detalhes em `docs/telas-e-features.md`.
