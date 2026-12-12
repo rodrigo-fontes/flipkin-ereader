@@ -74,21 +74,27 @@ def f_jovem(c, est, dy=0):
     return hy - 12
 
 def f_besouro(c, est, dy=0):
-    cx, hy = 30, 18 + dy
-    by = 33 + dy
-    for k, y in enumerate((by - 6, by, by + 6)):
+    cx, hy = 30, 25 + dy
+    by = 36 + dy
+    for k, y in enumerate((by - 5, by, by + 5)):
         for s in (-1, 1): perna(c, cx, y, s, 15 + (k == 1), 19 + (k == 1), 2)
-    c.parte(elipse(cx, by, 16, 11), trama=XADD & ((X > cx + 10) | (Y > by + 6)))
-    for yy in range(hy + 9, by + 11): c.px(cx, yy)
-    c.pts([(cx - 9, by - 5), (cx - 9, by - 4), (cx + 9, by - 5), (cx + 9, by - 4)], 255)
-    # chifre: cone largo partindo do topo da cabeca, ponta curvada para a direita
+    c.parte(elipse(cx, by, 16, 8), trama=XADD & ((X > cx + 10) | (Y > by + 4)))
+    for yy in range(hy + 9, by + 8): c.px(cx, yy)
+    c.pts([(cx - 9, by - 3), (cx - 9, by - 2), (cx + 9, by - 3), (cx + 9, by - 2)], 255)
+    # chifre: cone grosso (base ~12, corpo 8-9), 15 de altura, ponta curvada para a direita
+    base = hy - 9
     horn = np.zeros(X.shape, bool)
-    for k in range(0, 10):
-        horn |= elipse(cx + k // 5, hy - 8 - k, max(1.0, 5.0 - k * 0.5), 1.0)
+    N = 40
+    for i in range(N + 1):
+        t = i / N
+        r = 6.4 - 4.8 * t ** 1.1
+        horn |= elipse(cx + 9 * t ** 2.2, base + 4 - 15 * t, r, r)
     c.parte(horn, trama=XADD & (X > cx + 1))
-    c.parte(elipse(cx, hy, 13, 11), trama=XADD & ((Y > hy + 8) | (X > cx + 10)))
-    rosto2(c, est, cx, hy - 3, 6, 3)
-    return hy - 18
+    head = elipse(cx, hy, 13, 10)
+    c.parte(head, trama=XADD & ((Y > hy + 7) | (X > cx + 10)))
+    # fecha a juncao: arco do contorno da cabeca sob a base do chifre vira so a linha do chifre
+    rosto2(c, est, cx, hy - 2, 6, 3)
+    return base - 11
 
 FN = {'ovo': f_ovo, 'larva': f_larva, 'pupa': f_pupa, 'jovem': f_jovem, 'besouro': f_besouro}
 
