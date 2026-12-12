@@ -1,0 +1,39 @@
+# FlipKin eReader · projeto
+
+Status: especificação. Nenhum código de produção.
+
+## Integração
+
+- Fase 1 (protótipo pessoal): plugin Lua no KOReader, rodando no Kindle Oasis com jailbreak. Lê progresso e destaques, mostra o pet e envia ao FlipKin pela API de integração (ver `docs/decisoes-api.md`).
+- Fase 2 (futuro): interface própria, fora do KOReader. Só depois da fase 1.
+
+## Pareamento e sincronização
+
+- Código de pareamento de 24 caracteres, gerado no app, trocado por token do aparelho.
+- Envio em lotes, identificador único por registro, regras de `docs/regras-de-sincronizacao.md`.
+- Progresso: vale a página mais avançada.
+- Notas e citações: apagar vence; citação acima de 280 caracteres fica no aparelho.
+
+## Features da fase 1
+
+- Progresso do livro em porcentagem.
+- Sessões de leitura, que alimentam pet e polvo.
+- Destaques e notas enviados ao app.
+- Pet na tela de descanso, com 20 espécies e 5 fases (ver `app/pets` no `flipkin`).
+- Fila local para modo offline.
+
+Fora da fase 1: capas, imagens, livros e qualquer venda ou distribuição do aparelho.
+
+## Interface
+
+- O KOReader é a interface de leitura. O KUAL fica para instalação e desenvolvimento.
+- Ícones em 1 bit ou cinza, sem gradiente, na grade de 24 por 24, na linguagem da pixel art do console.
+- Tipografia: Silkscreen nos rótulos, Inter no texto, Russo One só no logotipo (licença OFL).
+- Resolução e área útil do Oasis: a confirmar no aparelho antes de qualquer arte.
+- Sem animação contínua.
+
+## Pendências
+
+- `advogado`: licença do plugin (GPL do silverfish e AGPL do KOReader), termos do bookorbit, destaques de terceiros, dados de leitura.
+- `comercial`: concorrência com BookBrood e silverfish; revisão do limite de 2 MB e 1000 registros.
+- Confirmar no aparelho a resolução e a possibilidade de substituir a tela inicial.
