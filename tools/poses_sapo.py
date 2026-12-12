@@ -50,8 +50,9 @@ def estagio_ovos(c):
         c.parte('ovo', 5, c.arco([x - 11, y - 14, x + 11, y + 14], 200, 300, 2), 0, sombra=False)
 
 def estagio_girino(c):
-    c.parte('cauda', 1, c.poli([(44, 52), (90, 34), (94, 46), (50, 64)]), 4)
-    c.parte('cauda', 2, c.linha([(46, 54), (88, 40)], 1), 2, sombra=False)
+    cauda = c.poli([(46, 46), (60, 40), (74, 34), (88, 28), (96, 34), (84, 44), (70, 52), (56, 58), (46, 60)])
+    c.parte('cauda', 1, cauda, 4)
+    c.parte('cauda', 2, c.linha([(50, 48), (72, 42), (88, 34)], 1), 2, sombra=False)
     c.parte('corpo', 3, c.elipse(38, 52, 17, 15), 3)
     c.parte('papo', 4, c.elipse(32, 56, 8, 6), 5, sombra=False)
     for x in (30, 44):
@@ -60,16 +61,15 @@ def estagio_girino(c):
     c.parte('boca', 7, c.arco([28, 56, 36, 60], 20, 160, 2), 0, sombra=False)
 
 def estagio_pernas(c):
-    c.parte('cauda', 1, c.poli([(48, 56), (84, 50), (86, 58), (52, 66)]), 4)
+    c.parte('cauda', 1, c.poli([(50, 56), (66, 52), (80, 46), (90, 42), (92, 48), (80, 56), (64, 62), (52, 66)]), 4)
     c.parte('corpo', 3, c.elipse(40, 54, 15, 13), 3)
     for x in (30, 50):
         c.parte('perna', 2, c.ret(x - 3, 62, x + 3, 76, 3), 3)
         c.parte('perna', 2, c.elipse(x, 78, 6, 3), 3)
-    c.parte('papo', 4, c.elipse(34, 58, 7, 5), 5, sombra=False)
     for x in (32, 46):
         c.parte('olhos', 5, c.elipse(x, 46, 6, 6), 6)
         c.parte('olhos', 6, c.elipse(x + 1, 47, 3, 3), 0, sombra=False)
-    c.parte('boca', 7, c.arco([30, 58, 40, 62], 20, 160, 2), 0, sombra=False)
+    c.parte('boca', 7, c.arco([32, 56, 44, 61], 25, 155, 2), 0, sombra=False)
 
 def estagio_sapinho(c):
     c.parte('pes', 1, c.elipse(28, 80, 10, 6), 3); c.parte('pes', 1, c.elipse(72, 80, 10, 6), 3)
@@ -102,12 +102,15 @@ def pose(nome):
         c.parte('cobertor', 14, c.arco([28, 68, 72, 90], 200, 340, 2), 3, sombra=False)
     elif nome == 'comer':
         corpo_base(c); olhos_abertos(c, pupila=(-1, -1)); oculos(c)
-        c.parte('boca', 11, c.elipse(50, 66, 9, 6), 0, sombra=False)
-        c.parte('lingua', 12, c.elipse(50, 70, 5, 2.5), 5, sombra=False)
-        c.parte('torta', 13, c.elipse(82, 80, 15, 9), 6)
-        c.parte('torta', 14, c.elipse(82, 78, 11, 5), 4, sombra=False)
-        for x in (74, 82, 90): c.parte('torta', 14, c.linha([(x, 74), (x - 3, 82)], 1), 1, sombra=False)
-        c.parte('torta', 15, c.arco([66, 70, 98, 90], 200, 340, 2), 0, sombra=False)
+        c.parte('boca', 11, c.linha([(44, 66), (56, 66)], 2), 0, sombra=False)
+        c.parte('boca', 11, c.arco([40, 61, 60, 71], 20, 160, 2), 0, sombra=False)
+        for x in (26, 74): c.parte('bochecha', 12, c.elipse(x, 62, 6, 4), 5, sombra=False)
+        mordida = c.elipse(100, 70, 8, 8)
+        pao = c.poli([(70, 84), (72, 70), (80, 64), (92, 64), (98, 72), (98, 84), (88, 88), (76, 88)])
+        c.parte('pao', 13, pao, 5, fora=mordida)
+        c.parte('pao', 14, c.linha([(74, 80), (90, 78)], 1), 2, sombra=False)
+        for (x, y) in ((64, 90), (70, 94), (80, 92), (92, 92), (86, 96)):
+            c.parte('farelo', 15, c.ret(x, y, x + 2, y + 2), 1, sombra=False)
     elif nome == 'ler':
         corpo_base(c)
         olhos_abertos(c, pupila=(0, 3)); oculos(c)
