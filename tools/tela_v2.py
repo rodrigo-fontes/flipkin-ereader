@@ -13,19 +13,11 @@ SILK4 = lambda s: F('silkscreen-latin-400-normal', s)
 RUSSO = lambda s: F('russo-one-latin-400-normal', s)
 INTER = lambda s: F('inter-latin-600-normal', s)
 
-# sapo em pé, mesmas partes da proposta, escala 9.5 (760 px)
-c = Cena(80, 80)
-c.parte('chao', 0, c.elipse(40, 75, 30, 2.5), 3, sombra=False, contorno=False)
-c.parte('pernas', 1, c.elipse(20, 66, 8, 6), 3); c.parte('pernas', 1, c.elipse(60, 66, 8, 6), 3)
-c.parte('corpo', 2, c.elipse(40, 46, 28, 22), 3)
-c.parte('papo', 3, c.elipse(40, 52, 18, 13), 5, sombra=False)
-for x in (26, 54):
-    c.parte('olhos', 5, c.elipse(x, 22, 9, 9), 6)
-    c.parte('olhos', 6, c.elipse(x + 1, 23, 4, 4), 0)
-    c.parte('olhos', 7, c.elipse(x + 2, 21, 1.5, 1.5), 6, sombra=False)
-c.parte('boca', 8, c.arco([30, 40, 50, 54], 20, 160, 2), 0, sombra=False)
+# sapo v4 (tools/pet_sapo.py): 100 px de grade, escala 6.84 -> 684 px
+from pet_sapo import sapo
+c = sapo()
 pix, mask = c.render()
-PS = 8.6; pw = int(80 * PS)
+PS = 5.6; pw = int(100 * PS)  # 560 px
 pet_img = Image.fromarray(pix).resize((pw, pw), Image.NEAREST)
 pet_mask = Image.fromarray((mask * 255).astype(np.uint8)).resize((pw, pw), Image.NEAREST)
 
@@ -89,12 +81,13 @@ d.polygon([(cx - 24, 378), (cx + 22, 378), (cx - 2, 410)], fill=0)
 d.polygon([(cx - 12, 378), (cx + 10, 378), (cx - 2, 398)], fill=255)
 
 # pet grande
-img.paste(pet_img, ((W_ - pw) // 2, 380), pet_mask)
+PET_Y = 400
+img.paste(pet_img, ((W_ - pw) // 2, PET_Y), pet_mask)
 # nome do pet, centralizado abaixo da sombra
 nome = 'SAPO LEITOR'; f_nome = SILK7(34)
 larg = sum(d.textlength(ch, font=f_nome) + 6 for ch in nome) - 6; x = W_ / 2 - larg / 2
 for ch in nome:
-    d.text((x, 1066), ch, font=f_nome, fill=0); x += d.textlength(ch, font=f_nome) + 6
+    d.text((x, PET_Y + pw + 14), ch, font=f_nome, fill=0); x += d.textlength(ch, font=f_nome) + 6
 
 # faixa do livro: título, progresso em blocos e %
 caixa(64, 1110, W_ - 64, 1222, u=10, so=12)
