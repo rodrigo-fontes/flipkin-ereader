@@ -101,30 +101,22 @@ def pose(nome):
         for x in (26, 40, 54, 68): c.parte('cobertor', 13, c.ret(x, 84, x + 2, 86), 3, sombra=False)
         c.parte('cobertor', 14, c.arco([28, 68, 72, 90], 200, 340, 2), 3, sombra=False)
     elif nome == 'comer':
+        # caça: sapo com a língua saindo para pegar uma mosca
         corpo_base(c)
-        # olhos fechados de satisfação
-        for x in (33, 67): c.parte('olhos', 7, c.arco([x - 7, 34, x + 7, 46], 200, 340, 3), 0, sombra=False)
-        for x in (24, 76): c.parte('bochecha', 12, c.elipse(x, 56, 6, 4), 4, sombra=False)
-        # boca mastigando logo acima do pão (escura, aberta)
-        c.parte('boca', 11, c.elipse(50, 56, 8, 3), 0, sombra=False)
-        c.parte('dentes', 11, c.ret(44, 54, 56, 55, 0), 6, sombra=False)
-        # braços ligados ao corpo, segurando o pão
-        for (x0, y0, x1, y1) in ((20, 66, 30, 74), (80, 66, 70, 74)):
-            c.parte('braco', 15, c.linha([(x0, y0), (x1, y1)], 5), 3, sombra=False)
-        # pão: casca escura, miolo claro, mordida em forma de dentada
-        mordida = c.poli([(70, 56), (78, 58), (74, 62), (80, 66), (74, 70), (80, 74), (70, 80)])
-        pao = c.poli([(28, 62), (34, 56), (46, 54), (58, 54), (68, 58), (76, 62), (76, 80), (68, 86), (36, 86), (28, 80)])
-        c.parte('pao', 13, pao, 2, fora=mordida)
-        c.parte('miolo', 14, c.poli([(38, 66), (46, 63), (58, 63), (64, 68), (64, 78), (58, 80), (42, 80), (38, 76)]), 4, sombra=False, dentro=pao)
-        for (x, y) in ((70, 60), (74, 68), (70, 78)): c.parte('dentada', 15, c.ret(x, y, x + 2, y + 2), 6, sombra=False)
-        c.parte('pao', 14, c.linha([(36, 68), (50, 68)], 1), 2, sombra=False)
-        c.parte('pao', 14, c.linha([(50, 76), (66, 74)], 1), 2, sombra=False)
-        # mãos sobre o pão
-        for (x, y) in ((28, 74), (76, 74)):
-            c.parte('mao', 16, c.elipse(x, y, 6, 5), 3)
-        # migalhas caindo do pão e da boca
-        for (x, y) in ((22, 90), (36, 94), (50, 96), (64, 94), (80, 90), (58, 50), (38, 48)):
-            c.parte('farelo', 17, c.ret(x, y, x + 3, y + 3), 1, sombra=False)
+        olhos_abertos(c, pupila=(2, -2)); oculos(c)
+        # boca aberta para o lado de onde sai a língua
+        c.parte('boca', 11, c.elipse(60, 66, 7, 4), 0, sombra=False)
+        # língua: faixa que afina até a mosca
+        c.parte('lingua', 12, c.poli([(58, 65), (60, 69), (84, 58), (88, 54), (86, 51), (56, 63)]), 5)
+        c.parte('lingua', 13, c.linha([(60, 66), (84, 55)], 1), 3, sombra=False)
+        c.parte('lingua', 13, c.elipse(87, 53, 4, 4), 4)
+        # mosca: corpo escuro e asas claras
+        c.parte('mosca', 14, c.elipse(90, 50, 3, 2.5), 0, sombra=False)
+        c.parte('mosca', 14, c.elipse(87, 46, 2.5, 3), 6)
+        c.parte('mosca', 14, c.elipse(93, 46, 2.5, 3), 6)
+        # linhas de movimento
+        for (x0, y0, x1, y1) in ((94, 40, 98, 36), (96, 50, 101, 50), (92, 58, 96, 62)):
+            c.parte('movimento', 15, c.linha([(x0, y0), (x1, y1)], 1), 0, sombra=False)
     elif nome == 'ler':
         corpo_base(c)
         olhos_abertos(c, pupila=(0, 3)); oculos(c)
