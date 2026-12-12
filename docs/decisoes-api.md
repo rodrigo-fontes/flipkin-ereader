@@ -6,7 +6,7 @@ Separação proposta pelo gerente e aceita pelo Rodrigo ("siga sua sugestão sob
 
 - Uso: só o FlipKin eReader e o plugin do KOReader (#1511) se conectam por ela.
 - Sem cobrança.
-- Autenticação (decidido pelo Rodrigo em 12/12/2026): pareamento por código de 8 caracteres (maiúsculas e números, sem 0, O, 1, I, L), validade de 10 minutos. O código é mostrado no aparelho e digitado no app do FlipKin, na tela "Conectar aparelho". O app não gera código. O aparelho troca o código por um token próprio, revogável no app.
+- Autenticação (decidido pelo Rodrigo em 12/12/2026): pareamento por código de 8 caracteres (maiúsculas e números; alfabeto: A C D E F G H J K M N P Q R T U W X Y e 2 3 4 5 6 7 8 9 (sem 0, O, 1, I, L, S, Z, B, V)), validade de 10 minutos. O código é mostrado no aparelho e digitado no app do FlipKin, na tela "Conectar aparelho". O app não gera código. O aparelho troca o código por um token próprio, revogável no app.
 - Código expirado, tentativas e token revogado: ver `docs/regras-de-sincronizacao.md` (seção Pareamento e token).
 - Escopo: somente a própria pessoa. Nenhum dado de outra pessoa.
 - Limite técnico de envio: o mesmo de sincronização, 2 MB e 1000 registros por aparelho por dia. O envio dos vínculos (resumo com hash em cada sincronização, lista completa só quando o resumo muda) fica fora desse limite.

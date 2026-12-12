@@ -1,6 +1,6 @@
 # Medição de bateria e logs (projeto, 11/12/2026)
 
-Aprovado pelo Rodrigo: projetar a medição. Não há número ainda; a medição é feita no Kindle Oasis. Gatilho de envio decidido em 12/12/2026 (proposta do Sonnet, a validar pelo Rodrigo): ver `docs/regras-de-sincronizacao.md`.
+Aprovado pelo Rodrigo: projetar a medição. Não há número ainda; a medição é feita no Kindle Oasis. Gatilho de envio decidido em 12/12/2026: ver `docs/regras-de-sincronizacao.md`.
 
 ## Medição de bateria
 

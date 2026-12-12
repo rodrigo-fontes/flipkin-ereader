@@ -1,7 +1,7 @@
 # FlipKin eReader · projeto
 
 Status: especificação. Nenhum código de produção.
-Itens marcados "proposta do Sonnet" foram decididos em 12/12/2026 e esperam validação do Rodrigo.
+Itens de 12/12/2026 estão decididos.
 
 ## Glossário
 
@@ -29,9 +29,9 @@ Um termo por conceito, usado igual em todos os documentos.
 ## Pareamento e sincronização
 
 - Pareamento por código de 8 caracteres, como TV e apps de streaming: o aparelho mostra o código e a pessoa o digita no app do FlipKin, na tela "Conectar aparelho". O código vira token do aparelho. Detalhes em `docs/telas-e-features.md`.
-- Gatilho de envio (decidido em 12/12/2026, proposta do Sonnet, a validar pelo Rodrigo; substitui a decisão de 11/12/2026): ao entrar na tela de descanso, espera 30 minutos e envia, com alarme RTC. No máximo um envio por período de descanso. Intervalo mínimo de 15 minutos entre envios. Não há outro gatilho automático. Mais o botão "Sincronizar".
+- Gatilho de envio (decidido em 12/12/2026; substitui a decisão de 11/12/2026): ao entrar na tela de descanso, espera 30 minutos e envia, com alarme RTC. No máximo um envio por período de descanso. Intervalo mínimo de 15 minutos entre envios. Não há outro gatilho automático. Mais o botão "Sincronizar".
 - Sentidos: aparelho para app é automático. App para aparelho (puxar progresso) só pelo botão "Sincronizar".
-- Progresso: sincronizado pela porcentagem. Vale a posição mais avançada (porcentagem). A página é só exibição, com o total de páginas de cada pessoa. Se uma sincronização levar para trás, o app pede confirmação e mostra os dois valores. O aparelho abre sempre na posição sincronizada.
+- Progresso: sincronizado pela porcentagem. Vale a posição mais avançada (porcentagem). A página é só exibição, com o total de páginas de cada pessoa. Se uma sincronização levar para trás, o app pede confirmação e mostra os dois valores. O aparelho abre sempre na posição sincronizada, exceto com confirmação pendente: abre na última posição local.
 - Notas e citações: apagar vence; citação acima de 280 caracteres fica no aparelho.
 - Livros: sem ficha, o app cria uma ficha privada com os dados do EPUB e põe o livro na estante. O nome do arquivo não vai ao app. Detalhes e casos de borda em `docs/regras-de-sincronizacao.md`.
 - Envios em lotes, identificador único por registro, regras de `docs/regras-de-sincronizacao.md`.
@@ -39,7 +39,7 @@ Um termo por conceito, usado igual em todos os documentos.
 ## Features da fase 1
 
 - Progresso do livro em porcentagem.
-- Sessões de leitura cronometradas, que alimentam pet e polvo. Sem cronômetro na tela: o aparelho só mede o tempo da sessão, sem mostrá-lo nem atualizar a tela por tempo.
+- Sessões de leitura cronometradas, que alimentam o pet. Sem cronômetro na tela: o aparelho só mede o tempo da sessão, sem mostrá-lo nem atualizar a tela por tempo.
 - Destaques e notas enviados ao app.
 - Estante com rótulo de estado por livro.
 - Pet na tela de descanso (ver a seção sobre o pet, abaixo).
@@ -61,7 +61,6 @@ Fora da fase 1: capas, imagens, venda ou distribuição do aparelho, multi-apare
 - `advogado`: licença do plugin (GPL do silverfish e AGPL do KOReader), termos do bookorbit, destaques de terceiros, dados de leitura.
 - `comercial`: concorrência com BookBrood e silverfish; revisão do limite de 2 MB e 1000 registros.
 - Confirmar no aparelho a possibilidade de substituir a tela inicial.
-- Validar com o Rodrigo as decisões marcadas "proposta do Sonnet".
 
 ## Instalação em aparelho próprio
 
@@ -71,9 +70,9 @@ Fora da fase 1: capas, imagens, venda ou distribuição do aparelho, multi-apare
 - Depois da cópia: reiniciar o KOReader e testar o plugin.
 - Quem copia é o Rodrigo, ou o Claude com o desktop conectado, sempre com aprovação do Rodrigo em cada cópia.
 
-## Sincronização na tela de descanso (decisão do Rodrigo, 11/12/2026; gatilho refinado em 12/12/2026)
+## Sincronização na tela de descanso (decidido em 12/12/2026)
 
-- Gatilho: mais de 30 minutos na tela de descanso faz uma atualização, com alarme RTC. Valor a revisar com medição no Oasis.
+- Gatilho: ao entrar na tela de descanso, espera 30 minutos e envia, com alarme RTC. Valor a revisar com medição no Oasis.
 - Proteções:
   1. Só envia se houver dado novo (sessão, nota ou progresso não enviado). Sem dado, o Wi-Fi não liga.
   2. Um envio por período de descanso. Não repete até o aparelho voltar a ser usado.

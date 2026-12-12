@@ -8,14 +8,14 @@ Este repositório é só para a especificação deste produto. Não mistura com 
 
 - Fase: especificação. Nenhum código de produção aqui ainda.
 - Decisão de produto: o Rodrigo confirmou (11/12/2026) que é um produto novo, separado do FlipKin atual.
-- Release: ainda não definida. Por enquanto fica em "Ideias sem release" no `flipkin`, até o Rodrigo decidir.
+- Release: o eReader acompanha a API de integração, que é R1 do produto. "Ideias sem release" fica só para o que não tem release, como a UI própria da fase 2.
 - Fase 1: o KOReader é a interface de leitura. A UI própria do FlipKin, com os dados do app, é a fase 2. Multi-aparelho: futuro, R2 em diante.
 - Pareamento por código de 8 caracteres, digitado na tela "Conectar aparelho" do app. Decisões de sincronização e de tela: `docs/regras-de-sincronizacao.md` e `docs/telas-e-features.md`. Glossário em `docs/projeto.md`.
 
 ## Índice
 
 - [Escopo](docs/escopo.md): o que o produto faz e o que não faz
-- [Perguntas abertas](docs/perguntas-abertas.md): o que o Rodrigo ainda precisa decidir
+- [Decisões e pendências](docs/perguntas-abertas.md): o que o Rodrigo decidiu e o que falta
 - [Riscos](docs/riscos.md): jailbreak, distribuição, marca, dados e custo
 - Arte: [assets/](assets/README.md) · Plugin: [plugin/](plugin/README.md)
 - [Projeto](docs/projeto.md): integração, features, interface e pendências

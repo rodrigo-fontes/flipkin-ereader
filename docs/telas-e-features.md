@@ -1,7 +1,7 @@
 # Telas e features · fase 1 (protótipo pessoal)
 
 Status: especificação. Nenhum código de produção.
-Decisões do Rodrigo em 11/12/2026 e 12/12/2026. Itens marcados "proposta do Sonnet" foram decididos em 12/12/2026 e esperam validação do Rodrigo. Termos: ver o glossário em `docs/projeto.md`.
+Decisões do Rodrigo em 11/12/2026 e 12/12/2026. Itens de 12/12/2026 estão decididos. Termos: ver o glossário em `docs/projeto.md`.
 
 ## Base
 
@@ -9,7 +9,7 @@ Decisões do Rodrigo em 11/12/2026 e 12/12/2026. Itens marcados "proposta do Son
 - Tela: e-Ink, só cinza, sem animação contínua.
 - Resolução: 1264 × 1680 px em pé, medida em 11/12/2026 (ver `assets/README.md`).
 - Layout da tela de descanso: o aprovado do sapo (referência do app). Só esse layout por enquanto.
-- Primeira abertura sem pareamento (decidido em 12/12/2026, proposta do Sonnet): a tela de pareamento abre primeiro, com a opção "Ler sem conectar". A leitura funciona e a fila guarda tudo até o pareamento.
+- Primeira abertura sem pareamento (decidido em 12/12/2026): a tela de pareamento abre primeiro, com a opção "Ler sem conectar". A leitura funciona e a fila guarda tudo até o pareamento.
 - Ajuda [?] por tela: fora da regra (decisão do Rodrigo, 12/12/2026). Os textos em pt, en e es continuam.
 
 ## Regras de E-Ink (valem para todas as telas)
@@ -33,7 +33,7 @@ Legenda: vazio, carregando, sem conexão, erro e o que a pessoa vê.
 | Estante | Nenhum livro: "Nenhum livro no aparelho" | Rótulos de estado aparecem quando chegam | Rótulos mostram o último estado conhecido | Rótulo "erro", com detalhe na caixa |
 | Progresso do livro | Livro nunca aberto: 0% | Não há | Mostra a posição local | Posição sincronizada ilegível: abre na última local |
 | Destaques e notas | "Nenhum destaque neste livro" | Não há | Guarda na fila, sem aviso bloqueante | Falha ao gravar: aviso curto, sem perder o texto |
-| Avisos de estado | Nenhum aviso: não aparece | Não há | É o próprio aviso "Sem Wi-Fi" | É o próprio aviso (token inválido, limite) |
+| Avisos de estado | Nenhum aviso: não aparece | Não há | É o próprio aviso "Sem Wi-Fi" | É o próprio aviso ("Conexão perdida", limite) |
 
 ## Telas
 
@@ -58,17 +58,17 @@ Igual ao pareamento de TV e apps de streaming, sem digitar um código longo no a
 
 Valores decididos pelo Rodrigo (12/12/2026):
 
-- Código de 8 caracteres, em maiúsculas e números, sem 0, O, 1, I, L. O app não gera código: ele só recebe o que foi digitado.
+- Código de 8 caracteres, em maiúsculas e números. Alfabeto: A C D E F G H J K M N P Q R T U W X Y e 2 3 4 5 6 7 8 9 (sem 0, O, 1, I, L, S, Z, B, V). O app não gera código: ele só recebe o que foi digitado.
 - Validade de 10 minutos.
 - Digitação no app do FlipKin, e não em página web, para não criar uma segunda superfície de produto.
 
-Exibição em E-Ink (a validar com `ux`):
+Exibição em E-Ink:
 
 - Código em tamanho grande, fonte monoespaçada, em dois blocos de 4 com espaço entre eles.
 - "Válido até HH:MM" em vez de contagem regressiva, para não atualizar a tela por tempo.
-- Para não confundir letras em fonte pixel, o alfabeto também não usa S, Z, B e V (pares 5/S, 2/Z, 8/B e U/V: de cada par, ficam 5, 2, 8 e U, e saem S, Z, B e V). Alfabeto final: A C D E F G H J K M N P Q R T U W X Y e 2 3 4 5 6 7 8 9.
+- O alfabeto evita letras que se confundem em fonte pixel (pares 5/S, 2/Z, 8/B e U/V: ficam 5, 2, 8 e U).
 
-Decidido em 12/12/2026 (proposta do Sonnet, a validar pelo Rodrigo):
+Decidido em 12/12/2026:
 
 - Código expirado: novo código por toque, nunca automático.
 - Limite de 5 tentativas erradas, depois bloqueio de 10 minutos.
@@ -93,7 +93,7 @@ Esta mudança mexe na API. Entra como Issue no `flipkin`, com referência aqui (
 
 ### 4. Ajustes
 
-- Sincronizar: botão que envia agora e também puxa o progresso do app. Fica nos Ajustes do aparelho, sempre disponível. É a única forma de puxar o progresso do app.
+- Sincronizar: botão que envia agora, mesmo sem dado novo, e também puxa o progresso do app. O envio automático continua só com dado novo. Fica nos Ajustes do aparelho, sempre disponível. É a única forma de puxar o progresso do app.
 - Sincronização automática: liga ou desliga o envio depois de 30 minutos na tela de descanso (um envio por período de descanso, intervalo mínimo de 15 minutos entre envios).
 - Fila offline: quantidade de registros pendentes e data do último envio. Apagar entra na fila como marca de apagado, enviada como qualquer mudança.
 - Apagados recentemente: mostra só a contagem. A lista e o restaurar ficam no app, que é a fonte da verdade.
@@ -116,7 +116,7 @@ Esta mudança mexe na API. Entra como Issue no `flipkin`, com referência aqui (
 
 ### 7. Avisos de estado
 
-- Sem Wi-Fi, sincronização pendente, limite diário atingido, "Conexão perdida" (token inválido ou revogado), "aguardando ficha".
+- Sem Wi-Fi, sincronização pendente, limite diário atingido, "Conexão perdida" (token revogado), "aguardando ficha".
 - Texto curto, sem bloquear a leitura.
 
 ## Features
@@ -139,4 +139,3 @@ Esta mudança mexe na API. Entra como Issue no `flipkin`, com referência aqui (
 
 - Elementos do layout do app que entram na tela de descanso: somente os do layout aprovado do sapo, por enquanto.
 - Parecer do `advogado` e do `comercial`, conforme `docs/projeto.md`.
-- Validar com o Rodrigo as decisões marcadas "proposta do Sonnet".
