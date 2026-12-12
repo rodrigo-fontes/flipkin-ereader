@@ -1,0 +1,104 @@
+# Tela de descanso FlipKin, versão 2 (revisão do ux): pet grande, faixa do livro com progresso em blocos,
+# três painéis (horas, dias, saúde com corações pixel), emblema e logo, sem controles de app. Dados de exemplo.
+# Uso: python3 tools/tela_v2.py <saida.png>
+import sys
+sys.path.insert(0, __file__.rsplit('/', 1)[0])
+from cena2 import Cena, W, LOGO
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+def F(n, s): return ImageFont.truetype(f'/tmp/{n}.ttf', s)
+SILK7 = lambda s: F('silkscreen-latin-700-normal', s)
+SILK4 = lambda s: F('silkscreen-latin-400-normal', s)
+RUSSO = lambda s: F('russo-one-latin-400-normal', s)
+INTER = lambda s: F('inter-latin-600-normal', s)
+
+# sapo em pé, mesmas partes da proposta, escala 9.5 (760 px)
+c = Cena(80, 80)
+c.parte('chao', 0, c.elipse(40, 75, 30, 2.5), 3, sombra=False, contorno=False)
+c.parte('pernas', 1, c.elipse(20, 66, 8, 6), 3); c.parte('pernas', 1, c.elipse(60, 66, 8, 6), 3)
+c.parte('corpo', 2, c.elipse(40, 46, 28, 22), 3)
+c.parte('papo', 3, c.elipse(40, 52, 18, 13), 5, sombra=False)
+for x in (26, 54):
+    c.parte('olhos', 5, c.elipse(x, 22, 9, 9), 6)
+    c.parte('olhos', 6, c.elipse(x + 1, 23, 4, 4), 0)
+    c.parte('olhos', 7, c.elipse(x + 2, 21, 1.5, 1.5), 6, sombra=False)
+c.parte('boca', 8, c.arco([30, 40, 50, 54], 20, 160, 2), 0, sombra=False)
+pix, mask = c.render()
+PS = 8.6; pw = int(80 * PS)
+pet_img = Image.fromarray(pix).resize((pw, pw), Image.NEAREST)
+pet_mask = Image.fromarray((mask * 255).astype(np.uint8)).resize((pw, pw), Image.NEAREST)
+
+W_, H_ = 1264, 1680
+img = Image.new('L', (W_, H_), 255); d = ImageDraw.Draw(img)
+
+def caixa(x0, y0, x1, y1, u=10, so=12):
+    def f(a, b, cc, e, col):
+        d.rectangle([a + u, b, cc - u, e], fill=col); d.rectangle([a, b + u, cc, e - u], fill=col)
+    if so: f(x0 + so, y0 + so, x1 + so, y1 + so, 0)
+    f(x0, y0, x1, y1, 0); f(x0 + 6, y0 + 6, x1 - 6, y1 - 6, 255)
+
+def centro(cx, y, t, f, esp=0):
+    larg = sum(d.textlength(ch, font=f) + esp for ch in t) - esp; x = cx - larg / 2
+    for ch in t: d.text((x, y), ch, font=f, fill=0); x += d.textlength(ch, font=f) + esp
+
+# coração pixel 7x6 (1 = preenchido)
+CORACAO = ["0110110", "1111111", "1111111", "0111110", "0011100", "0001000"]
+def pixel_art(x, y, grade, esc, cheio):
+    # cheio: todos os pixels; vazio: só a borda (pixel '1' com vizinho '0')
+    h, w = len(grade), len(grade[0])
+    def on(i, j): return 0 <= i < w and 0 <= j < h and grade[j][i] == '1'
+    for j in range(h):
+        for i in range(w):
+            if not on(i, j): continue
+            borda = not all(on(i + a_, j + b_) for a_, b_ in ((1,0),(-1,0),(0,1),(0,-1)))
+            if cheio or borda:
+                d.rectangle([x + i * esc, y + j * esc, x + i * esc + esc - 1, y + j * esc + esc - 1], fill=0)
+
+# topo: emblema (livro com estrela) + logo oficial, data à direita
+lg = Image.open(LOGO).convert('RGBA'); lg = lg.crop(lg.getbbox())
+lw_ = 360; lh_ = int(lg.height * lw_ / lg.width); lg = lg.resize((lw_, lh_), Image.LANCZOS)
+img.paste(lg.convert('L'), (64, 70), lg.split()[3])
+d.text((W_ - 64, 96), '11/12/2026', font=SILK7(28), fill=0, anchor='ra')
+d.rectangle([64, 190, W_ - 64, 200], fill=0)
+for i, tom in enumerate([0, 90, 170, 255]):
+    d.rectangle([64 + i * 300, 190, 64 + i * 300 + 60, 200], fill=tom)
+
+# balão
+caixa(64, 232, W_ - 64, 384, u=8, so=10)
+centro(W_ / 2 - 6, 262, 'LENDO HÁ 9 DIAS.', SILK7(44), 3)
+centro(W_ / 2 - 6, 326, 'SÓ MAIS UMA PÁGINA.', SILK7(44), 3)
+cx = 330
+d.polygon([(cx - 24, 378), (cx + 22, 378), (cx - 2, 410)], fill=0)
+d.polygon([(cx - 12, 378), (cx + 10, 378), (cx - 2, 398)], fill=255)
+
+# pet grande
+img.paste(pet_img, ((W_ - pw) // 2, 392), pet_mask)
+
+# faixa do livro: título, progresso em blocos e %
+caixa(64, 1110, W_ - 64, 1222, u=10, so=12)
+d.text((100, 1126), 'NOITES BRANCAS', font=RUSSO(44), fill=0)
+blocos, cheios = 16, 10
+bx0, bw, by0, bh = 100, 30, 1180, 24
+for i in range(blocos):
+    d.rectangle([bx0 + i * (bw + 6), by0, bx0 + i * (bw + 6) + bw, by0 + bh], fill=0 if i < cheios else 255, outline=0, width=3)
+d.text((W_ - 100, 1132), '62%', font=RUSSO(64), fill=0, anchor='ra')
+
+# três painéis
+xs = [(64, 430), (447, 817), (834, W_ - 64)]
+for (a, b) in xs: caixa(a, 1250, b, 1500, u=10, so=12)
+d.text((xs[0][0] + 30, 1276), 'HORAS', font=SILK7(30), fill=0)
+d.text((xs[0][0] + 30, 1330), '14,5', font=RUSSO(96), fill=0)
+d.text((xs[0][0] + 30, 1436), 'lidas', font=INTER(30), fill=0)
+d.text((xs[1][0] + 30, 1276), 'DIAS', font=SILK7(30), fill=0)
+d.text((xs[1][0] + 30, 1330), '9', font=RUSSO(96), fill=0)
+d.text((xs[1][0] + 30, 1436), 'no livro', font=INTER(30), fill=0)
+d.text((xs[2][0] + 30, 1276), 'SAÚDE', font=SILK7(30), fill=0)
+for i in range(5):
+    pixel_art(xs[2][0] + 30 + i * 62, 1340, CORACAO, 7, cheio=(i < 4))
+d.text((xs[2][0] + 30, 1436), 'BEM', font=SILK7(30), fill=0)
+
+# rodapé
+centro(W_ / 2, 1550, 'Última sincronização: 11/12/2026', INTER(32))
+centro(W_ / 2, 1600, 'FLIPKIN · EXEMPLO', SILK4(28), 6)
+img.save(sys.argv[1]); print(img.size)
