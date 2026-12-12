@@ -15,6 +15,7 @@ Este repositório é só para a especificação deste produto. Não mistura com 
 ## Índice
 
 - [Escopo](docs/escopo.md): o que o produto faz e o que não faz
+- [Parecer do advogado](docs/parecer-advogado.md): perguntas ao advogado, decisões do Rodrigo e o que o parecer humano cobre
 - [Decisões e pendências](docs/perguntas-abertas.md): o que o Rodrigo decidiu e o que falta
 - [Riscos](docs/riscos.md): jailbreak, distribuição, marca, dados e custo
 - Arte: [assets/](assets/README.md) · Plugin: [plugin/](plugin/README.md)

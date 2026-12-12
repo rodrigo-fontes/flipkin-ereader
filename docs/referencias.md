@@ -18,4 +18,4 @@ Projetos de referência para o FlipKin eReader. Servem para estudar ideias e arq
 ## Pontos para o Rodrigo
 
 - A #1511 (plugin do KOReader, no `flipkin`) ainda não tem essa anotação de referência. Quem atualiza a Issue é o `flipkin`, por PR ou comentário, fora deste repositório.
-- A #959 (destaques do Kindle, R1) segue aberta, e a #997 que a levou para a R1 está fechada.
+- A #959 (destaques do Kindle, R1 do produto) segue aberta, e a #997 que a levou para a R1 do produto está fechada.

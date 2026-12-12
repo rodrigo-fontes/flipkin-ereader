@@ -28,8 +28,8 @@ Um termo por conceito, usado igual em todos os documentos.
 
 ## Pareamento e sincronização
 
-- Pareamento por código de 8 caracteres, como TV e apps de streaming: o aparelho mostra o código e a pessoa o digita no app do FlipKin, na tela "Conectar aparelho". O código vira token do aparelho. Detalhes em `docs/telas-e-features.md`.
-- Gatilho de envio (decidido em 12/12/2026; substitui a decisão de 11/12/2026): ao entrar na tela de descanso, espera 30 minutos e envia, com alarme RTC. No máximo um envio por período de descanso. Intervalo mínimo de 15 minutos entre envios. Não há outro gatilho automático. Mais o botão "Sincronizar".
+- Pareamento por código de 8 caracteres, como TV e apps de streaming: o aparelho mostra o código e a pessoa o digita no app do FlipKin, na tela "Conectar aparelho". O código vira token do aparelho. Na primeira abertura, a tela de pareamento abre com a opção "Ler sem conectar". Detalhes em `docs/telas-e-features.md`.
+- Gatilho de envio (decidido em 12/12/2026; substitui a decisão de 11/12/2026): ao entrar na tela de descanso, espera 30 minutos e envia, com alarme RTC. No máximo um envio por período de descanso. Intervalo mínimo de 15 minutos entre envios. Não há outro gatilho automático: sem gatilho ao conectar. Mais o botão "Sincronizar".
 - Sentidos: aparelho para app é automático. App para aparelho (puxar progresso) só pelo botão "Sincronizar".
 - Progresso: sincronizado pela porcentagem. Vale a posição mais avançada (porcentagem). A página é só exibição, com o total de páginas de cada pessoa. Se uma sincronização levar para trás, o app pede confirmação e mostra os dois valores. O aparelho abre sempre na posição sincronizada, exceto com confirmação pendente: abre na última posição local.
 - Notas e citações: apagar vence; citação acima de 280 caracteres fica no aparelho.
@@ -58,7 +58,7 @@ Fora da fase 1: capas, imagens, venda ou distribuição do aparelho, multi-apare
 
 ## Pendências
 
-- `advogado`: licença do plugin (GPL do silverfish e AGPL do KOReader), termos do bookorbit, destaques de terceiros, dados de leitura.
+- `advogado` (ver `docs/parecer-advogado.md`): licença do plugin, bookorbit, destaques e nomes já respondidos pelas decisões do Rodrigo; dados de leitura com ok do advogado humano. Falta o texto desse parecer no repositório e novo parecer antes de qualquer distribuição.
 - `comercial`: concorrência com BookBrood e silverfish; revisão do limite de 2 MB e 1000 registros.
 - Confirmar no aparelho a possibilidade de substituir a tela inicial.
 
@@ -72,9 +72,9 @@ Fora da fase 1: capas, imagens, venda ou distribuição do aparelho, multi-apare
 
 ## Sincronização na tela de descanso (decidido em 12/12/2026)
 
-- Gatilho: ao entrar na tela de descanso, espera 30 minutos e envia, com alarme RTC. Valor a revisar com medição no Oasis.
+- Gatilho: ao entrar na tela de descanso, espera 30 minutos e envia, com alarme RTC; sem gatilho ao conectar. Valor a revisar com medição no Oasis.
 - Proteções:
-  1. Só envia se houver dado novo (sessão, nota ou progresso não enviado). Sem dado, o Wi-Fi não liga.
+  1. Envio automático só com dado novo (sessão, nota ou progresso não enviado); o botão Sincronizar envia mesmo sem dado novo. Sem dado novo, o envio automático não liga o Wi-Fi.
   2. Um envio por período de descanso. Não repete até o aparelho voltar a ser usado.
   3. Intervalo mínimo de 15 minutos entre envios.
   4. Botão "Sincronizar" sempre disponível nos Ajustes.
@@ -91,5 +91,5 @@ Fora da fase 1: capas, imagens, venda ou distribuição do aparelho, multi-apare
 ## Pets no aparelho
 
 - O app do FlipKin tem 20 espécies e 5 fases (ver `app/pets` no `flipkin`). Isso é o catálogo do app, não o que o aparelho já desenha.
-- No aparelho, a arte vem em faixas do eReader: "R0" é o beta fechado (8 espécies com arte aprovada) e "R1" é o beta aberto (12 espécies pendentes). Essas faixas são separadas das releases do produto FlipKin (R0 Beta, R1 Lançamento aberto, em `docs/PRODUTO.md` do repositório `flipkin`). Detalhes em `assets/README.md`.
+- No aparelho, a arte vem em faixas do eReader: a "faixa R0 do eReader" é o beta fechado (8 espécies com arte aprovada) e a "faixa R1 do eReader" é o beta aberto (12 espécies pendentes). Essas faixas são separadas das releases do produto FlipKin (R0 Beta, R1 do produto = Lançamento aberto, em `docs/PRODUTO.md` do repositório `flipkin`). Detalhes em `assets/README.md`.
 - As 12 espécies pendentes aparecem como o fallback "Mistério" até a arte ficar pronta.
