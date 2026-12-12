@@ -106,17 +106,18 @@ def pose(nome):
         olhos_abertos(c, pupila=(2, -2)); oculos(c)
         # boca aberta para o lado de onde sai a língua
         c.parte('boca', 11, c.elipse(60, 66, 7, 4), 0, sombra=False)
-        # língua: faixa que afina até a mosca
-        c.parte('lingua', 12, c.poli([(58, 65), (60, 69), (84, 58), (88, 54), (86, 51), (56, 63)]), 5)
-        c.parte('lingua', 13, c.linha([(60, 66), (84, 55)], 1), 3, sombra=False)
-        c.parte('lingua', 13, c.elipse(87, 53, 4, 4), 4)
-        # mosca: corpo escuro e asas claras
-        c.parte('mosca', 14, c.elipse(90, 50, 3, 2.5), 0, sombra=False)
-        c.parte('mosca', 14, c.elipse(87, 46, 2.5, 3), 6)
-        c.parte('mosca', 14, c.elipse(93, 46, 2.5, 3), 6)
+        # língua fina e esticada até a mosca, com ponta grossa que a captura
+        c.parte('lingua', 12, c.poli([(58, 65), (60, 67), (88, 40), (90, 38), (88, 36), (56, 63)]), 5)
+        c.parte('lingua', 13, c.linha([(60, 66), (87, 40)], 1), 3, sombra=False)
+        c.parte('lingua', 13, c.elipse(90, 38, 2.5, 2.5), 4)
+        # mosca mais alta, com corpo escuro e asas claras
+        c.parte('mosca', 14, c.elipse(94, 32, 3, 2.5), 0, sombra=False)
+        c.parte('mosca', 14, c.elipse(91, 28, 2.5, 3), 6)
+        c.parte('mosca', 14, c.elipse(97, 28, 2.5, 3), 6)
         # linhas de movimento
-        for (x0, y0, x1, y1) in ((94, 40, 98, 36), (96, 50, 101, 50), (92, 58, 96, 62)):
+        for (x0, y0, x1, y1) in ((100, 22, 104, 18), (102, 30, 106, 30), (98, 40, 102, 44)):
             c.parte('movimento', 15, c.linha([(x0, y0), (x1, y1)], 1), 0, sombra=False)
+
     elif nome == 'ler':
         corpo_base(c)
         olhos_abertos(c, pupila=(0, 3)); oculos(c)
