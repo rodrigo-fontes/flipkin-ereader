@@ -33,7 +33,7 @@ class Cv:
         for x, y in lst: s.px(x, y, v)
 
 # ---------- rosto ----------
-def olho(c, cx, cy, r, est, lado=1):
+def olho(c, cx, cy, r, est, lado=1, gota_fora=0):
     """Disco branco de raio r ja desenhado; aqui so pupila/palpebra/forma do estado."""
     p = max(2, r - 3)
     h = p // 2
@@ -71,16 +71,21 @@ def olho(c, cx, cy, r, est, lado=1):
         for g in range(grosso):
             for i in range(-k, k + 1): c.px(cx + i, cy - 2 + g)
             for j in range(0, k): c.px(cx + g - grosso // 2, cy - 1 + j)
-        tx, ty = cx - lado, cy + r + 2           # gota vertical 1-2-3 com brilho, abaixo do olho, longe do contorno
-        c.pts([(tx, ty), (tx - 1, ty + 1), (tx, ty + 1)] + [(tx + i, ty + j) for j in (2, 3) for i in (-1, 0, 1)])
-        c.px(tx - 1, ty + 2, 255)                # brilho
+        if gota_fora:     # fase 3: gota de 3 linhas (1-3-4), base larga, brilho, afastada da boca e do contorno
+            tx, ty = cx - gota_fora, cy + r + 2
+            c.px(tx, ty); c.pts([(tx + i, ty + 1) for i in (-1, 0, 1)] + [(tx + i, ty + 2) for i in range(-1, 3)])
+            c.px(tx - 1, ty + 1, 255)            # brilho
+        else:
+            tx, ty = cx - lado, cy + r + 2           # gota vertical 1-2-3 com brilho, abaixo do olho, longe do contorno
+            c.pts([(tx, ty), (tx - 1, ty + 1), (tx, ty + 1)] + [(tx + i, ty + j) for j in (2, 3) for i in (-1, 0, 1)])
+            c.px(tx - 1, ty + 2, 255)                # brilho
     elif est == 'susto':   # olho grande em anel
         ri = r - 2.0
         m = elipse(cx, cy, ri, ri); b = borda(m); c.g[b] = 0
         c.px(cx, cy); c.px(cx - 1, cy) if r >= 7 else None
         if r >= 7: c.px(cx, cy - 1); c.px(cx - 1, cy - 1)
 
-def boca(c, cx, y, w, est):
+def boca(c, cx, y, w, est, curta=False):
     x0, x1 = cx - w // 2, cx + w // 2
     cur = 2 if w >= 11 else 1
     pq = w <= 10
@@ -94,7 +99,10 @@ def boca(c, cx, y, w, est):
     elif est == 'triste':
         for x in range(x0, x1 + 1):
             t = (x - cx) / max(1, w / 2); c.px(x, y + cur - int(round(cur * (1 - t * t))) + 1)
-        c.px(x0 - 1, y + cur + 2); c.px(x1 + 1, y + cur + 2)
+        if not curta:
+            c.px(x0 - 1, y + cur + 2); c.px(x1 + 1, y + cur + 2)
+        else:   # fase 3: sem pontas extras, folga para a gota
+            c.px(x0, y + cur + 2); c.px(x1, y + cur + 2)
     elif est == 'feliz':
         if pq:    # sorriso curvo, 2 de espessura, pontas para cima
             for x in range(x0, x1 + 1):
@@ -168,8 +176,8 @@ def f_pernas(c, est, dy=0, liv=False):
     c.parte(elipse(14, 38 + dy, 5, 3.5), trama=XADD & (X > 14))          # perna dianteira
     for dx in (-2, 1): c.px(11 + dx + 2, 41 + dy)
     rr = 6 if est == 'susto' else 5
-    disco(c, 15, 21 + dy, rr); olho(c, 15, 21 + dy, rr, est)
-    boca(c, 21, 30 + dy - (1 if est == 'triste' else 0), 8, est)
+    disco(c, 15, 21 + dy, rr); olho(c, 15, 21 + dy, rr, est, gota_fora=3)
+    boca(c, 21, 30 + dy - (1 if est == 'triste' else 0), 8, est, curta=True)
     if liv: livro(c, 40, 33 + dy)
     return 14 + dy
 
