@@ -42,14 +42,17 @@ def olho_j(c, cx, cy, r, est, lado, fora=None, gota=True):
 def boca_dorme(c, cx, y, w=3):
     for x in range(cx - w // 2, cx + w // 2 + 1): c.px(x, y)
 
-def perna(c, x0, y0, s):
-    """Perna de 2 segmentos (coxa para fora, canela para baixo), traco de 2 pt, com pe."""
-    for i in range(4):
-        c.px(x0 + s * i, y0 + i // 3); c.px(x0 + s * i, y0 + 1 + i // 3)
-    xj = x0 + s * 3
-    for j in range(2, 5):
-        c.px(xj, y0 + j); c.px(xj + s, y0 + j)
-    for i in range(0, 3): c.px(xj + s * i, y0 + 5); c.px(xj + s * i, y0 + 6)
+def perna(c, cx, by, rx, ry, dy, s):
+    """Perna de 2 segmentos: coxa de 1 ponto encosta no contorno e sai para fora; canela de 2 pt desce com vao branco do contorno; pe."""
+    def borda_x(d): return rx * (max(0.0, 1 - (d / ry) ** 2)) ** 0.5
+    y0 = by + dy
+    xe = int(round(borda_x(dy))) + 1                 # primeiro ponto fora do contorno
+    xj = int(round(max(borda_x(dy + k) for k in range(0, 6)))) + 3   # canela com 1+ ponto de vao
+    xj = max(xj, xe + 2)
+    for x in range(xe, xj + 1): c.px(cx + s * x, y0)
+    for j in range(1, 5):
+        c.px(cx + s * xj, y0 + j); c.px(cx + s * (xj + 1), y0 + j)
+    for i in range(0, 3): c.px(cx + s * (xj + i - 1), y0 + 5); c.px(cx + s * (xj + i - 1), y0 + 6)
 
 def f_ovos(c, est, dy=0):
     # folha embaixo e ovos em pe
@@ -64,7 +67,7 @@ def f_larva(c, est, dy=0):
     cy = 27
     for cx in (9, 18, 27, 36):
         r = 7 + (1 if cx in (18, 27) else 0)
-        c.parte(elipse(cx, cy, 6.5, r), trama=XADD & ((Y > cy + 2) | (X > cx + 2)))
+        c.parte(elipse(cx, cy, 6.5, r), trama=XADD & ((Y > cy) | (X > cx + 2)))
     for cx, y0 in [(9, 23), (18, 21), (27, 21), (36, 23)]: mancha(c, cx, y0, 1.5)
     for cx in (9, 18, 27, 36):
         for d in (-2, 2):
@@ -101,26 +104,34 @@ def corpo_joaninha(c, est, dy, esc, pintas):
     by += dy; hy += dy
     # pernas de 2 segmentos (tracos grossos), por tras do corpo
     for sd in (-1, 1):
-        for ly, lx in ([(by - 8, rx - 3), (by - 1, rx - 2), (by + 6, rx - 5)] if esc == 1 else [(by - 3, rx - 3), (by + 5, rx - 4)]):
-            perna(c, cx + sd * lx, ly, sd)
+        for dyl in ([-10, -1, 8] if esc == 1 else [-5, 4]):
+            perna(c, cx, by, rx, ry, dyl, sd)
     # corpo: elitras com trama inteira (adulta) ou so sombra (jovem)
-    spots = [(-12, -3, 3), (-15, 6, 2.5), (-7, 7, 2.5), (12, -3, 3), (15, 6, 2.5), (7, 7, 2.5), (0, -6, 2)]
+    spots = [(-12, -3, 3), (-15, 6, 2.5), (-7, 7, 2.5), (12, -3, 3), (15, 6, 2.5), (7, 7, 2.5), (0, -1, 2)]
     if pintas:
         tr = XADD & (Y > by - 12)
         for sx, sy, r in spots: tr = tr & ~elipse(cx + sx, by + sy, r + 1.6, r + 1.6)   # halo de 1 ponto
-        brilho = [(-19, -5), (-19, -4), (-18, -3), (-18, -2), (-17, -1)]
+        brilho = [(-18, -5), (-17, -6), (-16, -7), (-15, -7), (-14, -7)]
         bm = np.zeros_like(tr)
         for sd in (-1, 1):
-            for bx, byy in brilho: bm[by + byy - 1:by + byy + 2, cx + sd * bx - 1:cx + sd * bx + 2] = True
+            for bx, byy in brilho: pass
         tr = tr & ~bm
     else:
         tr = XADD & (Y > by + 3)
     c.parte(elipse(cx, by, rx, ry), trama=tr)
+    if pintas:    # brilho: curva branca de 5 pontos, rodeada por trama cheia (anel de 1 ponto)
+        for sd in (-1, 1):
+            for bx, byy in brilho:
+                for ddy in (-1, 0, 1):
+                    for ddx in (-1, 0, 1):
+                        yy, xx = by + byy + ddy, cx + sd * bx + ddx
+                        if c.g[yy, xx] == 255 and elipse(cx, by, rx - 1, ry - 1)[yy, xx]: c.g[yy, xx] = 150
+            for bx, byy in brilho: c.g[by + byy, cx + sd * bx] = 255
     for y in range(hy + 5, int(by + ry) - 1): c.px(cx, y)       # divisao das elitras
     c.px(cx, int(by + ry) - 1, 0)
     if pintas:
         for sx, sy, r in spots[:6]: mancha(c, cx + sx, by + sy, r)
-        mancha(c, cx, by - 6, 2)
+        mancha(c, cx, by - 1, 2)
     # cabeca por cima
     c.parte(elipse(cx, hy, hrx, hry), trama=XADD & (Y > hy + hry - 3))
     antenas(c, cx, int(hy - hry + 1), 4 if esc == 1 else 3, 0)
