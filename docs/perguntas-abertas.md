@@ -1,18 +1,18 @@
 # Perguntas abertas
 
-O Rodrigo precisa decidir antes de qualquer Issue de código.
+Respostas do Rodrigo em 11/12/2026, quando não marcado. O que ainda não foi decidido está marcado como pendente.
 
-1. **Release:** em qual release entra? R2, R3, R4 ou "Ideias sem release"?
-2. **Diferença por aparelho:** o princípio do FlipKin diz "sem diferença por aparelho ou origem sem o Rodrigo pedir". Este produto aceita essa diferença?
-3. **Uso ou venda:** o aparelho é só para uso pessoal, ou será oferecido a outras pessoas?
-4. **Modo offline:** quais dados precisam funcionar sem conexão? Leitura, registro, notas, citações ou tudo?
-5. **Conflito:** quando o aparelho e o app tiverem versões diferentes do mesmo registro, qual vale?
-6. **Pet e polvo:** o pet aparece no aparelho com a mesma regra do app?
-7. **Conta:** como o aparelho entra na conta? Login pelo app, código de pareamento ou outro?
-8. **Custo:** quanto de sincronização e armazenamento cada usuário pode gerar? Precisa de parecer do `comercial`.
+1. **Release:** R1, junto com a API com webhook (#1505, movida da R2 para a R1 pelo Rodrigo em 11/12/2026). Registro no `flipkin`: pendente, bloqueado pelo teto de tamanho do `docs/PRODUTO.md` (Issue #1514).
+2. **Diferença por aparelho:** pendente. O Rodrigo pediu uma explicação. Em termos simples: o princípio do FlipKin diz que o app funciona igual em qualquer aparelho, a não ser que o Rodrigo peça o contrário. O eReader teria funções que o app do celular não tem, como o modo offline e a tela própria. A pergunta é se isso é aceito.
+3. **Uso ou venda:** protótipo. Hoje é para uso pessoal, como base para um eReader próprio no futuro. Venda ou distribuição a outras pessoas não está em escopo agora.
+4. **Modo offline:** tudo o que for possível.
+5. **Conflito:** a versão mais recente do registro vale. Interpretação da resposta "o que tiver mais à frente" — o Rodrigo deve confirmar se é isso mesmo.
+6. **Pet e polvo:** sim, se for possível no aparelho.
+7. **Conta:** código de pareamento.
+8. **Custo:** sugestão, ainda não decidida. Proposta: enviar os dados em lotes, ao conectar e no máximo a cada 15 minutos; enviar só o que mudou; não sincronizar capas nem imagens; e um limite diário de envio por aparelho, a definir com o `comercial`.
 
 ## Pareceres necessários
 
-- `advogado`: jailbreak, distribuição, licença de software (o KOReader é AGPL), termos e privacidade dos dados sincronizados.
-- `comercial`: custo, plano e preço, se o produto for vendido.
+- `advogado`: jailbreak, distribuição, licença de software (o KOReader é AGPL), termos e privacidade dos dados sincronizados. Antes de qualquer distribuição, mesmo em protótipo para outras pessoas.
+- `comercial`: confirmar o limite de envio da pergunta 8, se o produto for vendido.
 - `ux`: telas em e-Ink, contraste, atualização de tela e leitura com pouca luz.
