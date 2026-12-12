@@ -34,64 +34,89 @@ class Cv:
 
 # ---------- rosto ----------
 def olho(c, cx, cy, r, est, lado=1):
-    """Disco branco de raio r ja desenhado; aqui so pupila/pálpebra."""
+    """Disco branco de raio r ja desenhado; aqui so pupila/palpebra/forma do estado."""
     p = max(2, r - 3)
     h = p // 2
-    if est in ('parado', 'comer0'):
+    grosso = 2 if r >= 6 else 1
+    if est == 'parado':
         for j in range(p):
             for i in range(p): c.px(cx - h + i, cy - h + j + 1)
         c.px(cx - h, cy - h + 1, 255)
-    elif est == 'ler':
+    elif est == 'ler':     # olhar baixo + palpebra caida (trama) como o "baixo" do app
+        lid = cy - 1
+        for yy in range(cy - r, lid):
+            for xx in range(cx - r, cx + r + 1):
+                if (xx - cx) ** 2 + (yy - cy) ** 2 <= (r - .5) ** 2 and c.g[yy, xx] == 255 and (xx + yy) % 2 == 0:
+                    c.px(xx, yy, 150)
+        for g in range(grosso):
+            for xx in range(cx - r + 1, cx + r): c.px(xx, lid - g)
         for j in range(p):
-            for i in range(p): c.px(cx - h + i, cy - h + j + 2)
-        c.px(cx - h, cy - h + 2, 255)
+            for i in range(p): c.px(cx - h + i, cy + 1 + j)
+        c.px(cx - h, cy + 1, 255)
     elif est == 'dormindo':
         for i in range(-(r - 2), r - 1): c.px(cx + i, cy + 1 + (1 if abs(i) >= r - 2 and r > 3 else 0))
-    elif est in ('feliz', 'comer'):
+    elif est == 'feliz':
         for i in range(-(r - 2), r - 1):
             yy = cy + 2 - (r - 2 - abs(i)) * 2 // max(1, r - 2) + (1 if r >= 7 else 0)
             c.px(cx + i, yy)
             if r >= 5: c.px(cx + i, yy + 1)
-    elif est == 'triste':
-        for j in range(p):
-            for i in range(p): c.px(cx - h + i, cy - h + j + 2)
-        for i in range(-(r - 2), r - 1):      # sobrancelha caida para fora
-            c.px(cx + i, cy - r + 2 + (i * lado + r - 2) * 2 // (2 * (r - 2) + 1))
-        c.pts([(cx + lado * (r + 1), cy + r + 1), (cx + lado * (r + 1), cy + r + 2)])  # lagrima
-    elif est == 'susto':
-        q = max(1, p - 2)
-        for j in range(q):
-            for i in range(q): c.px(cx - q // 2 + i, cy - q // 2 + j)
-        for i in range(-(r - 2), r - 1): c.px(cx + i, cy - r + 1)   # sobrancelha erguida
-        if q > 1: c.px(cx - q // 2, cy - q // 2, 255)
+    elif est == 'comer':   # > <  (esquerdo '>', direito '<')
+        k = r - 2
+        for j in range(k + 1):
+            x = cx - k // 2 + j if lado > 0 else cx + k // 2 - j
+            for g in range(grosso):
+                c.px(x, cy - k + j + g); c.px(x, cy + k - j - g)
+    elif est == 'triste':  # T T com lagrima
+        k = r - 2
+        for g in range(grosso):
+            for i in range(-k, k + 1): c.px(cx + i, cy - 2 + g)
+            for j in range(0, k): c.px(cx + g - grosso // 2, cy - 1 + j)
+        tx, ty = cx - lado * 2, cy + r + 2       # gota solta abaixo do olho, para fora
+        c.pts([(tx, ty), (tx - 1, ty + 1), (tx, ty + 1), (tx + 1, ty + 1), (tx - 1, ty + 2), (tx, ty + 2), (tx + 1, ty + 2), (tx, ty + 3)])
+    elif est == 'susto':   # olho grande em anel
+        ri = r - 2.0
+        m = elipse(cx, cy, ri, ri); b = borda(m); c.g[b] = 0
+        c.px(cx, cy); c.px(cx - 1, cy) if r >= 7 else None
+        if r >= 7: c.px(cx, cy - 1); c.px(cx - 1, cy - 1)
 
 def boca(c, cx, y, w, est):
     x0, x1 = cx - w // 2, cx + w // 2
     cur = 2 if w >= 11 else 1
-    def linha(sinal):
-        for x in range(x0, x1 + 1):
-            t = (x - cx) / max(1, w / 2)
-            c.px(x, y + int(round(sinal * cur * (1 - t * t))) * (1 if sinal > 0 else 1))
+    pq = w <= 10
     if est in ('parado', 'ler'):
         for x in range(x0, x1 + 1):
             t = (x - cx) / max(1, w / 2); c.px(x, y + int(round(cur * (1 - t * t))))
         c.px(x0 - 1, y - 1); c.px(x1 + 1, y - 1)
     elif est == 'dormindo':
-        for x in range(cx - w // 4, cx + w // 4 + 1): c.px(x, y + 1)
+        if not pq:
+            for x in range(cx - w // 4, cx + w // 4 + 1): c.px(x, y + 1)
     elif est == 'triste':
         for x in range(x0, x1 + 1):
             t = (x - cx) / max(1, w / 2); c.px(x, y + cur - int(round(cur * (1 - t * t))) + 1)
         c.px(x0 - 1, y + cur + 2); c.px(x1 + 1, y + cur + 2)
-    elif est == 'feliz':   # sorriso aberto em D
-        for k in range(4):
-            for x in range(x0 + k, x1 - k + 1): c.px(x, y + k, 0)
-        for x in range(cx - 2, cx + 3): c.px(x, y + 2, 150)
-    elif est == 'comer':   # boca aberta mastigando
-        rx = max(2, w // 3)
-        m = elipse(cx, y + 2, rx, 3); c.g[m] = 0
-        c.px(cx, y + 3, 150); c.px(cx + 1, y + 3, 150)
-    elif est == 'evoluir':   # "o" de surpresa
-        m = elipse(cx, y + 2, 2.5, 3); c.g[m] = 0
+    elif est == 'feliz':
+        if pq:    # sorriso curvo, 2 de espessura, pontas para cima
+            for x in range(x0, x1 + 1):
+                t = (x - cx) / max(1, w / 2); yy = y + int(round(2 * (1 - t * t)))
+                c.px(x, yy); c.px(x, yy + 1)
+            c.px(x0 - 1, y); c.px(x1 + 1, y)
+        else:     # meia-elipse aberta (D arredondado) com lingua
+            hh = 4 if w < 20 else 5
+            for k in range(hh):
+                hw = int(round((w / 2) * (1 - (k / hh) ** 2) ** .5))
+                for x in range(cx - hw, cx + hw + 1): c.px(x, y + k, 0)
+            for x in range(cx - 2, cx + 3): c.px(x, y + hh - 2, 150)
+    elif est == 'comer':   # boca pequena de mastigacao
+        if pq:
+            for yy, hw in ((y + 1, 1), (y + 2, 2), (y + 3, 1)):
+                for x in range(cx - hw, cx + hw + 1): c.px(x, yy)
+            c.px(cx, y + 2, 150)
+        else:
+            m = elipse(cx, y + 2, 2.5, 2.2); c.g[m] = 0
+            c.px(cx, y + 2, 150); c.px(cx + 1, y + 2, 150)
+    elif est in ('evoluir', 'susto'):   # "o" de susto (anel vazado)
+        rx, ry = (2, 2.5) if pq else (3.5, 4)
+        m = elipse(cx, y + 2, rx, ry); c.g[m] = 255; c.g[borda(m)] = 0
 
 def sobre(c, est, cx, topo, t=0):
     """ZZZ, coracao, estrelas nos cantos de cima (nunca cobrem o rosto)."""
@@ -104,7 +129,7 @@ def sobre(c, est, cx, topo, t=0):
             for i, ch in enumerate(s):
                 if ch == '#': c.px(52 + i, 2 + r)
     elif est == 'evoluir':
-        for sx, sy in [(4, 4), (55, 4), (56, 22)]:
+        for sx, sy in [(4, 4), (55, 4), (57, 13)]:
             c.pts([(sx, sy - 2), (sx, sy - 1), (sx, sy), (sx, sy + 1), (sx, sy + 2), (sx - 2, sy), (sx - 1, sy), (sx + 1, sy), (sx + 2, sy)])
 
 def livro(c, bx, by, aberto=True):
@@ -128,8 +153,8 @@ def f_girino(c, est, dy=0):
     for cx, cy, rx, ry in [(48, 31, 5, 2.5), (40, 30, 7, 3.5)]:
         c.parte(elipse(cx, cy + dy, rx, ry), trama=XADD & (Y > cy + dy))
     c.parte(elipse(21, 28 + dy, 15, 11), trama=XADD & (Y > 33 + dy))
-    disco(c, 15, 23 + dy, 4); olho(c, 15, 23 + dy, 4, est)
-    boca(c, 16, 32 + dy, 8, est)
+    c.g[elipse(15, 23 + dy, 5.5, 5.5)] = 0; c.g[elipse(15, 23 + dy, 4, 4)] = 255; olho(c, 15, 23 + dy, 4, est)   # contorno reforcado (2 px)
+    boca(c, 15, 31 + dy, 10, est)
     return 16 + dy
 
 def f_pernas(c, est, dy=0, liv=False):
@@ -139,8 +164,9 @@ def f_pernas(c, est, dy=0, liv=False):
     c.parte(elipse(22, 27 + dy, 15, 11), trama=XADD & ((Y > 33 + dy) | (X > 31)))
     c.parte(elipse(14, 38 + dy, 5, 3.5), trama=XADD & (X > 14))          # perna dianteira
     for dx in (-2, 1): c.px(11 + dx + 2, 41 + dy)
-    disco(c, 15, 21 + dy, 4); olho(c, 15, 21 + dy, 4, est)
-    boca(c, 16, 31 + dy, 8, est)
+    rr = 6 if est == 'susto' else 5
+    disco(c, 15, 21 + dy, rr); olho(c, 15, 21 + dy, rr, est)
+    boca(c, 21, 30 + dy, 8, est)
     if liv: livro(c, 40, 33 + dy)
     return 14 + dy
 
@@ -152,7 +178,8 @@ def f_sapinho(c, est, dy=0, liv=False):
         c.parte(elipse(cx, 41 + dy, 6, 3.5), trama=XADD & (X > cx))
         for d in (-2, 0, 2): c.px(cx + d, 44 + dy)
     for cx in (15, 33):
-        disco(c, cx, 17 + dy, 5); olho(c, cx, 17 + dy, 5, est, 1 if cx < 24 else -1)
+        rr = 6 if est == 'susto' else 5
+        disco(c, cx, 17 + dy, rr); olho(c, cx, 17 + dy, rr, est, 1 if cx < 24 else -1)
     c.pts([(23, 25 + dy), (26, 25 + dy)])
     boca(c, 24, 29 + dy, 16, est)
     if liv: livro(c, 43, 31 + dy)
@@ -166,7 +193,8 @@ def f_sapo(c, est, dy=0, liv=False):
         c.parte(elipse(cx, 41 + dy, 7, 4), trama=XADD & (X > cx))
         for d in (-3, 0, 3): c.px(cx + d, 44 + dy)
     for cx in (15, 37):
-        disco(c, cx, 12 + dy, 7); olho(c, cx, 12 + dy, 7, est, 1 if cx < 26 else -1)
+        rr = 8 if est == 'susto' else 7
+        disco(c, cx, 12 + dy, rr); olho(c, cx, 12 + dy, rr, est, 1 if cx < 26 else -1)
     c.pts([(24, 24 + dy), (28, 24 + dy)])
     boca(c, 26, 29 + dy, 22, est)
     for px_, py_ in [(10, 28), (12, 28), (11, 29), (41, 28), (43, 28), (42, 29)]: c.px(px_, py_ + dy, 150)
@@ -180,7 +208,7 @@ def quadro(fase, est):
     c = Cv()
     e = 'susto' if est == 'evoluir' else est
     dy = {'feliz': -2 if fase == 'sapo' else -3, 'triste': 1}.get(est, 0)
-    liv = est in ('ler', 'comer')
+    liv = False   # comer e ler: so rosto, sem livro
     f = FN[fase]
     if fase == 'ovos': topo = f(c, e)
     elif fase == 'girino': topo = f(c, e, dy)
