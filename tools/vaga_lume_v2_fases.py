@@ -73,14 +73,16 @@ def olho(c, cx, cy, r, est, lado=1):
             x = cx - k // 2 + j if lado > 0 else cx + k // 2 - j
             for g in range(grosso):
                 c.px(x, cy - k + j + g); c.px(x, cy + k - j - g)
-    elif est == 'triste':                                # T T com sobrancelha inclinada para dentro
-        k = r - 2
-        for g in range(grosso):
-            for i in range(-k, k + 1): c.px(cx + i, cy - 2 + g)
-            for j in range(k + 1): c.px(cx + g - grosso // 2, cy - 1 + j)
-        for i in range(-2, 3):                           # 5 px, ponta de dentro um degrau mais baixa
-            t = (i + 2) / 4 if lado > 0 else 1 - (i + 2) / 4
-            c.px(cx + i, cy - r - 1 + round(t))
+    elif est == 'triste':                                # palpebra inclinada: ponta de dentro alta (sobrancelha triste)
+        for yy in range(cy - r, cy + r + 1):
+            for xx in range(cx - r, cx + r + 1):
+                if (xx - cx) ** 2 + (yy - cy) ** 2 > (r - .5) ** 2: continue
+                t = (xx - (cx - r)) / (2 * r) if lado > 0 else 1 - (xx - (cx - r)) / (2 * r)
+                ly = cy - round(t * (r - 1))
+                if yy < ly: c.px(xx, yy)
+                if ly <= yy < ly + 2: c.px(xx, yy)
+        for j in range(p):
+            for i in range(p): c.px(cx - h + i, cy + 1 + j)
     elif est == 'evoluir':                               # O (susto): anel preto, miolo branco
         ri = r - 1
         c.g[elipse(cx, cy, ri, ri) & ~elipse(cx, cy, ri - 1, ri - 1)] = 0
@@ -142,42 +144,42 @@ def f_ovos(c, est, dy=0):
         c.px(cx - 1, cy, 255)
 
 def f_larva(c, est, dy=0):
-    for x in (20, 28, 36):
-        c.parte(elipse(x, 33 + dy, 2.5, 1.5))                             # patas curtas
-    c.parte(elipse(12, 27 + dy, 5, 4))                                    # lanterna da cauda (clara)
-    c.pts([(3, 23 + dy), (2, 27 + dy), (3, 31 + dy)])                     # brilhos afastados
-    for x in (20, 28, 36):
-        c.parte(elipse(x, 27 + dy, 5, 5), trama=XADD & (Y > 28 + dy))     # segmentos
-    c.parte(elipse(46, 25 + dy, 9, 9), trama=XADD & (Y > 29 + dy))        # cabeca
-    disco(c, 42, 22 + dy, 3); disco(c, 50, 22 + dy, 3)
-    olho(c, 42, 22 + dy, 3, est, 1); olho(c, 50, 22 + dy, 3, est, -1)
-    boca(c, 46, 29 + dy, est)
+    for x in (24, 34, 44):
+        c.parte(elipse(x, 36 + dy, 3.5, 2))                               # patas
+    c.parte(elipse(7, 28 + dy, 6, 5))                                     # lanterna da cauda (clara)
+    c.pts([(1, 23 + dy), (0, 28 + dy), (1, 33 + dy)])                     # brilhos afastados
+    for x in (16, 26, 36):
+        c.parte(elipse(x, 28 + dy, 6.5, 7), trama=XADD & (Y > 30 + dy))   # segmentos
+    c.parte(elipse(47, 25 + dy, 11.5, 11), trama=XADD & (Y > 31 + dy))    # cabeca
+    disco(c, 43, 21 + dy, 4); disco(c, 52, 21 + dy, 4)
+    olho(c, 43, 21 + dy, 4, est, 1); olho(c, 52, 21 + dy, 4, est, -1)
+    boca(c, 47, 29 + dy, est)
 
 def f_pupa(c, est, dy=0):
     # Capsula unica, sem linha de cabeca; faixa de seda em trama no meio; so olhos no topo.
-    c.parte(elipse(30, 27 + dy, 12, 16), trama=XADD & (Y >= 29 + dy) & (Y <= 33 + dy))
-    disco(c, 25, 18 + dy, 3); disco(c, 35, 18 + dy, 3)
-    olho(c, 25, 18 + dy, 3, est, 1); olho(c, 35, 18 + dy, 3, est, -1)
+    c.parte(elipse(30, 24 + dy, 16, 21), trama=XADD & (Y >= 27 + dy) & (Y <= 34 + dy))
+    disco(c, 23, 15 + dy, 5); disco(c, 37, 15 + dy, 5)
+    olho(c, 23, 15 + dy, 5, est, 1); olho(c, 37, 15 + dy, 5, est, -1)
 
 def f_jovem(c, est, dy=0):
-    c.linha(26, 8 + dy, 20, 2 + dy); c.linha(34, 8 + dy, 40, 2 + dy)     # antenas
-    for x in (19, 41):
-        c.parte(elipse(x, 27 + dy, 3, 6))                                 # asas (laterais)
-    c.parte(elipse(30, 30 + dy, 11, 10), trama=XADD & (Y > 31 + dy))     # corpo
-    c.pts([(24, 43 + dy), (30, 44 + dy), (36, 43 + dy)])                 # brilhos
-    c.parte(elipse(30, 15 + dy, 10, 8), trama=XADD & (Y > 19 + dy))      # cabeca
-    disco(c, 26, 12 + dy, 3); disco(c, 34, 12 + dy, 3)
-    olho(c, 26, 12 + dy, 3, est, 1); olho(c, 34, 12 + dy, 3, est, -1)
+    c.linha(25, 6 + dy, 19, 1 + dy); c.linha(35, 6 + dy, 41, 1 + dy)     # antenas
+    for x in (14, 46):
+        c.parte(elipse(x, 30 + dy, 5, 8))                                 # asas (laterais)
+    c.parte(elipse(30, 33 + dy, 14, 11), trama=XADD & (Y > 35 + dy))     # corpo
+    c.pts([(24, 45 + dy), (30, 45 + dy), (36, 45 + dy)])                 # brilhos
+    c.parte(elipse(30, 15 + dy, 13, 10), trama=XADD & (Y > 20 + dy))     # cabeca
+    disco(c, 24, 14 + dy, 5); disco(c, 36, 14 + dy, 5)
+    olho(c, 24, 14 + dy, 5, est, 1); olho(c, 36, 14 + dy, 5, est, -1)
 
 def f_sabio(c, est, dy=0):
-    c.linha(25, 5 + dy, 17, 2 + dy); c.linha(35, 5 + dy, 43, 2 + dy)     # antenas longas
-    c.parte(elipse(16, 28 + dy, 6, 11), trama=XADD & (X > 16) & (Y > 22 + dy))   # asa esquerda
-    c.parte(elipse(44, 28 + dy, 6, 11), trama=XADD & (X < 44) & (Y > 22 + dy))   # asa direita
-    c.parte(elipse(30, 30 + dy, 9, 11), trama=XADD & (Y > 31 + dy))     # corpo
-    c.pts([(23, 43 + dy), (30, 44 + dy), (37, 43 + dy)])                 # brilhos
-    c.parte(elipse(30, 12 + dy, 10, 8), trama=XADD & (Y > 16 + dy))      # cabeca
-    disco(c, 25, 11 + dy, 3); disco(c, 35, 11 + dy, 3)
-    olho(c, 25, 11 + dy, 3, est, 1); olho(c, 35, 11 + dy, 3, est, -1)
+    c.linha(25, 5 + dy, 16, 1 + dy); c.linha(35, 5 + dy, 44, 1 + dy)     # antenas longas
+    c.parte(elipse(12, 29 + dy, 6.5, 12), trama=XADD & (X > 12) & (Y > 23 + dy))   # asa esquerda
+    c.parte(elipse(48, 29 + dy, 6.5, 12), trama=XADD & (X < 48) & (Y > 23 + dy))   # asa direita
+    c.parte(elipse(30, 31 + dy, 11, 12), trama=XADD & (Y > 33 + dy))    # corpo
+    c.pts([(24, 45 + dy), (30, 45 + dy), (36, 45 + dy)])                 # brilhos
+    c.parte(elipse(30, 14 + dy, 13, 10), trama=XADD & (Y > 19 + dy))     # cabeca
+    disco(c, 24, 13 + dy, 5); disco(c, 36, 13 + dy, 5)
+    olho(c, 24, 13 + dy, 5, est, 1); olho(c, 36, 13 + dy, 5, est, -1)
 
 FN = {'ovos': f_ovos, 'larva': f_larva, 'pupa': f_pupa, 'jovem': f_jovem, 'vaga_lume': f_sabio}
 
