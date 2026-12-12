@@ -5,7 +5,7 @@ Status: especificação. Nenhum código de produção.
 ## Integração
 
 - Fase 1 (protótipo pessoal): plugin Lua no KOReader, rodando no Kindle Oasis com jailbreak. Lê progresso e destaques, mostra o pet e envia ao FlipKin pela API de integração (ver `docs/decisoes-api.md`).
-- Fase 2 (futuro): interface própria, fora do KOReader. Só depois da fase 1.
+- Fase 2 (futuro): UI própria do FlipKin, fora do KOReader, com os dados vindos do app (biblioteca, progresso, pet, registros). Só depois da fase 1.
 
 ## Pareamento e sincronização
 
