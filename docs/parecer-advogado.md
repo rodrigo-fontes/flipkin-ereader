@@ -21,3 +21,7 @@ Não tratar como decidido: o parecer é opinião. A decisão de produto é do Ro
 6. Jailbreak: mesma decisão do item 5, uso de P&D sem venda.
 
 Observação: a primeira leitura do advogado (agente) não substitui advogado humano. Itens 1, 5 e 6 seguem a decisão do Rodrigo, e o item 4 precisa de parecer humano antes de qualquer sincronização real.
+
+## Parecer humano (11/12/2026)
+
+- Item 4 (dados de leitura e LGPD): o advogado humano deu ok, segundo o Rodrigo. O texto do parecer não está no repositório.
