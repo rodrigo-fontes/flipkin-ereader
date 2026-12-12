@@ -3,10 +3,10 @@
 Respostas do Rodrigo em 11/12/2026, quando não marcado. O que ainda não foi decidido está marcado como pendente.
 
 1. **Release:** R1, junto com a API com webhook (#1505, movida da R2 para a R1 pelo Rodrigo em 11/12/2026). Registro no `flipkin`: pendente, bloqueado pelo teto de tamanho do `docs/PRODUTO.md` (Issue #1514).
-2. **Diferença por aparelho:** pendente. O Rodrigo pediu uma explicação. Em termos simples: o princípio do FlipKin diz que o app funciona igual em qualquer aparelho, a não ser que o Rodrigo peça o contrário. O eReader teria funções que o app do celular não tem, como o modo offline e a tela própria. A pergunta é se isso é aceito.
+2. **Diferença por aparelho:** resolvida em 11/12/2026. O eReader é específico, então a regra de que o app funciona igual em todo aparelho não se aplica a ele.
 3. **Uso ou venda:** protótipo. Hoje é para uso pessoal, como base para um eReader próprio no futuro. Venda ou distribuição a outras pessoas não está em escopo agora.
 4. **Modo offline:** tudo o que for possível.
-5. **Conflito:** a versão mais recente do registro vale. Interpretação da resposta "o que tiver mais à frente" — o Rodrigo deve confirmar se é isso mesmo.
+5. **Conflito (progresso):** resolvida em 11/12/2026. Vale a página mais avançada, não a data da última atualização. Exemplo: se um aparelho está na página 50 e outro entra depois na página 25, vale a 50. Pendente: confirmar se a mesma regra vale para notas e citações.
 6. **Pet e polvo:** sim, se for possível no aparelho.
 7. **Conta:** código de pareamento.
 8. **Custo:** sugestão, ainda não decidida. Proposta: enviar os dados em lotes, ao conectar e no máximo a cada 15 minutos; enviar só o que mudou; não sincronizar capas nem imagens; e um limite diário de envio por aparelho, a definir com o `comercial`.
