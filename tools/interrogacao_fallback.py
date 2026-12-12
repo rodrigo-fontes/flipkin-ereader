@@ -1,15 +1,14 @@
-# Arte de fallback do pet: um "?" em pixel puro, no mesmo padrão do sapo v2 (grade 60 x 46, 10 px por ponto).
-# Usada quando a tela de descanso não tem desenho para a espécie/fase (estilo silhueta desconhecida).
+# Arte de fallback do pet: um "?" e o nome "Mistério", em pixel puro, fundo branco, sem círculo.
+# Grade 60 x 46, 10 px por ponto, como o sapo v2. Usada quando a espécie ou fase não tem desenho.
 # Uso: python3 tools/interrogacao_fallback.py [arquivo_saida]   (padrão: assets/tela-descanso/pets/interrogacao.png)
 import os, sys
 import numpy as np
 from PIL import Image
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sapo_v2_fases import Cv, XADD, GW, GH, Y, X, elipse, para_imagem
+GW, GH, D = 60, 46, 10
 
-# "?" em 5 x 7 pontos, escala 2
-GLIFO = [
+# "?" em 5 x 7 pontos
+INTERROGACAO = [
     ".###.",
     "#...#",
     "....#",
@@ -18,24 +17,56 @@ GLIFO = [
     ".....",
     "..#..",
 ]
-ESCALA = 2
+ESCALA_INTERROG = 3
+
+# Fonte pixel para "Mistério" (7 linhas; x-height nas linhas 2 a 6)
+FONTE = {
+    "M": ["#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"],
+    "i": ["#", ".", "#", "#", "#", "#", "#"],
+    "s": ["....", "....", ".##.", "#...", ".##.", "...#", "##.."],
+    "t": [".#.", ".#.", "###", ".#.", ".#.", ".#.", "..#"],
+    "é": ["....", "....", ".##.", "#..#", "####", "#...", ".##."],
+    "r": ["...", "...", "##.", "#.#", "#..", "#..", "#.."],
+    "o": ["....", "....", ".##.", "#..#", "#..#", "#..#", ".##."],
+}
+NOME = "Mistério"
+ESPACO = 2  # pontos entre letras
+
+
+def desenha_texto(g, texto, x0, y0):
+    x = x0
+    for letra in texto:
+        glifo = FONTE[letra]
+        largura = max(len(linha) for linha in glifo)
+        for j, linha in enumerate(glifo):
+            for i, ch in enumerate(linha):
+                if ch == "#":
+                    g[y0 + j, x + i] = 0
+        x += largura + ESPACO
 
 
 def quadro():
-    c = Cv()
-    # silhueta arredondada, com trama xadrez e contorno contínuo
-    corpo = elipse(30, 23, 21, 18)
-    c.parte(corpo, trama=XADD)
-    # "?" centralizado na silhueta, em preto, com traço de 2 pontos
-    gw, gh = len(GLIFO[0]) * ESCALA, len(GLIFO) * ESCALA
-    x0, y0 = 30 - gw // 2, 23 - gh // 2
-    for j, linha in enumerate(GLIFO):
+    g = np.full((GH, GW), 255, np.uint8)  # fundo branco
+
+    # "?" centralizado no topo
+    gw = len(INTERROGACAO[0]) * ESCALA_INTERROG
+    gh = len(INTERROGACAO) * ESCALA_INTERROG
+    x0 = (GW - gw) // 2
+    y0 = 6
+    for j, linha in enumerate(INTERROGACAO):
         for i, ch in enumerate(linha):
             if ch == "#":
-                for dy in range(ESCALA):
-                    for dx in range(ESCALA):
-                        c.px(x0 + i * ESCALA + dx, y0 + j * ESCALA + dy, 0)
-    return c.g
+                g[y0 + j * ESCALA_INTERROG:y0 + (j + 1) * ESCALA_INTERROG,
+                  x0 + i * ESCALA_INTERROG:x0 + (i + 1) * ESCALA_INTERROG] = 0
+
+    # nome centralizado embaixo
+    largura_nome = sum(max(len(l) for l in FONTE[c]) for c in NOME) + ESPACO * (len(NOME) - 1)
+    desenha_texto(g, NOME, (GW - largura_nome) // 2, 33)
+    return g
+
+
+def para_imagem(g):
+    return Image.fromarray(g).resize((GW * D, GH * D), Image.NEAREST)
 
 
 def main():
