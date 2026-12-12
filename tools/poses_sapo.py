@@ -42,23 +42,72 @@ def oculos(c):
 
 def boca_sorriso(c): c.parte('boca', 11, c.arco([38, 56, 62, 74], 15, 165, 3), 0, sombra=False)
 
+def estagio_ovos(c):
+    c.parte('agua', 0, c.ret(8, 84, 92, 90, 3), 2, sombra=False, contorno=False)
+    for (x, y) in ((30, 66), (54, 60), (72, 72)):
+        c.parte('ovo', 3, c.elipse(x, y, 13, 16), 6)
+        c.parte('ovo', 4, c.elipse(x - 4, y - 6, 3, 4), 6, sombra=False)
+        c.parte('ovo', 5, c.arco([x - 11, y - 14, x + 11, y + 14], 200, 300, 2), 0, sombra=False)
+
+def estagio_girino(c):
+    c.parte('cauda', 1, c.poli([(44, 52), (90, 34), (94, 46), (50, 64)]), 4)
+    c.parte('cauda', 2, c.linha([(46, 54), (88, 40)], 1), 2, sombra=False)
+    c.parte('corpo', 3, c.elipse(38, 52, 17, 15), 3)
+    c.parte('papo', 4, c.elipse(32, 56, 8, 6), 5, sombra=False)
+    for x in (30, 44):
+        c.parte('olhos', 5, c.elipse(x, 44, 5, 5), 6)
+        c.parte('olhos', 6, c.elipse(x + 1, 45, 2.5, 2.5), 0, sombra=False)
+    c.parte('boca', 7, c.arco([28, 56, 36, 60], 20, 160, 2), 0, sombra=False)
+
+def estagio_pernas(c):
+    c.parte('cauda', 1, c.poli([(48, 56), (84, 50), (86, 58), (52, 66)]), 4)
+    c.parte('corpo', 3, c.elipse(40, 54, 15, 13), 3)
+    for x in (30, 50):
+        c.parte('perna', 2, c.ret(x - 3, 62, x + 3, 76, 3), 3)
+        c.parte('perna', 2, c.elipse(x, 78, 6, 3), 3)
+    c.parte('papo', 4, c.elipse(34, 58, 7, 5), 5, sombra=False)
+    for x in (32, 46):
+        c.parte('olhos', 5, c.elipse(x, 46, 6, 6), 6)
+        c.parte('olhos', 6, c.elipse(x + 1, 47, 3, 3), 0, sombra=False)
+    c.parte('boca', 7, c.arco([30, 58, 40, 62], 20, 160, 2), 0, sombra=False)
+
+def estagio_sapinho(c):
+    c.parte('pes', 1, c.elipse(28, 80, 10, 6), 3); c.parte('pes', 1, c.elipse(72, 80, 10, 6), 3)
+    corpo = c.elipse(50, 62, 24, 17)
+    c.parte('corpo', 3, corpo, 3, tex=lambda x, y: np.where((x > 60) & ((x + y) % 2 == 0), -1, 0))
+    c.parte('papo', 4, c.elipse(50, 68, 12, 9), 5, sombra=False, dentro=corpo)
+    for x in (30, 70): c.parte('bracos', 2, c.elipse(x, 72, 4, 3), 3)
+    for x in (36, 64):
+        c.parte('olhos', 5, c.elipse(x, 46, 9, 9), 5)
+        c.parte('olhos', 6, c.elipse(x + 1, 47, 5, 5), 0)
+        c.parte('olhos', 7, c.elipse(x - 1, 44, 1.6, 1.6), 6, sombra=False)
+    c.parte('boca', 8, c.arco([42, 66, 58, 72], 20, 160, 2), 0, sombra=False)
+
 def pose(nome):
     c = Esc(K)
+    if nome == 'ovos': estagio_ovos(c); return c
+    if nome == 'girino': estagio_girino(c); return c
+    if nome == 'pernas': estagio_pernas(c); return c
+    if nome == 'sapinho': estagio_sapinho(c); return c
     if nome == 'parado':
         corpo_base(c); olhos_abertos(c); oculos(c); boca_sorriso(c)
     elif nome == 'dormindo':
-        corpo_base(c); oculos(c)
-        for x in (33, 67): c.parte('olhos', 7, c.arco([x - 9, 28, x + 9, 36], 200, 340, 2), 0, sombra=False)
+        corpo_base(c)
+        for x in (33, 67): c.parte('olhos', 7, c.arco([x - 8, 26, x + 8, 36], 200, 340, 2), 0, sombra=False)
         c.parte('boca', 11, c.arco([44, 64, 56, 70], 20, 160, 2), 0, sombra=False)
-        c.parte('cobertor', 12, c.poli([(16, 74), (30, 66), (70, 66), (84, 74), (84, 88), (16, 88)]), 5)
-        c.parte('cobertor', 13, c.linha([(24, 76), (76, 76)], 1), 3, sombra=False)
+        cob = c.elipse(50, 84, 40, 16)
+        c.parte('cobertor', 12, cob, 5)
+        c.parte('cobertor', 13, c.linha([(14, 78), (86, 78)], 1), 3, sombra=False)
+        for x in (26, 40, 54, 68): c.parte('cobertor', 13, c.ret(x, 84, x + 2, 86), 3, sombra=False)
+        c.parte('cobertor', 14, c.arco([28, 68, 72, 90], 200, 340, 2), 3, sombra=False)
     elif nome == 'comer':
         corpo_base(c); olhos_abertos(c, pupila=(-1, -1)); oculos(c)
         c.parte('boca', 11, c.elipse(50, 66, 9, 6), 0, sombra=False)
         c.parte('lingua', 12, c.elipse(50, 70, 5, 2.5), 5, sombra=False)
-        c.parte('torta', 13, c.elipse(84, 78, 11, 6), 6)
-        c.parte('torta', 14, c.elipse(84, 77, 7, 3), 4, sombra=False)
-        c.parte('torta', 14, c.linha([(78, 76), (90, 76)], 1), 2, sombra=False)
+        c.parte('torta', 13, c.elipse(82, 80, 15, 9), 6)
+        c.parte('torta', 14, c.elipse(82, 78, 11, 5), 4, sombra=False)
+        for x in (74, 82, 90): c.parte('torta', 14, c.linha([(x, 74), (x - 3, 82)], 1), 1, sombra=False)
+        c.parte('torta', 15, c.arco([66, 70, 98, 90], 200, 340, 2), 0, sombra=False)
     elif nome == 'ler':
         corpo_base(c)
         olhos_abertos(c, pupila=(0, 3)); oculos(c)
@@ -82,7 +131,9 @@ def pose(nome):
             c.parte('olhos', 7, c.elipse(x, 30, 13, 13), 5)
             c.parte('olhos', 8, c.elipse(x, 34, 7, 7), 0)
             c.parte('olhos', 9, c.elipse(x - 2, 31, 2.5, 2.5), 6, sombra=False)
-            c.parte('olhos', 10, c.poli([(x - 14, 20), (x + 14, 20), (x + 14, 24), (x - 14, 28)]), 0, sombra=False)
+            olho = c.elipse(x, 30, 13, 13)
+            c.parte('olhos', 10, c.poli([(x - 14, 14), (x + 14, 14), (x + 14, 31), (x - 14, 27)]), 3, sombra=False, dentro=olho)
+            c.parte('olhos', 11, c.linha([(x - 13, 27), (x + 13, 31)], 1), 0, sombra=False)
         oculos(c)
         c.parte('boca', 11, c.arco([40, 70, 60, 84], 200, 340, 3), 0, sombra=False)
         c.parte('lagrima', 12, c.elipse(22, 42, 3, 4), 6)
@@ -95,7 +146,12 @@ def pose(nome):
             c.parte('estrela', 20, c.ret(x - 4, y - 1, x + 4, y + 1), 6, sombra=False)
     return c
 
+NOME_FASE = {'ovos': 'OVOS', 'girino': 'GIRINO', 'pernas': 'GIRINO COM PERNAS', 'sapinho': 'SAPINHO'}
 LEGENDAS = {
+    'ovos': ('AINDA ESTOU NO OVO.', 'SOLTE O LIVRO AQUI.'),
+    'girino': ('SOU UM GIRINO!', 'LEIO DEVAGAR, NADANDO.'),
+    'pernas': ('JÁ TENHO PERNAS!', 'QUASE SAINDO DA ÁGUA.'),
+    'sapinho': ('SAPINHO NOVO.', 'PRÓXIMA PÁGINA?'),
     'parado': ('LENDO HÁ 9 DIAS.', 'SÓ MAIS UMA PÁGINA.'),
     'dormindo': ('ZZZ... SÓ MAIS UMA', 'PÁGINA E EU ACORDO.'),
     'comer': ('HORA DO LANCHE!', 'DEPOIS EU LEIO.'),
@@ -139,7 +195,7 @@ def tela(nome, saida):
     pw = pix.shape[0] * 3; PET_Y = 500
     img.paste(Image.fromarray(pix).resize((pw, pw), Image.NEAREST), ((W_ - pw) // 2, PET_Y),
               Image.fromarray((mask * 255).astype(np.uint8)).resize((pw, pw), Image.NEAREST))
-    centro(W_ / 2, PET_Y + pw + 14, 'SAPO LEITOR', SILK7(34), 6)
+    centro(W_ / 2, PET_Y + pw + 14, NOME_FASE.get(nome, 'SAPO LEITOR'), SILK7(34), 6)
     caixa(64, 1110, W_ - 64, 1222, u=10, so=12)
     d.text((100, 1126), 'NOITES BRANCAS', font=RUSSO(44), fill=0)
     for i in range(16):
