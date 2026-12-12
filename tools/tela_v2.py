@@ -59,7 +59,17 @@ def pixel_art(x, y, grade, esc, cheio):
 lg = Image.open(LOGO).convert('RGBA'); lg = lg.crop(lg.getbbox())
 lw_ = 360; lh_ = int(lg.height * lw_ / lg.width); lg = lg.resize((lw_, lh_), Image.LANCZOS)
 img.paste(lg.convert('L'), (64, 70), lg.split()[3])
-d.text((W_ - 64, 96), '11/12/2026', font=SILK7(28), fill=0, anchor='ra')
+def icone_sincronizar(x, y, t=40):
+    # duas setas girando em círculo, em pixel grosso
+    box = [x, y, x + t, y + t]
+    d.arc(box, 200, 330, fill=0, width=6); d.arc(box, 20, 150, fill=0, width=6)
+    # pontas de seta
+    d.polygon([(x + t * 0.78, y + t * 0.02), (x + t * 0.98, y + t * 0.32), (x + t * 0.58, y + t * 0.36)], fill=0)
+    d.polygon([(x + t * 0.22, y + t * 0.98), (x + t * 0.02, y + t * 0.68), (x + t * 0.42, y + t * 0.64)], fill=0)
+txt = 'SINCRONIZADO EM 11/12/2026'
+tw = d.textlength(txt, font=SILK7(26))
+d.text((W_ - 64, 100), txt, font=SILK7(26), fill=0, anchor='ra')
+icone_sincronizar(W_ - 64 - tw - 56, 90)
 d.rectangle([64, 190, W_ - 64, 200], fill=0)
 for i, tom in enumerate([0, 90, 170, 255]):
     d.rectangle([64 + i * 300, 190, 64 + i * 300 + 60, 200], fill=tom)
@@ -99,6 +109,4 @@ for i in range(5):
 d.text((xs[2][0] + 30, 1436), 'BEM', font=SILK7(30), fill=0)
 
 # rodapé
-centro(W_ / 2, 1550, 'Última sincronização: 11/12/2026', INTER(32))
-centro(W_ / 2, 1600, 'FLIPKIN · EXEMPLO', SILK4(28), 6)
 img.save(sys.argv[1]); print(img.size)
