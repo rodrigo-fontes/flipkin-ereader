@@ -93,7 +93,7 @@ def f_medusa(c, est, dy=0):
            (cx - 1, base - 14), (cx + 1, base - 14), (cx, base - 13)])   # losango 5x5 vazado
     for sx in (-1, 1):
         c.pts([(cx + sx * 15 - 1 + i, base - 6 + j) for i in (0, 1) for j in (0, 1)])
-    rosto(c, est, cx, base - 14, 10 if est == 'susto' else 9, 5, base - 7, 8)
+    rosto(c, est, cx, base - (13 if est == 'susto' else 14), 9, 5, base - 7, 8)
     return base - ry
 
 FN = {'planula': f_planula, 'polipo': f_polipo, 'efira': f_efira, 'jovem': f_jovem, 'medusa': f_medusa}
