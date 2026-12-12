@@ -1,8 +1,8 @@
 {
-  "_nota": "Releases dos pets. R0 = beta (arte aprovada pelo Rodrigo). R1 = depois do beta, ainda sem arte aprovada. Espécie sem arte no aparelho usa o fallback.",
+  "_nota": "Releases dos pets, em sequência: R0 = beta fechado (arte aprovada pelo Rodrigo); R1 = beta aberto (arte ainda pendente); R2 e seguintes = a definir. Espécie sem arte no aparelho usa o fallback.",
   "fallback": "interrogacao.png",
   "R0": {
-    "descricao": "Beta: pets aprovados (pixel puro, padrão do sapo v2)",
+    "descricao": "Beta fechado: pets aprovados (pixel puro, padrão do sapo v2)",
     "especies": [
       "sapo",
       "joaninha",
@@ -15,7 +15,7 @@
     ]
   },
   "R1": {
-    "descricao": "Depois do beta: arte pendente",
+    "descricao": "Beta aberto: arte pendente",
     "especies": [
       "abelha",
       "formiga",
