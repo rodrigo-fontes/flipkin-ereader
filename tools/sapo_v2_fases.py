@@ -71,8 +71,9 @@ def olho(c, cx, cy, r, est, lado=1):
         for g in range(grosso):
             for i in range(-k, k + 1): c.px(cx + i, cy - 2 + g)
             for j in range(0, k): c.px(cx + g - grosso // 2, cy - 1 + j)
-        tx, ty = cx - lado * 2, cy + r + 2       # gota solta abaixo do olho, para fora
-        c.pts([(tx, ty), (tx - 1, ty + 1), (tx, ty + 1), (tx + 1, ty + 1), (tx - 1, ty + 2), (tx, ty + 2), (tx + 1, ty + 2), (tx, ty + 3)])
+        tx, ty = cx - lado, cy + r + 2           # gota vertical 1-2-3 com brilho, abaixo do olho, longe do contorno
+        c.pts([(tx, ty), (tx - 1, ty + 1), (tx, ty + 1)] + [(tx + i, ty + j) for j in (2, 3) for i in (-1, 0, 1)])
+        c.px(tx - 1, ty + 2, 255)                # brilho
     elif est == 'susto':   # olho grande em anel
         ri = r - 2.0
         m = elipse(cx, cy, ri, ri); b = borda(m); c.g[b] = 0
@@ -107,16 +108,18 @@ def boca(c, cx, y, w, est):
                 for x in range(cx - hw, cx + hw + 1): c.px(x, y + k, 0)
             for x in range(cx - 2, cx + 3): c.px(x, y + hh - 2, 150)
     elif est == 'comer':   # boca pequena de mastigacao
-        if pq:
-            for yy, hw in ((y + 1, 1), (y + 2, 2), (y + 3, 1)):
-                for x in range(cx - hw, cx + hw + 1): c.px(x, yy)
-            c.px(cx, y + 2, 150)
-        else:
-            m = elipse(cx, y + 2, 2.5, 2.2); c.g[m] = 0
-            c.px(cx, y + 2, 150); c.px(cx + 1, y + 2, 150)
+        if pq:    # anel vazado 4 x 4
+            for j, row in enumerate(['.##.', '#..#', '#..#', '.##.']):
+                for i, ch in enumerate(row): c.px(cx - 2 + i, y - 1 + j, 0 if ch == '#' else 255)
+        else:     # anel maior, acima da trama
+            ry = 3 if w < 20 else 3.5
+            m = elipse(cx, y + 1, 3.5 if w < 20 else 4.5, ry); c.g[m] = 255; c.g[borda(m)] = 0
     elif est in ('evoluir', 'susto'):   # "o" de susto (anel vazado)
-        rx, ry = (2, 2.5) if pq else (3.5, 4)
-        m = elipse(cx, y + 2, rx, ry); c.g[m] = 255; c.g[borda(m)] = 0
+        if pq:    # "o" limpo 4 x 5
+            for j, row in enumerate(['.##.', '#..#', '#..#', '#..#', '.##.']):
+                for i, ch in enumerate(row): c.px(cx - 2 + i, y - 2 + j, 0 if ch == '#' else 255)
+        else:
+            m = elipse(cx, y + 2, 3.5, 4); c.g[m] = 255; c.g[borda(m)] = 0
 
 def sobre(c, est, cx, topo, t=0):
     """ZZZ, coracao, estrelas nos cantos de cima (nunca cobrem o rosto)."""
@@ -154,7 +157,7 @@ def f_girino(c, est, dy=0):
         c.parte(elipse(cx, cy + dy, rx, ry), trama=XADD & (Y > cy + dy))
     c.parte(elipse(21, 28 + dy, 15, 11), trama=XADD & (Y > 33 + dy))
     c.g[elipse(15, 23 + dy, 5.5, 5.5)] = 0; c.g[elipse(15, 23 + dy, 4, 4)] = 255; olho(c, 15, 23 + dy, 4, est)   # contorno reforcado (2 px)
-    boca(c, 15, 31 + dy, 10, est)
+    boca(c, 15, 30 + dy, 7, est)
     return 16 + dy
 
 def f_pernas(c, est, dy=0, liv=False):
@@ -166,7 +169,7 @@ def f_pernas(c, est, dy=0, liv=False):
     for dx in (-2, 1): c.px(11 + dx + 2, 41 + dy)
     rr = 6 if est == 'susto' else 5
     disco(c, 15, 21 + dy, rr); olho(c, 15, 21 + dy, rr, est)
-    boca(c, 21, 30 + dy, 8, est)
+    boca(c, 21, 30 + dy - (1 if est == 'triste' else 0), 8, est)
     if liv: livro(c, 40, 33 + dy)
     return 14 + dy
 
