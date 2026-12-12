@@ -107,11 +107,11 @@ def corpo_joaninha(c, est, dy, esc, pintas):
         for dyl in ([-10, -1, 8] if esc == 1 else [-5, 4]):
             perna(c, cx, by, rx, ry, dyl, sd)
     # corpo: elitras com trama inteira (adulta) ou so sombra (jovem)
-    spots = [(-12, -3, 3), (-15, 6, 2.5), (-7, 7, 2.5), (12, -3, 3), (15, 6, 2.5), (7, 7, 2.5), (0, -1, 2)]
+    spots = [(-12, -3, 3), (-15, 6, 2.5), (-7, 7, 2.5), (12, -3, 3), (15, 6, 2.5), (7, 7, 2.5), (0, -1, 3)]
     if pintas:
         tr = XADD & (Y > by - 12)
         for sx, sy, r in spots: tr = tr & ~elipse(cx + sx, by + sy, r + 1.6, r + 1.6)   # halo de 1 ponto
-        brilho = [(-18, -5), (-17, -6), (-16, -7), (-15, -7), (-14, -7)]
+        brilho = []   # sem brilho: nao ficou legivel ao lado das pintas; fica so o realce do contorno
         bm = np.zeros_like(tr)
         for sd in (-1, 1):
             for bx, byy in brilho: pass
@@ -126,12 +126,13 @@ def corpo_joaninha(c, est, dy, esc, pintas):
                     for ddx in (-1, 0, 1):
                         yy, xx = by + byy + ddy, cx + sd * bx + ddx
                         if c.g[yy, xx] == 255 and elipse(cx, by, rx - 1, ry - 1)[yy, xx]: c.g[yy, xx] = 150
-            for bx, byy in brilho: c.g[by + byy, cx + sd * bx] = 255
+            for bx, byy in brilho:
+                c.g[by + byy, cx + sd * bx] = 255; c.g[by + byy + 1, cx + sd * bx] = 255   # 2 pontos de espessura
     for y in range(hy + 5, int(by + ry) - 1): c.px(cx, y)       # divisao das elitras
     c.px(cx, int(by + ry) - 1, 0)
     if pintas:
         for sx, sy, r in spots[:6]: mancha(c, cx + sx, by + sy, r)
-        mancha(c, cx, by - 1, 2)
+        mancha(c, cx, by - 1, 3)
     # cabeca por cima
     c.parte(elipse(cx, hy, hrx, hry), trama=XADD & (Y > hy + hry - 3))
     antenas(c, cx, int(hy - hry + 1), 4 if esc == 1 else 3, 0)
