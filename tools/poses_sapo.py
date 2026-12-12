@@ -89,71 +89,38 @@ def pose(nome):
     if nome == 'girino': estagio_girino(c); return c
     if nome == 'pernas': estagio_pernas(c); return c
     if nome == 'sapinho': estagio_sapinho(c); return c
-    if nome == 'parado':
-        corpo_base(c); olhos_abertos(c); oculos(c); boca_sorriso(c)
-    elif nome == 'dormindo':
-        corpo_base(c)
-        for x in (33, 67): c.parte('olhos', 7, c.arco([x - 8, 26, x + 8, 36], 200, 340, 2), 0, sombra=False)
+    # estados do app (só o rosto, mesmo desenho de carinha() do motor)
+    corpo_base(c)
+    if nome == 'parado':                      # olhos abertos, sorriso
+        olhos_abertos(c); oculos(c); boca_sorriso(c)
+    elif nome == 'dormindo':                  # olhos fechados
+        for x in (33, 67): c.parte('olhos', 7, c.arco([x - 8, 34, x + 8, 44], 200, 340, 2), 0, sombra=False)
         c.parte('boca', 11, c.arco([44, 64, 56, 70], 20, 160, 2), 0, sombra=False)
-        cob = c.elipse(50, 84, 40, 16)
-        c.parte('cobertor', 12, cob, 5)
-        c.parte('cobertor', 13, c.linha([(14, 78), (86, 78)], 1), 3, sombra=False)
-        for x in (26, 40, 54, 68): c.parte('cobertor', 13, c.ret(x, 84, x + 2, 86), 3, sombra=False)
-        c.parte('cobertor', 14, c.arco([28, 68, 72, 90], 200, 340, 2), 3, sombra=False)
-    elif nome == 'comer':
-        # caça: sapo com a língua saindo para pegar uma mosca
-        corpo_base(c)
-        olhos_abertos(c, pupila=(2, -2)); oculos(c)
-        # boca aberta para o lado de onde sai a língua
-        c.parte('boca', 11, c.elipse(60, 66, 7, 4), 0, sombra=False)
-        # língua fina e esticada até a mosca, com ponta grossa que a captura
-        c.parte('lingua', 12, c.poli([(58, 65), (60, 67), (88, 40), (90, 38), (88, 36), (56, 63)]), 5)
-        c.parte('lingua', 13, c.linha([(60, 66), (87, 40)], 1), 3, sombra=False)
-        c.parte('lingua', 13, c.elipse(90, 38, 2.5, 2.5), 4)
-        # mosca mais alta, com corpo escuro e asas claras
-        c.parte('mosca', 14, c.elipse(94, 32, 3, 2.5), 0, sombra=False)
-        c.parte('mosca', 14, c.elipse(91, 28, 2.5, 3), 6)
-        c.parte('mosca', 14, c.elipse(97, 28, 2.5, 3), 6)
-        # linhas de movimento
-        for (x0, y0, x1, y1) in ((100, 22, 104, 18), (102, 30, 106, 30), (98, 40, 102, 44)):
-            c.parte('movimento', 15, c.linha([(x0, y0), (x1, y1)], 1), 0, sombra=False)
-
-    elif nome == 'ler':
-        corpo_base(c)
-        olhos_abertos(c, pupila=(0, 3)); oculos(c)
-        c.parte('livro', 15, c.poli([(24, 58), (50, 52), (50, 84), (24, 88)]), 6)
-        c.parte('livro', 15, c.poli([(50, 52), (76, 58), (76, 88), (50, 84)]), 5)
-        for y in (62, 68, 74):
-            c.parte('livro', 16, c.linha([(29, y), (45, y - 1)], 1), 2, sombra=False)
-            c.parte('livro', 16, c.linha([(55, y - 1), (71, y)], 1), 2, sombra=False)
-        c.parte('boca', 11, c.arco([44, 50, 56, 58], 20, 160, 2), 0, sombra=False)
-    elif nome == 'feliz':
-        corpo_base(c, bracos_y=48)
-        for x in (33, 67): c.parte('olhos', 7, c.arco([x - 9, 24, x + 9, 36], 180, 360, 3), 0, sombra=False)
-        oculos(c)
-        c.parte('boca', 11, c.arco([34, 56, 66, 78], 10, 170, 4), 0, sombra=False)
-        for (x, y) in ((8, 14), (92, 16), (50, 4)):
-            c.parte('estrela', 20, c.ret(x - 1, y - 4, x + 1, y + 4), 6, sombra=False)
-            c.parte('estrela', 20, c.ret(x - 4, y - 1, x + 4, y + 1), 6, sombra=False)
-    elif nome == 'triste':
-        corpo_base(c)
+    elif nome == 'comer':                     # carinha maior (olhos grandes), boca aberta
+        for x in (33, 67):
+            c.parte('olhos', 7, c.elipse(x, 30, 15, 15), 5)
+            c.parte('olhos', 8, c.elipse(x, 31, 7, 7), 0)
+        c.parte('boca', 11, c.elipse(50, 66, 7, 4), 0, sombra=False)
+    elif nome == 'ler':                       # olhos olhando para baixo
         for x in (33, 67):
             c.parte('olhos', 7, c.elipse(x, 30, 13, 13), 5)
-            c.parte('olhos', 8, c.elipse(x, 34, 7, 7), 0)
-            c.parte('olhos', 9, c.elipse(x - 2, 31, 2.5, 2.5), 6, sombra=False)
-            olho = c.elipse(x, 30, 13, 13)
-            c.parte('olhos', 10, c.poli([(x - 14, 14), (x + 14, 14), (x + 14, 31), (x - 14, 27)]), 3, sombra=False, dentro=olho)
-            c.parte('olhos', 11, c.linha([(x - 13, 27), (x + 13, 31)], 1), 0, sombra=False)
+            c.parte('olhos', 8, c.elipse(x, 36, 6, 6), 0)
         oculos(c)
-        c.parte('boca', 11, c.arco([40, 70, 60, 84], 200, 340, 3), 0, sombra=False)
-        c.parte('lagrima', 12, c.elipse(22, 42, 3, 4), 6)
-    elif nome == 'evoluir':
-        corpo_base(c)
-        for x in (33, 67): c.parte('olhos', 7, c.elipse(x, 30, 16, 16), 5); c.parte('olhos', 8, c.elipse(x + 1, 31, 9, 9), 0); c.parte('olhos', 9, c.elipse(x - 2, 27, 3.5, 3.5), 6, sombra=False)
-        oculos(c); boca_sorriso(c)
-        for (x, y) in ((6, 40), (94, 40), (50, 2), (14, 8), (86, 8)):
-            c.parte('estrela', 20, c.ret(x - 1, y - 4, x + 1, y + 4), 6, sombra=False)
-            c.parte('estrela', 20, c.ret(x - 4, y - 1, x + 4, y + 1), 6, sombra=False)
+        c.parte('boca', 11, c.arco([44, 60, 56, 66], 20, 160, 2), 0, sombra=False)
+    elif nome == 'feliz':                     # ^ ^
+        for x in (33, 67): c.parte('olhos', 7, c.arco([x - 9, 32, x + 9, 46], 180, 360, 3), 0, sombra=False)
+        boca_sorriso(c)
+    elif nome == 'triste':                    # T T com lágrima
+        for x in (33, 67):
+            c.parte('olhos', 7, c.linha([(x - 9, 34), (x + 9, 34)], 3), 0, sombra=False)
+            c.parte('olhos', 7, c.linha([(x, 34), (x, 46)], 3), 0, sombra=False)
+        c.parte('boca', 11, c.arco([40, 70, 60, 82], 200, 340, 3), 0, sombra=False)
+        c.parte('lagrima', 12, c.elipse(24, 44, 2.5, 3.5), 6)
+    elif nome == 'evoluir':                   # susto (olhos redondos) e depois feliz
+        for x in (33, 67):
+            c.parte('olhos', 7, c.elipse(x, 30, 12, 12), 5)
+            c.parte('olhos', 8, c.elipse(x, 30, 4, 4), 0)
+        c.parte('boca', 11, c.elipse(50, 66, 4, 3), 0, sombra=False)
     return c
 
 NOME_FASE = {'ovos': 'OVOS', 'girino': 'GIRINO', 'pernas': 'GIRINO COM PERNAS', 'sapinho': 'SAPINHO'}
