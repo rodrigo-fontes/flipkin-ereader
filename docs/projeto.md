@@ -37,3 +37,11 @@ Fora da fase 1: capas, imagens, livros e qualquer venda ou distribuição do apa
 - `advogado`: licença do plugin (GPL do silverfish e AGPL do KOReader), termos do bookorbit, destaques de terceiros, dados de leitura.
 - `comercial`: concorrência com BookBrood e silverfish; revisão do limite de 2 MB e 1000 registros.
 - Confirmar no aparelho a resolução e a possibilidade de substituir a tela inicial.
+
+## Instalação em aparelho próprio
+
+- Não usa Actions. O plugin e os arquivos vão direto para o Kindle, pela máquina do Rodrigo, por USB.
+- Só a pasta de plugins do KOReader recebe arquivos. A partição do sistema não é tocada.
+- Passo obrigatório antes de qualquer cópia: backup completo da pasta do KOReader.
+- Depois da cópia: reiniciar o KOReader e testar o plugin.
+- Quem copia é o Rodrigo, ou o Claude com o desktop conectado, sempre com aprovação do Rodrigo em cada cópia.
