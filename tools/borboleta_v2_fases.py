@@ -16,8 +16,11 @@ def rosto(c, est, cx, ey, ex, er, my, mw, boca_on=True, gdx=0):
     rr = er + (1 if est == 'susto' else 0)
     for s in (-1, 1):
         disco(c, cx + s * ex, ey, rr)
-        olho(c, cx + s * ex, ey, rr, est, -s, 0, gdx, 0)
-    if boca_on: boca(c, cx, my - (1 if est == 'triste' else 0), mw, est, curta=True)
+        olho(c, cx + s * ex, ey, rr, est, -s, 0, gdx, -100 if est == 'triste' else 0)
+        if est == 'triste':   # gota de 3 pontos, longe do contorno, com branco em volta
+            gx, gy = cx + s * ex, ey + rr + 2
+            c.pts([(gx, gy), (gx - 1, gy + 1), (gx, gy + 1)])
+    if boca_on: boca(c, cx, my + (1 if est == 'triste' else 0), mw, est, curta=True)
 
 def linha(c, x0, y0, x1, y1):
     n = max(abs(x1 - x0), abs(y1 - y0))
@@ -32,11 +35,14 @@ def antenas(c, cx, y, dx, h, ponta=True):
                 for j in (0, 1): c.px(cx + s * (dx + 3) - i + (1 if s > 0 else 0), y - h - 1 + j - 1 + 1)
 
 def f_ovo(c, est, dy=0):
-    c.parte(elipse(30, 42, 25, 3), trama=XADD & (X > 30))        # folha
-    for cx, cy in ((19, 33), (41, 33), (30, 26)):
-        c.parte(elipse(cx, cy, 9, 11), trama=XADD & ((X > cx + 3) | (Y > cy + 6)))
-        c.pts([(cx - 4, cy - 5), (cx - 4, cy - 4), (cx - 3, cy - 6)], 255)   # brilho
-    return 12
+    # ovo unico centralizado (OVO do app: casca oval com 2 pintas de cada lado)
+    cx, cy = 30, 24
+    m = elipse(cx, cy, 13, 16)
+    c.parte(m, trama=XADD & ((X > cx + 5) | (Y > cy + 10)))
+    c.pts([(cx - 7, cy - 9), (cx - 7, cy - 8), (cx - 6, cy - 10), (cx - 5, cy - 11)], 255)   # brilho
+    for sx in (-5, 5):                                                                     # pintas (como no OVO do app)
+        c.pts([(cx + sx, cy - 3), (cx + sx, cy + 3)])
+    return 0
 
 def f_lagarta(c, est, dy=0):
     for i, x in enumerate((9, 18, 27, 36)):
@@ -70,10 +76,19 @@ def asa(c, cx, cy, rx, ry, tr, pintas=()):
         c.parte(elipse(px_, py_, r, r))
     return m
 
+def asa_rot(c, cx, cy, rx, ry, ang, tr, pinta):
+    t = np.radians(ang)
+    u = (X - cx) * np.cos(t) + (Y - cy) * np.sin(t)
+    v = -(X - cx) * np.sin(t) + (Y - cy) * np.cos(t)
+    m = (u / rx) ** 2 + (v / ry) ** 2 <= 1.0
+    c.parte(m, trama=tr)
+    c.parte(elipse(pinta[0], pinta[1], 2, 2))
+    return m
+
 def f_jovem(c, est, dy=0):
     cx, hy = 30, 15 + dy
-    for s in (-1, 1):
-        asa(c, cx + s * 12, hy + 21, 8, 13, XADD & ((Y > hy + 25) | (s * (X - cx) > 14)))
+    for s in (-1, 1):      # asas curtas abertas em V, cada uma com uma pinta
+        asa_rot(c, cx + s * 11, hy + 17, 6, 9, -s * 35, XADD & ((Y > hy + 20) | (s * (X - cx) > 14)), (cx + s * 12, hy + 15))
     c.parte(elipse(cx, hy + 19, 4, 11), trama=XADD & (X > cx + 1))
     antenas(c, cx, hy - 9, 4, 6)
     c.parte(elipse(cx, hy, 11, 10), trama=XADD & ((Y > hy + 7) | (X > cx + 8)))
@@ -83,9 +98,9 @@ def f_jovem(c, est, dy=0):
 def f_borboleta(c, est, dy=0):
     cx, hy = 30, 17 + dy
     for s in (-1, 1):
-        tr = XADD & ((s * (X - cx) > 17) | (Y > hy + 20))
-        asa(c, cx + s * 16, hy + 5, 12, 10, tr, [(cx + s * 21, hy + 3, 2), (cx + s * 17, hy - 2, 2)])      # asa de cima
-        asa(c, cx + s * 13, hy + 20, 10, 8, XADD & (Y > hy + 21) , [(cx + s * 15, hy + 20, 2)])               # asa de baixo
+        tr = XADD & ((s * (X - cx) > 15) | (Y > hy + 11))
+        asa(c, cx + s * 13, hy + 5, 10, 9, tr, [(cx + s * 17, hy + 3, 2), (cx + s * 13, hy - 1, 1.5)])      # asa de cima
+        asa(c, cx + s * 11, hy + 19, 9, 8, XADD & (Y > hy + 21) , [(cx + s * 13, hy + 19, 2)])               # asa de baixo
     c.parte(elipse(cx, hy + 20, 3.5, 11), trama=XADD & (X > cx + 1))
     antenas(c, cx, hy - 11, 4, 6)
     c.parte(elipse(cx, hy, 12, 11), trama=XADD & ((Y > hy + 8) | (X > cx + 9)))
