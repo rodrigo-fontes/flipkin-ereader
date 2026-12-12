@@ -9,6 +9,8 @@ Este repositório é só para a especificação deste produto. Não mistura com 
 - Fase: especificação. Nenhum código de produção aqui ainda.
 - Decisão de produto: o Rodrigo confirmou (11/12/2026) que é um produto novo, separado do FlipKin atual.
 - Release: ainda não definida. Por enquanto fica em "Ideias sem release" no `flipkin`, até o Rodrigo decidir.
+- Fase 1: o KOReader é a interface de leitura. A UI própria do FlipKin, com os dados do app, é a fase 2. Multi-aparelho: futuro, R2 em diante.
+- Pareamento por código de 8 caracteres, digitado na tela "Conectar aparelho" do app. Decisões de sincronização e de tela: `docs/regras-de-sincronizacao.md` e `docs/telas-e-features.md`. Glossário em `docs/projeto.md`.
 
 ## Índice
 
@@ -18,7 +20,7 @@ Este repositório é só para a especificação deste produto. Não mistura com 
 - Arte: [assets/](assets/README.md) · Plugin: [plugin/](plugin/README.md)
 - [Projeto](docs/projeto.md): integração, features, interface e pendências
 - [Telas e features](docs/telas-e-features.md): telas da fase 1, pareamento, ajustes e features
-- [Decisões sobre a API](docs/decisoes-api.md): API de integração (R1) separada da API paga (R4)
+- [Decisões sobre a API](docs/decisoes-api.md): API de integração (R1 do produto) separada da API paga (R4)
 - [Regras de sincronização](docs/regras-de-sincronizacao.md)
 - [Referências](docs/referencias.md): projetos estudados, com licenças e pontos para o `advogado`
 
@@ -29,5 +31,5 @@ Valem aqui também, salvo decisão em contrário do Rodrigo:
 - Português com o Rodrigo; textos do produto em pt, en e es.
 - E-mails usam o molde da marca FlipKin.
 - Telegram é opcional; nenhum caminho pode exigir o bot.
-- Nunca chave, senha, token ou e-mail do Rodrigo em arquivo, commit ou comentário.
+- Nunca senha, token ou e-mail do Rodrigo em arquivo, commit ou comentário.
 - Propostas são mostradas ao Rodrigo por inteiro no chat antes de virar Issue ou documento.

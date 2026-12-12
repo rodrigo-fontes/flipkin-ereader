@@ -7,10 +7,10 @@ Respostas do Rodrigo em 11/12/2026, quando não marcado. O que ainda não foi de
 3. **Uso ou venda:** protótipo. Hoje é para uso pessoal, como base para um eReader próprio no futuro. Venda ou distribuição a outras pessoas não está em escopo agora.
 4. **Modo offline:** tudo o que for possível.
 5. **Conflito:** progresso resolvido, notas e citações em `docs/regras-de-sincronizacao.md`.
-   **Progresso:** resolvida em 11/12/2026. Vale a página mais avançada, não a data da última atualização. Exemplo: se um aparelho está na página 50 e outro entra depois na página 25, vale a 50. Pendente: confirmar se a mesma regra vale para notas e citações.
+   **Progresso:** resolvida em 11/12/2026 e refinada em 12/12/2026. O progresso é sincronizado pela porcentagem. Vale a posição mais avançada (porcentagem), não a data da última atualização. Exemplo: se o app está em 50% e o aparelho volta para 25%, o app pede confirmação, mostra os dois valores e a pessoa escolhe qual fica. Notas e citações seguem as regras próprias de `docs/regras-de-sincronizacao.md`. Multi-aparelho: futuro, R2 em diante.
 6. **Pet e polvo:** sim, se for possível no aparelho.
-7. **Conta:** código de pareamento.
-8. **Custo:** aprovado em 11/12/2026, com limite diário decidido. Ver `docs/regras-de-sincronizacao.md`. Proposta: enviar os dados em lotes, ao conectar e no máximo a cada 15 minutos; enviar só o que mudou; não sincronizar capas nem imagens; e um limite diário de envio por aparelho, a definir com o `comercial`.
+7. **Conta:** pareamento por código de 8 caracteres, mostrado no aparelho e digitado no app, na tela "Conectar aparelho" (decidido em 12/12/2026).
+8. **Custo:** aprovado em 11/12/2026, com limite diário decidido. Ver `docs/regras-de-sincronizacao.md`. Proposta: enviar os dados em lotes, 30 minutos depois de entrar na tela de descanso, com intervalo mínimo de 15 minutos entre envios (decidido em 12/12/2026, proposta do Sonnet, a validar pelo Rodrigo); enviar só o que mudou; não sincronizar capas nem imagens; e um limite diário de envio por aparelho, a definir com o `comercial`.
 
 ## Pareceres necessários
 

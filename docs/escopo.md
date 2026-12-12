@@ -11,7 +11,7 @@ Um eReader próprio do FlipKin, para ler os livros da biblioteca do usuário e r
 - Guardar notas e citações feitas no aparelho e enviá-las ao app.
 - Mostrar o pet e o polvo companheiro, como no app.
 - Funcionar em dois modos:
-  - **Online:** sincroniza com o app em tempo real.
+  - **Online:** sincroniza com o app pelo gatilho da tela de descanso e pelo botão "Sincronizar" (ver `docs/regras-de-sincronizacao.md`). Não é tempo real.
   - **Offline:** guarda as leituras e registros no aparelho e sincroniza quando houver conexão.
 
 ## O que não faz (proposta inicial)
@@ -22,7 +22,7 @@ Um eReader próprio do FlipKin, para ler os livros da biblioteca do usuário e r
 
 ## Sincronização (a definir)
 
-O modo offline exige regra clara para conflito entre o aparelho e o app. A proposta é que cada registro tenha um identificador único criado no aparelho, e que o servidor aceite o registro mais recente por campo, sem apagar dados. Isso é uma proposta, e precisa de revisão antes de qualquer código no `flipkin`.
+O modo offline exige regra clara para conflito entre o aparelho e o app. As regras decididas estão em `docs/regras-de-sincronizacao.md`: identificador único por registro criado no aparelho, edição mais recente por campo, apagar vence, e progresso pela posição mais avançada (porcentagem). Precisa de revisão antes de qualquer código no `flipkin`. Multi-aparelho: futuro, R2 em diante.
 
 ## Referências
 

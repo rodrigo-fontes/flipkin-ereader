@@ -1,5 +1,5 @@
 {
-  "_nota": "Releases dos pets, em sequência: R0 = beta fechado (arte aprovada pelo Rodrigo); R1 = beta aberto (arte ainda pendente); R2 e seguintes = a definir. Espécie sem arte no aparelho usa o fallback.",
+  "_nota": "Faixas de arte dos pets do eReader, em sequência: R0 = beta fechado (8 espécies com arte aprovada pelo Rodrigo); R1 = beta aberto (12 espécies pendentes, que mostram o fallback Mistério); R2 e seguintes = a definir. Estas faixas são separadas das releases do produto FlipKin (R0 Beta, R1 Lançamento aberto, em docs/PRODUTO.md do repositório flipkin). Espécie sem arte no aparelho usa o fallback.",
   "fallback": "interrogacao.png",
   "R0": {
     "descricao": "Beta fechado: pets aprovados (pixel puro, padrão do sapo v2)",
