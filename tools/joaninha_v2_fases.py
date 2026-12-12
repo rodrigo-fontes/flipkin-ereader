@@ -86,14 +86,21 @@ def f_larva(c, est, dy=0):
     return 8
 
 def f_pupa(c, est, dy=0):
-    c.parte(elipse(30, 28 + dy, 15, 19), trama=XADD & ((Y > 36 + dy) | (X > 40)))
-    # segmentos (listras) abaixo do rosto
-    for y0, w in [(33, 13), (38, 11)]:
-        for x in range(30 - w, 30 + w + 1): c.px(x, y0 + dy)
-    for cx, cy in [(21, 35), (39, 35), (30, 41)]: c.px(cx, cy + dy)
-    # sem rosto: o app nao desenha rosto na pupa; so brilho no casulo
-    for x in range(25, 36): c.px(x, 21 + dy)
-    return 9 + dy
+    # casulo: ponta no topo, base arredondada (nao le como ovo); sem rosto
+    top, bot = 9 + dy, 44 + dy
+    u = np.clip((Y - top) / float(bot - top), 0, 1)
+    pk = 0.62
+    larg = np.where(u <= pk, 15.5 * (u / pk) ** 0.9,
+                    15.5 * np.sqrt(np.clip(1 - ((u - pk) / (1 - pk)) ** 2, 0, 1)))
+    m = (np.abs(X - 30) <= larg) & (Y >= top) & (Y <= bot)
+    c.parte(m, trama=XADD & ((Y > 37 + dy) | (X > 38)))
+    # listras no terco de cima e uma embaixo
+    for y0 in (17, 22, 38):
+        xs = np.where(m[y0 + dy])[0]
+        for x in range(xs.min(), xs.max() + 1): c.px(x, y0 + dy)
+    # brilho curvo e vertical, alto a esquerda, fora do eixo (4 pontos)
+    for x, y in [(24, 27), (23, 28), (23, 29), (24, 30)]: c.px(x, y + dy)
+    return top
 
 def corpo_joaninha(c, est, dy, esc, pintas):
     cx = 30
