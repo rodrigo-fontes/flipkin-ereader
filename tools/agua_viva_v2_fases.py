@@ -33,11 +33,11 @@ def sino(c, cx, base, rx, ry, trama_baixo=3):
     c.parte(m, trama=XADD & ((X > cx + rx * 0.45) | (Y >= base - 1)))
     return m
 
-def rosto(c, est, cx, ey, ex, er, my, mw, boca_on=True):
+def rosto(c, est, cx, ey, ex, er, my, mw, boca_on=True, gdx=0, gdy=0):
     rr = er + (1 if est == 'susto' else 0)
     for s in (-1, 1):
         disco(c, cx + s * ex, ey, rr)
-        olho(c, cx + s * ex, ey, rr, est, -s)
+        olho(c, cx + s * ex, ey, rr, est, -s, 0, gdx, gdy)
     if boca_on: boca(c, cx, my - (1 if est == 'triste' else 0), mw, est, curta=True)
 
 def f_planula(c, est, dy=0):
@@ -55,8 +55,8 @@ def f_polipo(c, est, dy=0):
         n = 8 if x in (21, 39) else 9
         for k in range(n):
             xx = x + int(round(a * k / 3.0)); c.px(xx, 11 + dy - k); c.px(xx + 1, 11 + dy - k)
-    c.parte(elipse(cx, 19 + dy, 12, 10), trama=XADD & ((Y > 24 + dy) | (X > cx + 6)))
-    rosto(c, est, cx, 16 + dy, 6, 3, 22 + dy, 5)
+    c.parte(elipse(cx, 19 + dy, 12, 10), trama=XADD & ((Y > (26 if est == 'triste' else 24) + dy) | (X > cx + (8 if est == 'triste' else 6))))
+    rosto(c, est, cx, 16 + dy, 6, 3, 22 + dy, 5, gdx=1 if est == 'triste' else 0)
     return 2 + dy
 
 def f_efira(c, est, dy=0):
@@ -65,28 +65,32 @@ def f_efira(c, est, dy=0):
         a = 2 * math.pi * (k + 0.5) / 10
         x, y = cx + (rx + 1.5) * math.cos(a), cy + (ry + 1.5) * math.sin(a)
         c.parte(elipse(int(round(x)), int(round(y)), 3.2, 3.2), trama=XADD & (Y > y))
-    for x in (18, 30, 42):       # braquinhos curtos embaixo
-        tent(c, x, cy + ry + 3, 5, 1.2, x, 2 if x == 30 else 1)
-    c.parte(elipse(cx, cy, rx, ry), trama=XADD & ((Y > cy + 5) | (X > cx + 10)))
+    for x in (18, 30, 42):       # braquinhos curtos embaixo; o central fica em 1 ponto (2 pontos viravam preto chapado)
+        tent(c, x, cy + ry + 3, 5, 1.2, x, 1)
+    c.parte(elipse(cx, cy, rx, ry), trama=XADD & ((Y > cy + (8 if est == 'triste' else 5)) | (X > cx + 10)))
     # canais radiais: 4 tracinhos nas bordas do disco (formato de estrela da efira)
     for sx in (-1, 1):
         for k in range(3): c.px(cx + sx * (14 + k), cy - 4 - k * 1 + 3 * 0, 150)
-    rosto(c, est, cx, cy - 2, 7, 4, cy + 4, 6)
+    rosto(c, est, cx, cy - (3 if est == 'triste' else 2), 7, 4, cy + 4, 6, gdx=1 if est == 'triste' else 0)
     return cy - ry - 3
 
 def f_jovem(c, est, dy=0):
     cx, base, rx, ry = 30, 31 + dy, 20, 19
-    for i, x in enumerate([14, 22, 38, 46]): tent(c, x, base + 3, 9 + (i % 2) * 2, 1.2, i * 2.1, 1, 0.55)
-    for x, f in ((27, 0.0), (33, 3.0)): tent(c, x, base + 3, 8, 1.0, f, 2, 0.55)
+    for i, x in enumerate([14, 22, 38, 46]): tent(c, x, base + 3, 9 + (i % 2) * 2, 1.0, i * 2.1, 2, 0.3)
+    for x, f in ((27, 0.0), (33, 3.0)): tent(c, x, base + 3, 8, 1.0, f, 2, 0.3)
     sino(c, cx, base, rx, ry)
     rosto(c, est, cx, base - 12, 7, 4, base - 6, 6)
     return base - ry
 
 def f_medusa(c, est, dy=0):
     cx, base, rx, ry = 29, 33 + dy, 22, 21
-    for i, x in enumerate([9, 15, 21, 37, 43, 49]): tent(c, x, base + 3, 8 + (i % 2) * 2, 1.4, i * 1.9, 1, 0.5)
-    for x, f in ((25, 0.0), (32, 3.0)): tent(c, x, base + 3, 8, 1.0, f, 2, 0.5)
+    for i, x in enumerate([9, 15, 20, 38, 43, 49]): tent(c, x, base + 3, 8 + (i % 2) * 2, 1.0, i * 1.9, 2, 0.3)
+    for x, f in ((25, 0.0), (32, 3.0)): tent(c, x, base + 3, 8, 1.0, f, 2, 0.3)
     sino(c, cx, base, rx, ry)
+    # marca da sabia: gema em losango entre os olhos e duas pintas nas bochechas (tudo por dentro do contorno)
+    c.pts([(cx, base - 17), (cx - 1, base - 16), (cx, base - 16), (cx + 1, base - 16), (cx, base - 15)])
+    for sx in (-1, 1):
+        c.pts([(cx + sx * 16 - 1 + i, base - 9 + j) for i in (0, 1) for j in (0, 1)])
     rosto(c, est, cx, base - 14, 9, 5, base - 7, 8)
     return base - ry
 

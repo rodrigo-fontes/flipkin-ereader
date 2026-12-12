@@ -33,7 +33,7 @@ class Cv:
         for x, y in lst: s.px(x, y, v)
 
 # ---------- rosto ----------
-def olho(c, cx, cy, r, est, lado=1, gota_fora=0):
+def olho(c, cx, cy, r, est, lado=1, gota_fora=0, gota_dx=0, gota_dy=0):
     """Disco branco de raio r ja desenhado; aqui so pupila/palpebra/forma do estado."""
     p = max(2, r - 3)
     h = p // 2
@@ -76,7 +76,7 @@ def olho(c, cx, cy, r, est, lado=1, gota_fora=0):
             c.px(tx, ty); c.pts([(tx + i, ty + 1) for i in (-1, 0, 1)] + [(tx + i, ty + 2) for i in range(-1, 3)])
             c.px(tx - 1, ty + 1, 255)            # brilho
         else:
-            tx, ty = cx - lado, cy + r + 2           # gota vertical 1-2-3 com brilho, abaixo do olho, longe do contorno
+            tx, ty = cx - lado + gota_dx * lado, cy + r + 2 + gota_dy           # gota vertical 1-2-3 com brilho, abaixo do olho, longe do contorno
             c.pts([(tx, ty), (tx - 1, ty + 1), (tx, ty + 1)] + [(tx + i, ty + j) for j in (2, 3) for i in (-1, 0, 1)])
             c.px(tx - 1, ty + 2, 255)                # brilho
     elif est == 'susto':   # olho grande em anel
