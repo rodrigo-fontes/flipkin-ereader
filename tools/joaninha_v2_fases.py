@@ -22,6 +22,35 @@ def antenas(c, cx, y, dx, dy):
             c.px(cx + s * (dx + k // 2 * 1), y - k)
         c.px(cx + s * (dx + 2), y - 4); c.px(cx + s * (dx + 3), y - 4); c.px(cx + s * (dx + 3), y - 3)
 
+def olho_j(c, cx, cy, r, est, lado, fora=None, gota=True):
+    """Olho com ajustes: dormindo em arco U fechado; triste com gota unica afastada para fora."""
+    if est == 'dormindo':
+        k = r - 2
+        for i in range(-k, k + 1): c.px(cx + i, cy + (1 if abs(i) < k else 0))
+    elif est == 'triste':
+        k = r - 2
+        for i in range(-k, k + 1): c.px(cx + i, cy - 2)
+        for j in range(0, k): c.px(cx, cy - 1 + j)
+        if gota:
+            s = -lado if fora is None else fora      # lado<0 = olho esquerdo: gota para a esquerda
+            tx, ty = cx + s * (r - 2), cy + r + 1
+            c.pts([(tx, ty), (tx, ty + 1), (tx - 1, ty + 2), (tx, ty + 2), (tx + 1, ty + 2), (tx, ty + 3)])
+            c.px(tx - 1, ty + 2, 255) if False else None
+    else:
+        S.olho(c, cx, cy, r, est, lado, gota_fora=0)
+
+def boca_dorme(c, cx, y, w=3):
+    for x in range(cx - w // 2, cx + w // 2 + 1): c.px(x, y)
+
+def perna(c, x0, y0, s):
+    """Perna de 2 segmentos (coxa para fora, canela para baixo), traco de 2 pt, com pe."""
+    for i in range(4):
+        c.px(x0 + s * i, y0 + i // 3); c.px(x0 + s * i, y0 + 1 + i // 3)
+    xj = x0 + s * 3
+    for j in range(2, 5):
+        c.px(xj, y0 + j); c.px(xj + s, y0 + j)
+    for i in range(0, 3): c.px(xj + s * i, y0 + 5); c.px(xj + s * i, y0 + 6)
+
 def f_ovos(c, est, dy=0):
     # folha embaixo e ovos em pe
     c.parte(elipse(30, 40, 24, 4), trama=XADD & (Y > 41))
@@ -31,23 +60,26 @@ def f_ovos(c, est, dy=0):
     return 5
 
 def f_larva(c, est, dy=0):
-    # vista de lado, cabeca a direita
+    # vista de lado, cabeca a direita; corpo 2 pt acima, pernas grossas, trama no corpo
+    cy = 27
     for cx in (9, 18, 27, 36):
         r = 7 + (1 if cx in (18, 27) else 0)
-        c.parte(elipse(cx, 29, 6.5, r), trama=XADD & (Y > 32))
-    for cx, cy in [(9, 25), (18, 23), (27, 23), (36, 25)]: mancha(c, cx, cy, 1.5)
+        c.parte(elipse(cx, cy, 6.5, r), trama=XADD & ((Y > cy + 2) | (X > cx + 2)))
+    for cx, y0 in [(9, 23), (18, 21), (27, 21), (36, 23)]: mancha(c, cx, y0, 1.5)
     for cx in (9, 18, 27, 36):
-        for d in (-1, 1): c.px(cx + d, 38); c.px(cx + d, 39)
-    c.parte(elipse(46, 27, 10, 10), trama=XADD & (Y > 32) & (X > 46))
-    # olho
+        for d in (-2, 2):
+            for yy in range(cy + 7, cy + 13): c.px(cx + d, yy); c.px(cx + d + (1 if d > 0 else -1), yy) if yy >= cy + 11 else None
+    c.parte(elipse(46, 25, 10, 10), trama=XADD & ((Y > 30) | (X > 52)))
     e = 'susto' if est == 'evoluir' else est
-    c.g[elipse(48, 23, 4.5, 4.5)] = 0; c.g[elipse(48, 23, 3.2, 3.2)] = 255
-    for yy, xx in [(23, 48), (24, 48), (23, 49), (24, 49)]: c.px(xx, yy)
-    c.px(47, 22, 255)
-    for k in range(3): c.px(48 + k, 14 - k)
-    for k in range(3): c.px(43 - k, 15 - k // 2) if False else None
-    boca(c, 49, 31, 6, e)
-    return 14
+    c.g[elipse(48, 21, 4.5, 4.5)] = 0; c.g[elipse(48, 21, 3.2, 3.2)] = 255
+    for yy, xx in [(21, 48), (22, 48), (21, 49), (22, 49)]: c.px(xx, yy)
+    c.px(47, 20, 255)
+    # duas antenas de 5 pontos com bulbo
+    for k in range(5): c.px(42 - k // 2, 15 - k); c.px(43 - k // 2, 15 - k)
+    for k in range(5): c.px(52 + k // 2, 15 - k); c.px(51 + k // 2, 15 - k)
+    c.px(40, 9); c.px(41, 9); c.px(54, 9); c.px(55, 9)
+    boca(c, 49, 29, 6, e)
+    return 8
 
 def f_pupa(c, est, dy=0):
     c.parte(elipse(30, 28 + dy, 15, 19), trama=XADD & ((Y > 36 + dy) | (X > 40)))
@@ -56,8 +88,8 @@ def f_pupa(c, est, dy=0):
         for x in range(30 - w, 30 + w + 1): c.px(x, y0 + dy)
     for cx, cy in [(21, 35), (39, 35), (30, 41)]: c.px(cx, cy + dy)
     rr = 5 if est != 'susto' else 6
-    for cx in (23, 37): disco(c, cx, 18 + dy, rr); olho(c, cx, 18 + dy, rr, est, 1 if cx < 30 else -1)
-    boca(c, 30, 27 + dy, 8, est, curta=True)
+    for cx in (23, 37): disco(c, cx, 18 + dy, rr); (olho_j(c, cx, 18 + dy, rr, est, 1 if cx < 30 else -1, gota=False) if est in ('dormindo','triste') and est=='dormindo' else olho(c, cx, 18 + dy, rr, est, 1 if cx < 30 else -1))
+    boca_dorme(c, 30, 27 + dy, 5) if est == 'dormindo' else boca(c, 30, 27 + dy, 8, est, curta=True)
     return 9 + dy
 
 def corpo_joaninha(c, est, dy, esc, pintas):
@@ -67,25 +99,35 @@ def corpo_joaninha(c, est, dy, esc, pintas):
     else:           # jovem
         by, rx, ry, hy, hrx, hry, er, ex, ey, my, mw = 32, 17, 12, 18, 13, 10, 4, 6, 15, 21, 6
     by += dy; hy += dy
-    # pernas
-    for s in (-1, 1):
-        for ly, lx in ([(by - 5, rx + 2), (by + 2, rx + 3), (by + 8, rx)] if esc == 1 else [(by - 3, rx + 2), (by + 3, rx + 2), (by + 8, rx - 1)]):
-            c.parte(elipse(cx + s * lx, ly, 3.5, 2.2))
+    # pernas de 2 segmentos (tracos grossos), por tras do corpo
+    for sd in (-1, 1):
+        for ly, lx in ([(by - 8, rx - 3), (by - 1, rx - 2), (by + 6, rx - 5)] if esc == 1 else [(by - 3, rx - 3), (by + 5, rx - 4)]):
+            perna(c, cx + sd * lx, ly, sd)
     # corpo: elitras com trama inteira (adulta) ou so sombra (jovem)
-    tr = (XADD & (Y > by - 12)) if pintas else (XADD & (Y > by + 3))
+    spots = [(-12, -3, 3), (-15, 6, 2.5), (-7, 7, 2.5), (12, -3, 3), (15, 6, 2.5), (7, 7, 2.5), (0, -6, 2)]
+    if pintas:
+        tr = XADD & (Y > by - 12)
+        for sx, sy, r in spots: tr = tr & ~elipse(cx + sx, by + sy, r + 1.6, r + 1.6)   # halo de 1 ponto
+        brilho = [(-19, -5), (-19, -4), (-18, -3), (-18, -2), (-17, -1)]
+        bm = np.zeros_like(tr)
+        for sd in (-1, 1):
+            for bx, byy in brilho: bm[by + byy - 1:by + byy + 2, cx + sd * bx - 1:cx + sd * bx + 2] = True
+        tr = tr & ~bm
+    else:
+        tr = XADD & (Y > by + 3)
     c.parte(elipse(cx, by, rx, ry), trama=tr)
     for y in range(hy + 5, int(by + ry) - 1): c.px(cx, y)       # divisao das elitras
     c.px(cx, int(by + ry) - 1, 0)
     if pintas:
-        for sx, sy, r in [(-12, -3, 3), (-15, 6, 2.5), (-7, 7, 2.5), (12, -3, 3), (15, 6, 2.5), (7, 7, 2.5)]:
-            mancha(c, cx + sx, by + sy, r)
+        for sx, sy, r in spots[:6]: mancha(c, cx + sx, by + sy, r)
         mancha(c, cx, by - 6, 2)
     # cabeca por cima
     c.parte(elipse(cx, hy, hrx, hry), trama=XADD & (Y > hy + hry - 3))
     antenas(c, cx, int(hy - hry + 1), 4 if esc == 1 else 3, 0)
     rr = er + (1 if est == 'susto' else 0)
-    for sx in (-ex, ex): disco(c, cx + sx, ey + dy, rr); olho(c, cx + sx, ey + dy, rr, est, 1 if sx < 0 else -1, gota_fora=0)
-    boca(c, cx, my + dy - (1 if est == 'triste' else 0), mw, est, curta=True)
+    for sx in (-ex, ex): disco(c, cx + sx, ey + dy, rr); olho_j(c, cx + sx, ey + dy, rr, est, 1 if sx < 0 else -1)
+    if est == 'dormindo': boca_dorme(c, cx, my + dy, 3)
+    else: boca(c, cx, my + dy - ((2 if esc == 1 else 1) if est == 'triste' else 0), mw, est, curta=True)
     return int(hy - hry) - 4
 
 def f_jovem(c, est, dy=0): return corpo_joaninha(c, est, dy, 0, False)
