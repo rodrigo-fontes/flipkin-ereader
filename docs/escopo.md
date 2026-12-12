@@ -19,6 +19,7 @@ Um eReader próprio do FlipKin, para ler os livros da biblioteca do usuário e r
 - Não vende nem distribui o aparelho modificado ou o firmware. Vale para o protótipo (decisão do Rodrigo, 11/12/2026). A distribuição a outras pessoas fica a confirmar com o `advogado`, ver `docs/parecer-advogado.md`.
 - Não usa a marca do fabricante do aparelho em materiais do FlipKin.
 - Não depende do Telegram.
+- Não usar os nomes KOReader e Kindle no produto e nas comunicações externas (decisão do Rodrigo, 11/12/2026, em `docs/parecer-advogado.md`).
 
 ## Sincronização
 

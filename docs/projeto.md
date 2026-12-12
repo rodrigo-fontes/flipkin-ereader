@@ -22,13 +22,15 @@ Um termo por conceito, usado igual em todos os documentos.
 
 ## Integração
 
+Nota: KOReader e Kindle são nome técnico interno; não usar em produto nem em comunicação externa.
+
 - Fase 1 (protótipo pessoal): o KOReader é a interface de leitura. Plugin Lua no KOReader, rodando no Kindle Oasis com jailbreak. Lê progresso e destaques, mostra o pet e envia ao FlipKin pela API de integração (ver `docs/decisoes-api.md`).
 - Fase 2 (futuro): UI própria do FlipKin, com os dados do app (estante, progresso, pet, registros), fora do KOReader. Só depois da fase 1.
 - Multi-aparelho (mais de um aparelho por pessoa): futuro, R2 em diante.
 
 ## Pareamento e sincronização
 
-- Pareamento por código de 8 caracteres, como TV e apps de streaming: o aparelho mostra o código e a pessoa o digita no app do FlipKin, na tela "Conectar aparelho". O código vira token do aparelho. Na primeira abertura, a tela de pareamento abre com a opção "Ler sem conectar". Detalhes em `docs/telas-e-features.md`.
+- Pareamento por código de 8 caracteres, como TV e apps de streaming: ordem: (a) o aparelho gera e mostra o código; (b) a pessoa o digita no app do FlipKin, na tela "Conectar aparelho"; (c) o servidor passa a conhecer o código no momento em que o app o envia. O código vira token do aparelho. Na primeira abertura, a tela de pareamento abre com a opção "Ler sem conectar". Detalhes em `docs/telas-e-features.md`.
 - Gatilho de envio (decidido em 12/12/2026; substitui a decisão de 11/12/2026): ao entrar na tela de descanso, espera 30 minutos e envia, com alarme RTC. No máximo um envio por período de descanso. Intervalo mínimo de 15 minutos entre envios. Não há outro gatilho automático: sem gatilho ao conectar. Mais o botão "Sincronizar".
 - Sentidos: aparelho para app é automático. App para aparelho (puxar progresso) só pelo botão "Sincronizar".
 - Progresso: sincronizado pela porcentagem. Vale a posição mais avançada (porcentagem). A página é só exibição, com o total de páginas de cada pessoa. Se uma sincronização levar para trás, o app pede confirmação e mostra os dois valores. O aparelho abre sempre na posição sincronizada, exceto com confirmação pendente: abre na última posição local.
@@ -58,8 +60,8 @@ Fora da fase 1: capas, imagens, venda ou distribuição do aparelho, multi-apare
 
 ## Pendências
 
-- `advogado` (ver `docs/parecer-advogado.md`): licença do plugin, bookorbit, destaques e nomes já respondidos pelas decisões do Rodrigo; dados de leitura com ok do advogado humano. Falta o texto desse parecer no repositório e novo parecer antes de qualquer distribuição.
-- `comercial`: concorrência com BookBrood e silverfish; revisão do limite de 2 MB e 1000 registros.
+- `advogado` (ver `docs/parecer-advogado.md`): licença do plugin, bookorbit, destaques e nomes já respondidos pelas decisões do Rodrigo; dados de leitura com ok do advogado humano. O texto do parecer humano não está no repositório; falta novo parecer antes de qualquer distribuição.
+- `comercial`: concorrência com BookBrood e silverfish; limite de 2 MB e 1000 registros: revisar com o comercial antes do lançamento aberto.
 - Confirmar no aparelho a possibilidade de substituir a tela inicial.
 
 ## Instalação em aparelho próprio
@@ -72,13 +74,13 @@ Fora da fase 1: capas, imagens, venda ou distribuição do aparelho, multi-apare
 
 ## Sincronização na tela de descanso (decidido em 12/12/2026)
 
-- Gatilho: ao entrar na tela de descanso, espera 30 minutos e envia, com alarme RTC; sem gatilho ao conectar. Valor a revisar com medição no Oasis.
+- Gatilho: ao entrar na tela de descanso, espera 30 minutos e envia, com alarme RTC; sem gatilho ao conectar. A medição no Oasis só pode propor mudança futura; o gatilho de 30 minutos está decidido (`docs/regras-de-sincronizacao.md`).
 - Proteções:
   1. Envio automático só com dado novo (sessão, nota ou progresso não enviado); o botão Sincronizar envia mesmo sem dado novo. Sem dado novo, o envio automático não liga o Wi-Fi.
   2. Um envio por período de descanso. Não repete até o aparelho voltar a ser usado.
   3. Intervalo mínimo de 15 minutos entre envios.
   4. Botão "Sincronizar" sempre disponível nos Ajustes.
-- Pendência: medir por uma semana a queda de bateria com o envio automático ligado e desligado. Com esse número, decidir se os 30 minutos ficam, sobem ou se o envio volta a ser manual.
+- Pendência: medir por uma semana a queda de bateria com o envio automático ligado e desligado. Com esse número, só se pode propor mudança futura; o gatilho de 30 minutos está decidido (`docs/regras-de-sincronizacao.md`).
 
 ## Tela de descanso do pet (decisão do Rodrigo, 11/12/2026)
 

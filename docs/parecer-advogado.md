@@ -1,4 +1,4 @@
-# Pedido de parecer ao advogado (rascunho, não enviado)
+# Pedido de parecer ao advogado (pedido de parecer e decisões de 11/12/2026)
 
 Pergunte ao advogado, sem decidir no lugar do Rodrigo:
 
@@ -20,7 +20,7 @@ Não tratar como decidido: o parecer é opinião. A decisão de produto é do Ro
 5. Nomes KOReader e Kindle: não usar. O FlipKin é protótipo de P&D, sem intenção de venda.
 6. Jailbreak: mesma decisão do item 5, uso de P&D sem venda.
 
-Observação: a primeira leitura do advogado (agente) não substitui advogado humano. Itens 1, 5 e 6 seguem a decisão do Rodrigo, e o item 4 precisa de parecer humano antes de qualquer sincronização real.
+Observação: a primeira leitura do advogado (agente) não substitui advogado humano. Itens 1, 5 e 6 seguem a decisão do Rodrigo, e o item 4 tem ok do advogado humano, segundo o Rodrigo, em 11/12/2026. O texto do parecer humano não está no repositório.
 
 ## Parecer humano (11/12/2026)
 

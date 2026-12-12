@@ -60,4 +60,4 @@ Mais de um aparelho por pessoa fica para a R2 em diante. Na fase 1 há um aparel
 
 ## Pendente
 
-- Confirmar com o `comercial` o limite de 2 MB e 1000 registros, se o Rodrigo quiser uma checagem formal. Ainda não foi consultado. Esta é a única pendência.
+- Limite de 2 MB e 1000 registros por aparelho por dia: revisar com o comercial antes do lançamento aberto. Ainda não foi consultado.

@@ -6,7 +6,7 @@ Aprovado pelo Rodrigo: projetar a medição. Não há número ainda; a medição
 
 - Teste: uma semana de uso normal, com a sincronização automática (envio 30 minutos depois de entrar na tela de descanso, um por período, intervalo mínimo de 15 minutos) ligada e, na semana seguinte, desligada.
 - Registrar por dia: bateria no início e no fim, número de envios, tempo com Wi-Fi ligado, número de despertares do alarme RTC e tempo de luz de fundo (deve ser zero).
-- Critério: decidir se os 30 minutos ficam, sobem ou se a sincronização volta a ser só manual (botão "Sincronizar").
+- Critério: A medição só pode propor mudança futura; o gatilho de 30 minutos está decidido (`docs/regras-de-sincronizacao.md`).
 
 ## Logs no aparelho
 

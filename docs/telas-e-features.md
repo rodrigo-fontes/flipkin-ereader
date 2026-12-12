@@ -5,6 +5,8 @@ Decisões do Rodrigo em 11/12/2026 e 12/12/2026. Itens de 12/12/2026 estão deci
 
 ## Base
 
+Nota: KOReader e Kindle são nome técnico interno; não usar em produto nem em comunicação externa.
+
 - Interface da fase 1: KOReader, com plugin Lua, no Kindle Oasis 9 com jailbreak. A UI própria do FlipKin, com os dados do app, é a fase 2.
 - Tela: e-Ink, só cinza, sem animação contínua.
 - Resolução: 1264 × 1680 px em pé, medida em 11/12/2026 (ver `assets/README.md`).
@@ -29,8 +31,8 @@ Legenda: vazio, carregando, sem conexão, erro e o que a pessoa vê.
 |---|---|---|---|---|
 | Tela de descanso | Sem sincronização nenhuma: pet "Mistério" e texto "Sem sincronização" | Não há; mostra a imagem pronta | Mantém o último estado e a data dele | Imagem ilegível: fallback "Mistério" |
 | Pareamento | Código novo aguardando digitação | "Conectando..." depois da digitação no app | "Sem Wi-Fi. Ligue o Wi-Fi para parear" e botão "Ler sem conectar" | Código inválido, expirado ou bloqueado, com a instrução do que fazer |
-| Ajustes | Fila 0, "Apagados recentemente: 0", sem "Avisos ignorados" | "Sincronizando..." no botão | Botão "Sincronizar" avisa "Sem Wi-Fi"; o resto funciona | "Falha ao sincronizar. Tentar de novo" |
-| Estante | Nenhum livro: "Nenhum livro no aparelho" | Rótulos de estado aparecem quando chegam | Rótulos mostram o último estado conhecido | Rótulo "erro", com detalhe na caixa |
+| Ajustes | Fila 0, "Apagados recentemente: 0", sem "Avisos ignorados" | "Sincronizando..." no botão | Botão "Sincronizar" avisa "Sem Wi-Fi"; o resto funciona | "Falha ao sincronizar. Tentar de novo"; aviso "Conexão perdida" |
+| Estante | Nenhum livro: "Nenhum livro no aparelho" | Rótulos de estado aparecem quando chegam | Rótulos mostram o último estado conhecido; livro sem ficha e sem Wi-Fi: "aguardando ficha" | Rótulo "erro", com detalhe na caixa |
 | Progresso do livro | Livro nunca aberto: 0% | Não há | Mostra a posição local | Posição sincronizada ilegível: abre na última local |
 | Destaques e notas | "Nenhum destaque neste livro" | Não há | Guarda na fila, sem aviso bloqueante | Falha ao gravar: aviso curto, sem perder o texto |
 | Avisos de estado | Nenhum aviso: não aparece | Não há | É o próprio aviso "Sem Wi-Fi" | É o próprio aviso ("Conexão perdida", limite) |
@@ -53,7 +55,7 @@ Igual ao pareamento de TV e apps de streaming, sem digitar um código longo no a
 
 1. O aparelho gera o código de 8 caracteres e o mostra, com a instrução para digitá-lo no FlipKin.
 2. A pessoa digita o código no app do FlipKin, na tela "Conectar aparelho".
-3. O servidor passa a conhecer o código quando o aparelho pede o pareamento com ele; então associa o código ao aparelho e entrega um token, guardado no aparelho.
+3. O servidor passa a conhecer o código no momento em que o app o envia; então associa o código ao aparelho e entrega um token, guardado no aparelho.
 4. O código expira depois de 10 minutos e não pode ser reutilizado.
 
 Valores decididos pelo Rodrigo (12/12/2026):

@@ -10,7 +10,7 @@ Respostas do Rodrigo em 11/12/2026, quando não marcado. Só o que falta está e
    **Progresso:** resolvida em 11/12/2026 e refinada em 12/12/2026. O progresso é sincronizado pela porcentagem. Vale a posição mais avançada (porcentagem), não a data da última atualização. Exemplo: se o app está em 50% e o aparelho volta para 25%, o app pede confirmação, mostra os dois valores e a pessoa escolhe qual fica. Enquanto a confirmação estiver pendente, o aparelho abre na última posição local. Notas e citações seguem as regras próprias de `docs/regras-de-sincronizacao.md`. Multi-aparelho: futuro, R2 em diante.
 6. **Pet e polvo:** o pet entra na fase 1; o polvo companheiro fica para depois da fase 1.
 7. **Conta:** pareamento por código de 8 caracteres, mostrado no aparelho e digitado no app, na tela "Conectar aparelho" (decidido em 12/12/2026).
-8. **Custo:** aprovado em 11/12/2026. Envio em lotes, 30 minutos depois de entrar na tela de descanso, com intervalo mínimo de 15 minutos entre envios (decidido em 12/12/2026); só o que mudou; sem capas nem imagens; limite de 2 MB e 1000 registros por dia por aparelho, a revisar com o `comercial`. Ver `docs/regras-de-sincronizacao.md`.
+8. **Custo:** aprovado em 11/12/2026. Envio em lotes, 30 minutos depois de entrar na tela de descanso, com intervalo mínimo de 15 minutos entre envios (decidido em 12/12/2026); só o que mudou; sem capas nem imagens; limite de 2 MB e 1000 registros por dia por aparelho, revisar com o comercial antes do lançamento aberto. Ver `docs/regras-de-sincronizacao.md`.
 
 ## Pendências
 
@@ -19,6 +19,6 @@ Respostas do Rodrigo em 11/12/2026, quando não marcado. Só o que falta está e
 
 ## Pareceres necessários
 
-- `advogado` (ver `docs/parecer-advogado.md`): respondido pelas decisões do Rodrigo de 11/12/2026: licença do plugin (escrita do zero), bookorbit, limite de 280 caracteres, nomes KOReader e Kindle, jailbreak (uso de P&D). Dados de leitura e LGPD (item 4): ok do advogado humano, segundo o Rodrigo. Falta: registrar no repositório o texto desse parecer, e novo parecer antes de qualquer distribuição a outras pessoas.
+- `advogado` (ver `docs/parecer-advogado.md`): respondido pelas decisões do Rodrigo de 11/12/2026: licença do plugin (escrita do zero), bookorbit, limite de 280 caracteres, nomes KOReader e Kindle, jailbreak (uso de P&D). Dados de leitura e LGPD (item 4): ok do advogado humano, segundo o Rodrigo. O texto do parecer humano não está no repositório. Falta novo parecer antes de qualquer distribuição a outras pessoas.
 - `comercial`: confirmar o limite de envio da pergunta 8, se o produto for vendido.
 - `ux`: telas em e-Ink, contraste, atualização de tela e leitura com pouca luz.
