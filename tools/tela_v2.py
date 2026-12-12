@@ -15,9 +15,9 @@ INTER = lambda s: F('inter-latin-600-normal', s)
 
 # sapo v4 (tools/pet_sapo.py): 100 px de grade, escala 6.84 -> 684 px
 from pet_sapo import sapo
-c = sapo()
+c = sapo(k=1.4)
 pix, mask = c.render()
-PS = 5.6; pw = int(100 * PS)  # 560 px
+PS = 3.0; pw = pix.shape[0] * 3  # grade 140 x 3 px = 420 px
 pet_img = Image.fromarray(pix).resize((pw, pw), Image.NEAREST)
 pet_mask = Image.fromarray((mask * 255).astype(np.uint8)).resize((pw, pw), Image.NEAREST)
 
@@ -81,7 +81,7 @@ d.polygon([(cx - 24, 378), (cx + 22, 378), (cx - 2, 410)], fill=0)
 d.polygon([(cx - 12, 378), (cx + 10, 378), (cx - 2, 398)], fill=255)
 
 # pet grande
-PET_Y = 400
+PET_Y = 500
 img.paste(pet_img, ((W_ - pw) // 2, PET_Y), pet_mask)
 # nome do pet, centralizado abaixo da sombra
 nome = 'SAPO LEITOR'; f_nome = SILK7(34)

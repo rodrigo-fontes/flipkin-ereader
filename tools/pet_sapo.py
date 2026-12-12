@@ -8,8 +8,23 @@ def trama(x, y):
     # meio-tom em xadrez, só onde se usa
     return np.where((x + y) % 2 == 0, -1, 0)
 
-def sapo(c=None):
-    c = c or Cena(100, 100)
+class Esc(Cena):
+    """Cena que aceita coordenadas da grade base de 100 e desenha numa grade k vezes maior."""
+    def __init__(self, k):
+        super().__init__(round(100 * k), round(100 * k)); self.k = k
+    def elipse(self, cx, cy, rx, ry, ang=0.0):
+        k = self.k; return super().elipse(cx * k, cy * k, rx * k, ry * k, ang)
+    def poli(self, pts):
+        k = self.k; return super().poli([(x * k, y * k) for x, y in pts])
+    def ret(self, x0, y0, x1, y1, r=0):
+        k = self.k; return super().ret(x0 * k, y0 * k, x1 * k, y1 * k, r * k)
+    def linha(self, pts, w=1):
+        k = self.k; return super().linha([(x * k, y * k) for x, y in pts], max(1, round(w * k)))
+    def arco(self, box, a0, a1, w=1):
+        k = self.k; return super().arco([v * k for v in box], a0, a1, max(1, round(w * k)))
+
+def sapo(c=None, k=1.0):
+    c = c or (Esc(k) if k != 1.0 else Cena(100, 100))
     c.parte('chao', 0, c.elipse(50, 94, 40, 3), 3, sombra=False, contorno=False)
     # patas traseiras com dedos
     for x in (26, 74):
@@ -37,8 +52,6 @@ def sapo(c=None):
     c.parte('oculos', 10, c.arco([15, 12, 51, 48], 0, 360, 1), 1, sombra=False)
     c.parte('oculos', 10, c.arco([49, 12, 85, 48], 0, 360, 1), 1, sombra=False)
     c.parte('oculos', 10, c.linha([(47, 27), (53, 27)], 1), 1, sombra=False)
-    c.parte('oculos', 10, c.linha([(15, 27), (6, 24)], 1), 1, sombra=False)
-    c.parte('oculos', 10, c.linha([(85, 27), (94, 24)], 1), 1, sombra=False)
     # boca com cantos
     c.parte('boca', 11, c.arco([38, 56, 62, 74], 15, 165, 3), 0, sombra=False)
     # bochechas
@@ -48,5 +61,5 @@ def sapo(c=None):
 
 if __name__ == '__main__':
     from cena2 import compor
-    compor(sapo(), sys.argv[1], 'LENDO: NOITES BRANCAS', ['SÓ MAIS UMA', 'PÁGINA, PROMETO.'], 'SAPO LEITOR',
-           'Última sincronização: 11/12/2026', P=6.84, oy=440, cauda_x=330)
+    compor(sapo(k=1.4), sys.argv[1], 'LENDO: NOITES BRANCAS', ['SÓ MAIS UMA', 'PÁGINA, PROMETO.'], 'SAPO LEITOR',
+           'Última sincronização: 11/12/2026', P=3.0, oy=440, cauda_x=330)
