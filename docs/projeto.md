@@ -45,3 +45,12 @@ Fora da fase 1: capas, imagens, livros e qualquer venda ou distribuição do apa
 - Passo obrigatório antes de qualquer cópia: backup completo da pasta do KOReader.
 - Depois da cópia: reiniciar o KOReader e testar o plugin.
 - Quem copia é o Rodrigo, ou o Claude com o desktop conectado, sempre com aprovação do Rodrigo em cada cópia.
+
+## Sincronização na tela de descanso (decisão do Rodrigo, 11/12/2026)
+
+- Gatilho: mais de 30 minutos na tela de descanso faz uma atualização. Valor a revisar com medição no Oasis.
+- Proteções:
+  1. Só envia se houver dado novo (sessão, nota ou progresso não enviado). Sem dado, o Wi-Fi não liga.
+  2. Um envio por período de descanso. Não repete até o aparelho voltar a ser usado.
+  3. Botão de envio manual sempre disponível nos ajustes.
+- Pendência: medir por uma semana a queda de bateria com o envio automático ligado e desligado. Com esse número, decidir se os 30 minutos ficam, sobem ou se o envio volta a ser manual.
