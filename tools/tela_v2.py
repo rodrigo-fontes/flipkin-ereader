@@ -120,4 +120,5 @@ for i in range(5):
 d.text((xs[2][0] + 30, 1436), 'BEM', font=SILK7(30), fill=0)
 
 # rodapé
+centro(W_ / 2, 1566, 'Logado como: @rodrigo', INTER(32))
 img.save(sys.argv[1]); print(img.size)
