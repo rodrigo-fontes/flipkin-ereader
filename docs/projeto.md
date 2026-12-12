@@ -10,7 +10,7 @@ Status: especificação. Nenhum código de produção.
 ## Pareamento e sincronização
 
 - Código de pareamento de 24 caracteres, gerado no app, trocado por token do aparelho.
-- Envio em lotes, identificador único por registro, regras de `docs/regras-de-sincronizacao.md`.
+- Sincronização manual (decisão do Rodrigo, 11/12/2026): só o Rodrigo dispara o envio. Sem envio automático, sem envio ao carregar. Envio em lotes, identificador único por registro, regras de `docs/regras-de-sincronizacao.md`.
 - Progresso: vale a página mais avançada.
 - Notas e citações: apagar vence; citação acima de 280 caracteres fica no aparelho.
 
