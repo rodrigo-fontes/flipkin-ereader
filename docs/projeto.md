@@ -17,7 +17,7 @@ Status: especificação. Nenhum código de produção.
 ## Features da fase 1
 
 - Progresso do livro em porcentagem.
-- Sessões de leitura, que alimentam pet e polvo.
+- Sessões de leitura cronometradas, que alimentam pet e polvo. Sem cronômetro na tela: o aparelho só mede o tempo da sessão, sem mostrá-lo nem atualizar a tela por tempo.
 - Destaques e notas enviados ao app.
 - Pet na tela de descanso, com 20 espécies e 5 fases (ver `app/pets` no `flipkin`).
 - Fila local para modo offline.
