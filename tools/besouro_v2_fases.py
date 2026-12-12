@@ -74,27 +74,32 @@ def f_jovem(c, est, dy=0):
     return hy - 12
 
 def f_besouro(c, est, dy=0):
-    cx, hy = 30, 25 + dy
-    by = 36 + dy
-    for k, y in enumerate((by - 5, by, by + 5)):
+    cx, hy = 30, 26 + dy
+    by = 35 + dy
+    for k, y in enumerate((by - 5, by - 1, by + 3)):
         for s in (-1, 1): perna(c, cx, y, s, 15 + (k == 1), 19 + (k == 1), 2)
     c.parte(elipse(cx, by, 16, 8), trama=XADD & ((X > cx + 10) | (Y > by + 4)))
     for yy in range(hy + 9, by + 8): c.px(cx, yy)
     c.pts([(cx - 9, by - 3), (cx - 9, by - 2), (cx + 9, by - 3), (cx + 9, by - 2)], 255)
-    # chifre: cone grosso (base ~12, corpo 8-9), 15 de altura, ponta curvada para a direita
-    base = hy - 9
+    # chifre centrado: haste grossa (base 9 -> 6) com leve curva para a frente + forquilha de 2 dentes.
+    # Une-se a cabeca numa mascara so: sem arco de contorno sob a base.
+    head = elipse(cx, hy, 13, 10)
     horn = np.zeros(X.shape, bool)
-    N = 40
+    top = hy - 10
+    N = 30
     for i in range(N + 1):
         t = i / N
-        r = 6.4 - 4.8 * t ** 1.1
-        horn |= elipse(cx + 9 * t ** 2.2, base + 4 - 15 * t, r, r)
-    c.parte(horn, trama=XADD & (X > cx + 1))
-    head = elipse(cx, hy, 13, 10)
-    c.parte(head, trama=XADD & ((Y > hy + 7) | (X > cx + 10)))
-    # fecha a juncao: arco do contorno da cabeca sob a base do chifre vira so a linha do chifre
+        yy = top + 3 - 9 * t
+        horn |= elipse(cx + 3 * t ** 2, yy, 5.4 - 1.0 * t, 1.6)
+    fy = top - 5
+    for (x0, x1) in ((cx + 0.5, cx - 3.5), (cx + 5.0, cx + 9.0)):
+        for i in range(N + 1):
+            t = i / N
+            horn |= elipse(x0 + (x1 - x0) * t, fy + 0.5 - 6 * t, 2.2, 2.2)
+    # contorno unico: cabeca + chifre
+    c.parte(head | horn, trama=XADD & (((Y > hy + 7) | (X > cx + 10)) & head | (X > cx + 4) & horn))
     rosto2(c, est, cx, hy - 2, 6, 3)
-    return base - 11
+    return top - 12
 
 FN = {'ovo': f_ovo, 'larva': f_larva, 'pupa': f_pupa, 'jovem': f_jovem, 'besouro': f_besouro}
 
