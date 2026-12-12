@@ -33,8 +33,8 @@ def sino(c, cx, base, rx, ry, tx=0.45):
     c.parte(m, trama=XADD & ((X > cx + rx * tx) | (Y >= base - 1)))
     return m
 
-def rosto(c, est, cx, ey, ex, er, my, mw, boca_on=True, gdx=0, gdy=0):
-    rr = er + (1 if est == 'susto' else 0)
+def rosto(c, est, cx, ey, ex, er, my, mw, boca_on=True, gdx=0, gdy=0, susto_mais=1):
+    rr = er + (susto_mais if est == 'susto' else 0)
     for s in (-1, 1):
         disco(c, cx + s * ex, ey, rr)
         olho(c, cx + s * ex, ey, rr, est, -s, 0, gdx, gdy)
@@ -84,16 +84,24 @@ def f_jovem(c, est, dy=0):
 
 def f_medusa(c, est, dy=0):
     cx, base, rx, ry = 29, 33 + dy, 22, 21
+    if est == 'susto': rx, ry = 25, 26   # sino maior: sobra branco entre o aro (raio 5) e o contorno
     # 6 tentaculos: 4 finos (1 ponto) nas pontas e 2 de 2 pontos no centro; vao >= 3 pontos entre todos
     for i, x in enumerate([12, 20, 38, 46]): tent(c, x, base + 3, 8 + (i % 2) * 2, 1.0, i * 1.9, 1, 0.3)
     for x, f in ((26, 0.0), (32, 3.0)): tent(c, x, base + 3, 8, 1.0, f, 2, 0.3)
     sino(c, cx, base, rx, ry, tx=0.78)   # trama lateral mais afastada: pinta e gota ficam em branco
     # marca da sabia: gema em losango entre os olhos e duas pintas nas bochechas (tudo por dentro do contorno)
-    c.pts([(cx, base - 17), (cx - 1, base - 16), (cx + 1, base - 16), (cx - 2, base - 15), (cx + 2, base - 15),
-           (cx - 1, base - 14), (cx + 1, base - 14), (cx, base - 13)])   # losango 5x5 vazado
+    if est == 'susto':   # losango 3x3 vazado: sobra 2 pontos de branco de cada lado ate os aros
+        c.pts([(cx, base - 15), (cx - 1, base - 14), (cx + 1, base - 14), (cx, base - 13)])
+    else:
+        c.pts([(cx, base - 17), (cx - 1, base - 16), (cx + 1, base - 16), (cx - 2, base - 15), (cx + 2, base - 15),
+               (cx - 1, base - 14), (cx + 1, base - 14), (cx, base - 13)])   # losango 5x5 vazado
     for sx in (-1, 1):
         c.pts([(cx + sx * 15 - 1 + i, base - 6 + j) for i in (0, 1) for j in (0, 1)])
-    rosto(c, est, cx, base - (13 if est == 'susto' else 14), 9, 5, base - 7, 8)
+    ey_, ex_ = base - 14, 9
+    rosto(c, est, cx, ey_, ex_, 5, base - 7, 8, susto_mais=0)   # susto: raio 5 como os outros
+    if est == 'susto':   # presenca: pupila 3x3 cheia no centro do anel
+        for s_ in (-1, 1):
+            c.pts([(cx + s_ * 9 + i, base - 14 + j) for i in (-1, 0, 1) for j in (-1, 0, 1)])
     return base - ry
 
 FN = {'planula': f_planula, 'polipo': f_polipo, 'efira': f_efira, 'jovem': f_jovem, 'medusa': f_medusa}
