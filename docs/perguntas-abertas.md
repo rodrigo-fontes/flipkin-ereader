@@ -6,10 +6,11 @@ Respostas do Rodrigo em 11/12/2026, quando não marcado. O que ainda não foi de
 2. **Diferença por aparelho:** resolvida em 11/12/2026. O eReader é específico, então a regra de que o app funciona igual em todo aparelho não se aplica a ele.
 3. **Uso ou venda:** protótipo. Hoje é para uso pessoal, como base para um eReader próprio no futuro. Venda ou distribuição a outras pessoas não está em escopo agora.
 4. **Modo offline:** tudo o que for possível.
-5. **Conflito (progresso):** resolvida em 11/12/2026. Vale a página mais avançada, não a data da última atualização. Exemplo: se um aparelho está na página 50 e outro entra depois na página 25, vale a 50. Pendente: confirmar se a mesma regra vale para notas e citações.
+5. **Conflito:** progresso resolvido, notas e citações em `docs/regras-de-sincronizacao.md`.
+   **Progresso:** resolvida em 11/12/2026. Vale a página mais avançada, não a data da última atualização. Exemplo: se um aparelho está na página 50 e outro entra depois na página 25, vale a 50. Pendente: confirmar se a mesma regra vale para notas e citações.
 6. **Pet e polvo:** sim, se for possível no aparelho.
 7. **Conta:** código de pareamento.
-8. **Custo:** sugestão, ainda não decidida. Proposta: enviar os dados em lotes, ao conectar e no máximo a cada 15 minutos; enviar só o que mudou; não sincronizar capas nem imagens; e um limite diário de envio por aparelho, a definir com o `comercial`.
+8. **Custo:** aprovado em 11/12/2026, com limite diário decidido. Ver `docs/regras-de-sincronizacao.md`. Proposta: enviar os dados em lotes, ao conectar e no máximo a cada 15 minutos; enviar só o que mudou; não sincronizar capas nem imagens; e um limite diário de envio por aparelho, a definir com o `comercial`.
 
 ## Pareceres necessários
 
