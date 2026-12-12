@@ -73,6 +73,18 @@ def f_jovem(c, est, dy=0):
     rosto2(c, est, cx, hy - 2, 6, 3)
     return hy - 12
 
+def _morf(m, r, dilatar):
+    # dilatacao (dilatar=True) ou erosao por disco de raio r; fora da grade conta como vazio
+    H, W = m.shape
+    p = np.pad(m, r)
+    acc = np.zeros(m.shape, bool) if dilatar else np.ones(m.shape, bool)
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            if dx * dx + dy * dy <= r * r:
+                sub = p[r + dy:r + dy + H, r + dx:r + dx + W]
+                acc = (acc | sub) if dilatar else (acc & sub)
+    return acc
+
 def f_besouro(c, est, dy=0):
     cx, hy = 30, 26 + dy
     by = 35 + dy
@@ -81,25 +93,28 @@ def f_besouro(c, est, dy=0):
     c.parte(elipse(cx, by, 16, 8), trama=XADD & ((X > cx + 10) | (Y > by + 4)))
     for yy in range(hy + 9, by + 8): c.px(cx, yy)
     c.pts([(cx - 9, by - 3), (cx - 9, by - 2), (cx + 9, by - 3), (cx + 9, by - 2)], 255)
-    # chifre centrado: haste grossa (base 9 -> 6) com leve curva para a frente + forquilha de 2 dentes.
-    # Une-se a cabeca numa mascara so: sem arco de contorno sob a base.
+    # chifre: haste reta e vertical, centrada em cx (3 px no alto, 5 px na base, simetrica), visivel
+    # por uns 7 pontos acima da testa. Forquilha: dois dentes curtos e iguais (3 px), em V aberto.
+    # Concordancia com a testa: fechamento morfologico de raio 2 so na faixa da junçao (igual nos dois lados).
     head = elipse(cx, hy, 13, 10)
+    ht = hy - 10                                   # topo da cabeca
     horn = np.zeros(X.shape, bool)
-    top = hy - 10
-    N = 30
-    for i in range(N + 1):
-        t = i / N
-        yy = top + 3 - 9 * t
-        horn |= elipse(cx + 3 * t ** 2, yy, 5.4 - 1.0 * t, 1.6)
-    fy = top - 5
-    for (x0, x1) in ((cx + 0.5, cx - 3.5), (cx + 5.0, cx + 9.0)):
-        for i in range(N + 1):
-            t = i / N
-            horn |= elipse(x0 + (x1 - x0) * t, fy + 0.5 - 6 * t, 2.2, 2.2)
-    # contorno unico: cabeca + chifre
-    c.parte(head | horn, trama=XADD & (((Y > hy + 7) | (X > cx + 10)) & head | (X > cx + 4) & horn))
-    rosto2(c, est, cx, hy - 2, 6, 3)
-    return top - 12
+    for yy in range(ht - 7, ht + 3):               # haste: do topo da forquilha ate dentro da testa
+        hw = 1 + (yy - (ht - 7)) / 7
+        horn |= (np.abs(X - cx) <= hw) & (Y == yy)
+    for s in (-1, 1):                              # dentes: saem do topo da haste e abrem para fora
+        for i in range(21):
+            t = i / 20
+            horn |= elipse(cx + s * (1 + 3 * t), ht - 7 - 5 * t, 1.5, 1.5)
+    both = head | horn
+    fech = _morf(_morf(both, 2, True), 2, False)   # fechamento: preenche so os cantos da junçao
+    faixa = (Y >= ht - 4) & (Y <= ht + 5) & (np.abs(X - cx) <= 6)
+    mask = both | (fech & faixa)
+    # sombra: a cabeca mantem o lado direito; chifre (dos dois lados) com a mesma trama
+    c.parte(mask, trama=XADD & ((head & ((Y > hy + 7) | (X > cx + 10))) | (mask & ~head)))
+    ey = hy - 2 + (2 if est == 'susto' else 0)     # evoluir: olhos recuados para baixo, longe do contorno
+    rosto2(c, est, cx, ey, 6, 3)
+    return ht - 12
 
 FN = {'ovo': f_ovo, 'larva': f_larva, 'pupa': f_pupa, 'jovem': f_jovem, 'besouro': f_besouro}
 
