@@ -54,3 +54,11 @@ Fora da fase 1: capas, imagens, livros e qualquer venda ou distribuição do apa
   2. Um envio por período de descanso. Não repete até o aparelho voltar a ser usado.
   3. Botão de envio manual sempre disponível nos ajustes.
 - Pendência: medir por uma semana a queda de bateria com o envio automático ligado e desligado. Com esse número, decidir se os 30 minutos ficam, sobem ou se o envio volta a ser manual.
+
+## Tela de descanso do pet (decisão do Rodrigo, 11/12/2026)
+
+- A tela de descanso mostra o pet no estado atual do app: mesma espécie e fase, em pose de sono estática, preto e branco.
+- Nome e data da última sincronização em letra pequena.
+- A espécie vem sempre do app. O aparelho não troca de espécie.
+- Sem sincronização por muito tempo: mantém o último estado e mostra a data dele. Sem pose de espera inventada.
+- A imagem é PNG de 8 bits em escala de cinza, no tamanho exato do aparelho. Anúncios desligados. Resolução do Oasis a medir no aparelho.
