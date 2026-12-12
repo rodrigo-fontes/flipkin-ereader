@@ -51,7 +51,6 @@ Esta mudança mexe na API. Entra como Issue no `flipkin`, com referência aqui.
 - Apagados recentemente: notas e citações apagadas nos últimos 30 dias, com opção de restaurar.
 - Exportar log: envia o arquivo de log para conferência.
 - Desparear.
-- Ajuda [?] em cada tela, como manda a regra herdada do FlipKin.
 
 ### 4. Progresso do livro
 

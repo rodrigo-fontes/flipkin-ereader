@@ -27,7 +27,6 @@ Este repositório é só para a especificação deste produto. Não mistura com 
 Valem aqui também, salvo decisão em contrário do Rodrigo:
 
 - Português com o Rodrigo; textos do produto em pt, en e es.
-- Toda tela ou função nova leva ajuda [?] no mesmo PR.
 - E-mails usam o molde da marca FlipKin.
 - Telegram é opcional; nenhum caminho pode exigir o bot.
 - Nunca chave, senha, token ou e-mail do Rodrigo em arquivo, commit ou comentário.
