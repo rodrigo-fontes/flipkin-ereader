@@ -12,15 +12,15 @@ from sapo_v2_fases import Cv, elipse, olho, boca, sobre, disco, para_imagem, X, 
 FASES = ['ovo', 'lagarta', 'crisalida', 'jovem', 'borboleta']
 NOME = {'ovo': 'Ovo', 'lagarta': 'Lagarta', 'crisalida': 'Crisalida', 'jovem': 'Borboleta jovem', 'borboleta': 'Borboleta monarca'}
 
-def rosto(c, est, cx, ey, ex, er, my, mw, boca_on=True, gdx=0):
+def rosto(c, est, cx, ey, ex, er, my, mw, boca_on=True, gdx=0, gota5=False):
     rr = er + (1 if est == 'susto' else 0)
     for s in (-1, 1):
         disco(c, cx + s * ex, ey, rr)
         olho(c, cx + s * ex, ey, rr, est, -s, 0, gdx, -100 if est == 'triste' else 0)
         if est == 'triste':   # gota de 3 pontos, longe do contorno, com branco em volta
             gx, gy = cx + s * ex, ey + rr + 2
-            c.pts([(gx, gy), (gx - 1, gy + 1), (gx, gy + 1)])
-    if boca_on: boca(c, cx, my + (1 if est == 'triste' else 0), mw, est, curta=True)
+            c.pts([(gx, gy), (gx, gy + 1), (gx - 1, gy + 2), (gx, gy + 2), (gx + 1, gy + 2)] if gota5 else [(gx, gy), (gx - 1, gy + 1), (gx, gy + 1)])
+    if boca_on: boca(c, cx, my + (1 if est == 'triste' and not gota5 else 0), mw, est, curta=True)
 
 def linha(c, x0, y0, x1, y1):
     n = max(abs(x1 - x0), abs(y1 - y0))
@@ -86,25 +86,28 @@ def asa_rot(c, cx, cy, rx, ry, ang, tr, pinta):
     return m
 
 def f_jovem(c, est, dy=0):
-    cx, hy = 30, 15 + dy
+    cx, hy = 30, 16 + dy
     for s in (-1, 1):      # asas curtas abertas em V, cada uma com uma pinta
         asa_rot(c, cx + s * 11, hy + 17, 6, 9, -s * 35, XADD & ((Y > hy + 20) | (s * (X - cx) > 14)), (cx + s * 12, hy + 15))
     c.parte(elipse(cx, hy + 19, 4, 11), trama=XADD & (X > cx + 1))
-    antenas(c, cx, hy - 9, 4, 6)
+    antenas(c, cx, hy - 9, 4, 5)
     c.parte(elipse(cx, hy, 11, 10), trama=XADD & ((Y > hy + 7) | (X > cx + 8)))
     rosto(c, est, cx, hy - 1, 5, 4, 0, 0, boca_on=False)
     return hy - 17
 
 def f_borboleta(c, est, dy=0):
-    cx, hy = 30, 17 + dy
+    cx, hy = 30, 19 + dy
+    folga = ~elipse(cx, hy, 15, 13)      # recorta a asa de cima: 1 ponto de branco em volta da cabeca
     for s in (-1, 1):
-        tr = XADD & ((s * (X - cx) > 15) | (Y > hy + 11))
-        asa(c, cx + s * 13, hy + 5, 10, 9, tr, [(cx + s * 17, hy + 3, 2), (cx + s * 13, hy - 1, 1.5)])      # asa de cima
-        asa(c, cx + s * 11, hy + 19, 9, 8, XADD & (Y > hy + 21) , [(cx + s * 13, hy + 19, 2)])               # asa de baixo
-    c.parte(elipse(cx, hy + 20, 3.5, 11), trama=XADD & (X > cx + 1))
+        tr = XADD & ((s * (X - cx) > 17) | (Y > hy + 11))
+        m = elipse(cx + s * 15, hy + 5, 10, 9) & folga
+        c.parte(m, trama=tr)
+        c.parte(elipse(cx + s * 19, hy + 4, 2, 2))      # asa de cima
+        asa(c, cx + s * 11, hy + 17, 9, 7, XADD & (Y > hy + 19), [(cx + s * 13, hy + 17, 2)])      # asa de baixo
+    c.parte(elipse(cx, hy + 17, 3.5, 9), trama=XADD & (X > cx + 1))
     antenas(c, cx, hy - 11, 4, 6)
-    c.parte(elipse(cx, hy, 12, 11), trama=XADD & ((Y > hy + 8) | (X > cx + 9)))
-    rosto(c, est, cx, hy - 3, 6, 4, hy + 4, 6, gdx=-1)
+    c.parte(elipse(cx, hy, 13, 11), trama=XADD & ((Y > hy + 8) | (X > cx + 10)))
+    rosto(c, est, cx, hy - 3, 6, 4, hy + 3, 6, gdx=-1, gota5=True)
     return hy - 17
 
 FN = {'ovo': f_ovo, 'lagarta': f_lagarta, 'crisalida': f_crisalida, 'jovem': f_jovem, 'borboleta': f_borboleta}
@@ -113,8 +116,13 @@ def quadro(fase, est):
     c = Cv()
     e = 'susto' if est == 'evoluir' else est
     dy = {'feliz': -2, 'triste': 1}.get(est, 0) if fase != 'ovo' else 0
+    if fase in ('jovem', 'borboleta') and est == 'feliz': dy = 0
+    if fase == 'borboleta' and est == 'triste': dy = 0      # antenas ja encostam no topo
     topo = FN[fase](c, e, dy)
-    if est in ('dormindo', 'feliz', 'evoluir'): sobre(c, est, 30, topo)
+    if fase == 'borboleta' and est == 'dormindo':      # Z solto, longe do contorno das asas
+        for zx, zy in [(52, 7), (48, 1)]:
+            c.pts([(zx + i, zy) for i in range(4)] + [(zx + 3 - i, zy + i) for i in range(4)] + [(zx + i, zy + 3) for i in range(4)])
+    elif est in ('dormindo', 'feliz', 'evoluir'): sobre(c, est, 30, topo)
     return c.g
 
 def main():
