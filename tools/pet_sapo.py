@@ -29,13 +29,16 @@ def sapo(c=None):
         c.parte('bracos', 3, c.elipse(x + (-2 if x < 50 else 2), 72, 1.4, 1.4), 3, sombra=False)
     # olhos saltados com brilho
     for x in (33, 67):
-        c.parte('olhos', 7, c.elipse(x, 30, 15, 15), 5)
+        c.parte('olhos', 7, c.elipse(x, 30, 13, 13), 5)
         c.parte('olhos', 8, c.elipse(x + 1, 32, 8, 8), 0)
         c.parte('olhos', 9, c.elipse(x - 2, 28, 3, 3), 6, sombra=False)
     # óculos de leitura: aro grosso e ponte
-    c.parte('oculos', 10, c.arco([16, 14, 50, 46], 0, 360, 2), 0, sombra=False)
-    c.parte('oculos', 10, c.arco([50, 14, 84, 46], 0, 360, 2), 0, sombra=False)
-    c.parte('oculos', 10, c.linha([(48, 26), (52, 26)], 2), 0, sombra=False)
+    # armação de aro fino, separada do olho por uma folga, com ponte e hastes
+    c.parte('oculos', 10, c.arco([15, 12, 51, 48], 0, 360, 1), 1, sombra=False)
+    c.parte('oculos', 10, c.arco([49, 12, 85, 48], 0, 360, 1), 1, sombra=False)
+    c.parte('oculos', 10, c.linha([(47, 27), (53, 27)], 1), 1, sombra=False)
+    c.parte('oculos', 10, c.linha([(15, 27), (6, 24)], 1), 1, sombra=False)
+    c.parte('oculos', 10, c.linha([(85, 27), (94, 24)], 1), 1, sombra=False)
     # boca com cantos
     c.parte('boca', 11, c.arco([38, 56, 62, 74], 15, 165, 3), 0, sombra=False)
     # bochechas
