@@ -61,6 +61,8 @@ class Cena:
         pix[cont & ~semc] = 0; pix[ext] = 0
         return pix, obj | ext
 
+LOGO = '/home/claude/flipkin/docs/press-kit/imagens/logos/principal-preta.png'
+
 def compor(cena, saida, livro, fala, nome, data, P, oy, cauda_x, extras=None, sombra_chao=None):
     pix, mascara = cena.render()
     img = Image.new('L', (W, H), 255); d = ImageDraw.Draw(img)
@@ -87,12 +89,12 @@ def compor(cena, saida, livro, fala, nome, data, P, oy, cauda_x, extras=None, so
     centro(W/2, oy+ph+28, nome, s7(44), 8)
     centro(W/2, oy+ph+86, data, F('inter-latin-600-normal', 32))
     caixa(30, 1440, W-40, 1650, so=0)
-    f = s7(10)
-    for tam in range(60, 300, 2):
-        f2 = s7(tam)
-        if sum(d.textlength(c, font=f2)+6 for c in 'FLIPKIN') > W-260 or tam > 150: break
-        f = f2
-    larg = sum(d.textlength(c, font=f)+6 for c in 'FLIPKIN') - 6
-    x = (W-larg)/2 - 5
-    for c in 'FLIPKIN': d.text((x, 1478), c, font=f, fill=0); x += d.textlength(c, font=f)+6
+    lg = Image.open(LOGO).convert('RGBA')
+    bb = lg.getbbox(); lg = lg.crop(bb)
+    alvo_w = W - 300; alvo_h = int(lg.height * alvo_w / lg.width)
+    if alvo_h > 150: alvo_h = 150; alvo_w = int(lg.width * alvo_h / lg.height)
+    lg = lg.resize((alvo_w, alvo_h), Image.LANCZOS)
+    fundo = Image.new('L', lg.size, 255); mask = lg.split()[3]
+    gris = lg.convert('L')
+    img.paste(gris, ((W - alvo_w) // 2, 1440 + (210 - alvo_h) // 2), mask)
     img.save(saida); return img.size
