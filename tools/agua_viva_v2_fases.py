@@ -26,11 +26,11 @@ def tent(c, x0, y0, n, amp=2.0, fase=0.0, grosso=1, onda=0.8):
     # ponta engrossada
     c.px(px_ + (grosso - 1) // 2, y0 + n)
 
-def sino(c, cx, base, rx, ry, trama_baixo=3):
+def sino(c, cx, base, rx, ry, tx=0.45):
     """Sino: meia-elipse em cima, saia reta de 3 pontos com cantos aparados; trama a direita e na saia."""
     m = (elipse(cx, base, rx, ry) & (Y <= base)) | ((np.abs(X - cx) <= rx) & (Y > base) & (Y <= base + 3))
     m &= ~((np.abs(X - cx) >= rx) & (Y == base + 3))
-    c.parte(m, trama=XADD & ((X > cx + rx * 0.45) | (Y >= base - 1)))
+    c.parte(m, trama=XADD & ((X > cx + rx * tx) | (Y >= base - 1)))
     return m
 
 def rosto(c, est, cx, ey, ex, er, my, mw, boca_on=True, gdx=0, gdy=0):
@@ -84,14 +84,16 @@ def f_jovem(c, est, dy=0):
 
 def f_medusa(c, est, dy=0):
     cx, base, rx, ry = 29, 33 + dy, 22, 21
-    for i, x in enumerate([9, 15, 20, 38, 43, 49]): tent(c, x, base + 3, 8 + (i % 2) * 2, 1.0, i * 1.9, 2, 0.3)
-    for x, f in ((25, 0.0), (32, 3.0)): tent(c, x, base + 3, 8, 1.0, f, 2, 0.3)
-    sino(c, cx, base, rx, ry)
+    # 6 tentaculos: 4 finos (1 ponto) nas pontas e 2 de 2 pontos no centro; vao >= 3 pontos entre todos
+    for i, x in enumerate([12, 20, 38, 46]): tent(c, x, base + 3, 8 + (i % 2) * 2, 1.0, i * 1.9, 1, 0.3)
+    for x, f in ((26, 0.0), (32, 3.0)): tent(c, x, base + 3, 8, 1.0, f, 2, 0.3)
+    sino(c, cx, base, rx, ry, tx=0.78)   # trama lateral mais afastada: pinta e gota ficam em branco
     # marca da sabia: gema em losango entre os olhos e duas pintas nas bochechas (tudo por dentro do contorno)
-    c.pts([(cx, base - 17), (cx - 1, base - 16), (cx, base - 16), (cx + 1, base - 16), (cx, base - 15)])
+    c.pts([(cx, base - 17), (cx - 1, base - 16), (cx + 1, base - 16), (cx - 2, base - 15), (cx + 2, base - 15),
+           (cx - 1, base - 14), (cx + 1, base - 14), (cx, base - 13)])   # losango 5x5 vazado
     for sx in (-1, 1):
-        c.pts([(cx + sx * 16 - 1 + i, base - 9 + j) for i in (0, 1) for j in (0, 1)])
-    rosto(c, est, cx, base - 14, 9, 5, base - 7, 8)
+        c.pts([(cx + sx * 15 - 1 + i, base - 6 + j) for i in (0, 1) for j in (0, 1)])
+    rosto(c, est, cx, base - 14, 10 if est == 'susto' else 9, 5, base - 7, 8)
     return base - ry
 
 FN = {'planula': f_planula, 'polipo': f_polipo, 'efira': f_efira, 'jovem': f_jovem, 'medusa': f_medusa}
