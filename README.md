@@ -17,6 +17,7 @@ Este repositório é só para a especificação deste produto. Não mistura com 
 - [Riscos](docs/riscos.md): jailbreak, distribuição, marca, dados e custo
 - Arte: [assets/](assets/README.md) · Plugin: [plugin/](plugin/README.md)
 - [Projeto](docs/projeto.md): integração, features, interface e pendências
+- [Telas e features](docs/telas-e-features.md): telas da fase 1, pareamento, ajustes e features
 - [Decisões sobre a API](docs/decisoes-api.md): API de integração (R1) separada da API paga (R4)
 - [Regras de sincronização](docs/regras-de-sincronizacao.md)
 - [Referências](docs/referencias.md): projetos estudados, com licenças e pontos para o `advogado`

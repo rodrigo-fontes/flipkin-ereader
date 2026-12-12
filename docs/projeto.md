@@ -9,7 +9,7 @@ Status: especificação. Nenhum código de produção.
 
 ## Pareamento e sincronização
 
-- Código de pareamento de 24 caracteres, gerado no app, trocado por token do aparelho.
+- Pareamento por código curto, como TV e apps de streaming: o aparelho mostra o código e o usuário o digita no FlipKin. O código vira token do aparelho. Detalhes em `docs/telas-e-features.md`.
 - Sincronização (decisão do Rodrigo, 11/12/2026, substitui a sincronização só manual): ao ficar mais de 30 minutos na tela de descanso, o aparelho faz uma atualização (envio em lote). Sem envio ao carregar. Envio em lotes, identificador único por registro, regras de `docs/regras-de-sincronizacao.md`.
 - Progresso: vale a página mais avançada.
 - Notas e citações: apagar vence; citação acima de 280 caracteres fica no aparelho.
@@ -29,14 +29,14 @@ Fora da fase 1: capas, imagens, livros e qualquer venda ou distribuição do apa
 - O KOReader é a interface de leitura. O KUAL fica para instalação e desenvolvimento.
 - Ícones em 1 bit ou cinza, sem gradiente, na grade de 24 por 24, na linguagem da pixel art do console.
 - Tipografia: Silkscreen nos rótulos, Inter no texto, Russo One só no logotipo (licença OFL).
-- Resolução e área útil do Oasis: a confirmar no aparelho antes de qualquer arte.
+- Resolução do Oasis 9: 1264 × 1680 px em pé, medida em 11/12/2026 (ver `assets/README.md`).
 - Sem animação contínua.
 
 ## Pendências
 
 - `advogado`: licença do plugin (GPL do silverfish e AGPL do KOReader), termos do bookorbit, destaques de terceiros, dados de leitura.
 - `comercial`: concorrência com BookBrood e silverfish; revisão do limite de 2 MB e 1000 registros.
-- Confirmar no aparelho a resolução e a possibilidade de substituir a tela inicial.
+- Confirmar no aparelho a possibilidade de substituir a tela inicial.
 
 ## Instalação em aparelho próprio
 
