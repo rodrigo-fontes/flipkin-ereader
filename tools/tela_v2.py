@@ -57,8 +57,18 @@ def pixel_art(x, y, grade, esc, cheio):
 
 # topo: emblema (livro com estrela) + logo oficial, data à direita
 lg = Image.open(LOGO).convert('RGBA'); lg = lg.crop(lg.getbbox())
-lw_ = 360; lh_ = int(lg.height * lw_ / lg.width); lg = lg.resize((lw_, lh_), Image.LANCZOS)
-img.paste(lg.convert('L'), (64, 70), lg.split()[3])
+# sem o slogan: corta na primeira faixa vazia depois do nome
+alfa = np.array(lg.split()[3]) > 0
+linhas = alfa.any(axis=1)
+i = 0
+while i < len(linhas) and not linhas[i]: i += 1
+fim_nome = None
+for y in range(i, len(linhas)):
+    if not linhas[y]:
+        fim_nome = y; break
+lg = lg.crop((0, 0, lg.width, fim_nome))
+lw_ = 300; lh_ = int(lg.height * lw_ / lg.width); lg = lg.resize((lw_, lh_), Image.LANCZOS)
+img.paste(lg.convert('L'), (64, 92), lg.split()[3])
 def icone_sincronizar(x, y, t=40):
     # duas setas girando em círculo, em pixel grosso
     box = [x, y, x + t, y + t]
@@ -70,10 +80,6 @@ txt = 'SINCRONIZADO EM 11/12/2026'
 tw = d.textlength(txt, font=SILK7(26))
 d.text((W_ - 64, 100), txt, font=SILK7(26), fill=0, anchor='ra')
 icone_sincronizar(W_ - 64 - tw - 56, 90)
-d.rectangle([64, 190, W_ - 64, 200], fill=0)
-for i, tom in enumerate([0, 90, 170, 255]):
-    d.rectangle([64 + i * 300, 190, 64 + i * 300 + 60, 200], fill=tom)
-
 # balão
 caixa(64, 232, W_ - 64, 384, u=8, so=10)
 centro(W_ / 2 - 6, 262, 'LENDO HÁ 9 DIAS.', SILK7(44), 3)
