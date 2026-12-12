@@ -15,6 +15,7 @@ Este repositório é só para a especificação deste produto. Não mistura com 
 - [Escopo](docs/escopo.md): o que o produto faz e o que não faz
 - [Perguntas abertas](docs/perguntas-abertas.md): o que o Rodrigo ainda precisa decidir
 - [Riscos](docs/riscos.md): jailbreak, distribuição, marca, dados e custo
+- Arte: [assets/](assets/README.md) · Plugin: [plugin/](plugin/README.md)
 - [Projeto](docs/projeto.md): integração, features, interface e pendências
 - [Decisões sobre a API](docs/decisoes-api.md): API de integração (R1) separada da API paga (R4)
 - [Regras de sincronização](docs/regras-de-sincronizacao.md)
