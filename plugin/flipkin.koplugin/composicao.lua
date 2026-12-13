@@ -138,4 +138,60 @@ function Controle:abrir_codigo()
     return self:evento("abrir_pareamento", { bytes = self.deps.aleatorio() })
 end
 
+function Controle:guardar_progresso(registro)
+    if self.falhou then return nil, "reiniciar_plugin" end
+    if self.ctx.conta_pendente then return nil, "conta_pendente" end
+    return self.fila:acrescentar(registro)
+end
+
+function Controle:enviar_pendentes()
+    if not self:conectado() then return nil, "sem_conexao" end
+    local deps = self.deps
+    if not deps.post then return nil, "servidor_indisponivel" end
+    if not deps.conectado() then return nil, "sem_wifi" end
+    local bloqueados, limite, limite_bytes = {}, 100, 256 * 1024
+    local reduziu, inicio = false, deps.agora()
+    while deps.agora() - inicio < 120 do
+        local lote, erro = self.fila:lote(limite, limite_bytes, bloqueados)
+        if not lote then
+            if erro then return nil, erro end
+            return self.fila:compactar()
+        end
+        -- O limite vale para o envelope JSON completo, além dos registros.
+        if #deps.codec.encode(lote) > limite_bytes then
+            if #lote.registros == 1 then return nil, "lote_grande_demais" end
+            limite = math.floor(#lote.registros / 2)
+        else
+            local ok, status, resposta = pcall(deps.post, "/lote", lote, self.token, self.aparelho)
+            local detalhe = type(resposta) == "table" and resposta.erro
+            if ok and status == 401 and type(detalhe) == "table" and detalhe.codigo == "token_invalido" then
+                local limpo, falha = self:evento("token_invalido")
+                if not limpo then return nil, falha end
+                return nil, "conexao_perdida"
+            elseif ok and status == 413 and not reduziu and #lote.registros > 1 then
+                reduziu, limite = true, math.floor(#lote.registros / 2)
+            elseif not ok or status ~= 200 then
+                return nil, "envio_interrompido"
+            else
+                local dados = type(resposta) == "table" and resposta.ok == true and resposta.dados
+                if type(dados) ~= "table" or type(dados.resultados) ~= "table" then
+                    return nil, "falha_de_contrato"
+                end
+                for _, resultado in ipairs(dados.resultados) do
+                    if type(resultado) ~= "table" or type(resultado.id) ~= "string"
+                        or type(resultado.situacao) ~= "string" then return nil, "falha_de_contrato" end
+                end
+                local gravou, falha = self.fila:confirmar(lote, dados.resultados, bloqueados)
+                if not gravou then return nil, falha end
+                for _, resultado in ipairs(dados.resultados) do
+                    if resultado.situacao == "retido" and resultado.motivo == "cota_diaria" then
+                        return nil, "cota_diaria"
+                    end
+                end
+            end
+        end
+    end
+    return nil, "tempo_esgotado"
+end
+
 return M

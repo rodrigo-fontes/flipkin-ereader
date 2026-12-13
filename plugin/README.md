@@ -1,8 +1,8 @@
 # Plugin FlipKin para KOReader
 
-O plugin contém o núcleo Lua, a fila persistente e o menu de pareamento. O estado fica em `<dataDir>/flipkin/`, com a credencial em arquivo separado. A instalação para a prova S1 é manual, copiando `flipkin.koplugin/` para a pasta `plugins/` do KOReader.
+O estado fica em `<dataDir>/flipkin/`, com a credencial em arquivo separado. Ao fechar um EPUB, o plugin usa o MD5 parcial fornecido pelo KOReader como chave provisória do livro. O botão **Sincronizar** envia os registros pendentes com o transporte configurado, desde que haja uma conta ativa e a troca de conta esteja resolvida.
 
-O teste de pareamento injeta o transporte e simula as chamadas ao servidor. A instalação padrão ainda precisa do transporte HTTPS e do orquestrador de sincronização. O botão **Sincronizar** só chama o orquestrador quando há uma conta ativa e a troca de conta foi resolvida.
+O transporte real ainda não está configurado. O teste injeta um servidor falso, que aplica o progresso uma vez e devolve `ja_aplicado` ao reenvio. Fichas, consulta de progresso, RTC e restauração de Wi-Fi ainda dependem das etapas seguintes do roadmap.
 
 ## Testes locais
 
@@ -14,4 +14,11 @@ lua spec/fila.lua
 lua spec/pareamento.lua
 ```
 
-As simulações de armazenamento e de widgets cobrem recuperação e fluxo de pareamento. As provas S1–S5 usam o Kindle Oasis 9 com jailbreak e KOReader.
+## Provas no Kindle Oasis 9
+
+S1 e S5 usam um Oasis 9 com jailbreak, KOReader e um EPUB de teste. Registre a versão do KOReader, o commit do plugin e o resultado de cada prova.
+
+- **S1 — instalação e persistência.** Faça backup e confirme a cópia com Rodrigo. Copie `flipkin.koplugin/` para a pasta `plugins/` do KOReader. Confira a presença do menu FlipKin no gerenciador de arquivos e durante a leitura. Desligue o Wi-Fi, feche o EPUB e localize `<dataDir>/flipkin/fila.jsonl`. Após reiniciar o KOReader, confira que o diretório, o ID do aparelho e o registro continuam acessíveis. Registre o tipo de volume e a disponibilidade de `fsync`.
+- **S5 — recuperação.** Use dados de teste e anote os IDs persistidos antes de cada interrupção. Exercite uma gravação de estado e um acréscimo de progresso. Após cada reinício, confirme que os registros previamente persistidos continuam acessíveis, que uma linha final incompleta é ignorada e que o próximo ID é novo. Quando o servidor de teste estiver disponível no aparelho, repita a prova durante a gravação de ACK e a compactação. Confira que o progresso é aplicado uma vez e que registros retidos continuam na fila. Registre separadamente reinício normal e interrupção real de energia.
+
+A simulação local de quedas complementa a prova física. S1–S5 permanecem em aberto até a execução no Oasis.

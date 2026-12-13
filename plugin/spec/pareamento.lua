@@ -26,6 +26,7 @@ end
 local disco, codec = {}, fakes.codec()
 local agora, wifi, trocas, revogacoes = 1000, true, 0, 0
 local confirmado, destino = false, "conta-a"
+local entregas, aplicados, reenviados, primeiro_lote = 0, 0, 0
 local deps = {
     fs = fakes.fs(disco), codec = codec, nome = "Oasis",
     agora = function() return agora end,
@@ -33,6 +34,25 @@ local deps = {
     aleatorio = function() return string.rep(string.char(0), 32) end,
     sincronizar = function() sincronizou = true end,
     post = function(rota, corpo, token, aparelho)
+        if rota == "/lote" then
+            assert(token == "fkd_falso")
+            assert(#corpo.registros == 1)
+            local registro = corpo.registros[1]
+            assert(registro.tipo == "progresso" and registro.pos_bp == 4231)
+            assert(registro.chave_livro == "md5p:" .. string.rep("a", 32))
+            assert(not registro.file and not registro.titulo)
+            entregas = entregas + 1
+            if not primeiro_lote then
+                primeiro_lote = { lote = corpo.lote_id, id = registro.id }
+                aplicados = aplicados + 1
+                error("resposta perdida após aplicação")
+            end
+            assert(corpo.lote_id == primeiro_lote.lote and registro.id == primeiro_lote.id)
+            reenviados = reenviados + 1
+            return 200, { ok = true, dados = { resultados = {
+                { id = registro.id, situacao = "ja_aplicado" },
+            } } }
+        end
         if rota == "/aparelho/desparear" then
             assert(token == "fkd_falso")
             revogacoes = revogacoes + 1
@@ -47,7 +67,14 @@ local deps = {
         } }
     end,
 }
-local app = instancia(deps):obter_controle()
+local tela = instancia(deps)
+local app = tela:obter_controle()
+tela.ui.document = { file = "/livros/exemplo.epub", info = { has_pages = false } }
+tela.ui.doc_settings = { readSetting = function(_, chave)
+    assert(chave == "partial_md5_checksum")
+    return string.rep("A", 32)
+end }
+tela.ui.rolling = { getLastPercent = function() return 0.4231 end }
 assert(menu[2].text_func() == "Sem conexão")
 menu[1].callback()
 assert(dialogo.title:find("AAAAAAAA", 1, true) and trocas == 0)
@@ -64,6 +91,19 @@ dialogo.buttons[1][1].callback()
 assert(trocas == 2 and dialogo.text == "Conectado")
 menu[3].callback()
 assert(sincronizou)
+deps.sincronizar = nil
+wifi = false
+tela:onCloseDocument()
+menu[3].callback()
+assert(entregas == 0 and #app.fila.visao.pendentes == 1)
+wifi = true
+menu[3].callback()
+assert(entregas == 1 and aplicados == 1 and #app.fila.visao.pendentes == 1)
+tela = instancia(deps)
+app = tela:obter_controle()
+menu[3].callback()
+assert(entregas == 2 and aplicados == 1 and reenviados == 1)
+assert(dialogo.text == "Fila em dia." and #app.fila.visao.pendentes == 0)
 assert(app.fila:acrescentar({ tipo = "progresso", chave_livro = "livro" }))
 assert(app:evento("token_invalido"))
 assert(menu[2].text_func() == "Sem conexão")
@@ -87,4 +127,4 @@ dialogo.buttons[2][1].callback()
 assert(restaurado:conectado() and restaurado.fila:dono() == "conta-b")
 assert(#restaurado.fila.visao.pendentes == 0 and not disco["fila.jsonl.bak"])
 assert(instancia(deps):obter_controle():conectado())
-print("OK: menu KOReader simulado, servidor falso, offline, pareamento, reinício e troca de conta")
+print("OK: menu KOReader simulado, servidor falso, offline, pareamento, reinício, reenvio idempotente e troca de conta")

@@ -6,6 +6,7 @@ local DataStorage = require("datastorage")
 local Fs = require("adaptadores/a_fs")
 local UI = require("adaptadores/a_ui")
 local Composicao = require("composicao")
+local Reader = require("adaptadores/a_reader")
 
 local FlipKin = WidgetContainer:extend{ name = "flipkin" }
 local widgets = { manager = UIManager, ButtonDialog = ButtonDialog, InfoMessage = InfoMessage }
@@ -95,6 +96,16 @@ function FlipKin:mostrar_pareamento()
     end, function() app:evento("ler_sem_conectar") end)
 end
 
+function FlipKin:onCloseDocument()
+    if not self.ui.document then return end
+    local app = self:obter_controle()
+    if not app then return end
+    local registro = Reader.progresso(self.ui, app.deps.agora())
+    if not registro then return end
+    local id, erro = app:guardar_progresso(registro)
+    if not id and app.deps.aviso then app.deps.aviso(erro) end
+end
+
 function FlipKin:addToMainMenu(itens)
     itens.flipkin = {
         text = "FlipKin",
@@ -113,8 +124,19 @@ function FlipKin:addToMainMenu(itens)
                 if app and app:conectado() and app.deps.sincronizar then
                     return app.deps.sincronizar(app)
                 end
-                self:mensagem(app and app:conectado() and "Sincronização indisponível nesta instalação."
-                    or "Sem conexão")
+                if not app then return self:mensagem("Sem conexão") end
+                local ok, erro = app:enviar_pendentes()
+                if ok then
+                    local total = #app.fila.visao.pendentes
+                    return self:mensagem(total == 0 and "Fila em dia."
+                        or ("Registros ainda pendentes: %d."):format(total))
+                end
+                self:mensagem(textos[erro] or ({
+                    servidor_indisponivel = "Servidor do FlipKin indisponível nesta instalação.",
+                    conexao_perdida = "Conexão perdida. Pareie o aparelho novamente.",
+                    cota_diaria = "Cota diária atingida. Os registros pendentes serão preservados.",
+                    sem_conexao = "Sem conexão",
+                })[erro] or "Envio interrompido. Tente sincronizar novamente.")
             end },
         },
     }
