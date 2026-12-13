@@ -27,35 +27,35 @@ local function decodificar(codec, texto)
     return objeto, json
 end
 
-local function ler_fila(codec, dados)
-    local cabecalho, fim = dados:match("^([^\n]*)\n()")
-    if not cabecalho then return end
-    local h = decodificar(codec, cabecalho)
+local function ler_fila(codec, proxima)
+    local cabecalho = proxima()
+    if not cabecalho or cabecalho:sub(-1) ~= "\n" then return end
+    local h = decodificar(codec, cabecalho:sub(1, -2))
     if not h or h.h ~= 1 or type(h.aparelho_id) ~= "string" or h.aparelho_id == ""
         or not inteiro(h.seq_max)
         or (h.conta_ref ~= nil and h.conta_ref ~= codec.null and type(h.conta_ref) ~= "string") then return end
-    local visao = { h = h, pendentes = {}, invalidas = {}, bytes = #dados }
-    local vistos, anterior, numero = {}, 0, 1
-    while fim <= #dados do
-        local quebra = dados:find("\n", fim, true)
+    local visao = { h = h, pendentes = {}, invalidas = {}, bytes = #cabecalho }
+    local anterior, numero = 0, 1
+    for bruta in proxima do
+        local completa = bruta:sub(-1) == "\n"
+        local texto = completa and bruta:sub(1, -2) or bruta
         numero = numero + 1
-        local texto = dados:sub(fim, quebra and quebra - 1 or #dados)
+        visao.bytes = visao.bytes + #bruta
         local registro, json = decodificar(codec, texto)
         local id = registro and registro.id
         local seq = type(id) == "string" and id:sub(1, #h.aparelho_id + 1) == h.aparelho_id .. "-"
             and tonumber(id:sub(#h.aparelho_id + 2))
-        if quebra and inteiro(seq) and seq > anterior and not vistos[id]
+        if completa and inteiro(seq) and seq > anterior
             and type(registro.chave_livro) == "string" and type(registro.tipo) == "string" then
             h.seq_max = math.max(h.seq_max, seq)
-            vistos[id], anterior = true, seq
+            anterior = seq
             visao.pendentes[#visao.pendentes + 1] = {
                 id = id, seq = seq, chave_livro = registro.chave_livro, registro = registro,
-                tipo_conhecido = tipos[registro.tipo] == true, bytes = #json, linha = texto .. "\n",
+                tipo_conhecido = tipos[registro.tipo] == true, bytes = #json, linha = bruta,
             }
         else
             visao.invalidas[#visao.invalidas + 1] = numero
         end
-        fim = quebra and quebra + 1 or #dados + 1
     end
     return visao
 end
@@ -63,9 +63,9 @@ end
 function M.abrir(deps, aparelho_id, seq_reservado)
     local fs, codec = deps.fs, deps.codec
     local aviso = deps.aviso or function() end
-    local visao, erro = arquivo.carregar(fs, nome_fila, function(dados)
-        return ler_fila(codec, dados)
-    end, aviso)
+    local visao, erro = arquivo.carregar(fs, nome_fila, function(proxima)
+        return ler_fila(codec, proxima)
+    end, aviso, false, true)
     if erro then return nil, erro end
     if not visao then
         visao = { h = { h = 1, aparelho_id = aparelho_id, seq_max = 0 }, pendentes = {},

@@ -1,14 +1,25 @@
 local M = {}
 
 -- Recupera a última versão confirmada antes de permitir novas escritas.
-function M.carregar(fs, nome, ler, aviso, recuperar_vazio)
+function M.carregar(fs, nome, ler, aviso, recuperar_vazio, ler_linhas)
     local existe = false
     for _, sufixo in ipairs({ "", ".bak", ".tmp" }) do
-        local dados, erro = fs.ler(nome .. sufixo)
+        local dados, erro
+        if ler_linhas then
+            dados, erro = fs.ler_linhas(nome .. sufixo, ler)
+        else
+            dados, erro = fs.ler(nome .. sufixo)
+        end
         if erro then return nil, erro end
-        if dados then
+        if dados ~= nil then
             existe = true
-            local valor = ler(dados)
+            local valor
+            if ler_linhas then
+                valor = dados
+            else
+                valor = ler(dados)
+            end
+            if valor == false then valor = nil end
             if valor then
                 if sufixo ~= "" then
                     local ok, falha = fs.promover(nome .. sufixo, nome)

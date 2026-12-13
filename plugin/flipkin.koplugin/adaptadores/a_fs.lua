@@ -28,6 +28,22 @@ function M.abrir(pasta, lfs, ffi, aviso)
         return dados
     end
 
+    function fs.ler_linhas(nome, ler)
+        local f, _, errno = io.open(pasta .. "/" .. nome, "rb")
+        if not f then
+            if errno == 2 then return nil end
+            return nil, "leitura_falhou"
+        end
+        local ok, valor = pcall(ler, function()
+            local linha, erro = f:read("*L")
+            if erro then error("leitura_falhou") end
+            return linha
+        end)
+        f:close()
+        if not ok then return nil, "leitura_falhou" end
+        return valor or false
+    end
+
     local function gravar(nome, modo_abertura, dados)
         local f = io.open(pasta .. "/" .. nome, modo_abertura)
         if not f then return nil, "abertura_falhou" end

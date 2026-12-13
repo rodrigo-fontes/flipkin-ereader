@@ -27,7 +27,22 @@ function M.fs(disco, falhar)
         if passo == falhar then error("queda simulada") end
     end
     local fs = {
-        ler = function(nome) return disco[nome] end,
+        ler = function(nome)
+            assert(not nome:match("^fila%.jsonl"), "a fila deve ser lida em linhas")
+            return disco[nome]
+        end,
+        ler_linhas = function(nome, ler)
+            local dados = disco[nome]
+            if not dados then return nil end
+            local inicio = 1
+            return ler(function()
+                if inicio > #dados then return nil end
+                local fim = dados:find("\n", inicio, true) or #dados
+                local linha = dados:sub(inicio, fim)
+                inicio = fim + 1
+                return linha
+            end) or false
+        end,
         promover = function(de, para)
             disco[para], disco[de] = disco[de], nil
             barreira()
