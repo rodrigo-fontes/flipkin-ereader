@@ -29,6 +29,7 @@ Este repositório é só para a especificação deste produto. Não mistura com 
 - [Estrutura de dados local](docs/estrutura-dados-local.md)
 - [Framework de código](docs/framework-codigo.md)
 - [Pedidos ao FlipKin](docs/pedidos-ao-flipkin.md): canal entre o gerente do eReader e o do FlipKin, com os pedidos de mudança no app
+- [Roadmap da fase 1](docs/roadmap.md)
 - [Referências](docs/referencias.md): projetos estudados, com licenças e pontos para o `advogado`
 
 ## Regras herdadas do FlipKin

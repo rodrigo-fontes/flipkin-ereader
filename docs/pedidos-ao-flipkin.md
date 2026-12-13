@@ -31,6 +31,7 @@ Aqui ficam todos os pedidos de mudança no app para atender ao aparelho. Context
 | PED-12 | Telas do app: Conectar aparelho e rótulo na estante | Média | novo | |
 | PED-13 | Limite diário e cota | Média | novo | |
 | PED-14 | Hora do servidor nas respostas | Baixa | novo | |
+| PED-15 | Identificador estável da conta no pareamento | Alta | novo | |
 
 Ordem sugerida de entrega: PED-01, 02, 03 (o aparelho consegue parear e enviar), depois 06, 07, 04, e o resto.
 
@@ -141,6 +142,13 @@ Ordem sugerida de entrega: PED-01, 02, 03 (o aparelho consegue parear e enviar),
 
 - **Por quê:** o relógio do Kindle pode estar errado, e a validade do código, os intervalos e "edição mais recente vence" dependem dele.
 - **Pedido:** toda resposta da API de integração traz a hora do servidor, para o aparelho medir o desvio.
+- **Resposta do FlipKin:** (vazio)
+
+### PED-15 · Identificador estável da conta no pareamento
+
+- **Por quê:** o aparelho compara o identificador da conta pareada com o dono da fila antes de enviar dados ou pedir confirmação de descarte (B6).
+- **Pedido:** incluir `conta_ref` (string opaca e estável por conta) na resposta de `/pareamento/confirmar` e disponibilizá-lo ao aparelho em `/pareamento/trocar`, que é a chamada que retorna `pareado` no protocolo aprovado.
+- **Pronto quando:** toda resposta `pareado` retorna `conta_ref`.
 - **Resposta do FlipKin:** (vazio)
 
 ## Perguntas ao gerente do FlipKin
