@@ -74,8 +74,9 @@ Cortados da fase 1: capas, polvo, multi-aparelho, UI própria, ajuda [?], restau
 
 Pasta na área de dados do plugin, que sobrevive a atualização do KOReader.
 
-- `estado.json`: versao, aparelho_id, nome_aparelho (até 20 caracteres), token, pareamento, ultimo_envio_ts, contador_dia, ultimo_hash_vinculos, auto_sync, avisos_ignorados.
-- `fila.jsonl`: um registro por linha, só acrescenta. Campos: id único, tipo, chave_livro, criado_em e os do tipo. Citação acima de 280 caracteres fica só no aparelho; comentário até 1000.
+- `estado.json`: versao, aparelho_id, nome_aparelho (até 20 caracteres), pareamento, ultimo_envio_ts, contador_dia, ultimo_hash_vinculos, auto_sync, avisos_ignorados.
+- `credencial.json`: token do aparelho, gravado separadamente com escrita atômica.
+- `fila.jsonl`: cabeçalho com `aparelho_id`, `seq_max` e `conta_ref`, seguido de um registro por linha. Campos: id único, tipo, chave_livro, criado_em e os do tipo. Citação acima de 280 caracteres fica só no aparelho; comentário até 1000.
 - `fila_ack.json`: ids já confirmados pelo servidor.
 - `livros.json`: por chave do livro: título, autor, ISBN, formato, estado, última sincronização, ficha_id, posição local e sincronizada, confirmacao_pendente. O caminho do arquivo é marcado como não enviar.
 - `log.txt` e `log.1.txt`: ver `docs/medicao-e-logs.md`.
@@ -85,7 +86,7 @@ Escrita sem corrupção:
 
 - Gravar `arquivo.tmp`, `fsync`, `rename`. Manter `.bak` para leitura de recuperação.
 - Fila: linha final truncada é descartada; checksum curto por linha.
-- A fila só é apagada depois do ack do servidor.
+- A fila libera registros confirmados pelo servidor. O descarte de pendências exige confirmação explícita.
 - Envio idempotente pelo id do registro.
 
 ## 5. Máquinas de estado
@@ -105,8 +106,9 @@ Regras de origem: `docs/regras-de-sincronizacao.md`. Cada linha é uma transiç�
 - AGUARDANDO_CODIGO -> BLOQUEADO: 5 tentativas erradas.
 - BLOQUEADO -> NAO_PAREADO: passaram 10 minutos.
 - PAREADO -> CONEXAO_PERDIDA: o servidor recusa o token (revogado).
-- CONEXAO_PERDIDA -> AGUARDANDO_CODIGO: a fila é preservada e enviada depois do novo pareamento.
-- PAREADO -> NAO_PAREADO: "Desparear" apaga o token.
+- CONEXAO_PERDIDA -> AGUARDANDO_CODIGO: a fila é preservada. A fila sem dono é adotada pela primeira conta. Com a mesma conta, o envio é retomado.
+- PAREADO com outra conta: o envio fica bloqueado enquanto a pessoa decide. Confirmar descarta a fila anterior e limpa os dados de sincronização da conta antiga. “Agora não” desfaz o novo pareamento e preserva a fila (B6).
+- PAREADO -> NAO_PAREADO: “Desparear” apaga o token. A fila só é descartada com confirmação explícita.
 
 ### Sincronismo
 
@@ -117,7 +119,10 @@ Regras de origem: `docs/regras-de-sincronizacao.md`. Cada linha é uma transiç�
 - AVALIANDO -> OCIOSO: sem dado novo (automático), intervalo de 15 minutos não cumprido, ou já houve envio neste descanso.
 - AVALIANDO -> CONECTANDO: tudo ok; liga o Wi-Fi.
 - CONECTANDO -> OCIOSO: sem Wi-Fi; avisa e mantém a fila.
-- CONECTANDO -> ENVIANDO: conectado.
+- CONECTANDO -> PEDINDO_FICHAS: conectado e com livros NOVO elegíveis. No automático, até cinco livros com registros na fila. No manual, até vinte.
+- CONECTANDO -> ENVIANDO: conectado, sem livros elegíveis para ficha.
+- PEDINDO_FICHAS -> PEDINDO_FICHAS: grava o `ficha_id` recebido e pede a ficha seguinte enquanto houver livro elegível, dentro do limite e com pelo menos 30 segundos de prazo.
+- PEDINDO_FICHAS -> ENVIANDO: fim dos pedidos por limite, prazo, falta de livros elegíveis ou erro de rede. O lote exclui registros dos livros sem ficha (B2).
 - ENVIANDO -> RESUMO_VINCULOS: lote enviado e confirmado por id.
 - ENVIANDO -> OCIOSO: falha ou cota diária atingida; aviso curto, fila intacta.
 - RESUMO_VINCULOS -> PUXANDO: só no botão "Sincronizar", depois de enviar o resumo (e a lista, se o hash mudou).
