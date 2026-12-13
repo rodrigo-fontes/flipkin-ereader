@@ -66,6 +66,29 @@ function M.abrir(pasta, lfs, ffi, aviso)
         return fs.promover(temporario, nome)
     end
 
+    function fs.quarentenar(nome)
+        local dir = pasta .. "/quarentena"
+        if not lfs.mkdir(dir) and lfs.attributes(dir, "mode") ~= "directory" then
+            return nil, "quarentena_indisponivel"
+        end
+        for _, sufixo in ipairs({ ".tmp", ".bak", "" }) do
+            local fonte = pasta .. "/" .. nome .. sufixo
+            local existe, _, errno = lfs.attributes(fonte, "mode")
+            if existe then
+                for i = 3, 2, -1 do
+                    local ok, _, falha = os.rename(dir .. "/" .. (i - 1), dir .. "/" .. i)
+                    if not ok and falha ~= 2 then return nil, "quarentena_falhou" end
+                end
+                if not os.rename(fonte, dir .. "/1") then return nil, "quarentena_falhou" end
+                if not ffi.fsyncDirectory(dir) then aviso("fsync_pasta_falhou") end
+                sincronizar_pasta()
+            elseif errno ~= 2 then
+                return nil, "quarentena_falhou"
+            end
+        end
+        return true
+    end
+
     function fs.acrescentar(nome, dados)
         return gravar(nome, "ab", dados)
     end
