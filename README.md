@@ -25,6 +25,9 @@ Este repositório é só para a especificação deste produto. Não mistura com 
 - [Decisões sobre a API](docs/decisoes-api.md): API de integração (R1 do produto) separada da API paga (R4)
 - [Regras de sincronização](docs/regras-de-sincronizacao.md)
 - [Arquitetura](docs/arquitetura.md): camadas, módulos, dados locais, máquinas de estado, contrato e ordem de construção
+- [Protocolo de comunicação](docs/protocolo-comunicacao.md)
+- [Estrutura de dados local](docs/estrutura-dados-local.md)
+- [Framework de código](docs/framework-codigo.md)
 - [Pedidos ao FlipKin](docs/pedidos-ao-flipkin.md): canal entre o gerente do eReader e o do FlipKin, com os pedidos de mudança no app
 - [Referências](docs/referencias.md): projetos estudados, com licenças e pontos para o `advogado`
 
