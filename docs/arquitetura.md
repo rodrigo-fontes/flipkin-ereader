@@ -80,6 +80,8 @@ A arte foi incorporada ao executável da extensão normal. Após reativar a entr
 
 Uma prova separada pelo KUAL comparou duas esperas entre a entrega da tela ao firmware e o desenho do quadro USB do Wing. Com espera de 1.200 ms, a chamada de desenho começou 1.253 ms após detectar a saída do volume e terminou em 2.168 ms. Com espera de 500 ms, a chamada começou em 532 ms e terminou em 1.846 ms. Em ambas as rodadas, Rodrigo viu a tela USB do Kindle seguida pela do Wing. O log registrou o retorno à página 2 de 4 de *O mapa das marés*, parágrafo 3, byte 191, nas duas ejeções. A posição da prova e os cinco arquivos de leitura do Wing normal permaneceram idênticos.
 
+Na prova da tela USB direta pelo KUAL, o Wing manteve o controle da tela enquanto o firmware exportou o volume. O Mac montou a unidade, e Rodrigo confirmou que viu diretamente a tela USB do Wing e voltou à mesma página após a ejeção. Essa transição passou a ser usada quando o Wing em português está ativo e controla a tela. Em caso de falha ao desenhar ou ao pressionar o botão de ligar durante o USB, o Wing devolve a tela à interface nativa.
+
 Os demais ajustes, pet, pareamento, sincronização e testes de queda de energia ficam para etapas posteriores.
 
 ## Referência do plugin KOReader

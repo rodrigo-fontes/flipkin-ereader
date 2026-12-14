@@ -277,8 +277,8 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		defer ticker.Stop()
 		markerCheck = ticker.C
 	}
-	var wake, transitionRefresh, showUSBScreen <-chan time.Time
-	var asleep, usb, returningFromUSB, wingSleepScreenShown, wingUSBScreenShown bool
+	var wake, transitionRefresh <-chan time.Time
+	var asleep, usb, returningFromUSB, wingSleepScreenShown, usbDisplayHeld bool
 	var takeoverAttempts int
 	var transitionStart time.Time
 	var firstFrameElapsed time.Duration
@@ -299,38 +299,32 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			case !available && !usb:
 				showWingScreen := usbCanvas != nil && !asleep && stock.stillOwnsScreen()
 				usb, returningFromUSB, wake, transitionRefresh = true, true, nil, nil
-				wingSleepScreenShown, wingUSBScreenShown = false, false
+				wingSleepScreenShown, usbDisplayHeld = false, false
 				libraryPress = time.Time{}
 				ticker.Reset(100 * time.Millisecond)
+				if showWingScreen {
+					// O firmware monta a unidade enquanto o Wing mantém o controle da tela.
+					if err := panel.show(ctx, usbCanvas, true); err == nil {
+						usbDisplayHeld = true
+						continue
+					} else {
+						log.Printf("tela USB do Wing: %v", err)
+					}
+				}
 				log.Print("partição de livros indisponível: cedendo a tela ao firmware")
 				if err := stock.release(); err != nil {
 					return err
-				}
-				if showWingScreen {
-					// Dá ao firmware tempo para mostrar o quadro inicial de USB antes da sobreposição.
-					showUSBScreen = time.After(1200 * time.Millisecond)
 				}
 			case available && !enabled:
 				log.Print("entrada automática desabilitada")
 				return nil
 			case available && usb:
 				usb = false
-				showUSBScreen = nil
 				ticker.Reset(500 * time.Millisecond)
 				if !asleep {
 					transitionStart, takeoverAttempts = time.Now(), 0
 					wake = time.After(0)
 				}
-			}
-		case <-showUSBScreen:
-			showUSBScreen = nil
-			if available, _ := readingVolumeStatus(bootMarker, volumeMarker); available {
-				continue
-			}
-			if err := panel.show(ctx, usbCanvas, true); err != nil {
-				log.Printf("tela USB do Wing: %v", err)
-			} else {
-				wingUSBScreenShown = true
 			}
 		case event, open := <-power:
 			if !open {
@@ -341,7 +335,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				if asleep {
 					continue
 				}
-				asleep, wake, transitionRefresh, showUSBScreen = true, nil, nil, nil
+				asleep, wake, transitionRefresh = true, nil, nil
 				libraryPress = time.Time{}
 				if !usb && (app.readingPending || app.progressCapture != nil && app.reading) {
 					if available, _ := readingVolumeStatus(bootMarker, volumeMarker); available {
@@ -364,6 +358,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				if err := stock.release(); err != nil {
 					return err
 				}
+				usbDisplayHeld = false
 			case "outOfScreenSaver", "exitingScreenSaver":
 				if asleep {
 					asleep = false
@@ -380,7 +375,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				transitionSource = "USB"
 			}
 			var displayErr error
-			if wingSleepScreenShown && stock.stillOwnsScreen() {
+			if (wingSleepScreenShown || usbDisplayHeld) && stock.stillOwnsScreen() {
 				if orientation := physicalPortrait(devices); orientation != "" && orientation != panel.orientation {
 					panel.orientation = orientation
 					if err := savePortrait(orientationState, orientation); err != nil {
@@ -388,6 +383,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					}
 				}
 			} else {
+				usbDisplayHeld = false
 				_, _ = readOrientation()
 				displayErr = takeDisplay()
 			}
@@ -412,11 +408,11 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			transitionRefresh = time.After(350 * time.Millisecond)
 			if returningFromUSB {
 				// A leitura do volume pode esperar até o Wing estar visível.
-				if wingUSBScreenShown {
-					app.recordProof("quadro USB do Wing desenhado com a interface nativa ativa")
+				if usbDisplayHeld {
+					app.recordProof("tela USB direta do Wing exibida com controle de tela mantido até a ejeção")
 				}
 				app.refreshAfterUSB()
-				returningFromUSB = false
+				returningFromUSB, usbDisplayHeld = false, false
 			}
 		case <-transitionRefresh:
 			transitionRefresh = nil
@@ -428,6 +424,13 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		case event := <-out:
 			if event.err != nil {
 				return event.err
+			}
+			if event.key == keyPower && usb && usbDisplayHeld {
+				if err := stock.release(); err != nil {
+					return err
+				}
+				usbDisplayHeld = false
+				continue
 			}
 			if event.orientation != "" && event.orientation != panel.orientation {
 				libraryPress = time.Time{}
