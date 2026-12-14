@@ -78,6 +78,8 @@ Em uma extensão de teste separada no KUAL, o Wing carregou a arte USB em RAM e 
 
 A arte foi incorporada ao executável da extensão normal. Após reativar a entrada automática pelo KUAL e reiniciar com o cabo desconectado, o Wing normal abriu *Memórias Póstumas de Brás Cubas* na página 5 de 395, parágrafo 18, byte 50. O Mac montou a unidade com o Wing em execução. Ao conectar, Rodrigo viu brevemente a tela de descanso do Kindle e depois a tela USB do Kindle, antes que a tela USB do Wing ficasse visível. O log confirmou o desenho do quadro do Wing e o retorno à mesma página, parágrafo e byte após a ejeção. Os cinco arquivos de posição e metadados conferiram byte a byte com a cópia anterior à instalação, inclusive na montagem seguinte.
 
+Uma prova separada pelo KUAL comparou duas esperas entre a entrega da tela ao firmware e o desenho do quadro USB do Wing. Com espera de 1.200 ms, a chamada de desenho começou 1.253 ms após detectar a saída do volume e terminou em 2.168 ms. Com espera de 500 ms, a chamada começou em 532 ms e terminou em 1.846 ms. Em ambas as rodadas, Rodrigo viu a tela USB do Kindle seguida pela do Wing. O log registrou o retorno à página 2 de 4 de *O mapa das marés*, parágrafo 3, byte 191, nas duas ejeções. A posição da prova e os cinco arquivos de leitura do Wing normal permaneceram idênticos.
+
 Os demais ajustes, pet, pareamento, sincronização e testes de queda de energia ficam para etapas posteriores.
 
 ## Referência do plugin KOReader
