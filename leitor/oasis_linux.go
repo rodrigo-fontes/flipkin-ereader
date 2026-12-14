@@ -3,8 +3,10 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"image"
+	"image/png"
 	"log"
 	"os"
 	"os/exec"
@@ -32,7 +34,13 @@ func (p *oasisPanel) show(parent context.Context, canvas *image.Gray, full bool)
 		canvas = rotated
 	}
 	frame := filepath.Join(p.dir, "quadro.png")
-	if err := pngDisplay(frame).show(ctx, canvas, full); err != nil {
+	// eips opens this temporary frame only after the writer has closed it.
+	file, err := os.Create(frame)
+	if err != nil {
+		return err
+	}
+	encoder := png.Encoder{CompressionLevel: png.BestSpeed}
+	if err := errors.Join(encoder.Encode(file, canvas), file.Close()); err != nil {
 		return err
 	}
 	args := []string{"-g", frame}

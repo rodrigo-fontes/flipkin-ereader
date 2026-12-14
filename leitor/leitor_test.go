@@ -91,7 +91,7 @@ func TestProvaOffline(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("o início criou uma posição: %v", err)
 	}
-	if err := r.activate(ctx); err != nil {
+	if err := r.activate(ctx, true); err != nil {
 		t.Fatal(err)
 	}
 	for r.current < second {
@@ -217,7 +217,7 @@ func TestBotaoBibliotecaConfirmaToqueAntesDaTrocaDeTela(t *testing.T) {
 		t.Fatalf("toque em Biblioteca: saída %t, erro %v", exit, err)
 	}
 	if len(fills) != 3 || fills[0] != white || fills[1] != ink || fills[2] != white ||
-		panel.renders[1] || !panel.renders[2] || r.reading {
+		panel.renders[1] || panel.renders[2] || r.reading {
 		t.Fatalf("transição para a Biblioteca: preenchimentos %v, refrescos %v, leitura %t", fills, panel.renders, r.reading)
 	}
 }

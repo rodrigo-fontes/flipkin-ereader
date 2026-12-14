@@ -10,11 +10,13 @@ import (
 )
 
 const (
-	shelfCoverWidth  = 335
-	shelfCoverHeight = 455
-	shelfGap         = 32
-	shelfSlotWidth   = (right - margin - 2*shelfGap) / shelfPageSize
-	shelfDetailX     = 410
+	shelfCoverWidth      = 335
+	shelfCoverHeight     = 455
+	shelfGap             = 32
+	shelfSlotWidth       = (right - margin - 2*shelfGap) / shelfPageSize
+	shelfDetailX         = 410
+	shelfCoverInset      = 35
+	shelfSlotCoverHeight = 320
 )
 
 type shelfFeedback uint8
@@ -31,9 +33,10 @@ const (
 )
 
 var (
-	shelfRead = image.Rect(shelfDetailX, 605, right, 714)
-	shelfBack = image.Rect(margin, 1394, margin+295, 1497)
-	shelfNext = image.Rect(right-295, 1394, right, 1497)
+	shelfRead       = image.Rect(shelfDetailX, 605, right, 714)
+	shelfBack       = image.Rect(margin, 1394, margin+295, 1497)
+	shelfNext       = image.Rect(right-295, 1394, right, 1497)
+	shelfPanelCover = image.Rect(margin+4, 230, 365, 714)
 )
 
 func shelfSlot(index int) image.Rectangle {
@@ -75,8 +78,7 @@ func paintShelf(style *typography, labels words, shelf *shelf, notice string, ma
 }
 
 func paintShelfPanel(canvas *image.Gray, style *typography, labels words, book shelfBook, route, notice string, opening bool) {
-	cover := image.Rect(margin+4, 230, 365, 714)
-	paintShelfCover(canvas, style, book, cover)
+	paintShelfCover(canvas, style, book.title, book.panelCover, shelfPanelCover)
 	x := shelfDetailX
 	width := right - x
 	title := clippedLines(style.shelfHeading, book.title, width)
@@ -139,8 +141,9 @@ func paintShelfSlot(canvas *image.Gray, style *typography, labels words, book sh
 	}
 	rect(canvas, area, shade)
 	rect(canvas, area.Inset(border), white)
-	cover := image.Rect(area.Min.X+35, area.Min.Y+28, area.Max.X-35, area.Min.Y+348)
-	paintShelfCover(canvas, style, book, cover)
+	coverTop := area.Min.Y + 28
+	cover := image.Rect(area.Min.X+shelfCoverInset, coverTop, area.Max.X-shelfCoverInset, coverTop+shelfSlotCoverHeight)
+	paintShelfCover(canvas, style, book.title, book.slotCover, cover)
 
 	x := area.Min.X + 22
 	for i, line := range clippedLines(style.shelfTitle, book.title, area.Dx()-44) {
@@ -187,30 +190,38 @@ func paintShelfNavButton(canvas *image.Gray, style *typography, area image.Recta
 	arrow(canvas, arrowX, 1435, backward, shade, 3)
 }
 
-func paintShelfCover(canvas *image.Gray, style *typography, book shelfBook, bounds image.Rectangle) {
-	art := book.cover
+func fitShelfCover(art *image.Gray, size image.Point) *image.Gray {
+	if art == nil {
+		return nil
+	}
+	source := art.Bounds().Size()
+	if source.X*size.Y > source.Y*size.X {
+		size.Y = max(1, size.X*source.Y/source.X)
+	} else {
+		size.X = max(1, size.Y*source.X/source.Y)
+	}
+	fitted := image.NewGray(image.Rectangle{Max: size})
+	resize.CatmullRom.Scale(fitted, fitted.Bounds(), art, art.Bounds(), draw.Src, nil)
+	return fitted
+}
+
+func paintShelfCover(canvas *image.Gray, style *typography, title string, art *image.Gray, bounds image.Rectangle) {
 	center := (bounds.Min.X + bounds.Max.X) / 2
 	fallbackWidth := min(bounds.Dx(), bounds.Dy()*2/3)
 	frame := image.Rect(center-fallbackWidth/2, bounds.Min.Y, center-fallbackWidth/2+fallbackWidth, bounds.Max.Y)
 	if art != nil {
 		size := art.Bounds().Size()
-		width, height := bounds.Dx(), bounds.Dy()
-		if size.X*height > size.Y*width {
-			height = max(1, width*size.Y/size.X)
-		} else {
-			width = max(1, height*size.X/size.Y)
-		}
-		frame = image.Rect(center-width/2, bounds.Max.Y-height, center-width/2+width, bounds.Max.Y)
+		frame = image.Rect(center-size.X/2, bounds.Max.Y-size.Y, center-size.X/2+size.X, bounds.Max.Y)
 	}
 	rect(canvas, frame.Inset(-2), ink)
 	if art != nil {
-		resize.CatmullRom.Scale(canvas, frame, art, art.Bounds(), draw.Src, nil)
+		draw.Draw(canvas, frame, art, art.Bounds().Min, draw.Src)
 		return
 	}
 	rect(canvas, frame, white)
 	rect(canvas, image.Rect(frame.Min.X+13, frame.Min.Y, frame.Min.X+17, frame.Max.Y), rule)
 	rect(canvas, image.Rect(frame.Min.X+25, frame.Min.Y+48, frame.Max.X-15, frame.Min.Y+51), ink)
-	for i, line := range clippedLines(style.ui, book.title, frame.Dx()-40) {
+	for i, line := range clippedLines(style.ui, title, frame.Dx()-40) {
 		write(canvas, style.ui, frame.Min.X+25, frame.Min.Y+109+i*43, line, ink)
 	}
 }

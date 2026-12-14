@@ -112,16 +112,18 @@ func run() error {
 }
 
 func (r *reader) show(ctx context.Context, flash bool) error {
-	var canvas *image.Gray
+	return r.present(ctx, r.screenCanvas(), flash)
+}
+
+func (r *reader) screenCanvas() *image.Gray {
 	if r.reading {
-		canvas = paintPage(r.style, r.labels, r.book, r.pages, r.current, false)
-	} else if r.shelf != nil {
-		r.shelf.loadVisibleDetails(r.style)
-		return r.showShelf(ctx, shelfReady, flash)
-	} else {
-		canvas = r.homeCanvas(homeReady)
+		return paintPage(r.style, r.labels, r.book, r.pages, r.current, false)
 	}
-	return r.present(ctx, canvas, flash)
+	if r.shelf != nil {
+		r.shelf.loadVisibleDetails(r.style)
+		return r.shelfCanvas(shelfReady)
+	}
+	return r.homeCanvas(homeReady)
 }
 
 func (r *reader) homeCanvas(feedback homeFeedback) *image.Gray {
@@ -201,10 +203,10 @@ func (r *reader) showAndSave(ctx context.Context, flash bool) error {
 	return nil
 }
 
-func (r *reader) activate(ctx context.Context) error {
+func (r *reader) activate(ctx context.Context, flash bool) error {
 	r.current = max(r.saved, 0)
 	r.reading = true
-	return r.showAndSave(ctx, true)
+	return r.showAndSave(ctx, flash)
 }
 
 func (r *reader) turn(ctx context.Context, delta int) error {
@@ -226,23 +228,39 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 }
 
 func (r *reader) home(ctx context.Context) error {
+	var deadline time.Time
 	if r.reading {
 		canvas := paintPage(r.style, r.labels, r.book, r.pages, r.current, true)
-		if err := r.confirmButton(ctx, canvas); err != nil {
+		var err error
+		deadline, err = r.showButtonPress(ctx, canvas)
+		if err != nil {
 			return err
 		}
 	}
 	r.reading = false
 	r.refreshShelf()
-	return r.show(ctx, true)
-}
-
-func (r *reader) confirmButton(ctx context.Context, canvas *image.Gray) error {
-	if err := r.panel.show(ctx, canvas, false); err != nil {
+	canvas := r.screenCanvas()
+	if err := waitForButton(ctx, deadline); err != nil {
 		return err
 	}
-	// Leave the partial e-ink update visible before replacing the whole screen.
-	timer := time.NewTimer(220 * time.Millisecond)
+	return r.present(ctx, canvas, false)
+}
+
+func (r *reader) showButtonPress(ctx context.Context, canvas *image.Gray) (time.Time, error) {
+	if err := r.panel.show(ctx, canvas, false); err != nil {
+		return time.Time{}, err
+	}
+	r.refreshes++
+	// Prepare the destination while the pressed state is visible.
+	return time.Now().Add(120 * time.Millisecond), nil
+}
+
+func waitForButton(ctx context.Context, deadline time.Time) error {
+	remaining := time.Until(deadline)
+	if remaining <= 0 {
+		return ctx.Err()
+	}
+	timer := time.NewTimer(remaining)
 	defer timer.Stop()
 	select {
 	case <-timer.C:
@@ -252,11 +270,19 @@ func (r *reader) confirmButton(ctx context.Context, canvas *image.Gray) error {
 	}
 }
 
+func (r *reader) confirmButton(ctx context.Context, canvas *image.Gray) error {
+	deadline, err := r.showButtonPress(ctx, canvas)
+	if err != nil {
+		return err
+	}
+	return waitForButton(ctx, deadline)
+}
+
 func (r *reader) openFromHome(ctx context.Context) error {
 	if err := r.confirmButton(ctx, r.homeCanvas(homeOpening)); err != nil {
 		return err
 	}
-	return r.activate(ctx)
+	return r.activate(ctx, false)
 }
 
 func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err error) {
@@ -290,7 +316,7 @@ func (r *reader) simulate(ctx context.Context) error {
 			} else if !r.reading {
 				err = r.openFromHome(ctx)
 			} else {
-				err = r.activate(ctx)
+				err = r.activate(ctx, true)
 			}
 		case "next":
 			err = r.turn(ctx, 1)

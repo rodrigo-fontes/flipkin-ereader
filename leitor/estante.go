@@ -26,7 +26,7 @@ const shelfPageSize = 3
 type shelfBook struct {
 	path, title, author, coverPath, key string
 	info                                fs.FileInfo
-	cover                               *image.Gray
+	cover, panelCover, slotCover        *image.Gray
 	pages, savedPage, percent           int
 	counted, coverLoaded                bool
 }
@@ -230,15 +230,20 @@ func (r *reader) openShelfBook(ctx context.Context, index int) error {
 	}
 	r.shelf.selected = index
 	r.notice = ""
-	if err := r.confirmButton(ctx, r.shelfCanvas(shelfOpening)); err != nil {
+	deadline, err := r.showButtonPress(ctx, r.shelfCanvas(shelfOpening))
+	if err != nil {
 		return err
 	}
-	if err := r.chooseBook(r.shelf.books[index].path); err != nil {
-		log.Printf("abrir EPUB: %v", err)
-		r.notice = r.labels.bookFailed
-		return r.show(ctx, true)
+	openErr := r.chooseBook(r.shelf.books[index].path)
+	if err := waitForButton(ctx, deadline); err != nil {
+		return err
 	}
-	return r.activate(ctx)
+	if openErr != nil {
+		log.Printf("abrir EPUB: %v", openErr)
+		r.notice = r.labels.bookFailed
+		return r.show(ctx, false)
+	}
+	return r.activate(ctx, false)
 }
 
 func (r *reader) navigateShelf(ctx context.Context, delta int) error {
@@ -305,7 +310,7 @@ func (s *shelf) loadVisibleDetails(style *typography) {
 	for index := range s.books {
 		book := &s.books[index]
 		if index < first || index >= end {
-			book.cover, book.coverLoaded = nil, false
+			book.cover, book.panelCover, book.slotCover, book.coverLoaded = nil, nil, nil, false
 			continue
 		}
 		if !book.counted {
@@ -323,6 +328,13 @@ func (s *shelf) loadVisibleDetails(style *typography) {
 		}
 		if !book.coverLoaded {
 			book.cover, book.coverLoaded = coverThumbnail(book.path, book.coverPath), true
+			book.slotCover = fitShelfCover(book.cover, image.Pt(shelfSlotWidth-2*shelfCoverInset, shelfSlotCoverHeight))
+		}
+	}
+	if first < end {
+		book := &s.books[s.selected]
+		if book.panelCover == nil {
+			book.panelCover = fitShelfCover(book.cover, shelfPanelCover.Size())
 		}
 	}
 }
