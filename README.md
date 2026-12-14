@@ -6,7 +6,7 @@ Este repositório reúne a arquitetura, os protótipos e o código do eReader. N
 
 ## Status
 
-- Fase: protótipo. O núcleo Lua e o plugin de referência já existem. O leitor independente já abriu o EPUB de prova offline no Oasis 9. A orientação das telas de boot e a retomada da leitura após ejetar o USB foram validadas no Oasis 9.
+- Fase: protótipo. O núcleo Lua e o plugin de referência já existem. O leitor independente já abriu o EPUB de prova offline no Oasis 9. A orientação das telas de boot e a retomada da leitura após ejetar o USB foram validadas no Oasis 9. A Biblioteca com vários EPUBs foi exercitada no simulador.
 - Decisão de produto: o Rodrigo confirmou (11/12/2026) que é um produto novo, separado do FlipKin atual.
 - Release: o eReader acompanha a API de integração, que é R1 do produto. "Ideias sem release" fica só para o que não tem release, conforme o escopo de cada entrega.
 - Nota: "KOReader" e "Kindle" são nome técnico interno; não usar em produto nem em comunicação externa.
@@ -28,9 +28,12 @@ sh leitor/empacotar.sh /tmp/flipkin-wing-pacote
 
 O pacote contém o executável ARM, o EPUB de prova e a extensão KUAL `flipkin-reader`. As artes e os scripts de instalação do boot ficam em `kindle/extensions/flipkin-tela`. Os backups das imagens originais do firmware são obtidos no aparelho e ficam fora do controle de versão.
 
+Para adicionar livros à Biblioteca do Wing, copie os EPUBs sem DRM para a pasta `extensions/flipkin-reader/livros/` do aparelho enquanto ele estiver conectado por USB. Crie a pasta se ela ainda não existir.
+
 ## Índice
 
 - [Código do leitor independente](leitor/)
+- [Prévia da Biblioteca](assets/previas/biblioteca-wing.png)
 - [Identidade visual do Wing](assets/marca/) e [prévias aprovadas](assets/previas/)
 
 - [Escopo](docs/escopo.md): o que o produto faz e o que não faz

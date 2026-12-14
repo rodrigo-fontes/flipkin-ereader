@@ -40,21 +40,25 @@ var (
 var resources embed.FS
 
 type words struct {
-	resumeTitle, startTitle, progress          string
-	resume, start, exit, home                  string
-	chapter, chapterCount, fresh, resumeFailed string
-	saveFailed, library                        string
+	resumeTitle, startTitle, progress                                          string
+	resume, start, exit, home                                                  string
+	chapter, chapterCount, fresh, resumeFailed                                 string
+	saveFailed, library                                                        string
+	emptyShelf, shelfFailed, bookFailed                                        string
+	previousPage, nextPage                                                     string
+	pageTotal, onePage, pagesUnavailable                                       string
+	shelfCount, oneBook, shelfPosition, shelfRead, shelfLocalPages, shelfRoute string
 }
 
 var translations = map[string]words{
-	"pt": {"Continuar leitura", "Começar leitura", "Progresso local", "Retomar leitura", "Ler do início", "Sair do leitor", "Início", "Capítulo %d", "Capítulo %d de %d", "Nenhuma posição salva", "Posição anterior indisponível. Leia do início.", "Não foi possível salvar a posição.", "Estante"},
-	"en": {"Continue reading", "Start reading", "Local progress", "Resume reading", "Read from the beginning", "Exit reader", "Home", "Chapter %d", "Chapter %d of %d", "No saved position", "Previous position unavailable. Start from the beginning.", "Could not save your position.", "Library"},
-	"es": {"Continuar la lectura", "Empezar a leer", "Progreso local", "Retomar la lectura", "Leer desde el principio", "Salir del lector", "Inicio", "Capítulo %d", "Capítulo %d de %d", "Sin posición guardada", "Posición anterior no disponible. Empieza desde el principio.", "No se pudo guardar la posición.", "Biblioteca"},
+	"pt": {"Continuar leitura", "Começar leitura", "Progresso local", "Retomar leitura", "Ler do início", "Sair do leitor", "Início", "Capítulo %d", "Capítulo %d de %d", "Nenhuma posição salva", "Posição anterior indisponível. Leia do início.", "Não foi possível salvar a posição.", "Biblioteca", "Nenhum livro no aparelho", "Não foi possível abrir a biblioteca.", "Não foi possível abrir este EPUB.", "Anterior", "Próxima", "%d páginas", "1 página", "Páginas indisponíveis", "%d livros", "1 livro", "Página %d de %d no Wing", "Ler livro", "%s no Wing", "No roteiro: %s"},
+	"en": {"Continue reading", "Start reading", "Local progress", "Resume reading", "Read from the beginning", "Exit reader", "Home", "Chapter %d", "Chapter %d of %d", "No saved position", "Previous position unavailable. Start from the beginning.", "Could not save your position.", "Library", "No books on this device", "Could not open the library.", "Could not open this EPUB.", "Previous", "Next", "%d pages", "1 page", "Page count unavailable", "%d books", "1 book", "Page %d of %d on Wing", "Read book", "%s on Wing", "Reading plan: %s"},
+	"es": {"Continuar la lectura", "Empezar a leer", "Progreso local", "Retomar la lectura", "Leer desde el principio", "Salir del lector", "Inicio", "Capítulo %d", "Capítulo %d de %d", "Sin posición guardada", "Posición anterior no disponible. Empieza desde el principio.", "No se pudo guardar la posición.", "Biblioteca", "No hay libros en el dispositivo", "No se pudo abrir la biblioteca.", "No se pudo abrir este EPUB.", "Anterior", "Siguiente", "%d páginas", "1 página", "Páginas no disponibles", "%d libros", "1 libro", "Página %d de %d en Wing", "Leer libro", "%s en Wing", "En el plan de lectura: %s"},
 }
 
 type typography struct {
-	book, title, chapter, detail, ui, action, label font.Face
-	mark                                            image.Image
+	book, title, chapter, detail, ui, action, label, shelfTitle, shelfHeading font.Face
+	mark                                                                      image.Image
 }
 
 func newTypography() (*typography, error) {
@@ -70,6 +74,8 @@ func newTypography() (*typography, error) {
 		{&result.detail, "Inter-Regular", 38},
 		{&result.ui, "Inter-SemiBold", 36},
 		{&result.action, "Inter-SemiBold", 45},
+		{&result.shelfTitle, "Inter-SemiBold", 36},
+		{&result.shelfHeading, "Inter-Bold", 52},
 		{&result.label, "Silkscreen-Regular", 35},
 	} {
 		data, err := resources.ReadFile("recursos/" + setting.file + ".ttf")
@@ -111,14 +117,22 @@ func wrap(face font.Face, text string, limit int) []line {
 	var lines []line
 	for start := 0; start < len(text); {
 		last, end := 0, start
+		var used fixed.Int26_6
+		var previous rune
 		for end < len(text) {
-			_, size := utf8.DecodeRuneInString(text[end:])
+			character, size := utf8.DecodeRuneInString(text[end:])
 			if text[end] == ' ' {
 				last = end
 			}
-			if end > start && measure(face, text[start:end+size]) > limit {
-				break
+			advance, _ := face.GlyphAdvance(character)
+			if end > start {
+				used += face.Kern(previous, character)
+				if (used + advance).Ceil() > limit {
+					break
+				}
 			}
+			used += advance
+			previous = character
 			end += size
 		}
 		if end < len(text) && last > start {
@@ -187,14 +201,19 @@ func findPage(pages []page, chapters []chapter, position anchor) int {
 	return -1
 }
 
-func paintHome(style *typography, labels words, book *book, progress *page, notice string, manual bool) *image.Gray {
-	canvas := blank()
+func paintMark(canvas *image.Gray, style *typography) {
 	const markWidth = 448
 	markBounds := style.mark.Bounds()
 	markHeight := markWidth * markBounds.Dy() / markBounds.Dx()
 	markTop := 124 - markHeight/2
 	resize.CatmullRom.Scale(canvas, image.Rect(margin, markTop, margin+markWidth, markTop+markHeight),
 		style.mark, markBounds, draw.Over, nil)
+
+}
+
+func paintHome(style *typography, labels words, book *book, progress *page, notice string, manual bool) *image.Gray {
+	canvas := blank()
+	paintMark(canvas, style)
 
 	title, action, detail, percent := labels.startTitle, labels.start, labels.fresh, 0
 	if progress != nil {

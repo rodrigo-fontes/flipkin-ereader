@@ -115,3 +115,25 @@ func TestProvaOffline(t *testing.T) {
 		t.Fatalf("retomada = %d, esperado %d após falha de desenho", got, second)
 	}
 }
+
+func TestRoteirosDoLivro(t *testing.T) {
+	dir := t.TempDir()
+	filename := filepath.Join(dir, "livros.json")
+	data := []byte(`{"v":1,"livro":{"roteiros":["Clássicos Brasileiros"," ","outro1","outro2"]},"antigo":{"roteiro_nome":"Literatura brasileira"}}`)
+	if err := os.WriteFile(filename, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	s := &shelf{dir: dir, data: dir}
+	if err := s.refresh(); err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]string{
+		"livro":  "Clássicos Brasileiros, outro1, outro2",
+		"antigo": "Literatura brasileira",
+		"outro":  "",
+	} {
+		if got := s.routeNames(shelfBook{key: key}); got != want {
+			t.Errorf("roteiros de %q = %q, esperado %q", key, got, want)
+		}
+	}
+}

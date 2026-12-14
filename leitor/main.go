@@ -18,6 +18,9 @@ import (
 
 type reader struct {
 	book      *book
+	shelf     *shelf
+	bookPath  string
+	data      string
 	style     *typography
 	labels    words
 	pages     []page
@@ -66,6 +69,7 @@ func automaticMarkerStatus(marker string) (available, enabled bool) {
 
 func run() error {
 	epub := flag.String("epub", "o-mapa-das-mares.epub", "EPUB local")
+	library := flag.String("library", "", "diretório de EPUBs da estante")
 	data := flag.String("data", "posicoes", "diretório de posições")
 	lang := flag.String("lang", "pt", "pt, en ou es")
 	preview := flag.String("preview", "", "simula a tela num PNG e recebe comandos pela entrada padrão")
@@ -80,30 +84,22 @@ func run() error {
 	if !ok {
 		return fmt.Errorf("idioma inválido: %s", *lang)
 	}
-	volume, err := openBook(*epub)
-	if err != nil {
-		return err
-	}
 	style, err := newTypography()
 	if err != nil {
 		return err
 	}
-	app := reader{
-		book: volume, style: style, labels: labels,
-		pages: paginate(volume, style), position: filepath.Join(*data, volume.key+".json"),
-		saved: -1, automatic: *automatic, proofLog: *launchLog,
-	}
-	if previous, err := loadAnchor(app.position); err == nil {
-		app.saved = findPage(app.pages, volume.chapters, previous)
-		if app.saved < 0 {
-			app.notice = labels.resumeFailed
+	app := reader{style: style, labels: labels, data: *data, saved: -1, automatic: *automatic, proofLog: *launchLog}
+	if *library != "" {
+		app.shelf = &shelf{dir: filepath.Clean(*library), sample: filepath.Clean(*epub), data: *data}
+		app.labels.home = labels.library
+		app.restoreLibrary()
+	} else {
+		if err := app.chooseBook(*epub); err != nil {
+			return err
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		log.Printf("retomada: %v", err)
-		app.notice = labels.resumeFailed
-	}
-	if app.automatic && app.saved >= 0 {
-		app.current, app.reading = app.saved, true
+		if app.automatic && app.saved >= 0 {
+			app.current, app.reading = app.saved, true
+		}
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
@@ -119,6 +115,9 @@ func (r *reader) show(ctx context.Context, flash bool) error {
 	var canvas *image.Gray
 	if r.reading {
 		canvas = paintPage(r.style, r.labels, r.book, r.pages, r.current)
+	} else if r.shelf != nil {
+		r.shelf.loadVisibleDetails(r.style)
+		canvas = paintShelf(r.style, r.labels, r.shelf, r.notice, !r.automatic)
 	} else {
 		var progress *page
 		if r.saved >= 0 {
@@ -181,6 +180,8 @@ func (r *reader) showAndSave(ctx context.Context, flash bool) error {
 	}
 	r.saved = r.current
 	r.notice = ""
+	r.updateShelfProgress()
+	r.rememberBook()
 	return nil
 }
 
@@ -192,6 +193,9 @@ func (r *reader) activate(ctx context.Context) error {
 
 func (r *reader) turn(ctx context.Context, delta int) error {
 	if !r.reading {
+		if r.shelf != nil {
+			return r.moveShelf(ctx, delta)
+		}
 		if delta > 0 {
 			return r.activate(ctx)
 		}
@@ -207,6 +211,7 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 
 func (r *reader) home(ctx context.Context) error {
 	r.reading = false
+	r.refreshShelf()
 	return r.show(ctx, true)
 }
 
@@ -214,10 +219,12 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 	switch {
 	case r.reading && point.In(footerArea):
 		return false, r.home(ctx)
-	case !r.reading && point.In(resumeArea):
-		return false, r.activate(ctx)
 	case !r.reading && !r.automatic && point.In(footerArea):
 		return true, nil
+	case !r.reading && r.shelf != nil:
+		return false, r.touchShelf(ctx, point)
+	case !r.reading && point.In(resumeArea):
+		return false, r.activate(ctx)
 	}
 	return false, nil
 }
@@ -231,7 +238,11 @@ func (r *reader) simulate(ctx context.Context) error {
 		var err error
 		switch scanner.Text() {
 		case "open":
-			err = r.activate(ctx)
+			if r.shelf != nil && !r.reading {
+				err = r.openShelfBook(ctx, r.shelf.selected)
+			} else {
+				err = r.activate(ctx)
+			}
 		case "next":
 			err = r.turn(ctx, 1)
 		case "previous":

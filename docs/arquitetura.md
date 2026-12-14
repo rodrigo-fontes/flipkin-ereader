@@ -4,9 +4,11 @@ O FlipKin Wing é um aplicativo independente para o Kindle Oasis 9 com jailbreak
 
 ## Experiência FlipKin
 
-- **Ao ligar.** A partir do aparelho desligado, pressionar Power inicia o FlipKin automaticamente. O boot mostra a abertura com a marca FlipKin Wing. O leitor abre diretamente na página salva ou na estante se ainda não houver posição. Ao acordar do descanso, o aparelho volta à página em leitura. A interface normal do Wing não oferece uma ação de saída para o Kindle. A entrada manual e a recuperação pelo KUAL ficam disponíveis para desenvolvimento.
+- **Ao ligar.** A partir do aparelho desligado, pressionar Power inicia o FlipKin automaticamente. O boot mostra a abertura com a marca FlipKin Wing. O leitor abre diretamente na página salva ou na Biblioteca se ainda não houver posição. Ao acordar do descanso, o aparelho volta à página em leitura. A interface normal do Wing não oferece uma ação de saída para o Kindle. A entrada manual e a recuperação pelo KUAL ficam disponíveis para desenvolvimento.
 
-- **Retomada.** A tela inicial, na primeira versão com um único livro, oferece **Continuar leitura**, com título e progresso local. O comando abre diretamente no último trecho salvo, inclusive offline.
+- **Biblioteca.** A prateleira mostra as capas dos EPUBs locais. Tocar numa capa ou usar os botões físicos muda o livro selecionado. O painel mostra capa, título, autor, páginas no Wing e a ação de leitura. O [Bookshelf do KOReader](https://andyhazz.github.io/bookshelf-docs/customise/top-panel/) serviu de referência para o painel acima da prateleira.
+- **Retomada.** O Wing guarda a posição por EPUB e abre o último livro ao ligar. Na Biblioteca, **Continuar leitura** abre o trecho salvo do livro selecionado, inclusive offline.
+- **Roteiros.** O painel exibe `No roteiro: [nome-do-roteiro]` quando há um vínculo conhecido na Biblioteca do FlipKin. Quando houver mais de um, separa os nomes por vírgula. O protótipo lê o campo opcional `roteiros` do arquivo local `posicoes/livros.json`, na entrada do livro. A versão offline usa dados de exemplo na prévia. A integração com vínculos reais depende da sincronização.
 - **Leitura.** A página prioriza o texto do EPUB. Um rodapé discreto mostra a posição e os botões físicos avançam e voltam. A interface usa ícones em pixel art, contraste em escala de cinza e a tipografia já definida para a marca. O protótipo usa a tela em pé de 1264 × 1680 px.
 - **Descanso.** A cena do pet em pixel art, com o nome e a data da última sincronização, dá continuidade à identidade do FlipKin quando o aparelho entra em descanso. A aplicação usa o último PNG disponível e recorre à arte “Mistério” quando necessário, conforme as regras existentes. A integração com suspensão entra depois da prova de leitura.
 
@@ -42,7 +44,13 @@ A prova usa o firmware 5.16.2.1.1 e o EPUB sem DRM **O mapa das marés**, gerado
 | Telas de boot | A logo horizontal foi aprovada com os botões à esquerda. No novo teste com os botões à direita, as telas de boot apareceram na orientação correta. |
 | Ejeção do USB | O Wing voltou sozinho à página salva, sem mostrar a interface do Kindle nem deixar resíduo da barra de busca. O log registrou a retomada e o segundo refresco de tela. O arquivo de posição ficou idêntico ao anterior ao teste. |
 
-Estante com vários livros, ajustes, pet, pareamento, sincronização e testes de queda de energia ficam para etapas posteriores.
+## Prova da Biblioteca offline
+
+A [prévia da Biblioteca](../assets/previas/biblioteca-wing.png) usa os EPUBs em português [Dom Casmurro](https://www.gutenberg.org/ebooks/55752) e [Memórias Póstumas de Brás Cubas](https://www.gutenberg.org/ebooks/54829), do Project Gutenberg. Os nomes dos roteiros na imagem são exemplos.
+
+O simulador confirmou a seleção de cada capa, as posições independentes dos dois livros, a retomada automática do último livro e o rótulo com zero, um e vários roteiros. O binário de teste foi instalado no Oasis com a posição do livro de prova preservada. A conferência da nova Biblioteca na tela e‑ink segue pendente.
+
+Ajustes, pet, pareamento, sincronização e testes de queda de energia ficam para etapas posteriores.
 
 ## Referência do plugin KOReader
 

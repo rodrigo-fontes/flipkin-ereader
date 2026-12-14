@@ -111,7 +111,7 @@ trap 'exit 1' HUP INT TERM
 cd /tmp
 cp "$pasta/leitor" "$trava/leitor"
 chmod 700 "$trava/leitor"
-set -- -epub "$pasta/o-mapa-das-mares.epub" -data "$pasta/posicoes" -display-lease "$trava"
+set -- -epub "$pasta/o-mapa-das-mares.epub" -library "$pasta/livros" -data "$pasta/posicoes" -display-lease "$trava"
 if [ "$modo" = automatico ]; then
     set -- "$@" -automatic -launch-log "$destino_log" -boot-marker "$pasta/automatico" \
         -orientation-state /var/local/flipkin-boot/orientacao-leitor

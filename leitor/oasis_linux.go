@@ -265,6 +265,9 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 				}
 				return err
 			}
+			if returningFromUSB {
+				app.refreshShelf()
+			}
 			if err := app.show(ctx, true); err != nil {
 				return err
 			}

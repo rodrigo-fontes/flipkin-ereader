@@ -6,12 +6,15 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
 	"path"
 	"strings"
 )
+
+var errEmptyChapter = errors.New("capítulo sem texto legível")
 
 type book struct {
 	title, key string
@@ -26,11 +29,17 @@ type chapter struct {
 }
 
 type packageXML struct {
-	Title    string `xml:"metadata>title"`
+	Title    string   `xml:"metadata>title"`
+	Creators []string `xml:"metadata>creator"`
+	Metadata []struct {
+		Name    string `xml:"name,attr"`
+		Content string `xml:"content,attr"`
+	} `xml:"metadata>meta"`
 	Manifest []struct {
-		ID   string `xml:"id,attr"`
-		Href string `xml:"href,attr"`
-		Type string `xml:"media-type,attr"`
+		ID         string `xml:"id,attr"`
+		Href       string `xml:"href,attr"`
+		Type       string `xml:"media-type,attr"`
+		Properties string `xml:"properties,attr"`
 	} `xml:"manifest>item"`
 	Spine []struct {
 		ID     string `xml:"idref,attr"`
@@ -45,29 +54,13 @@ func openBook(filename string) (*book, error) {
 	}
 	defer archive.Close()
 
-	files := make(map[string]*zip.File)
-	for _, file := range archive.File {
-		if _, exists := files[file.Name]; exists {
-			return nil, fmt.Errorf("entrada EPUB duplicada: %s", file.Name)
-		}
-		files[file.Name] = file
+	files, packagePath, opf, err := epubPackage(&archive.Reader)
+	if err != nil {
+		return nil, err
 	}
-
-	var container struct {
-		Rootfiles []struct {
-			FullPath string `xml:"full-path,attr"`
-		} `xml:"rootfiles>rootfile"`
-	}
-	if err := readXML(files["META-INF/container.xml"], &container); err != nil {
-		return nil, fmt.Errorf("contêiner EPUB: %w", err)
-	}
-	if len(container.Rootfiles) == 0 {
-		return nil, fmt.Errorf("EPUB sem pacote")
-	}
-	packagePath := container.Rootfiles[0].FullPath
-	var opf packageXML
-	if err := readXML(files[packagePath], &opf); err != nil {
-		return nil, fmt.Errorf("pacote EPUB: %w", err)
+	title := epubTitle(opf)
+	if title == "" {
+		return nil, fmt.Errorf("EPUB sem título")
 	}
 
 	manifest := make(map[string]string)
@@ -77,10 +70,7 @@ func openBook(filename string) (*book, error) {
 		}
 	}
 
-	result := &book{title: strings.Join(strings.Fields(opf.Title), " ")}
-	if result.title == "" {
-		return nil, fmt.Errorf("EPUB sem título")
-	}
+	result := &book{title: title}
 	digest := sha256.New()
 	fmt.Fprintf(digest, "%q\n", result.title)
 	for _, entry := range opf.Spine {
@@ -100,6 +90,9 @@ func openBook(filename string) (*book, error) {
 			return nil, fmt.Errorf("%s: %w", href, err)
 		}
 		section, err := readChapter(href, data)
+		if errors.Is(err, errEmptyChapter) {
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", href, err)
 		}
@@ -115,6 +108,39 @@ func openBook(filename string) (*book, error) {
 	}
 	result.key = hex.EncodeToString(digest.Sum(nil))
 	return result, nil
+}
+
+func epubTitle(opf packageXML) string {
+	return strings.Join(strings.Fields(opf.Title), " ")
+}
+
+func epubPackage(archive *zip.Reader) (map[string]*zip.File, string, packageXML, error) {
+	var opf packageXML
+	files := make(map[string]*zip.File)
+	for _, file := range archive.File {
+		if _, exists := files[file.Name]; exists {
+			return nil, "", opf, fmt.Errorf("entrada EPUB duplicada: %s", file.Name)
+		}
+		files[file.Name] = file
+	}
+
+	var container struct {
+		Rootfiles []struct {
+			FullPath string `xml:"full-path,attr"`
+		} `xml:"rootfiles>rootfile"`
+	}
+	if err := readXML(files["META-INF/container.xml"], &container); err != nil {
+		return nil, "", opf, fmt.Errorf("contêiner EPUB: %w", err)
+	}
+	if len(container.Rootfiles) == 0 {
+		return nil, "", opf, fmt.Errorf("EPUB sem pacote")
+	}
+	packagePath := container.Rootfiles[0].FullPath
+	if err := readXML(files[packagePath], &opf); err != nil {
+		return nil, "", opf, fmt.Errorf("pacote EPUB: %w", err)
+	}
+
+	return files, packagePath, opf, nil
 }
 
 func readEntry(file *zip.File) ([]byte, error) {
@@ -200,7 +226,7 @@ func readChapter(href string, data []byte) (chapter, error) {
 		}
 	}
 	if len(result.paragraphs) == 0 {
-		return result, fmt.Errorf("capítulo sem parágrafos")
+		return result, errEmptyChapter
 	}
 	return result, nil
 }

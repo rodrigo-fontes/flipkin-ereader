@@ -1,0 +1,367 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	"io/fs"
+	"log"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	resize "golang.org/x/image/draw"
+)
+
+const shelfPageSize = 3
+
+type shelfBook struct {
+	path, title, author, coverPath, key string
+	info                                fs.FileInfo
+	cover                               *image.Gray
+	pages, savedPage, percent           int
+	counted, coverLoaded                bool
+}
+
+type shelf struct {
+	dir, sample, data string
+	books             []shelfBook
+	selected          int
+	last              lastBook
+	metadata          map[string]json.RawMessage
+}
+
+type lastBook struct {
+	Path string
+	Key  string
+}
+
+func (s *shelf) refresh() error {
+	entries, err := os.ReadDir(s.dir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	old := make(map[string]shelfBook, len(s.books))
+	for _, book := range s.books {
+		old[book.path] = book
+	}
+	var books []shelfBook
+	add := func(filename string, info fs.FileInfo) {
+		if previous, ok := old[filename]; ok && previous.info.Size() == info.Size() &&
+			previous.info.ModTime().Equal(info.ModTime()) {
+			books = append(books, previous)
+			return
+		}
+		book := shelfBook{path: filename, title: strings.TrimSuffix(filepath.Base(filename), filepath.Ext(filename)), info: info, savedPage: -1}
+		if archive, err := zip.OpenReader(filename); err == nil {
+			_, packagePath, opf, err := epubPackage(&archive.Reader)
+			archive.Close()
+			if err == nil {
+				if title := epubTitle(opf); title != "" {
+					book.title = title
+				}
+				for _, creator := range opf.Creators {
+					creator = strings.Join(strings.Fields(creator), " ")
+					if creator == "" {
+						continue
+					}
+					if book.author != "" {
+						book.author += ", "
+					}
+					book.author += creator
+				}
+				book.coverPath = epubCoverPath(packagePath, opf)
+			}
+		}
+		books = append(books, book)
+	}
+	if info, err := os.Stat(s.sample); err == nil && info.Mode().IsRegular() {
+		add(s.sample, info)
+	}
+	for _, entry := range entries {
+		filename := filepath.Join(s.dir, entry.Name())
+		if !entry.Type().IsRegular() || !strings.EqualFold(filepath.Ext(filename), ".epub") || filename == s.sample {
+			continue
+		}
+		if info, err := entry.Info(); err == nil {
+			add(filename, info)
+		}
+	}
+	slices.SortStableFunc(books, func(a, b shelfBook) int {
+		return strings.Compare(strings.ToLower(a.title), strings.ToLower(b.title))
+	})
+	selected := ""
+	if s.selected < len(s.books) {
+		selected = s.books[s.selected].path
+	}
+	s.books, s.selected = books, max(0, slices.IndexFunc(books, func(book shelfBook) bool {
+		return book.path == selected
+	}))
+	s.metadata = nil
+	if data, err := os.ReadFile(filepath.Join(s.data, "livros.json")); err == nil {
+		var metadata map[string]json.RawMessage
+		if json.Unmarshal(data, &metadata) == nil {
+			s.metadata = metadata
+		}
+	}
+	return nil
+}
+
+func (s *shelf) routeNames(book shelfBook) string {
+	value, exists := s.metadata[book.key]
+	if book.key == "" || !exists {
+		return ""
+	}
+	var entry struct {
+		Routes        []string `json:"roteiros"`
+		PreviousRoute string   `json:"roteiro_nome"`
+	}
+	if json.Unmarshal(value, &entry) != nil {
+		return ""
+	}
+	var names []string
+	for _, route := range entry.Routes {
+		if name := strings.Join(strings.Fields(route), " "); name != "" {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return strings.Join(strings.Fields(entry.PreviousRoute), " ")
+	}
+	return strings.Join(names, ", ")
+}
+
+func (r *reader) chooseBook(path string) error {
+	volume, err := openBook(path)
+	if err != nil {
+		return err
+	}
+	r.bookPath, r.book = path, volume
+	r.pages = paginate(volume, r.style)
+	r.position = filepath.Join(r.data, volume.key+".json")
+	r.current, r.saved, r.notice = 0, -1, ""
+	if previous, err := loadAnchor(r.position); err == nil {
+		r.saved = findPage(r.pages, volume.chapters, previous)
+		if r.saved < 0 {
+			r.notice = r.labels.resumeFailed
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		log.Printf("retomada: %v", err)
+		r.notice = r.labels.resumeFailed
+	}
+	return nil
+}
+
+func (r *reader) restoreLibrary() {
+	s := r.shelf
+	if err := s.refresh(); err != nil {
+		log.Printf("estante: %v", err)
+		r.notice = r.labels.shelfFailed
+		return
+	}
+	if !r.automatic {
+		return
+	}
+	data, err := os.ReadFile(filepath.Join(s.data, "ultimo-livro.json"))
+	target := s.sample
+	if err == nil {
+		if json.Unmarshal(data, &s.last) != nil || s.last.Path == "" || s.last.Key == "" {
+			r.notice = r.labels.resumeFailed
+			return
+		}
+		target = s.last.Path
+	} else if !errors.Is(err, os.ErrNotExist) {
+		r.notice = r.labels.resumeFailed
+		return
+	}
+	index := slices.IndexFunc(s.books, func(book shelfBook) bool { return book.path == target })
+	if index < 0 {
+		if s.last.Path != "" {
+			r.notice = r.labels.resumeFailed
+		}
+		return
+	}
+	if err := r.chooseBook(target); err != nil {
+		log.Printf("retomada: %v", err)
+		r.notice = r.labels.resumeFailed
+		return
+	}
+	if s.last.Key != "" && r.book.key != s.last.Key {
+		r.notice = r.labels.resumeFailed
+		return
+	}
+	if r.saved >= 0 {
+		s.selected = index
+		r.current, r.reading = r.saved, true
+	}
+}
+
+func (r *reader) rememberBook() {
+	if r.shelf == nil {
+		return
+	}
+	s := r.shelf
+	last := lastBook{Path: r.bookPath, Key: r.book.key}
+	if s.last == last {
+		return
+	}
+	err := writeAtomic(s.data, filepath.Join(s.data, "ultimo-livro.json"), func(file *os.File) error {
+		return json.NewEncoder(file).Encode(last)
+	})
+	if err != nil {
+		log.Printf("salvar último livro: %v", err)
+		r.notice = r.labels.saveFailed
+		return
+	}
+	s.last = last
+}
+
+func (r *reader) openShelfBook(ctx context.Context, index int) error {
+	if index < 0 || index >= len(r.shelf.books) {
+		return nil
+	}
+	r.shelf.selected = index
+	if err := r.chooseBook(r.shelf.books[index].path); err != nil {
+		log.Printf("abrir EPUB: %v", err)
+		r.notice = r.labels.bookFailed
+		return r.show(ctx, true)
+	}
+	return r.activate(ctx)
+}
+
+func (r *reader) moveShelf(ctx context.Context, delta int) error {
+	next := r.shelf.selected + delta
+	if delta == 0 || next < 0 || next >= len(r.shelf.books) {
+		return nil
+	}
+	r.shelf.selected = next
+	r.notice = ""
+	return r.show(ctx, false)
+}
+
+func (r *reader) refreshShelf() {
+	if r.shelf == nil || r.reading {
+		return
+	}
+	if err := r.shelf.refresh(); err != nil {
+		log.Printf("estante: %v", err)
+		r.notice = r.labels.shelfFailed
+	}
+}
+
+func (r *reader) updateShelfProgress() {
+	if r.shelf == nil || r.shelf.selected >= len(r.shelf.books) {
+		return
+	}
+	book := &r.shelf.books[r.shelf.selected]
+	if book.path == r.bookPath {
+		book.counted, book.pages, book.savedPage = true, len(r.pages), r.saved
+		book.key = r.book.key
+		if r.saved >= 0 {
+			book.percent = r.pages[r.saved].percent
+		}
+	}
+}
+
+func (s *shelf) loadVisibleDetails(style *typography) {
+	first := s.selected / shelfPageSize * shelfPageSize
+	end := min(first+shelfPageSize, len(s.books))
+	for index := range s.books {
+		book := &s.books[index]
+		if index < first || index >= end {
+			book.cover, book.coverLoaded = nil, false
+			continue
+		}
+		if !book.counted {
+			book.counted = true
+			if volume, err := openBook(book.path); err == nil {
+				pages := paginate(volume, style)
+				book.pages, book.key = len(pages), volume.key
+				if anchor, err := loadAnchor(filepath.Join(s.data, volume.key+".json")); err == nil {
+					book.savedPage = findPage(pages, volume.chapters, anchor)
+					if book.savedPage >= 0 {
+						book.percent = pages[book.savedPage].percent
+					}
+				}
+			}
+		}
+		if !book.coverLoaded {
+			book.cover, book.coverLoaded = coverThumbnail(book.path, book.coverPath), true
+		}
+	}
+}
+
+func epubCoverPath(packagePath string, opf packageXML) string {
+	var legacyCover, href string
+	for _, meta := range opf.Metadata {
+		if strings.EqualFold(meta.Name, "cover") {
+			legacyCover = meta.Content
+			break
+		}
+	}
+	for _, item := range opf.Manifest {
+		if slices.Contains(strings.Fields(item.Properties), "cover-image") {
+			href = item.Href
+			break
+		}
+		if legacyCover != "" && item.ID == legacyCover {
+			href = item.Href
+		}
+	}
+	ref, err := url.Parse(href)
+	if err != nil || ref.Path == "" || ref.Host != "" || ref.Scheme != "" || path.IsAbs(ref.Path) {
+		return ""
+	}
+	filename := path.Join(path.Dir(packagePath), ref.Path)
+	if filename == ".." || strings.HasPrefix(filename, "../") {
+		return ""
+	}
+	return filename
+}
+
+func coverThumbnail(filename, coverPath string) *image.Gray {
+	if coverPath == "" {
+		return nil
+	}
+	archive, err := zip.OpenReader(filename)
+	if err != nil {
+		return nil
+	}
+	defer archive.Close()
+	for _, entry := range archive.File {
+		if entry.Name != coverPath {
+			continue
+		}
+		data, err := readEntry(entry)
+		if err != nil {
+			return nil
+		}
+		config, _, err := image.DecodeConfig(bytes.NewReader(data))
+		if err != nil || config.Width <= 0 || config.Height <= 0 || config.Width > 12_000_000/config.Height {
+			return nil
+		}
+		cover, _, err := image.Decode(bytes.NewReader(data))
+		if err != nil {
+			return nil
+		}
+		width, height := shelfCoverWidth, shelfCoverHeight
+		if config.Width*height > config.Height*width {
+			height = max(1, width*config.Height/config.Width)
+		} else {
+			width = max(1, height*config.Width/config.Height)
+		}
+		thumbnail := image.NewGray(image.Rect(0, 0, width, height))
+		rect(thumbnail, thumbnail.Bounds(), white)
+		resize.CatmullRom.Scale(thumbnail, thumbnail.Bounds(), cover, cover.Bounds(), resize.Over, nil)
+		return thumbnail
+	}
+	return nil
+}
