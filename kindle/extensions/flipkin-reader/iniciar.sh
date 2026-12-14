@@ -59,6 +59,31 @@ atualizar_orientacao() {
     sync
 }
 
+preparar_imagem_inicial() {
+    local_boot=$1
+    [ -f "$local_boot/orientacao-ativa" ] || return 0
+    [ -r "$local_boot/orientacao-leitor" ] || return 0
+    case "$(cat "$local_boot/orientacao-leitor")" in
+        U) quadro='765318347 32224 /mnt/wfm/images/splash.raw.gz' ;;
+        D) quadro='104861565 32300 /mnt/wfm/images/splash.raw.gz' ;;
+        *) return 0 ;;
+    esac
+    aplicacao=$local_boot/tela-intermediaria-aplicacao.txt
+    if [ -r "$aplicacao" ] && grep -Fxq "$quadro" "$aplicacao"; then
+        return 0
+    fi
+
+    rotina_boot=$local_boot/orientacao-boot.sh
+    [ -r "$rotina_boot" ] && [ -r "$local_boot/tela-intermediaria.sh" ] || return 1
+    [ "$(cksum < "$rotina_boot")" = '2869798751 3092' ] || return 1
+    [ "$(cksum < "$local_boot/tela-intermediaria.sh")" = '3737029007 2539' ] || return 1
+    # Reinícios que pulam o job de desligamento deixam o quadro anterior no firmware.
+    timeout 10 /bin/sh "$rotina_boot" guardar > "$local_boot/orientacao-desligamento.txt" 2>&1 || return 1
+    grep -Fxq "$quadro" "$aplicacao" || return 1
+    printf '%s · imagem inicial preparada para o próximo boot.\n' "$(date)" >> "$destino_log"
+    cat "$aplicacao" >> "$destino_log"
+}
+
 atualizar_carregamento() {
     pasta_boot=$pasta/../flipkin-tela
     pendente=$pasta_boot/wing/carregamento-pendente
@@ -124,6 +149,9 @@ if [ "$modo" = automatico ]; then
     done
     if ! atualizar_orientacao; then
         printf '%s · não foi possível atualizar a orientação de partida.\n' "$(date)" >> "$destino_log" || :
+    fi
+    if ! preparar_imagem_inicial /var/local/flipkin-boot; then
+        printf '%s · não foi possível preparar a imagem inicial para o próximo boot.\n' "$(date)" >> "$destino_log" || :
     fi
     atualizar_carregamento
 else
