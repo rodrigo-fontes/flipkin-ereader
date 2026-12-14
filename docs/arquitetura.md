@@ -45,6 +45,8 @@ A prova usa o firmware 5.16.2.1.1 e o EPUB sem DRM **O mapa das marés**, gerado
 | Telas de boot | A logo horizontal foi aprovada com os botões à esquerda. No novo teste com os botões à direita, as telas de boot apareceram na orientação correta. |
 | Ejeção do USB | O Wing voltou sozinho à página salva, sem mostrar a interface do Kindle nem deixar resíduo da barra de busca. O log registrou a retomada e o segundo refresco de tela. O arquivo de posição ficou idêntico ao anterior ao teste. |
 
+Na prova da Biblioteca revisada, o log mostrou que o quadro inicial ainda usava a arte para botões à direita, enquanto o carregamento e a leitura já usavam a orientação para botões à esquerda. Quando os registros divergem, a entrada automática pede à rotina instalada que prepare o quadro para o próximo boot. Rodrigo confirmou na tela do Oasis que a imagem inicial voltou à orientação correta.
+
 ## Prova da Biblioteca offline
 
 A [prévia da Biblioteca](../assets/previas/biblioteca-wing.png) usa os EPUBs em português [Dom Casmurro](https://www.gutenberg.org/ebooks/55752) e [Memórias Póstumas de Brás Cubas](https://www.gutenberg.org/ebooks/54829), do Project Gutenberg. Os nomes dos roteiros na imagem são exemplos.
