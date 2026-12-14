@@ -256,9 +256,11 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			panel.orientation, panel.nativeOrientation, panel.nativeRotation)
 		return nil
 	}
+	firstDisplayStart := time.Now()
 	if err := takeDisplay(); err != nil {
 		return err
 	}
+	firstDisplayAcquired := time.Now()
 	if orientation := physicalPortrait(devices); orientation != "" && orientation != panel.orientation {
 		origin, _ = readOrientation()
 	}
@@ -266,6 +268,8 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	if err := app.show(ctx, true); err != nil {
 		return err
 	}
+	app.recordProof("primeira atualização: controle em %d ms, quadro desenhado em %d ms desde a tentativa de assumir a tela",
+		firstDisplayAcquired.Sub(firstDisplayStart).Milliseconds(), time.Since(firstDisplayStart).Milliseconds())
 	app.recordProof("orientação inicial: %s (%s), nativa=%s, framebuffer=%d",
 		panel.orientation, origin, panel.nativeOrientation, panel.nativeRotation)
 	app.recordProof("tela própria de descanso habilitada: %t", useWingSleepScreen)

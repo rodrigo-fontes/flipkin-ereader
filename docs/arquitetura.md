@@ -84,6 +84,8 @@ Na prova da tela USB direta pelo KUAL, o Wing manteve o controle da tela enquant
 
 Na extensão normal, após reiniciar com o cabo desconectado, o Wing abriu automaticamente *Memórias Póstumas de Brás Cubas* na página 5 de 395. Rodrigo confirmou a transição direta para a tela USB do Wing, com a unidade montada no Mac. O log registrou que o Wing manteve o controle da tela até a ejeção e voltou à página 5 de 395, parágrafo 18, byte 50. Na montagem seguinte foi instalada a versão com a engrenagem antes de **Configurações** na Biblioteca, com cópia do executável anterior e verificação byte a byte dos cinco arquivos de posição e metadados.
 
+Ao reiniciar essa versão, Rodrigo viu a barra de pesquisa do Kindle antes da abertura do livro. O log marcou cinco segundos entre o início do lançador e a primeira página. A versão seguinte usa apenas a engrenagem na Biblioteca e registra no log da entrada automática o gatilho do Upstart, a tomada da tela e a conclusão do primeiro quadro.
+
 Os demais ajustes, pet, pareamento, sincronização e testes de queda de energia ficam para etapas posteriores.
 
 ## Referência do plugin KOReader

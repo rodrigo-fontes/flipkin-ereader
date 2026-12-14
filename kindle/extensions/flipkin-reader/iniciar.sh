@@ -140,6 +140,10 @@ set -- -epub "$pasta/o-mapa-das-mares.epub" -library "$pasta/livros" -data "$pas
 if [ "$modo" = automatico ]; then
     set -- "$@" -automatic -launch-log "$destino_log" -boot-marker "$pasta/automatico" \
         -orientation-state /var/local/flipkin-boot/orientacao-leitor
+    if [ -s /tmp/flipkin-reader-boot.log ]; then
+        printf '\nGatilho da entrada automática\n' >> "$destino_log" || :
+        tail -n 12 /tmp/flipkin-reader-boot.log >> "$destino_log" || :
+    fi
     for registro in orientacao-desligamento.txt tela-intermediaria-aplicacao.txt orientacao-carregamento.txt; do
         arquivo=/var/local/flipkin-boot/$registro
         if [ -s "$arquivo" ]; then
