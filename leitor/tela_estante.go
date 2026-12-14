@@ -10,13 +10,14 @@ import (
 )
 
 const (
-	shelfCoverWidth      = 335
-	shelfCoverHeight     = 455
-	shelfGap             = 32
-	shelfSlotWidth       = (right - margin - 2*shelfGap) / shelfPageSize
-	shelfDetailX         = 410
-	shelfCoverInset      = 35
-	shelfSlotCoverHeight = 320
+	shelfCoverWidth       = 335
+	shelfCoverHeight      = 455
+	shelfGap              = 32
+	shelfSlotWidth        = (right - margin - 2*shelfGap) / shelfPageSize
+	shelfDetailX          = 410
+	shelfCoverInset       = 35
+	shelfSlotCoverHeight  = 320
+	shelfHeaderTitleRight = 805
 )
 
 type shelfFeedback uint8
@@ -37,7 +38,7 @@ var (
 	shelfBack       = image.Rect(margin, 1394, margin+295, 1497)
 	shelfNext       = image.Rect(right-295, 1394, right, 1497)
 	shelfPanelCover = image.Rect(margin+4, 230, 365, 714)
-	shelfSettings   = image.Rect(right-330, 71, right, 169)
+	shelfSettings   = image.Rect(right-96, 71, right, 169)
 )
 
 func shelfSlot(index int) image.Rectangle {
@@ -48,17 +49,10 @@ func shelfSlot(index int) image.Rectangle {
 func paintShelf(style *typography, labels words, shelf *shelf, notice string, manual bool, feedback shelfFeedback) *image.Gray {
 	canvas := blank()
 	paintMark(canvas, style)
-	write(canvas, style.ui, shelfSettings.Min.X-35-measure(style.ui, labels.library), 138, labels.library, ink)
+	write(canvas, style.ui, shelfHeaderTitleRight-measure(style.ui, labels.library), 138, labels.library, ink)
 	settingsShade := plainAction(canvas, shelfSettings, feedback == shelfSettingsPressed)
-	const settingsPadding = 10
-	const settingsIconGap = 14
-	labelWidth := shelfSettings.Dx() - 2*settingsPadding - settingsGearSize - settingsIconGap
-	settingsLabel := ellipsis(style.ui, labels.settingsTitle, labelWidth)
-	labelX := shelfSettings.Max.X - settingsPadding - measure(style.ui, settingsLabel)
-	gearX := labelX - settingsIconGap - settingsGearSize
-	gearY := shelfSettings.Min.Y + (shelfSettings.Dy()-settingsGearSize)/2
-	paintSettingsGear(canvas, image.Pt(gearX, gearY), settingsShade)
-	write(canvas, style.ui, labelX, 134, settingsLabel, settingsShade)
+	gearInset := image.Pt((shelfSettings.Dx()-settingsGearSize)/2, (shelfSettings.Dy()-settingsGearSize)/2)
+	paintSettingsGear(canvas, shelfSettings.Min.Add(gearInset), settingsShade)
 	rect(canvas, image.Rect(margin, 177, right, 180), rule)
 
 	if len(shelf.books) == 0 {

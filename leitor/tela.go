@@ -441,7 +441,7 @@ func arrow(canvas *image.Gray, x, y int, backward bool, shade color.Gray, size i
 }
 
 const (
-	settingsGearPixel = 2
+	settingsGearPixel = 3
 	settingsGearSize  = 17 * settingsGearPixel
 )
 
