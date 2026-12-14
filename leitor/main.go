@@ -1,0 +1,251 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"image"
+	"image/png"
+	"log"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+)
+
+type reader struct {
+	book      *book
+	style     *typography
+	labels    words
+	pages     []page
+	position  string
+	current   int
+	saved     int
+	reading   bool
+	automatic bool
+	notice    string
+	proofLog  string
+	started   bool
+	refreshes int
+	panel     display
+}
+
+type display interface {
+	show(context.Context, *image.Gray, bool) error
+}
+
+type pngDisplay string
+
+func (display pngDisplay) show(_ context.Context, canvas *image.Gray, _ bool) error {
+	return writeAtomic(filepath.Dir(string(display)), string(display), func(file *os.File) error {
+		encoder := png.Encoder{CompressionLevel: png.BestSpeed}
+		return encoder.Encode(file, canvas)
+	})
+}
+
+func main() {
+	if err := run(); err != nil {
+		log.Print(err)
+		os.Exit(1)
+	}
+}
+
+func automaticMarkerStatus(marker string) (available, enabled bool) {
+	if _, err := os.Stat(marker); err == nil {
+		return true, true
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return false, false
+	}
+	// O firmware desmonta a partição de livros enquanto ela está exposta por USB.
+	_, err := os.Stat(filepath.Join(filepath.Dir(marker), "iniciar.sh"))
+	return err == nil, false
+}
+
+func run() error {
+	epub := flag.String("epub", "o-mapa-das-mares.epub", "EPUB local")
+	data := flag.String("data", "posicoes", "diretório de posições")
+	lang := flag.String("lang", "pt", "pt, en ou es")
+	preview := flag.String("preview", "", "simula a tela num PNG e recebe comandos pela entrada padrão")
+	automatic := flag.Bool("automatic", false, "abre a última leitura e oculta a saída de desenvolvimento")
+	launchLog := flag.String("launch-log", "", "registra os marcos da sessão automática")
+	displayLease := flag.String("display-lease", "", "diretório temporário do controle de tela")
+	bootMarker := flag.String("boot-marker", "", "arquivo que mantém a sessão automática ativa")
+	orientationState := flag.String("orientation-state", "", "posição física verificada do Oasis")
+	flag.Parse()
+
+	labels, ok := translations[*lang]
+	if !ok {
+		return fmt.Errorf("idioma inválido: %s", *lang)
+	}
+	volume, err := openBook(*epub)
+	if err != nil {
+		return err
+	}
+	style, err := newTypography()
+	if err != nil {
+		return err
+	}
+	app := reader{
+		book: volume, style: style, labels: labels,
+		pages: paginate(volume, style), position: filepath.Join(*data, volume.key+".json"),
+		saved: -1, automatic: *automatic, proofLog: *launchLog,
+	}
+	if previous, err := loadAnchor(app.position); err == nil {
+		app.saved = findPage(app.pages, volume.chapters, previous)
+		if app.saved < 0 {
+			app.notice = labels.resumeFailed
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		log.Printf("retomada: %v", err)
+		app.notice = labels.resumeFailed
+	}
+	if app.automatic && app.saved >= 0 {
+		app.current, app.reading = app.saved, true
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	defer stop()
+	if *preview != "" {
+		app.panel = pngDisplay(*preview)
+		return app.simulate(ctx)
+	}
+	return runOasis(ctx, &app, *displayLease, *bootMarker, *orientationState)
+}
+
+func (r *reader) show(ctx context.Context, flash bool) error {
+	var canvas *image.Gray
+	if r.reading {
+		canvas = paintPage(r.style, r.labels, r.book, r.pages, r.current)
+	} else {
+		var progress *page
+		if r.saved >= 0 {
+			progress = &r.pages[r.saved]
+		}
+		canvas = paintHome(r.style, r.labels, r.book, progress, r.notice, !r.automatic)
+	}
+	full := flash || r.refreshes >= 5
+	if err := r.panel.show(ctx, canvas, full); err != nil {
+		return err
+	}
+	if full {
+		r.refreshes = 0
+	} else {
+		r.refreshes++
+	}
+	if r.reading {
+		log.Printf("%s · %d/%d · %d%%", r.pages[r.current].start.Chapter, r.current+1, len(r.pages), r.pages[r.current].percent)
+	}
+	if !r.started {
+		r.started = true
+		r.recordProof("primeira tela: %s", r.screenPosition())
+	}
+	return nil
+}
+
+func (r *reader) screenPosition() string {
+	if !r.reading {
+		return "estante"
+	}
+	position := r.pages[r.current].start
+	return fmt.Sprintf("leitura %d/%d, %s, parágrafo %d, byte %d",
+		r.current+1, len(r.pages), position.Chapter, position.Paragraph, position.Byte)
+}
+
+func (r *reader) recordProof(format string, args ...any) {
+	if r.proofLog == "" {
+		return
+	}
+	file, err := os.OpenFile(r.proofLog, os.O_WRONLY|os.O_APPEND, 0600)
+	if err == nil {
+		message := fmt.Sprintf(format, args...)
+		_, err = fmt.Fprintf(file, "%s · %s\n", time.Now().Format(time.RFC3339), message)
+		err = errors.Join(err, file.Sync(), file.Close())
+	}
+	if err != nil {
+		log.Printf("registrar prova: %v", err)
+	}
+}
+
+func (r *reader) showAndSave(ctx context.Context, flash bool) error {
+	if err := r.show(ctx, flash); err != nil {
+		return err
+	}
+	value := r.pages[r.current].start
+	if err := storeAnchor(r.position, value); err != nil {
+		log.Printf("salvar posição: %v", err)
+		r.notice = r.labels.saveFailed
+		return nil
+	}
+	r.saved = r.current
+	r.notice = ""
+	return nil
+}
+
+func (r *reader) activate(ctx context.Context) error {
+	r.current = max(r.saved, 0)
+	r.reading = true
+	return r.showAndSave(ctx, true)
+}
+
+func (r *reader) turn(ctx context.Context, delta int) error {
+	if !r.reading {
+		if delta > 0 {
+			return r.activate(ctx)
+		}
+		return nil
+	}
+	next := r.current + delta
+	if next < 0 || next >= len(r.pages) {
+		return nil
+	}
+	r.current = next
+	return r.showAndSave(ctx, false)
+}
+
+func (r *reader) home(ctx context.Context) error {
+	r.reading = false
+	return r.show(ctx, true)
+}
+
+func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err error) {
+	switch {
+	case r.reading && point.In(footerArea):
+		return false, r.home(ctx)
+	case !r.reading && point.In(resumeArea):
+		return false, r.activate(ctx)
+	case !r.reading && !r.automatic && point.In(footerArea):
+		return true, nil
+	}
+	return false, nil
+}
+
+func (r *reader) simulate(ctx context.Context) error {
+	if err := r.show(ctx, true); err != nil {
+		return err
+	}
+	scanner := bufio.NewScanner(os.Stdin)
+	for scanner.Scan() {
+		var err error
+		switch scanner.Text() {
+		case "open":
+			err = r.activate(ctx)
+		case "next":
+			err = r.turn(ctx, 1)
+		case "previous":
+			err = r.turn(ctx, -1)
+		case "home":
+			err = r.home(ctx)
+		case "exit":
+			return nil
+		default:
+			return fmt.Errorf("comando inválido: %q", scanner.Text())
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return scanner.Err()
+}

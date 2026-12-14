@@ -1,6 +1,6 @@
 # Referências
 
-Projetos de referência para o FlipKin eReader. Servem para estudar ideias e arquitetura. Não são para copiar código, salvo parecer do `advogado` sobre a licença.
+Projetos de referência para o FlipKin Wing. Servem para estudar ideias e arquitetura. Não são para copiar código, salvo parecer do `advogado` sobre a licença.
 
 | Projeto | Para quê | Licença | Observação |
 |---|---|---|---|

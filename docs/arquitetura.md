@@ -1,6 +1,52 @@
-# Arquitetura do plugin (fase 1)
+# Arquitetura do FlipKin Wing
 
-Status: especificação. Nenhum código de produção. Termos: glossário em `docs/projeto.md`. KOReader e Kindle são nome técnico interno.
+O FlipKin Wing é um aplicativo independente para o Kindle Oasis 9 com jailbreak. Ele tem entrada, interface e armazenamento próprios. O plugin KOReader existente serve como referência de comportamento e continua executável pelo seu ponto de entrada atual. O núcleo Lua contém os serviços do plugin de referência. O protótipo independente implementa a leitura offline em Go.
+
+## Experiência FlipKin
+
+- **Ao ligar.** A partir do aparelho desligado, pressionar Power inicia o FlipKin automaticamente. O boot mostra a abertura com a marca FlipKin Wing. O leitor abre diretamente na página salva ou na estante se ainda não houver posição. Ao acordar do descanso, o aparelho volta à página em leitura. A interface normal do Wing não oferece uma ação de saída para o Kindle. A entrada manual e a recuperação pelo KUAL ficam disponíveis para desenvolvimento.
+
+- **Retomada.** A tela inicial, na primeira versão com um único livro, oferece **Continuar leitura**, com título e progresso local. O comando abre diretamente no último trecho salvo, inclusive offline.
+- **Leitura.** A página prioriza o texto do EPUB. Um rodapé discreto mostra a posição e os botões físicos avançam e voltam. A interface usa ícones em pixel art, contraste em escala de cinza e a tipografia já definida para a marca. O protótipo usa a tela em pé de 1264 × 1680 px.
+- **Descanso.** A cena do pet em pixel art, com o nome e a data da última sincronização, dá continuidade à identidade do FlipKin quando o aparelho entra em descanso. A aplicação usa o último PNG disponível e recorre à arte “Mistério” quando necessário, conforme as regras existentes. A integração com suspensão entra depois da prova de leitura.
+
+## Camadas e reaproveitamento
+
+| Camada | Responsabilidade |
+|---|---|
+| Aplicação FlipKin | Entrada automática no boot, telas, navegação, ciclo de leitura e tratamento de erros. |
+| Adaptador de EPUB | Abrir, paginar e renderizar um EPUB. O protótipo lê o EPUB local em Go, usando ZIP, XML e a ordem do `spine`, e pagina o conteúdo para o Oasis. Uma eventual adoção de CREngine exige avaliação separada. |
+| Adaptador do Oasis | Ligação dos botões físicos, apresentação da página e atualização e‑ink. Usa `eips` do firmware, eventos dos botões e o sensor físico. O executável abre automaticamente pelo Upstart. A tentativa com FBInk encerrou com falha neste aparelho. |
+| Serviços locais | Diretório próprio, codec, gravação atômica e relógios. Rede, suspensão e RTC entram quando as respectivas funções forem integradas. |
+| Núcleo Lua | Reutilizar os módulos existentes de pareamento, sessão, fila e sincronização. Reaproveitar a composição com dependências injetadas quando a aplicação ligar esses serviços. |
+
+O executável deve iniciar com as bibliotecas que empacota. A interface e o ciclo de vida pertencem ao FlipKin. O motor de EPUB e a camada e‑ink são candidatos a reuso seletivo, com versão, dependências nativas, compatibilidade e licença verificadas antes da incorporação. A revisão para distribuição continua registrada no [parecer](parecer-advogado.md).
+
+## Posição local e sincronização
+
+O leitor grava o caminho do capítulo, o índice do parágrafo e o deslocamento em bytes sob uma chave local derivada do conteúdo do EPUB. Grava após renderizar a página com sucesso, por arquivo temporário e promoção atômica. Ao reabrir, restaura a âncora antes de exibir a primeira página. Se a âncora não puder ser aplicada, abre no início e informa a falha de retomada.
+
+O contrato de sincronização continua usando porcentagem do texto e segue as [regras de sincronização](regras-de-sincronizacao.md). A âncora local fica no aparelho. As chaves provisórias `md5p:` e os IDs já gravados na fila são preservados. Qualquer importação de dados do plugin exige uma regra explícita de compatibilidade antes de habilitar envio pelo leitor independente.
+
+## Primeira prova no Oasis 9
+
+A prova usa o firmware 5.16.2.1.1 e o EPUB sem DRM **O mapa das marés**, gerado por `leitor/teste/gerar_epub.py`. O leitor usa as bibliotecas declaradas em `leitor/go.mod` e o utilitário `eips` do próprio firmware.
+
+| Critério | Resultado no Oasis 9 |
+| --- | --- |
+| Entrada manual pelo KUAL e retorno ao Kindle | Exercitados no modo de desenvolvimento. |
+| Entrada automática offline | Abriu diretamente no trecho salvo após reiniciar, com o Wi‑Fi desligado. |
+| Navegação pelos botões físicos | Os logs confirmam a mudança de capítulo nos dois sentidos, entre 2/4 e 3/4, com os botões à esquerda e à direita. |
+| Retomada local | A âncora foi preservada após voltar à estante, acordar do descanso e reiniciar. |
+| Rotação | A página respondeu à rotação. O livro já abriu na posição física medida após girar durante a inicialização. |
+| Telas de boot | A logo horizontal foi aprovada com os botões à esquerda. Com os botões à direita, o reinício e o quadro intermediário ainda apareceram invertidos em um teste. |
+| Ejeção do USB | O Wing voltou sozinho à página. Ainda falta eliminar a aparição breve da interface nativa e o resíduo da barra de busca. |
+
+Estante com vários livros, ajustes, pet, pareamento, sincronização e testes de queda de energia ficam para etapas posteriores.
+
+## Referência do plugin KOReader
+
+As seções abaixo registram a arquitetura e o plano de validação do plugin. Para o aplicativo independente, as decisões sobre entrada, interface e dependências são as descritas acima. As regras de pareamento, fila e sincronização continuam sendo referência para a integração.
 
 ## 1. Situação e escopo da fase 1
 

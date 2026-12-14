@@ -1,0 +1,52 @@
+#!/bin/sh
+set -eu
+
+cd "$(dirname "$0")"
+exec > entrada-automatica.log 2>&1
+
+job=flipkin-reader.conf
+destino=/etc/upstart/$job
+temporario=$destino.tmp
+remontar=0
+
+limpar() {
+    if [ "$remontar" -eq 1 ]; then
+        rm -f "$temporario"
+        mntroot ro
+    fi
+}
+trap limpar EXIT
+trap 'exit 1' HUP INT TERM
+
+case "${1-}" in
+    ativar)
+        grep -Eq 'Kindle 5\.16\.2\.1\.1([^0-9]|$)' /etc/prettyversion.txt
+        test -x leitor
+        command -v eips >/dev/null
+        test -s o-mapa-das-mares.epub
+        test -f /etc/upstart/lab126_gui.conf
+        test -f /etc/upstart/kppmainapp.conf
+        if ! cmp -s "$job" "$destino"; then
+            if [ -e "$destino" ] && [ "$(cksum < "$destino")" != '4197131068 644' ]; then
+                printf 'Configuração instalada desconhecida. Atualização interrompida.\n' >&2
+                exit 1
+            fi
+            mntroot rw
+            remontar=1
+            cp "$job" "$temporario"
+            cmp "$job" "$temporario"
+            mv "$temporario" "$destino"
+            mntroot ro
+            remontar=0
+        fi
+        touch automatico
+        sync
+        printf 'Entrada automática habilitada para o próximo boot.\n'
+        ;;
+    desativar)
+        rm -f automatico
+        sync
+        printf 'Entrada automática desabilitada para o próximo boot.\n'
+        ;;
+    *) exit 2 ;;
+esac

@@ -1,6 +1,6 @@
 # Pedidos ao FlipKin (canal entre os dois gerentes)
 
-Este arquivo é o canal entre o gerente do FlipKin eReader (este repositório) e o gerente do FlipKin (repositório `flipkin`).
+Este arquivo é o canal entre o gerente do FlipKin Wing (este repositório) e o gerente do FlipKin (repositório `flipkin`).
 Aqui ficam todos os pedidos de mudança no app para atender ao aparelho. Contexto técnico: `docs/arquitetura.md` (seção 6) e `docs/decisoes-api.md`.
 
 ## Como usar

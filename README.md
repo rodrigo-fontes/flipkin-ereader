@@ -1,19 +1,33 @@
-# FlipKin eReader
+# FlipKin Wing
 
-Produto novo: um eReader com a identidade do FlipKin, feito sobre um Kindle com jailbreak, integrado ao app do FlipKin, com modo online e offline.
+O FlipKin Wing é um eReader com a identidade do FlipKin, feito sobre um Kindle com jailbreak, integrado ao app do FlipKin, com modo online e offline.
 
-Este repositório é só para a especificação deste produto. Não mistura com o `flipkin` (sistema multiusuário, banco, bot e app), que continua sendo a fonte da verdade para o que já existe. Quando este produto precisar de algo do `flipkin` (sincronização, API, contas), a mudança entra como Issue no `flipkin`, com referência aqui.
+Este repositório reúne a arquitetura, os protótipos e o código do eReader. Não mistura com o `flipkin` (sistema multiusuário, banco, bot e app), que continua sendo a fonte da verdade para o que já existe. Quando este produto precisar de algo do `flipkin` (sincronização, API, contas), a mudança entra como Issue no `flipkin`, com referência aqui.
 
 ## Status
 
-- Fase: especificação. Nenhum código de produção aqui ainda.
+- Fase: protótipo. O núcleo Lua e o plugin de referência já existem. O leitor independente já abriu o EPUB de prova offline no Oasis 9. A orientação nas telas de boot e a transição visual depois de ejetar o USB estão em validação.
 - Decisão de produto: o Rodrigo confirmou (11/12/2026) que é um produto novo, separado do FlipKin atual.
-- Release: o eReader acompanha a API de integração, que é R1 do produto. "Ideias sem release" fica só para o que não tem release, como a UI própria da fase 2.
+- Release: o eReader acompanha a API de integração, que é R1 do produto. "Ideias sem release" fica só para o que não tem release, conforme o escopo de cada entrega.
 - Nota: "KOReader" e "Kindle" são nome técnico interno; não usar em produto nem em comunicação externa.
-- Fase 1: o KOReader é a interface de leitura. A UI própria do FlipKin, com os dados do app, é a fase 2. Multi-aparelho: futuro, R2 em diante.
+- O leitor independente abre automaticamente ao ligar o aparelho pelo Power, tem interface própria do FlipKin e reaproveita componentes selecionados. O plugin KOReader é a implementação de referência. Multi-aparelho fica para R2 em diante.
 - Pareamento por código de 8 caracteres, digitado na tela "Conectar aparelho" do app. Decisões de sincronização e de tela: `docs/regras-de-sincronizacao.md` e `docs/telas-e-features.md`. Glossário em `docs/projeto.md`.
 
+## Compilar o protótipo
+
+Com Go e Python 3 instalados, execute a partir da raiz do repositório:
+
+```sh
+(cd leitor && go test ./...)
+sh leitor/empacotar.sh /tmp/flipkin-wing-pacote
+```
+
+O pacote contém o executável ARM, o EPUB de prova e a extensão KUAL `flipkin-reader`. As artes e os scripts de instalação do boot ficam em `kindle/extensions/flipkin-tela`. Os backups das imagens originais do firmware são obtidos no aparelho e ficam fora do controle de versão.
+
 ## Índice
+
+- [Código do leitor independente](leitor/)
+- [Identidade visual do Wing](assets/marca/) e [prévias aprovadas](assets/previas/)
 
 - [Escopo](docs/escopo.md): o que o produto faz e o que não faz
 - [Parecer do advogado](docs/parecer-advogado.md): perguntas ao advogado, decisões do Rodrigo e o que o parecer humano cobre
@@ -24,7 +38,7 @@ Este repositório é só para a especificação deste produto. Não mistura com 
 - [Telas e features](docs/telas-e-features.md): telas da fase 1, pareamento, ajustes e features
 - [Decisões sobre a API](docs/decisoes-api.md): API de integração (R1 do produto) separada da API paga (R4)
 - [Regras de sincronização](docs/regras-de-sincronizacao.md)
-- [Arquitetura](docs/arquitetura.md): camadas, módulos, dados locais, máquinas de estado, contrato e ordem de construção
+- [Arquitetura](docs/arquitetura.md): leitor independente, experiência FlipKin, prova no Oasis 9 e referência do plugin
 - [Protocolo de comunicação](docs/protocolo-comunicacao.md)
 - [Estrutura de dados local](docs/estrutura-dados-local.md)
 - [Framework de código](docs/framework-codigo.md)

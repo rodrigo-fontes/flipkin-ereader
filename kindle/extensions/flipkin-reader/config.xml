@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<extension>
+  <information>
+    <name>FlipKin Wing</name>
+    <version>0.1</version>
+    <author>FlipKin</author>
+    <id>flipkin-reader</id>
+  </information>
+  <menus>
+    <menu type="json">menu.json</menu>
+  </menus>
+</extension>

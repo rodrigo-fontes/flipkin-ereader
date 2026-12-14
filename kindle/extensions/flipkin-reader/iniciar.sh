@@ -1,0 +1,153 @@
+#!/bin/sh
+set -eu
+
+pasta=${2-}
+if [ -z "$pasta" ]; then
+    pasta=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
+fi
+modo=${1:-manual}
+case "$modo" in
+    manual|automatico) ;;
+    *) exit 2 ;;
+esac
+
+trava=/tmp/flipkin-reader-em-execucao
+log=$trava/leitor.log
+destino_log=$pasta/leitor-$modo.log
+if ! mkdir "$trava" 2>> "$destino_log"; then
+    printf 'Outra execução está ativa ou deixou uma trava temporária.\n' >> "$destino_log"
+    exit 1
+fi
+if ! printf 'FlipKin Wing (%s): %s\n' "$modo" "$(date)" > "$destino_log"; then
+    rmdir "$trava"
+    exit 1
+fi
+exec > "$log" 2>&1
+
+pid=
+gravar_orientacao() {
+    temporario=$(mktemp "$orientacao_local/.wing-orientacao.XXXXXX") || return 1
+    if ! cp "$1" "$temporario" || ! cmp -s "$1" "$temporario" || ! mv -f "$temporario" "$2"; then
+        rm -f "$temporario"
+        return 1
+    fi
+}
+
+atualizar_orientacao() {
+    arte_boot=$pasta/../flipkin-tela
+    confirmado=$arte_boot/orientacao-confirmada
+    [ -r "$confirmado" ] || return 0
+    orientacao_local=/var/local/flipkin-boot
+    nova_rotina=$arte_boot/wing/ori.sh
+    rotina=$orientacao_local/orientacao-boot.sh
+
+    [ "$(cksum < /etc/upstart/flipkin-orientacao-guardar.conf)" = '2263462141 316' ] || return 1
+    [ "$(cksum < /etc/upstart/flipkin-orientacao-aplicar.conf)" = '3763137926 402' ] || return 1
+    [ "$(cksum < "$nova_rotina")" = '2869798751 3092' ] || return 1
+    case "$(cat "$confirmado")" in U|D) ;; *) return 1 ;; esac
+    case "$(cksum < "$rotina")" in
+        '1605365743 2713'|'2869798751 3092') ;;
+        *) return 1 ;;
+    esac
+    gravar_orientacao "$confirmado" "$orientacao_local/orientacao-leitor" || return 1
+    gravar_orientacao "$nova_rotina" "$rotina" || return 1
+    cmp -s "$confirmado" "$orientacao_local/orientacao-leitor" || return 1
+    cmp -s "$nova_rotina" "$rotina" || return 1
+    touch "$orientacao_local/orientacao-ativa" || return 1
+    printf '%s · orientação de partida atualizada: %s\n' "$(date)" "$(cat "$confirmado")" >> "$destino_log" || return 1
+    rm -f "$confirmado" || return 1
+    sync
+}
+
+atualizar_carregamento() {
+    pasta_boot=$pasta/../flipkin-tela
+    pendente=$pasta_boot/wing/carregamento-pendente
+    [ -f "$pendente" ] || return 0
+    if [ "$(cat "$pendente")" = horizontal-v1 ] &&
+       /bin/sh "$pasta_boot/arte-boot-wing.sh" atualizar-carregamento; then
+        printf '%s · assinatura horizontal do carregamento instalada.\n' "$(date)" >> "$destino_log" || :
+    else
+        mv "$pendente" "$pasta_boot/wing/carregamento-falhou" || :
+        printf '%s · atualização do carregamento falhou.\n' "$(date)" >> "$destino_log" || :
+    fi
+}
+
+restaurar_interface() {
+    if [ -r "$trava/awesome-pid" ]; then
+        read -r wm_pid < "$trava/awesome-pid" || wm_pid=
+        case "$wm_pid" in
+            ''|*[!0-9]*) ;;
+            *)
+                if [ "$(cat "/proc/$wm_pid/comm" 2>/dev/null)" = awesome ]; then
+                    kill -CONT "$wm_pid" 2>/dev/null || :
+                fi
+                ;;
+        esac
+    fi
+    if [ -f "$trava/pillow-oculto" ]; then
+        timeout 5 lipc-set-prop com.lab126.pillow disableEnablePillow enable || :
+    fi
+}
+limpar() {
+    if [ -n "$pid" ]; then
+        kill -TERM "$pid" 2>/dev/null || :
+        wait "$pid" || :
+    fi
+    restaurar_interface
+    if [ "$modo" = manual ]; then
+        if timeout 5 lipc-set-prop com.lab126.appmgrd start app://com.lab126.booklet.home; then
+            printf 'Retorno à interface solicitado.\n'
+        fi
+    fi
+    cat "$log" >> "$destino_log" || :
+    rm -f "$trava/leitor" "$trava/awesome-pid" "$trava/pillow-oculto" "$log"
+    rmdir "$trava"
+}
+trap limpar EXIT
+trap 'exit 1' HUP INT TERM
+
+# Executa em RAM para que o binário e o diretório de trabalho não retenham
+# a partição de livros quando o firmware a exportar por USB.
+cd /tmp
+cp "$pasta/leitor" "$trava/leitor"
+chmod 700 "$trava/leitor"
+set -- -epub "$pasta/o-mapa-das-mares.epub" -data "$pasta/posicoes" -display-lease "$trava"
+if [ "$modo" = automatico ]; then
+    set -- "$@" -automatic -launch-log "$destino_log" -boot-marker "$pasta/automatico" \
+        -orientation-state /var/local/flipkin-boot/orientacao-leitor
+    for registro in orientacao-desligamento.txt tela-intermediaria-aplicacao.txt orientacao-carregamento.txt; do
+        arquivo=/var/local/flipkin-boot/$registro
+        if [ -s "$arquivo" ]; then
+            printf '\n%s (época de gravação %s)\n' "$registro" "$(stat -c '%Y' "$arquivo" || printf 'indisponível')" >> "$destino_log" || :
+            cat "$arquivo" >> "$destino_log" || :
+        fi
+    done
+    if ! atualizar_orientacao; then
+        printf '%s · não foi possível atualizar a orientação de partida.\n' "$(date)" >> "$destino_log" || :
+    fi
+    atualizar_carregamento
+else
+    sleep 1
+fi
+
+printf 'FlipKin Wing (%s): %s\n' "$modo" "$(date)"
+uname -smr
+if command -v lipc-get-prop >/dev/null 2>&1; then
+    wifi=$(timeout 2 lipc-get-prop com.lab126.wifid enable) || wifi=indisponivel
+    if [ "$modo" = automatico ]; then
+        printf 'Wi-Fi: %s\n' "$wifi" >> "$destino_log" || :
+    else
+        printf 'Wi-Fi: %s\n' "$wifi"
+    fi
+fi
+if [ "$modo" = manual ]; then
+    timeout 240 "$trava/leitor" "$@" &
+else
+    "$trava/leitor" "$@" &
+fi
+pid=$!
+status=0
+wait "$pid" || status=$?
+pid=
+printf 'Processo do leitor encerrado com status %s.\n' "$status"
+exit "$status"

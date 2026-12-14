@@ -1,0 +1,321 @@
+package main
+
+import (
+	"bytes"
+	"embed"
+	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
+	"strings"
+	"unicode/utf8"
+
+	resize "golang.org/x/image/draw"
+	"golang.org/x/image/font"
+	"golang.org/x/image/font/opentype"
+	"golang.org/x/image/math/fixed"
+)
+
+const (
+	width      = 1264
+	height     = 1680
+	margin     = 94
+	right      = width - margin
+	footerTop  = 1519
+	lineHeight = 63
+)
+
+var (
+	bodyArea   = image.Rect(margin, 109, right, 1480)
+	resumeArea = image.Rect(margin, 1000, right, 1132)
+	footerArea = image.Rect(margin, footerTop+2, margin+380, footerTop+118)
+	ink        = color.Gray{Y: 17}
+	muted      = color.Gray{Y: 68}
+	rule       = color.Gray{Y: 153}
+	white      = color.Gray{Y: 255}
+)
+
+//go:embed recursos/*.ttf recursos/marca.png
+var resources embed.FS
+
+type words struct {
+	resumeTitle, startTitle, progress          string
+	resume, start, exit, home                  string
+	chapter, chapterCount, fresh, resumeFailed string
+	saveFailed, library                        string
+}
+
+var translations = map[string]words{
+	"pt": {"Continuar leitura", "Começar leitura", "Progresso local", "Retomar leitura", "Ler do início", "Sair do leitor", "Início", "Capítulo %d", "Capítulo %d de %d", "Nenhuma posição salva", "Posição anterior indisponível. Leia do início.", "Não foi possível salvar a posição.", "Estante"},
+	"en": {"Continue reading", "Start reading", "Local progress", "Resume reading", "Read from the beginning", "Exit reader", "Home", "Chapter %d", "Chapter %d of %d", "No saved position", "Previous position unavailable. Start from the beginning.", "Could not save your position.", "Library"},
+	"es": {"Continuar la lectura", "Empezar a leer", "Progreso local", "Retomar la lectura", "Leer desde el principio", "Salir del lector", "Inicio", "Capítulo %d", "Capítulo %d de %d", "Sin posición guardada", "Posición anterior no disponible. Empieza desde el principio.", "No se pudo guardar la posición.", "Biblioteca"},
+}
+
+type typography struct {
+	book, title, chapter, detail, ui, action, label font.Face
+	mark                                            image.Image
+}
+
+func newTypography() (*typography, error) {
+	result := new(typography)
+	for _, setting := range []struct {
+		dest *font.Face
+		file string
+		size float64
+	}{
+		{&result.book, "Inter-Regular", 44},
+		{&result.title, "Inter-Bold", 104},
+		{&result.chapter, "Inter-Bold", 77},
+		{&result.detail, "Inter-Regular", 38},
+		{&result.ui, "Inter-SemiBold", 36},
+		{&result.action, "Inter-SemiBold", 45},
+		{&result.label, "Silkscreen-Regular", 35},
+	} {
+		data, err := resources.ReadFile("recursos/" + setting.file + ".ttf")
+		if err != nil {
+			return nil, err
+		}
+		parsed, err := opentype.Parse(data)
+		if err != nil {
+			return nil, err
+		}
+		face, err := opentype.NewFace(parsed, &opentype.FaceOptions{Size: setting.size, DPI: 72, Hinting: font.HintingNone})
+		if err != nil {
+			return nil, err
+		}
+		*setting.dest = face
+	}
+	logo, err := resources.ReadFile("recursos/marca.png")
+	if err != nil {
+		return nil, err
+	}
+	result.mark, err = png.Decode(bytes.NewReader(logo))
+	return result, err
+}
+
+type line struct {
+	text string
+	at   anchor
+	y    int
+}
+
+type page struct {
+	chapter, percent int
+	start            anchor
+	lines            []line
+	heading          bool
+}
+
+func wrap(face font.Face, text string, limit int) []line {
+	var lines []line
+	for start := 0; start < len(text); {
+		last, end := 0, start
+		for end < len(text) {
+			_, size := utf8.DecodeRuneInString(text[end:])
+			if text[end] == ' ' {
+				last = end
+			}
+			if end > start && measure(face, text[start:end+size]) > limit {
+				break
+			}
+			end += size
+		}
+		if end < len(text) && last > start {
+			end = last
+		}
+		lines = append(lines, line{text: text[start:end], at: anchor{Byte: start}})
+		start = end
+		for start < len(text) && text[start] == ' ' {
+			start++
+		}
+	}
+	return lines
+}
+
+func paginate(book *book, style *typography) []page {
+	var pages []page
+	for index, chapter := range book.chapters {
+		current := page{chapter: index, heading: true}
+		y := 275
+		if chapter.title != "" {
+			y += 84 * len(clippedLines(style.chapter, chapter.title, right-margin))
+		}
+		offset := chapter.offset
+		for p, paragraph := range chapter.paragraphs {
+			for _, next := range wrap(style.book, paragraph, bodyArea.Dx()) {
+				if y > bodyArea.Max.Y && len(current.lines) > 0 {
+					pages = append(pages, current)
+					current = page{chapter: index}
+					y = 149
+				}
+				next.at.Chapter, next.at.Paragraph, next.y = chapter.href, p, y
+				if len(current.lines) == 0 {
+					current.start = next.at
+					current.percent = (offset + next.at.Byte) * 100 / book.length
+				}
+				current.lines = append(current.lines, next)
+				y += lineHeight
+			}
+			y += 28
+			offset += len(paragraph) + 1
+		}
+		pages = append(pages, current)
+	}
+	return pages
+}
+
+func findPage(pages []page, chapters []chapter, position anchor) int {
+	for index := range pages {
+		entry := pages[index]
+		section := chapters[entry.chapter]
+		if section.href != position.Chapter {
+			continue
+		}
+		if position.Paragraph >= len(section.paragraphs) || position.Byte >= len(section.paragraphs[position.Paragraph]) ||
+			!utf8.RuneStart(section.paragraphs[position.Paragraph][position.Byte]) {
+			return -1
+		}
+		if index+1 == len(pages) || pages[index+1].chapter != entry.chapter {
+			return index
+		}
+		next := pages[index+1].start
+		if next.Paragraph > position.Paragraph || (next.Paragraph == position.Paragraph && next.Byte > position.Byte) {
+			return index
+		}
+	}
+	return -1
+}
+
+func paintHome(style *typography, labels words, book *book, progress *page, notice string, manual bool) *image.Gray {
+	canvas := blank()
+	const markWidth = 448
+	markBounds := style.mark.Bounds()
+	markHeight := markWidth * markBounds.Dy() / markBounds.Dx()
+	markTop := 124 - markHeight/2
+	resize.CatmullRom.Scale(canvas, image.Rect(margin, markTop, margin+markWidth, markTop+markHeight),
+		style.mark, markBounds, draw.Over, nil)
+
+	title, action, detail, percent := labels.startTitle, labels.start, labels.fresh, 0
+	if progress != nil {
+		title, action = labels.resumeTitle, labels.resume
+		detail = fmt.Sprintf(labels.chapterCount, progress.chapter+1, len(book.chapters))
+		if chapterTitle := book.chapters[progress.chapter].title; chapterTitle != "" {
+			detail += " · " + chapterTitle
+		}
+		percent = progress.percent
+	}
+	if !manual {
+		title = labels.library
+	}
+	write(canvas, style.label, margin, 449, title, muted)
+	for i, row := range clippedLines(style.title, book.title, 830) {
+		write(canvas, style.title, margin, 572+i*106, row, ink)
+	}
+
+	percentText := fmt.Sprintf("%d%%", percent)
+	write(canvas, style.ui, margin, 815, labels.progress, ink)
+	write(canvas, style.action, right-measure(style.action, percentText), 815, percentText, ink)
+	track := image.Rect(margin, 840, right, 856)
+	rect(canvas, track, rule)
+	rect(canvas, track.Inset(2), white)
+	rect(canvas, image.Rect(margin, 840, margin+track.Dx()*percent/100, 856), ink)
+	write(canvas, style.detail, margin, 920, ellipsis(style.detail, detail, track.Dx()), muted)
+
+	rect(canvas, resumeArea, ink)
+	write(canvas, style.action, margin+43, 1082, action, white)
+	arrow(canvas, right-84, 1045, false, white, 4)
+	if notice != "" {
+		write(canvas, style.detail, margin, 1205, ellipsis(style.detail, notice, track.Dx()), muted)
+	}
+
+	if manual {
+		footer(canvas, style, labels.exit)
+	}
+	return canvas
+}
+
+func paintPage(style *typography, labels words, book *book, pages []page, index int) *image.Gray {
+	canvas := blank()
+	current := pages[index]
+	if current.heading {
+		write(canvas, style.label, margin, 148, fmt.Sprintf(labels.chapter, current.chapter+1), muted)
+		for i, row := range clippedLines(style.chapter, book.chapters[current.chapter].title, right-margin) {
+			write(canvas, style.chapter, margin, 243+i*84, row, ink)
+		}
+	}
+	for _, line := range current.lines {
+		write(canvas, style.book, margin, line.y, line.text, ink)
+	}
+
+	footer(canvas, style, labels.home)
+	pageText := fmt.Sprintf("%d/%d", index+1, len(pages))
+	write(canvas, style.ui, (width-measure(style.ui, pageText))/2, 1591, pageText, muted)
+	position := fmt.Sprintf(labels.chapterCount, current.chapter+1, len(book.chapters)) + fmt.Sprintf(" · %d%%", current.percent)
+	write(canvas, style.ui, right-measure(style.ui, position), 1591, position, muted)
+	return canvas
+}
+
+func footer(canvas *image.Gray, style *typography, label string) {
+	rect(canvas, image.Rect(margin, footerTop, right, footerTop+2), rule)
+	arrow(canvas, margin, 1564, true, muted, 3)
+	write(canvas, style.ui, margin+52, 1591, label, muted)
+}
+
+func arrow(canvas *image.Gray, x, y int, backward bool, shade color.Gray, size int) {
+	for row, pattern := range [7]string{".....#...", "......#..", ".......#.", "#########", ".......#.", "......#..", ".....#..."} {
+		for column, pixel := range pattern {
+			if pixel != '#' {
+				continue
+			}
+			if backward {
+				column = 8 - column
+			}
+			px, py := x+column*size, y+row*size
+			rect(canvas, image.Rect(px, py, px+size, py+size), shade)
+		}
+	}
+}
+
+func clippedLines(face font.Face, text string, width int) []string {
+	lines := wrap(face, text, width)
+	rows := make([]string, 0, min(len(lines), 2))
+	for i := 0; i < len(lines) && i < 2; i++ {
+		rows = append(rows, lines[i].text)
+	}
+	if len(lines) > 2 {
+		rows[1] = ellipsis(face, rows[1]+"…", width)
+	}
+	return rows
+}
+
+func ellipsis(face font.Face, text string, width int) string {
+	if measure(face, text) <= width {
+		return text
+	}
+	text = strings.TrimSuffix(text, "…")
+	for measure(face, text+"…") > width && text != "" {
+		_, size := utf8.DecodeLastRuneInString(text)
+		text = text[:len(text)-size]
+	}
+	return strings.TrimRight(text, " ") + "…"
+}
+
+func measure(face font.Face, text string) int {
+	return font.MeasureString(face, text).Ceil()
+}
+
+func write(canvas *image.Gray, face font.Face, x, y int, text string, shade color.Gray) {
+	drawer := font.Drawer{Dst: canvas, Src: image.NewUniform(shade), Face: face, Dot: fixed.P(x, y)}
+	drawer.DrawString(text)
+}
+
+func rect(canvas *image.Gray, region image.Rectangle, shade color.Gray) {
+	draw.Draw(canvas, region, image.NewUniform(shade), image.Point{}, draw.Src)
+}
+
+func blank() *image.Gray {
+	canvas := image.NewGray(image.Rect(0, 0, width, height))
+	rect(canvas, canvas.Bounds(), white)
+	return canvas
+}
