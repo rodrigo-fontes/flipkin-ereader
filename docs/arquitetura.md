@@ -86,6 +86,8 @@ Na extensão normal, após reiniciar com o cabo desconectado, o Wing abriu autom
 
 Ao reiniciar essa versão, Rodrigo viu a barra de pesquisa do Kindle antes da abertura do livro. O log marcou cinco segundos entre o início do lançador e a primeira página. A versão seguinte usa apenas a engrenagem na Biblioteca e registra no log da entrada automática o gatilho do Upstart, a tomada da tela e a conclusão do primeiro quadro.
 
+No reinício instrumentado, Rodrigo viu a tela inicial do Kindle por alguns segundos antes do livro. O gatilho do Upstart registrou espera pela interface nativa às 17:08:18 e iniciou o lançador do Wing às 17:09:12. A primeira página apareceu às 17:09:17, na posição 5 de 395, parágrafo 18, byte 50. A aquisição da tela levou 81 ms, e o primeiro quadro foi concluído em 1.869 ms desde o início da aquisição. Os cinco arquivos de posição e metadados conferiram com a cópia anterior.
+
 Os demais ajustes, pet, pareamento, sincronização e testes de queda de energia ficam para etapas posteriores.
 
 ## Referência do plugin KOReader
