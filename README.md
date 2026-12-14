@@ -6,12 +6,16 @@ Este repositório reúne a arquitetura, os protótipos e o código do eReader. N
 
 ## Status
 
-- Fase: protótipo. O núcleo Lua e o plugin de referência já existem. O leitor independente já abriu o EPUB de prova offline no Oasis 9. A orientação nas telas de boot e a transição visual depois de ejetar o USB estão em validação.
+- Fase: protótipo. O núcleo Lua e o plugin de referência já existem. O leitor independente já abriu o EPUB de prova offline no Oasis 9. A orientação das telas de boot e a retomada da leitura após ejetar o USB foram validadas no Oasis 9.
 - Decisão de produto: o Rodrigo confirmou (11/12/2026) que é um produto novo, separado do FlipKin atual.
 - Release: o eReader acompanha a API de integração, que é R1 do produto. "Ideias sem release" fica só para o que não tem release, conforme o escopo de cada entrega.
 - Nota: "KOReader" e "Kindle" são nome técnico interno; não usar em produto nem em comunicação externa.
 - O leitor independente abre automaticamente ao ligar o aparelho pelo Power, tem interface própria do FlipKin e reaproveita componentes selecionados. O plugin KOReader é a implementação de referência. Multi-aparelho fica para R2 em diante.
 - Pareamento por código de 8 caracteres, digitado na tela "Conectar aparelho" do app. Decisões de sincronização e de tela: `docs/regras-de-sincronizacao.md` e `docs/telas-e-features.md`. Glossário em `docs/projeto.md`.
+
+## Publicação das validações
+
+A cada validação aprovada pelo Rodrigo, atualize a `main` deste repositório no GitHub. Registre o resultado na documentação existente e versione o código, as telas, as imagens e os demais arquivos do projeto incluídos na aprovação. Se houver trabalho local em andamento, publique por uma worktree separada.
 
 ## Compilar o protótipo
 
