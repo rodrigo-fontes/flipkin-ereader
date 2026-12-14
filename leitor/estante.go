@@ -229,6 +229,10 @@ func (r *reader) openShelfBook(ctx context.Context, index int) error {
 		return nil
 	}
 	r.shelf.selected = index
+	r.notice = ""
+	if err := r.showShelf(ctx, shelfOpening, false); err != nil {
+		return err
+	}
 	if err := r.chooseBook(r.shelf.books[index].path); err != nil {
 		log.Printf("abrir EPUB: %v", err)
 		r.notice = r.labels.bookFailed
@@ -238,12 +242,27 @@ func (r *reader) openShelfBook(ctx context.Context, index int) error {
 }
 
 func (r *reader) moveShelf(ctx context.Context, delta int) error {
-	next := r.shelf.selected + delta
-	if delta == 0 || next < 0 || next >= len(r.shelf.books) {
+	s := r.shelf
+	if len(s.books) == 0 {
 		return nil
 	}
-	r.shelf.selected = next
+	previous := s.selected
+	next := previous + delta
+	switch {
+	case next < 0:
+		return r.showShelf(ctx, shelfAtStart, false)
+	case next >= len(s.books):
+		return r.showShelf(ctx, shelfAtEnd, false)
+	case delta == 0:
+		return r.showShelf(ctx, shelfConfirmed, false)
+	}
+	s.selected = next
 	r.notice = ""
+	if next/shelfPageSize != previous/shelfPageSize && !s.books[next].coverLoaded {
+		if err := r.showShelf(ctx, shelfReady, false); err != nil {
+			return err
+		}
+	}
 	return r.show(ctx, false)
 }
 

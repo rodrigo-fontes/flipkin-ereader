@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"image"
+	"image/color"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,10 +14,14 @@ import (
 type testDisplay struct {
 	renders []bool
 	err     error
+	inspect func(*image.Gray)
 }
 
-func (d *testDisplay) show(_ context.Context, _ *image.Gray, full bool) error {
+func (d *testDisplay) show(_ context.Context, canvas *image.Gray, full bool) error {
 	d.renders = append(d.renders, full)
+	if d.inspect != nil {
+		d.inspect(canvas)
+	}
 	return d.err
 }
 
@@ -135,5 +140,55 @@ func TestRoteirosDoLivro(t *testing.T) {
 		if got := s.routeNames(shelfBook{key: key}); got != want {
 			t.Errorf("roteiros de %q = %q, esperado %q", key, got, want)
 		}
+	}
+}
+
+func TestBibliotecaConfirmaComandosSemAlterarPosicoes(t *testing.T) {
+	dir := t.TempDir()
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	type feedbackFrame struct {
+		back, next, action color.Gray
+	}
+	var frames []feedbackFrame
+	panel := &testDisplay{inspect: func(canvas *image.Gray) {
+		frames = append(frames, feedbackFrame{
+			back:   canvas.GrayAt(shelfBack.Min.X+8, shelfBack.Min.Y+8),
+			next:   canvas.GrayAt(shelfNext.Min.X+8, shelfNext.Min.Y+8),
+			action: canvas.GrayAt(shelfRead.Min.X+10, shelfRead.Min.Y+10),
+		})
+	}}
+	library := &shelf{books: []shelfBook{
+		{title: "Primeiro", path: filepath.Join(dir, "primeiro.epub"), counted: true, coverLoaded: true, savedPage: -1},
+		{title: "Último", path: filepath.Join(dir, "ultimo.epub"), counted: true, coverLoaded: true, savedPage: -1},
+	}}
+	r := reader{shelf: library, data: dir, style: style, labels: translations["pt"], panel: panel, automatic: true}
+	ctx := context.Background()
+	if err := r.turn(ctx, -1); err != nil {
+		t.Fatal(err)
+	}
+	if len(frames) != 1 || frames[0].back != ink || library.selected != 0 {
+		t.Fatalf("botão físico no início: seleção %d, telas %v", library.selected, frames)
+	}
+	if _, err := r.touch(ctx, shelfNext.Min); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.turn(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if len(frames) != 3 || frames[2].next != ink || library.selected != 1 {
+		t.Fatalf("toque e botão físico no fim: seleção %d, telas %v", library.selected, frames)
+	}
+	if _, err := r.touch(ctx, shelfRead.Min); err != nil {
+		t.Fatal(err)
+	}
+	if len(frames) != 5 || frames[3].action != white || frames[4].action != ink || r.notice != r.labels.bookFailed || r.reading {
+		t.Fatalf("abertura inválida: telas %v, mensagem %q", frames, r.notice)
+	}
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) != 0 {
+		t.Fatalf("comandos escreveram dados sem abrir um EPUB: %v, %v", files, err)
 	}
 }

@@ -40,20 +40,21 @@ var (
 var resources embed.FS
 
 type words struct {
-	resumeTitle, startTitle, progress                                          string
-	resume, start, exit, home                                                  string
-	chapter, chapterCount, fresh, resumeFailed                                 string
-	saveFailed, library                                                        string
-	emptyShelf, shelfFailed, bookFailed                                        string
-	previousPage, nextPage                                                     string
-	pageTotal, onePage, pagesUnavailable                                       string
-	shelfCount, oneBook, shelfPosition, shelfRead, shelfLocalPages, shelfRoute string
+	resumeTitle, startTitle, progress                     string
+	resume, start, exit, home                             string
+	chapter, chapterCount, fresh, resumeFailed            string
+	saveFailed, library                                   string
+	emptyShelf, shelfFailed, bookFailed                   string
+	previousPage, nextPage                                string
+	pageTotal, onePage, pagesUnavailable                  string
+	shelfPosition, shelfRead, shelfLocalPages, shelfRoute string
+	shelfOpening, shelfFirst, shelfLast, shelfSelected    string
 }
 
 var translations = map[string]words{
-	"pt": {"Continuar leitura", "Começar leitura", "Progresso local", "Retomar leitura", "Ler do início", "Sair do leitor", "Início", "Capítulo %d", "Capítulo %d de %d", "Nenhuma posição salva", "Posição anterior indisponível. Leia do início.", "Não foi possível salvar a posição.", "Biblioteca", "Nenhum livro no aparelho", "Não foi possível abrir a biblioteca.", "Não foi possível abrir este EPUB.", "Anterior", "Próxima", "%d páginas", "1 página", "Páginas indisponíveis", "%d livros", "1 livro", "Página %d de %d no Wing", "Ler livro", "%s no Wing", "No roteiro: %s"},
-	"en": {"Continue reading", "Start reading", "Local progress", "Resume reading", "Read from the beginning", "Exit reader", "Home", "Chapter %d", "Chapter %d of %d", "No saved position", "Previous position unavailable. Start from the beginning.", "Could not save your position.", "Library", "No books on this device", "Could not open the library.", "Could not open this EPUB.", "Previous", "Next", "%d pages", "1 page", "Page count unavailable", "%d books", "1 book", "Page %d of %d on Wing", "Read book", "%s on Wing", "Reading plan: %s"},
-	"es": {"Continuar la lectura", "Empezar a leer", "Progreso local", "Retomar la lectura", "Leer desde el principio", "Salir del lector", "Inicio", "Capítulo %d", "Capítulo %d de %d", "Sin posición guardada", "Posición anterior no disponible. Empieza desde el principio.", "No se pudo guardar la posición.", "Biblioteca", "No hay libros en el dispositivo", "No se pudo abrir la biblioteca.", "No se pudo abrir este EPUB.", "Anterior", "Siguiente", "%d páginas", "1 página", "Páginas no disponibles", "%d libros", "1 libro", "Página %d de %d en Wing", "Leer libro", "%s en Wing", "En el plan de lectura: %s"},
+	"pt": {"Continuar leitura", "Começar leitura", "Progresso local", "Retomar leitura", "Ler do início", "Sair do leitor", "Início", "Capítulo %d", "Capítulo %d de %d", "Nenhuma posição salva", "Posição anterior indisponível. Leia do início.", "Não foi possível salvar a posição.", "Biblioteca", "Nenhum livro no aparelho", "Não foi possível abrir a biblioteca.", "Não foi possível abrir este EPUB.", "Anterior", "Próximo", "%d páginas", "1 página", "Páginas indisponíveis", "Página %d de %d no Wing", "Ler livro", "%s no Wing", "No roteiro: %s", "Abrindo livro…", "Primeiro livro", "Último livro", "Selecionado"},
+	"en": {"Continue reading", "Start reading", "Local progress", "Resume reading", "Read from the beginning", "Exit reader", "Home", "Chapter %d", "Chapter %d of %d", "No saved position", "Previous position unavailable. Start from the beginning.", "Could not save your position.", "Library", "No books on this device", "Could not open the library.", "Could not open this EPUB.", "Previous", "Next", "%d pages", "1 page", "Page count unavailable", "Page %d of %d on Wing", "Read book", "%s on Wing", "Reading plan: %s", "Opening book…", "First book", "Last book", "Selected"},
+	"es": {"Continuar la lectura", "Empezar a leer", "Progreso local", "Retomar la lectura", "Leer desde el principio", "Salir del lector", "Inicio", "Capítulo %d", "Capítulo %d de %d", "Sin posición guardada", "Posición anterior no disponible. Empieza desde el principio.", "No se pudo guardar la posición.", "Biblioteca", "No hay libros en el dispositivo", "No se pudo abrir la biblioteca.", "No se pudo abrir este EPUB.", "Anterior", "Siguiente", "%d páginas", "1 página", "Páginas no disponibles", "Página %d de %d en Wing", "Leer libro", "%s en Wing", "En el plan de lectura: %s", "Abriendo libro…", "Primer libro", "Último libro", "Seleccionado"},
 }
 
 type typography struct {

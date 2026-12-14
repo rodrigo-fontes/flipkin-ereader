@@ -117,7 +117,7 @@ func (r *reader) show(ctx context.Context, flash bool) error {
 		canvas = paintPage(r.style, r.labels, r.book, r.pages, r.current)
 	} else if r.shelf != nil {
 		r.shelf.loadVisibleDetails(r.style)
-		canvas = paintShelf(r.style, r.labels, r.shelf, r.notice, !r.automatic)
+		return r.showShelf(ctx, shelfReady, flash)
 	} else {
 		var progress *page
 		if r.saved >= 0 {
@@ -125,6 +125,14 @@ func (r *reader) show(ctx context.Context, flash bool) error {
 		}
 		canvas = paintHome(r.style, r.labels, r.book, progress, r.notice, !r.automatic)
 	}
+	return r.present(ctx, canvas, flash)
+}
+
+func (r *reader) showShelf(ctx context.Context, feedback shelfFeedback, flash bool) error {
+	return r.present(ctx, paintShelf(r.style, r.labels, r.shelf, r.notice, !r.automatic, feedback), flash)
+}
+
+func (r *reader) present(ctx context.Context, canvas *image.Gray, flash bool) error {
 	full := flash || r.refreshes >= 5
 	if err := r.panel.show(ctx, canvas, full); err != nil {
 		return err
