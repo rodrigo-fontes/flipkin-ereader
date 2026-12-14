@@ -26,10 +26,16 @@ case "${1-}" in
         test -s o-mapa-das-mares.epub
         test -f /etc/upstart/lab126_gui.conf
         test -f /etc/upstart/kppmainapp.conf
+        command -v initctl >/dev/null
         if ! cmp -s "$job" "$destino"; then
-            if [ -e "$destino" ] && [ "$(cksum < "$destino")" != '4197131068 644' ]; then
-                printf 'Configuração instalada desconhecida. Atualização interrompida.\n' >&2
-                exit 1
+            if [ -e "$destino" ]; then
+                case "$(cksum < "$destino")" in
+                    '4197131068 644'|'830234657 1494') ;;
+                    *)
+                        printf 'Configuração instalada desconhecida. Atualização interrompida.\n' >&2
+                        exit 1
+                        ;;
+                esac
             fi
             mntroot rw
             remontar=1
@@ -42,6 +48,10 @@ case "${1-}" in
         touch automatico
         sync
         printf 'Entrada automática habilitada para o próximo boot.\n'
+        initctl reload-configuration
+        if ! initctl status "${job%.conf}" | grep -q ' start/'; then
+            initctl --no-wait start "${job%.conf}"
+        fi
         ;;
     desativar)
         rm -f automatico
