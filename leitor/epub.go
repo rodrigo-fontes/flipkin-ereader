@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/md5"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
@@ -16,6 +17,24 @@ import (
 )
 
 var errEmptyChapter = errors.New("capítulo sem texto legível")
+
+// legacyBookKey calcula a chave parcial usada nos registros do plugin.
+func legacyBookKey(file io.ReaderAt, size int64) (string, error) {
+	offsets := [...]int64{0, 1 << 10, 1 << 12, 1 << 14, 1 << 16, 1 << 18, 1 << 20, 1 << 22, 1 << 24, 1 << 26, 1 << 28, 1 << 30}
+	var sample [1024]byte
+	digest := md5.New()
+	for _, offset := range offsets {
+		if offset >= size {
+			break
+		}
+		length := min(int64(len(sample)), size-offset)
+		if _, err := file.ReadAt(sample[:length], offset); err != nil {
+			return "", err
+		}
+		digest.Write(sample[:length])
+	}
+	return "md5p:" + hex.EncodeToString(digest.Sum(nil)), nil
+}
 
 type book struct {
 	title, author, isbn, key string

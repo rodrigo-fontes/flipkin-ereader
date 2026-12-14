@@ -10,7 +10,11 @@ local tipos = {
     progresso = true, sessao = true, nota = true, citacao = true,
     nota_editar = true, citacao_editar = true, apagado = true,
 }
-local terminais = { aplicado = true, ja_aplicado = true, rejeitado = true }
+local confirmados = { aplicado = true, confirmado = true, ja_aplicado = true }
+local rejeicoes = {
+    formato_invalido = true, campo_grande_demais = true,
+    tipo_desconhecido = true, alvo_inexistente = true,
+}
 
 local function inteiro(valor)
     return type(valor) == "number" and valor >= 0 and valor < 2^53 and valor % 1 == 0
@@ -186,15 +190,21 @@ function metodos:confirmar(lote, resultados, bloqueados)
     for id in pairs(self.ack) do ack[id] = true end
     for _, registro in ipairs(lote.registros) do enviados[registro.id] = registro.chave_livro end
     for _, resultado in ipairs(resultados) do
-        local livro = enviados[resultado.id]
-        if livro then
-            if terminais[resultado.situacao] and resultado.motivo ~= "livro_sem_ficha" then
-                ack[resultado.id] = true
-            else
-                retidos[livro] = true
-            end
-            enviados[resultado.id] = nil
+        if type(resultado) ~= "table" or type(resultado.id) ~= "string"
+            or type(resultado.situacao) ~= "string"
+            or (resultado.motivo ~= nil and type(resultado.motivo) ~= "string") then
+            return nil, "falha_de_contrato"
         end
+        local livro = enviados[resultado.id]
+        -- Um ID alheio ou repetido invalida a resposta antes de gravar qualquer ACK.
+        if not livro then return nil, "falha_de_contrato" end
+        if resultado.motivo ~= "livro_sem_ficha" and (confirmados[resultado.situacao]
+            or (resultado.situacao == "rejeitado" and rejeicoes[resultado.motivo])) then
+            ack[resultado.id] = true
+        else
+            retidos[livro] = true
+        end
+        enviados[resultado.id] = nil
     end
     for _, livro in pairs(enviados) do retidos[livro] = true end
     local ok, erro = self.fs.gravar_atomico(nome_ack, self.codec.encode({ versao = 1, ids = ack }))

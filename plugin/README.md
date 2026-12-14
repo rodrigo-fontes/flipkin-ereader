@@ -4,6 +4,8 @@ O estado fica em `<dataDir>/flipkin/`, com a credencial em arquivo separado. Ao 
 
 O transporte real ainda não está configurado. O teste injeta um servidor falso, que aplica o progresso uma vez e devolve `ja_aplicado` ao reenvio. Fichas, consulta de progresso, RTC e restauração de Wi-Fi ainda dependem das etapas seguintes do roadmap.
 
+A fila aceita `aplicado`, `confirmado` e `ja_aplicado` como confirmações. Uma resposta que repete um ID ou contém um ID alheio ao lote deixa os registros pendentes. Respostas parciais confirmam apenas os itens identificados com um resultado definitivo. Falta de ficha ou motivo de rejeição desconhecido mantém o registro na fila.
+
 ## Testes locais
 
 Na pasta `plugin/`, com Lua instalado:

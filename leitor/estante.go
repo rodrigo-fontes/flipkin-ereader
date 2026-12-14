@@ -143,6 +143,7 @@ func (r *reader) chooseBook(path string) error {
 
 func (r *reader) loadBook(path string, volume *book) {
 	r.bookPath, r.book = path, volume
+	r.captureKey = ""
 	r.pages = paginate(volume, r.style)
 	r.position = filepath.Join(r.data, volume.key+".json")
 	r.current, r.saved, r.notice = 0, -1, ""
@@ -280,22 +281,19 @@ func (r *reader) navigateShelf(ctx context.Context, delta int) error {
 
 func (r *reader) moveShelf(ctx context.Context, delta int, feedback shelfFeedback) error {
 	s := r.shelf
-	if len(s.books) == 0 {
+	if len(s.books) < 2 || delta == 0 {
 		return nil
 	}
-	previous := s.selected
-	next := previous + delta
+	next := s.selected + delta
 	switch {
 	case next < 0:
 		return r.showShelf(ctx, shelfAtStart, false)
 	case next >= len(s.books):
 		return r.showShelf(ctx, shelfAtEnd, false)
-	case delta == 0:
-		return r.showShelf(ctx, shelfConfirmed, false)
 	}
 	s.selected = next
 	r.notice = ""
-	if next/shelfPageSize != previous/shelfPageSize && !s.books[next].coverLoaded {
+	if !s.books[next].coverLoaded {
 		if err := r.showShelf(ctx, feedback, false); err != nil {
 			return err
 		}
@@ -344,6 +342,7 @@ func (r *reader) refreshAfterUSB() {
 	}
 	// A chave confirma o conteúdo. Mantenha a página já aberta em memória.
 	s.selected, r.bookPath = index, s.books[index].path
+	r.captureKey = ""
 	r.updateShelfProgress()
 	if err := r.saveReading(); err != nil {
 		log.Printf("salvar posição após USB: %v", err)
@@ -370,9 +369,25 @@ func (r *reader) updateShelfProgress() {
 	}
 }
 
+func (s *shelf) visibleBookRange() (first, end int) {
+	const visibleBooks = shelfPageSize + 1 // O livro do painel ocupa um lugar na janela.
+	first = min(s.selected/visibleBooks*visibleBooks, max(0, len(s.books)-visibleBooks))
+	return first, min(first+visibleBooks, len(s.books))
+}
+
+func (s *shelf) visibleOtherBooks() []int {
+	first, end := s.visibleBookRange()
+	indices := make([]int, 0, shelfPageSize)
+	for index := first; index < end; index++ {
+		if index != s.selected {
+			indices = append(indices, index)
+		}
+	}
+	return indices
+}
+
 func (s *shelf) loadVisibleDetails(style *typography) {
-	first := s.selected / shelfPageSize * shelfPageSize
-	end := min(first+shelfPageSize, len(s.books))
+	first, end := s.visibleBookRange()
 	for index := range s.books {
 		book := &s.books[index]
 		if index < first || index >= end {

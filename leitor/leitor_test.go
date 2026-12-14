@@ -73,6 +73,37 @@ func TestAutomaticMarkerStatus(t *testing.T) {
 	check(true, true)
 }
 
+func TestSessaoManualObservaVolumeSemEntradaAutomatica(t *testing.T) {
+	dir := t.TempDir()
+	volume := filepath.Join(dir, "iniciar.sh")
+	boot := filepath.Join(dir, "automatico")
+	check := func(bootMarker, volumeMarker string, wantAvailable, wantEnabled bool) {
+		t.Helper()
+		if available, enabled := readingVolumeStatus(bootMarker, volumeMarker); available != wantAvailable || enabled != wantEnabled {
+			t.Fatalf("volume=%t, sessão=%t. Esperado %t, %t", available, enabled, wantAvailable, wantEnabled)
+		}
+	}
+	check("", "", true, true)
+	check("", volume, false, false)
+	if err := os.WriteFile(volume, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	check("", volume, true, true)
+	check(boot, volume, true, false)
+	if err := os.WriteFile(boot, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(boot, volume, true, true)
+	if err := os.Rename(volume, volume+".ejetado"); err != nil {
+		t.Fatal(err)
+	}
+	check("", volume, false, false)
+	if err := os.Rename(volume+".ejetado", volume); err != nil {
+		t.Fatal(err)
+	}
+	check("", volume, true, true)
+}
+
 func TestEPUBIdentificaISBN(t *testing.T) {
 	for _, test := range []struct {
 		name, metadata, want string
@@ -100,6 +131,31 @@ func TestEPUBIdentificaISBN(t *testing.T) {
 	}
 }
 
+func TestChaveParcialDoPlugin(t *testing.T) {
+	data := make([]byte, 17_000)
+	for i := range data {
+		data[i] = byte(i*19 + i/317)
+	}
+	for _, test := range []struct {
+		size int
+		want string
+	}{
+		{40, "02dcc651d0ffb2e1aa7974d8295cea39"},
+		{1024, "175689b5486e57dfad022c79edd8fa83"},
+		{1500, "095d1bd30dea21ed9a9d22903973d682"},
+		{4200, "910f99a3d5585a40ab84f79d6421e240"},
+		{17000, "cf0a68a5a82b488113092d96865791bd"},
+	} {
+		got, err := legacyBookKey(bytes.NewReader(data[:test.size]), int64(test.size))
+		if err != nil || got != "md5p:"+test.want {
+			t.Errorf("arquivo com %d bytes: chave %q, erro %v", test.size, got, err)
+		}
+	}
+	if _, err := legacyBookKey(bytes.NewReader(data[:40]), 41); err == nil {
+		t.Fatal("o arquivo truncado deve falhar")
+	}
+}
+
 func TestEPUBInfoSeparaHashDoArquivoDaPosicaoSalva(t *testing.T) {
 	dir := t.TempDir()
 	original := filepath.Join(dir, "original.epub")
@@ -123,12 +179,13 @@ func TestEPUBInfoSeparaHashDoArquivoDaPosicaoSalva(t *testing.T) {
 			t.Fatal(err)
 		}
 		var output bytes.Buffer
-		if err := r.writeEPUBInfo(&output, filename); err != nil {
+		if err := r.writeEPUBInfo(&output, filename, epubInfoOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		var info struct {
 			Hash     string           `json:"sha256_arquivo"`
 			Progress *readingProgress `json:"progresso_local_bp"`
+			Action   string           `json:"acao_progresso"`
 		}
 		if err := json.Unmarshal(output.Bytes(), &info); err != nil {
 			t.Fatal(err)
@@ -139,6 +196,9 @@ func TestEPUBInfoSeparaHashDoArquivoDaPosicaoSalva(t *testing.T) {
 		if wantProgress == nil && info.Progress != nil ||
 			wantProgress != nil && (info.Progress == nil || *info.Progress != *wantProgress) {
 			t.Fatalf("progresso inesperado: %s", output.String())
+		}
+		if info.Action != "" {
+			t.Fatalf("uma consulta sem posição do app devolveu uma ação: %s", output.String())
 		}
 		return info.Hash
 	}
@@ -184,6 +244,36 @@ func TestEPUBInfoSeparaHashDoArquivoDaPosicaoSalva(t *testing.T) {
 	if got := checkInfo(original, &progress); got == before {
 		t.Fatal("o empacotamento deve mudar o hash do arquivo")
 	}
+	checkPreview := func(target readingProgress, pending bool, wantPage int, wantAction string, wantProgress *readingProgress) {
+		t.Helper()
+		var preview bytes.Buffer
+		proposed := progressPreview{target: &target, confirmationPending: pending}
+		if err := r.writeEPUBInfo(&preview, original, epubInfoOptions{preview: proposed}); err != nil {
+			t.Fatal(err)
+		}
+		var projection struct {
+			TargetPage     int              `json:"pagina_alvo_wing"`
+			Progress       *readingProgress `json:"progresso_local_bp"`
+			TargetProgress *readingProgress `json:"progresso_alvo_bp"`
+			Action         string           `json:"acao_progresso"`
+		}
+		if err := json.Unmarshal(preview.Bytes(), &projection); err != nil {
+			t.Fatal(err)
+		}
+		if projection.TargetPage != wantPage || projection.Action != wantAction ||
+			projection.TargetProgress == nil || *projection.TargetProgress > target ||
+			target == 0 && *projection.TargetProgress != 0 ||
+			target == fullReadingProgress && *projection.TargetProgress >= fullReadingProgress ||
+			wantProgress == nil && projection.Progress != nil ||
+			wantProgress != nil && (projection.Progress == nil || *projection.Progress != *wantProgress) {
+			t.Fatalf("prévia inesperada para %d, confirmação pendente=%t: %s", target, pending, preview.String())
+		}
+	}
+	checkPreview(fullReadingProgress, false, len(pages), "avancar_para_remoto", &progress)
+	checkPreview(fullReadingProgress, true, len(pages), "aguardar_confirmacao", &progress)
+	checkPreview(0, false, 1, "manter_local", &progress)
+	checkPreview(0, true, 1, "aguardar_confirmacao", &progress)
+	checkPreview(progress, false, pageIndex+1, "manter_local", &progress)
 	if after, err := os.ReadFile(position); err != nil || !bytes.Equal(saved, after) {
 		t.Fatalf("a consulta alterou a posição: %v", err)
 	}
@@ -193,6 +283,7 @@ func TestEPUBInfoSeparaHashDoArquivoDaPosicaoSalva(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkInfo(original, nil)
+	checkPreview(fullReadingProgress, false, len(pages), "verificar_posicao_local", nil)
 	if after, err := loadAnchor(position); err != nil || after != invalid {
 		t.Fatalf("a consulta alterou a âncora inválida: %v, %v", after, err)
 	}
@@ -202,6 +293,106 @@ func TestEPUBInfoSeparaHashDoArquivoDaPosicaoSalva(t *testing.T) {
 	}
 	zero := readingProgress(0)
 	checkInfo(original, &zero)
+	if err := os.Remove(position); err != nil {
+		t.Fatal(err)
+	}
+	checkPreview(fullReadingProgress, false, len(pages), "avancar_para_remoto", nil)
+	if _, err := os.Stat(position); !os.IsNotExist(err) {
+		t.Fatalf("a prévia criou uma posição: %v", err)
+	}
+	_, targetAnchor, effective := volume.anchorForProgress(fullReadingProgress)
+	if err := storeAnchor(position, targetAnchor); err != nil {
+		t.Fatal(err)
+	}
+	reopened := reader{style: style, data: data, labels: translations["pt"]}
+	if err := reopened.chooseBook(original); err != nil {
+		t.Fatal(err)
+	}
+	if reopened.saved != len(pages)-1 {
+		t.Fatalf("página retomada = %d, esperado %d", reopened.saved+1, len(pages))
+	}
+	for range 2 {
+		checkPreview(fullReadingProgress, false, len(pages), "manter_local", &effective)
+	}
+	checkPreview(fullReadingProgress, true, len(pages), "aguardar_confirmacao", &effective)
+	if after, err := loadAnchor(position); err != nil || after != targetAnchor {
+		t.Fatalf("a nova consulta alterou a âncora retomada: %v, %v", after, err)
+	}
+}
+
+func TestAncoraParaProgresso(t *testing.T) {
+	volume := book{
+		chapters: []chapter{
+			{href: "primeiro", paragraphs: []string{"abéz", "m"}},
+			{href: "segundo", paragraphs: []string{"✦q"}, offset: 8},
+		},
+		length: 13,
+	}
+	for _, test := range []struct {
+		progress  readingProgress
+		chapter   int
+		paragraph int
+		atByte    int
+		effective readingProgress
+	}{
+		{0, 0, 0, 0, 0},
+		{769, 0, 0, 1, 769},
+		{2307, 0, 0, 2, 1538}, // Byte de continuação de é.
+		{3846, 0, 0, 4, 3076}, // Separador depois de abéz.
+		{4615, 0, 1, 0, 4615},
+		{6153, 1, 0, 0, 6153},
+		{7692, 1, 0, 0, 6153}, // Byte de continuação de ✦.
+		{10_000, 1, 0, 3, 8461},
+	} {
+		chapterIndex, at, effective := volume.anchorForProgress(test.progress)
+		want := anchor{Chapter: volume.chapters[test.chapter].href, Paragraph: test.paragraph, Byte: test.atByte}
+		roundTrip, valid := volume.progressForAnchor(at)
+		if chapterIndex != test.chapter || at != want || effective != test.effective || !valid || roundTrip != effective {
+			t.Errorf("progresso %d: capítulo %d, âncora %+v, progresso %d, retorno %d (%t)", test.progress, chapterIndex, at, effective, roundTrip, valid)
+		}
+	}
+}
+
+func TestConsultaDeProgressoSelecionaSomenteOEPUB(t *testing.T) {
+	const key = "sha256:alvo"
+	const other = `{"chave_livro":"sha256:outro","conhecido":true,"pos_bp":9999,"confirmacao_pendente":false}`
+	const match = `{"chave_livro":"sha256:alvo","conhecido":true,"pos_bp":0,"confirmacao_pendente":true}`
+	for _, test := range []struct {
+		name, response       string
+		wantPending, unknown bool
+		wantError            string
+	}{
+		{name: "seleciona_pela_chave", response: `{"ok":true,"dados":{"livros":[` + other + `,` + match + `]}}`, wantPending: true},
+		{name: "nome_da_issue", response: `{"ok":true,"dados":{"livros":[{"chave_livro":"sha256:alvo","conhecido":true,"posicao_bp":0,"confirmacao_pendente":false}]}}`},
+		{name: "nomes_equivalentes", response: `{"ok":true,"dados":{"livros":[{"chave_livro":"sha256:alvo","conhecido":true,"pos_bp":0,"posicao_bp":0,"confirmacao_pendente":false}]}}`},
+		{name: "nomes_divergentes", response: `{"ok":true,"dados":{"livros":[{"chave_livro":"sha256:alvo","conhecido":true,"pos_bp":0,"posicao_bp":1,"confirmacao_pendente":false}]}}`, wantError: "valores diferentes"},
+		{name: "livro_desconhecido", response: `{"ok":true,"dados":{"livros":[{"chave_livro":"sha256:alvo","conhecido":false}]}}`, unknown: true},
+		{name: "livro_ausente", response: `{"ok":true,"dados":{"livros":[` + other + `]}}`, wantError: "não contém a chave"},
+		{name: "livro_duplicado", response: `{"ok":true,"dados":{"livros":[` + match + `,` + match + `]}}`, wantError: "mais de uma entrada"},
+		{name: "sem_estado", response: `{"ok":true,"dados":{"livros":[{"chave_livro":"sha256:alvo"}]}}`, wantError: "informar conhecido"},
+		{name: "sem_progresso", response: `{"ok":true,"dados":{"livros":[{"chave_livro":"sha256:alvo","conhecido":true}]}}`, wantError: "informar pos_bp"},
+		{name: "progresso_fora_da_faixa", response: `{"ok":true,"dados":{"livros":[{"chave_livro":"sha256:alvo","conhecido":true,"pos_bp":10001}]}}`, wantError: "informar pos_bp"},
+		{name: "sem_confirmacao", response: `{"ok":true,"dados":{"livros":[{"chave_livro":"sha256:alvo","conhecido":true,"pos_bp":0}]}}`, wantError: "informar confirmacao_pendente"},
+		{name: "erro_do_servidor", response: `{"ok":false,"erro":{"codigo":"token_invalido"}}`, wantError: "não retornou sucesso"},
+		{name: "json_invalido", response: `{"ok":`, wantError: "JSON inválido"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := progressPreviewFromJSON([]byte(test.response), key)
+			if test.wantError != "" {
+				if err == nil || !strings.Contains(err.Error(), test.wantError) {
+					t.Fatalf("erro = %v, esperado %q", err, test.wantError)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.unknownBook != test.unknown || got.confirmationPending != test.wantPending ||
+				test.unknown && got.target != nil || !test.unknown && (got.target == nil || *got.target != 0) {
+				t.Fatalf("prévia da consulta inesperada: %+v", got)
+			}
+		})
+	}
 }
 
 func TestProgressoMantemCentesimosEmTextosLongos(t *testing.T) {
@@ -640,6 +831,57 @@ func TestBibliotecaConfirmaComandosSemAlterarPosicoes(t *testing.T) {
 	files, err := os.ReadDir(dir)
 	if err != nil || len(files) != 0 {
 		t.Fatalf("comandos escreveram dados sem abrir um EPUB: %v, %v", files, err)
+	}
+}
+
+func TestBibliotecaMostraSelecionadoApenasNoPainel(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	library := &shelf{selected: 5, books: make([]shelfBook, 6)}
+	shades := make([]color.Gray, len(library.books))
+	for i := range library.books {
+		shades[i] = color.Gray{Y: uint8(35 + i*28)}
+		art := image.NewGray(image.Rect(0, 0, 12, 12))
+		for j := range art.Pix {
+			art.Pix[j] = shades[i].Y
+		}
+		library.books[i] = shelfBook{
+			title: fmt.Sprintf("Livro %d", i+1), cover: art, panelCover: art, slotCover: art,
+			counted: true, coverLoaded: true, savedPage: -1,
+		}
+	}
+	display := &testDisplay{}
+	r := reader{shelf: library, style: style, labels: translations["pt"], panel: display}
+	frame := r.shelfCanvas(shelfReady)
+	if got := frame.GrayAt((shelfPanelCover.Min.X+shelfPanelCover.Max.X)/2, shelfPanelCover.Max.Y-6); got != shades[5] {
+		t.Fatalf("capa no painel = %v, esperada %v", got, shades[5])
+	}
+	for slot, book := range []int{2, 3, 4} {
+		area := shelfSlot(slot)
+		point := image.Pt((area.Min.X+area.Max.X)/2, area.Min.Y+28+shelfSlotCoverHeight-6)
+		if got := frame.GrayAt(point.X, point.Y); got != shades[book] {
+			t.Fatalf("capa no espaço %d = %v, esperada %v", slot, got, shades[book])
+		}
+	}
+	ctx := context.Background()
+	if err := r.touchShelf(ctx, shelfSlot(0).Min); err != nil || library.selected != 2 {
+		t.Fatalf("toque no primeiro espaço: seleção %d, erro %v", library.selected, err)
+	}
+	if err := r.turn(ctx, 1); err != nil || library.selected != 3 {
+		t.Fatalf("avanço físico: seleção %d, erro %v", library.selected, err)
+	}
+	library.selected, library.books = 0, library.books[:1]
+	frame = r.shelfCanvas(shelfReady)
+	for _, area := range []image.Rectangle{shelfSlot(0), shelfBack, shelfNext} {
+		if got := frame.GrayAt(area.Min.X, area.Min.Y); got != white {
+			t.Fatalf("um único EPUB desenhou o espaço ou controle em %v: %v", area.Min, got)
+		}
+	}
+	before := len(display.renders)
+	if err := r.turn(ctx, 1); err != nil || library.selected != 0 || len(display.renders) != before {
+		t.Fatalf("avanço com EPUB único: seleção %d, erro %v, telas %d", library.selected, err, len(display.renders)-before)
 	}
 }
 

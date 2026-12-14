@@ -138,7 +138,7 @@ func wingSleepScreenAllowed(parent context.Context) bool {
 	return err == nil && len(strings.TrimSpace(string(modules))) > 0 && !strings.Contains(string(modules), "ad_screensaver")
 }
 
-func runOasis(ctx context.Context, app *reader, lease, marker, orientationState string) error {
+func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker, orientationState string) error {
 	if lease == "" {
 		return fmt.Errorf("diretório de controle de tela ausente")
 	}
@@ -156,10 +156,8 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 	panel := &oasisPanel{dir: dir, eips: eips}
 	app.panel = panel
 	app.restartDevice = func(ctx context.Context) error {
-		if marker != "" {
-			if available, _ := automaticMarkerStatus(marker); !available {
-				return fmt.Errorf("volume de livros indisponível")
-			}
+		if available, _ := readingVolumeStatus(bootMarker, volumeMarker); !available {
+			return fmt.Errorf("volume de livros indisponível")
 		}
 		ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 		defer cancel()
@@ -249,7 +247,7 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 
 	var markerCheck <-chan time.Time
 	var ticker *time.Ticker
-	if marker != "" {
+	if bootMarker != "" || volumeMarker != "" {
 		ticker = time.NewTicker(500 * time.Millisecond)
 		defer ticker.Stop()
 		markerCheck = ticker.C
@@ -264,9 +262,14 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 	for {
 		select {
 		case <-ctx.Done():
+			if !usb && app.progressCapture != nil && app.reading {
+				if available, _ := readingVolumeStatus(bootMarker, volumeMarker); available {
+					app.captureReading()
+				}
+			}
 			return nil
 		case <-markerCheck:
-			available, enabled := automaticMarkerStatus(marker)
+			available, enabled := readingVolumeStatus(bootMarker, volumeMarker)
 			switch {
 			case !available && !usb:
 				usb, returningFromUSB, wake, transitionRefresh = true, true, nil, nil
@@ -299,9 +302,13 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 				}
 				asleep, wake, transitionRefresh = true, nil, nil
 				libraryPress = time.Time{}
-				if app.readingPending && !usb {
-					if available, _ := automaticMarkerStatus(marker); marker == "" || available {
-						app.flushReading()
+				if !usb && (app.readingPending || app.progressCapture != nil && app.reading) {
+					if available, _ := readingVolumeStatus(bootMarker, volumeMarker); available {
+						if app.progressCapture != nil && app.reading {
+							app.captureReading()
+						} else {
+							app.flushReading()
+						}
 					}
 				}
 				if useWingSleepScreen && !usb && stock.stillOwnsScreen() {

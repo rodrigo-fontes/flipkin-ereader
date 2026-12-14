@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"log"
 )
@@ -13,10 +14,12 @@ const (
 	settingsReady
 	settingsConfirm
 	settingsRestarting
+	settingsSyncing
 )
 
 var (
 	settingsRestart       = image.Rect(margin, 347, right, 469)
+	settingsSync          = image.Rect(margin, 490, right, 612)
 	settingsCancelButton  = image.Rect(margin, 490, 510, 612)
 	settingsConfirmButton = image.Rect(542, 490, right, 612)
 )
@@ -38,8 +41,15 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	case settingsRestarting:
 		write(canvas, style.shelfHeading, margin, 284, labels.restarting, ink)
 		return canvas
+	case settingsSyncing:
+		write(canvas, style.shelfHeading, margin, 284, labels.syncing, ink)
+		return canvas
 	default:
 		centeredButton(canvas, style.action, settingsRestart, labels.restart, 424, pressed == settingsRestart)
+		if r.testSync != nil {
+			centeredButton(canvas, style.action, settingsSync, labels.sync, 567, pressed == settingsSync)
+			noticeBaseline = 675
+		}
 		footer(canvas, style, labels.library, pressed == footerArea)
 	}
 	for i, line := range clippedLines(style.detail, r.settingsNotice, right-margin) {
@@ -49,7 +59,7 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 }
 
 func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
-	if r.settings == settingsRestarting {
+	if r.settings == settingsRestarting || r.settings == settingsSyncing {
 		return nil
 	}
 	action, back := settingsRestart, footerArea
@@ -57,6 +67,11 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		action, back = settingsConfirmButton, settingsCancelButton
 	}
 	switch {
+	case r.settings == settingsReady && r.testSync != nil && point.In(settingsSync):
+		if err := r.confirmButton(ctx, r.settingsCanvas(settingsSync)); err != nil {
+			return err
+		}
+		return r.syncFromSettings(ctx)
 	case point.In(back):
 		if err := r.confirmButton(ctx, r.settingsCanvas(back)); err != nil {
 			return err
@@ -80,6 +95,25 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.restartFromSettings(ctx)
 	}
 	return nil
+}
+
+func (r *reader) syncFromSettings(ctx context.Context) error {
+	r.settings = settingsSyncing
+	if err := r.show(ctx, false); err != nil {
+		return err
+	}
+	result, err := r.testSync.send(ctx)
+	r.settings = settingsReady
+	switch {
+	case err != nil:
+		log.Printf("sincronizar com servidor de teste: %v", err)
+		r.settingsNotice = r.labels.syncFailed
+	case result == (syncResult{}):
+		r.settingsNotice = r.labels.syncEmpty
+	default:
+		r.settingsNotice = fmt.Sprintf(r.labels.syncResult, result.confirmed, result.pending, result.rejected)
+	}
+	return r.show(ctx, false)
 }
 
 func (r *reader) restartFromSettings(ctx context.Context) error {

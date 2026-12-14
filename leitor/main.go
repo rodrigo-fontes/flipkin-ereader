@@ -4,8 +4,6 @@ import (
 	"archive/zip"
 	"bufio"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -17,36 +15,53 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
 
 type reader struct {
-	book           *book
-	shelf          *shelf
-	bookPath       string
-	data           string
-	style          *typography
-	labels         words
-	pages          []page
-	position       string
-	current        int
-	saved          int
-	reading        bool
-	readingPending bool
-	automatic      bool
-	notice         string
-	proofLog       string
-	started        bool
-	refreshes      int
-	panel          display
-	settings       settingsState
-	settingsNotice string
-	restartDevice  func(context.Context) error
+	book            *book
+	shelf           *shelf
+	bookPath        string
+	data            string
+	style           *typography
+	labels          words
+	pages           []page
+	position        string
+	current         int
+	saved           int
+	reading         bool
+	readingPending  bool
+	automatic       bool
+	notice          string
+	proofLog        string
+	started         bool
+	refreshes       int
+	panel           display
+	settings        settingsState
+	settingsNotice  string
+	restartDevice   func(context.Context) error
+	progressCapture *progressCapture
+	captureKey      string
+	testSync        *testSync
 }
 
 type display interface {
 	show(context.Context, *image.Gray, bool) error
+}
+
+type progressPreview struct {
+	target              *readingProgress
+	confirmationPending bool
+	unknownBook         bool
+}
+
+type epubInfoOptions struct {
+	preview      progressPreview
+	consultation progressConsultation
+	batchContext string
 }
 
 type pngDisplay string
@@ -76,19 +91,134 @@ func automaticMarkerStatus(marker string) (available, enabled bool) {
 	return err == nil, false
 }
 
+func readingVolumeStatus(bootMarker, volumeMarker string) (available, enabled bool) {
+	if volumeMarker != "" {
+		if _, err := os.Stat(volumeMarker); err != nil {
+			return false, false
+		}
+	}
+	if bootMarker == "" {
+		return true, true
+	}
+	return automaticMarkerStatus(bootMarker)
+}
+
 func run() error {
 	epub := flag.String("epub", "o-mapa-das-mares.epub", "EPUB local")
 	library := flag.String("library", "", "diretório de EPUBs da estante")
 	data := flag.String("data", "posicoes", "diretório de posições")
 	info := flag.Bool("epub-info", false, "exibe metadados e progresso local do EPUB em JSON")
+	sentBatch := flag.String("conferir-lote", "", "lê o JSON do lote de teste gerado anteriormente")
+	batchResponse := flag.String("resposta-lote", "", "lê o JSON da resposta de teste correspondente")
+	retryBatch := flag.Bool("prever-reenvio", false, "exibe os registros que o Wing reenviaria após a conferência do lote")
+	offlineQueue := flag.String("fila-offline", "", "arquivo separado da fila de progresso offline")
+	queueAccount := flag.String("conta-fila", "", "conta de teste vinculada à fila offline")
+	addBatch := flag.String("adicionar-lote", "", "acrescenta um lote de progresso à fila offline")
+	captureProgress := flag.Bool("capturar-progresso", false, "registra a posição salva nos encerramentos da leitura")
+	queueDevice := flag.String("aparelho-fila", "", "identificador de teste do aparelho para a captura de progresso")
+	testServer := flag.String("servidor-teste", "", "endereço HTTP local para habilitar Sincronizar")
+	var diagnostic epubInfoOptions
+	consultation := &diagnostic.consultation
+	flag.StringVar(&consultation.filename, "consulta-progresso", "", "lê um JSON de teste da consulta do app (use com -epub-info)")
+	flag.BoolVar(&consultation.requestOnly, "requisicao-progresso", false, "gera o JSON da requisição de consulta (use com -epub-info)")
+	flag.BoolVar(&consultation.useMD5Key, "consulta-md5p", false, "usa a chave provisória do plugin na requisição ou na prévia da resposta")
+	flag.StringVar(&diagnostic.batchContext, "lote-progresso", "", "gera um lote de progresso com um contexto JSON de teste (use com -epub-info)")
+	proposed := &diagnostic.preview
+	flag.Func("pos-bp", "projeta a página no Wing para um progresso de 0 a 10000 (use com -epub-info)", func(value string) error {
+		bp, err := strconv.Atoi(value)
+		if err != nil || bp < 0 || bp > fullReadingProgress {
+			return fmt.Errorf("informe um inteiro de 0 a %d", fullReadingProgress)
+		}
+		progress := readingProgress(bp)
+		proposed.target = &progress
+		return nil
+	})
+	flag.BoolVar(&proposed.confirmationPending, "confirmacao-pendente", false, "simula a confirmação de recuo pendente no app (use com -pos-bp)")
 	lang := flag.String("lang", "pt", "pt, en ou es")
 	preview := flag.String("preview", "", "simula a tela num PNG e recebe comandos pela entrada padrão")
 	automatic := flag.Bool("automatic", false, "abre a última leitura e oculta a saída de desenvolvimento")
 	launchLog := flag.String("launch-log", "", "registra os marcos da sessão automática")
 	displayLease := flag.String("display-lease", "", "diretório temporário do controle de tela")
 	bootMarker := flag.String("boot-marker", "", "arquivo que mantém a sessão automática ativa")
+	volumeMarker := flag.String("volume-marker", "", "arquivo que indica que o volume de livros está disponível")
 	orientationState := flag.String("orientation-state", "", "posição física verificada do Oasis")
 	flag.Parse()
+	if *testServer != "" && (!*captureProgress || *library == "") {
+		return fmt.Errorf("-servidor-teste requer -capturar-progresso e -library")
+	}
+	var capture *progressCapture
+	if *captureProgress {
+		if *offlineQueue == "" || strings.TrimSpace(*queueAccount) == "" || !validDeviceID(*queueDevice) {
+			return fmt.Errorf("-capturar-progresso requer -fila-offline, -conta-fila e -aparelho-fila válido")
+		}
+		if *info || *addBatch != "" || *sentBatch != "" || *batchResponse != "" || *retryBatch ||
+			diagnostic.batchContext != "" || consultation.filename != "" || consultation.requestOnly ||
+			consultation.useMD5Key || proposed.target != nil || proposed.confirmationPending {
+			return fmt.Errorf("use -capturar-progresso durante a leitura")
+		}
+		queue, _, err := loadOfflineQueue(*offlineQueue, *queueAccount)
+		if err != nil {
+			return err
+		}
+		if queue.Device != "" && queue.Device != *queueDevice {
+			return fmt.Errorf("a fila offline pertence a outro aparelho")
+		}
+		capture = &progressCapture{filename: *offlineQueue, account: *queueAccount, device: *queueDevice}
+	} else if *queueDevice != "" {
+		return fmt.Errorf("-aparelho-fila requer -capturar-progresso")
+	} else if *offlineQueue != "" || *queueAccount != "" || *addBatch != "" {
+		if *info || *preview != "" || *library != "" || *automatic || *retryBatch ||
+			diagnostic.batchContext != "" || consultation.filename != "" || consultation.requestOnly ||
+			consultation.useMD5Key || proposed.target != nil || proposed.confirmationPending {
+			return fmt.Errorf("execute a fila offline separadamente da leitura e das prévias")
+		}
+		return runOfflineQueue(os.Stdout, *offlineQueue, *queueAccount, *addBatch, *sentBatch, *batchResponse)
+	}
+	if *sentBatch != "" || *batchResponse != "" || *retryBatch {
+		if *sentBatch == "" || *batchResponse == "" {
+			return fmt.Errorf("use -conferir-lote e -resposta-lote juntos")
+		}
+		if *info || *preview != "" || *library != "" || *automatic ||
+			diagnostic.batchContext != "" || consultation.filename != "" || consultation.requestOnly ||
+			consultation.useMD5Key || proposed.target != nil || proposed.confirmationPending {
+			return fmt.Errorf("execute a conferência do lote separadamente da leitura e da consulta de EPUB")
+		}
+		return writeBatchReview(os.Stdout, *sentBatch, *batchResponse, *retryBatch)
+	}
+	if diagnostic.batchContext != "" {
+		if !*info {
+			return fmt.Errorf("-lote-progresso requer -epub-info")
+		}
+		if consultation.filename != "" || consultation.requestOnly || consultation.useMD5Key ||
+			proposed.target != nil || proposed.confirmationPending {
+			return fmt.Errorf("use -lote-progresso separadamente das opções de consulta")
+		}
+	}
+	if consultation.useMD5Key && consultation.filename == "" && !consultation.requestOnly {
+		return fmt.Errorf("-consulta-md5p requer -consulta-progresso ou -requisicao-progresso")
+	}
+	if consultation.requestOnly {
+		if !*info {
+			return fmt.Errorf("-requisicao-progresso requer -epub-info")
+		}
+		if consultation.filename != "" || proposed.target != nil || proposed.confirmationPending {
+			return fmt.Errorf("use -requisicao-progresso, -consulta-progresso ou -pos-bp separadamente")
+		}
+	}
+	if consultation.filename != "" {
+		if !*info {
+			return fmt.Errorf("-consulta-progresso requer -epub-info")
+		}
+		if proposed.target != nil || proposed.confirmationPending {
+			return fmt.Errorf("use -consulta-progresso ou os argumentos de progresso manual")
+		}
+	}
+	if proposed.confirmationPending && proposed.target == nil {
+		return fmt.Errorf("-confirmacao-pendente requer -pos-bp")
+	}
+	if proposed.target != nil && !*info {
+		return fmt.Errorf("-pos-bp requer -epub-info")
+	}
 
 	labels, ok := translations[*lang]
 	if !ok {
@@ -98,9 +228,15 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	app := reader{style: style, labels: labels, data: *data, saved: -1, automatic: *automatic, proofLog: *launchLog}
+	app := reader{style: style, labels: labels, data: *data, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture}
+	if *testServer != "" {
+		app.testSync, err = newTestSync(*testServer, *capture)
+		if err != nil {
+			return err
+		}
+	}
 	if *info {
-		return app.writeEPUBInfo(os.Stdout, *epub)
+		return app.writeEPUBInfo(os.Stdout, *epub, diagnostic)
 	}
 	if *library != "" {
 		app.shelf = &shelf{dir: filepath.Clean(*library), sample: filepath.Clean(*epub), data: *data}
@@ -121,10 +257,10 @@ func run() error {
 		app.panel = pngDisplay(*preview)
 		return app.simulate(ctx)
 	}
-	return runOasis(ctx, &app, *displayLease, *bootMarker, *orientationState)
+	return runOasis(ctx, &app, *displayLease, *bootMarker, *volumeMarker, *orientationState)
 }
 
-func (r *reader) writeEPUBInfo(output io.Writer, filename string) error {
+func (r *reader) writeEPUBInfo(output io.Writer, filename string, options epubInfoOptions) error {
 	file, err := os.Open(filename)
 	if err != nil {
 		return err
@@ -142,29 +278,81 @@ func (r *reader) writeEPUBInfo(output io.Writer, filename string) error {
 	if err != nil {
 		return err
 	}
-	digest := sha256.New()
-	if _, err := io.Copy(digest, file); err != nil {
+	fileHash, err := hashEPUB(file)
+	if err != nil {
 		return err
 	}
+	legacyKey, err := legacyBookKey(file, stat.Size())
+	if err != nil {
+		return fmt.Errorf("calcular chave do plugin: %w", err)
+	}
+	// O SHA-256 continua sendo a chave padrão da consulta de teste.
+	key := "sha256:" + fileHash
+	consultation, proposed := options.consultation, options.preview
+	if consultation.useMD5Key {
+		key = legacyKey
+	}
+	if consultation.requestOnly {
+		request := struct {
+			Keys []string `json:"chaves"`
+		}{Keys: []string{key}}
+		return json.NewEncoder(output).Encode(request)
+	}
+	if consultation.filename != "" {
+		data, err := os.ReadFile(consultation.filename)
+		if err != nil {
+			return fmt.Errorf("ler consulta de teste: %w", err)
+		}
+		proposed, err = progressPreviewFromJSON(data, key)
+		if err != nil {
+			return fmt.Errorf("consulta de teste: %w", err)
+		}
+	}
+	position, positionErr := loadAnchor(filepath.Join(r.data, volume.key+".json"))
+	var local readingProgress
+	localValid := false
+	if positionErr == nil {
+		local, localValid = volume.progressForAnchor(position)
+	}
+	if options.batchContext != "" {
+		if positionErr != nil {
+			return fmt.Errorf("o lote de teste requer uma posição salva: %w", positionErr)
+		}
+		if !localValid {
+			return fmt.Errorf("a posição salva não corresponde ao texto deste EPUB")
+		}
+		return writeProgressBatch(output, options.batchContext, key, local)
+	}
+	pages := paginate(volume, r.style)
 	info := struct {
-		Title      string           `json:"titulo"`
-		Author     string           `json:"autor,omitempty"`
-		ISBN       string           `json:"isbn,omitempty"`
-		Format     string           `json:"formato"`
-		FileSHA256 string           `json:"sha256_arquivo"`
-		Pages      int              `json:"paginas_wing"`
-		Progress   *readingProgress `json:"progresso_local_bp,omitempty"`
+		Title          string           `json:"titulo"`
+		Author         string           `json:"autor,omitempty"`
+		ISBN           string           `json:"isbn,omitempty"`
+		Format         string           `json:"formato"`
+		FileSHA256     string           `json:"sha256_arquivo"`
+		LegacyBookKey  string           `json:"chave_koreader_md5p"`
+		Pages          int              `json:"paginas_wing"`
+		Progress       *readingProgress `json:"progresso_local_bp,omitempty"`
+		TargetPage     int              `json:"pagina_alvo_wing,omitempty"`
+		TargetProgress *readingProgress `json:"progresso_alvo_bp,omitempty"`
+		Action         string           `json:"acao_progresso,omitempty"`
 	}{
 		Title: volume.title, Author: volume.author, ISBN: volume.isbn, Format: "epub",
-		FileSHA256: hex.EncodeToString(digest.Sum(nil)), Pages: len(paginate(volume, r.style)),
+		FileSHA256: fileHash, LegacyBookKey: legacyKey, Pages: len(pages),
 	}
-	position, err := loadAnchor(filepath.Join(r.data, volume.key+".json"))
-	if err == nil {
-		if progress, valid := volume.progressForAnchor(position); valid {
-			info.Progress = &progress
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		log.Printf("retomada: %v", err)
+	if localValid {
+		info.Progress = &local
+	} else if positionErr != nil && !errors.Is(positionErr, os.ErrNotExist) {
+		log.Printf("retomada: %v", positionErr)
+	}
+	if proposed.unknownBook {
+		info.Action = "livro_desconhecido"
+	} else if proposed.target != nil {
+		chapterIndex, anchor, effectiveProgress := volume.anchorForProgress(*proposed.target)
+		info.TargetPage = findPageInChapter(pages, chapterIndex, anchor) + 1
+		info.TargetProgress = &effectiveProgress
+		localKnown := localValid || errors.Is(positionErr, os.ErrNotExist)
+		info.Action = remoteProgressAction(local, effectiveProgress, localKnown, proposed.confirmationPending)
 	}
 	return json.NewEncoder(output).Encode(info)
 }
@@ -329,6 +517,7 @@ func (r *reader) home(ctx context.Context) error {
 }
 
 func (r *reader) openHome(ctx context.Context, deadline time.Time) error {
+	r.captureReading()
 	r.reading = false
 	r.refreshShelf()
 	r.flushReading()
@@ -400,6 +589,7 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 }
 
 func (r *reader) simulate(ctx context.Context) error {
+	defer r.captureReading()
 	if err := r.show(ctx, true); err != nil {
 		return err
 	}
@@ -421,7 +611,18 @@ func (r *reader) simulate(ctx context.Context) error {
 			err = r.turn(ctx, -1)
 		case "home":
 			err = r.home(ctx)
+		case "settings":
+			if r.reading || r.shelf == nil || r.settings != settingsClosed {
+				return fmt.Errorf("abra as configurações a partir da Biblioteca")
+			}
+			_, err = r.touch(ctx, shelfSettings.Min)
+		case "sync":
+			if r.settings != settingsReady || r.testSync == nil {
+				return fmt.Errorf("Sincronizar requer o servidor de teste e o painel Configurações")
+			}
+			err = r.touchSettings(ctx, settingsSync.Min)
 		case "sleep":
+			r.captureReading()
 			err = r.panel.show(ctx, r.sleepCanvas(), true)
 		case "exit":
 			return nil

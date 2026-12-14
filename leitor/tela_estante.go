@@ -26,7 +26,6 @@ const (
 	shelfOpening
 	shelfAtStart
 	shelfAtEnd
-	shelfConfirmed
 	shelfPreviousPressed
 	shelfNextPressed
 	shelfExit
@@ -66,14 +65,14 @@ func paintShelf(style *typography, labels words, shelf *shelf, notice string, ma
 
 	book := shelf.books[shelf.selected]
 	paintShelfPanel(canvas, style, labels, book, shelf.routeNames(book), notice, feedback == shelfOpening)
-	rect(canvas, image.Rect(margin, 780, right, 783), rule)
-	first := shelf.selected / shelfPageSize * shelfPageSize
-	for index := first; index < min(first+shelfPageSize, len(shelf.books)); index++ {
-		area := shelfSlot(index - first)
-		paintShelfSlot(canvas, style, labels, shelf.books[index], area, index == shelf.selected)
+	if len(shelf.books) > 1 {
+		rect(canvas, image.Rect(margin, 780, right, 783), rule)
+		for slot, index := range shelf.visibleOtherBooks() {
+			paintShelfSlot(canvas, style, shelf.books[index], shelfSlot(slot))
+		}
+		paintShelfNavigation(canvas, style, labels, shelf, feedback)
 	}
 
-	paintShelfNavigation(canvas, style, labels, shelf, feedback)
 	if manual {
 		footer(canvas, style, labels.exit, feedback == shelfExit)
 	}
@@ -137,13 +136,9 @@ func paintShelfPanel(canvas *image.Gray, style *typography, labels words, book s
 	}
 }
 
-func paintShelfSlot(canvas *image.Gray, style *typography, labels words, book shelfBook, area image.Rectangle, selected bool) {
-	border, shade := 2, rule
-	if selected {
-		border, shade = 7, ink
-	}
-	rect(canvas, area, shade)
-	rect(canvas, area.Inset(border), white)
+func paintShelfSlot(canvas *image.Gray, style *typography, book shelfBook, area image.Rectangle) {
+	rect(canvas, area, rule)
+	rect(canvas, area.Inset(2), white)
 	coverTop := area.Min.Y + 28
 	cover := image.Rect(area.Min.X+shelfCoverInset, coverTop, area.Max.X-shelfCoverInset, coverTop+shelfSlotCoverHeight)
 	paintShelfCover(canvas, style, book.title, book.slotCover, cover)
@@ -151,12 +146,6 @@ func paintShelfSlot(canvas *image.Gray, style *typography, labels words, book sh
 	x := area.Min.X + 22
 	for i, line := range clippedLines(style.shelfTitle, book.title, area.Dx()-44) {
 		write(canvas, style.shelfTitle, x, area.Min.Y+410+i*43, line, ink)
-	}
-	if selected {
-		badge := image.Rect(x, area.Max.Y-70, area.Max.X-22, area.Max.Y-20)
-		rect(canvas, badge, ink)
-		textX := (badge.Min.X + badge.Max.X - measure(style.ui, labels.shelfSelected)) / 2
-		write(canvas, style.ui, textX, badge.Max.Y-12, labels.shelfSelected, white)
 	}
 }
 
@@ -168,8 +157,6 @@ func paintShelfNavigation(canvas *image.Gray, style *typography, labels words, s
 		status, shade = labels.shelfFirst, ink
 	case shelfAtEnd:
 		status, shade = labels.shelfLast, ink
-	case shelfConfirmed:
-		status, shade = labels.shelfSelected, ink
 	}
 	write(canvas, style.ui, (width-measure(style.ui, status))/2, 1458, status, shade)
 	paintShelfNavButton(canvas, style, shelfBack, labels.previousPage, true, shelf.selected > 0, feedback == shelfAtStart || feedback == shelfPreviousPressed)
@@ -252,7 +239,6 @@ func (r *reader) touchShelf(ctx context.Context, point image.Point) error {
 	if len(s.books) == 0 {
 		return nil
 	}
-	first := s.selected / shelfPageSize * shelfPageSize
 	switch {
 	case point.In(shelfRead):
 		return r.openShelfBook(ctx, s.selected)
@@ -261,8 +247,8 @@ func (r *reader) touchShelf(ctx context.Context, point image.Point) error {
 	case point.In(shelfNext):
 		return r.navigateShelf(ctx, 1)
 	}
-	for index := first; index < min(first+shelfPageSize, len(s.books)); index++ {
-		if point.In(shelfSlot(index - first)) {
+	for slot, index := range s.visibleOtherBooks() {
+		if point.In(shelfSlot(slot)) {
 			return r.moveShelf(ctx, index-s.selected, shelfReady)
 		}
 	}

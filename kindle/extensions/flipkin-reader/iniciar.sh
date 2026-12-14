@@ -155,6 +155,7 @@ if [ "$modo" = automatico ]; then
     fi
     atualizar_carregamento
 else
+    set -- "$@" -volume-marker "$pasta/iniciar.sh"
     sleep 1
 fi
 

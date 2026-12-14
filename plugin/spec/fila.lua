@@ -53,3 +53,69 @@ for queda = 1, 16 do
 end
 
 print("OK: CRC32, reserva, FIFO, ACK, compactação e recuperação em 16 pontos")
+
+local function provar_lote_wing(chave, pos_bp, criado_em, id_wing, lote_wing)
+    local disco, codec, reservado = {}, fakes.codec(), 119
+    local fs = fakes.fs(disco)
+    local deps = {
+        fs = fs, codec = codec,
+        reservar = function(seq)
+            reservado = seq
+            return true
+        end,
+    }
+    local function abrir()
+        return assert(persistente.abrir(deps, "K7MQ3TW4XA", reservado))
+    end
+    local fila = abrir()
+    local a = assert(fila:acrescentar({
+        tipo = "progresso", chave_livro = chave, criado_em = criado_em, pos_bp = pos_bp,
+    }))
+    local b = assert(fila:acrescentar(progresso("outro_livro")))
+    local lote = assert(fila:lote(100, 256 * 1024, {}))
+    assert(a == id_wing and lote.lote_id == lote_wing)
+
+    -- Reabra sem a confirmação, como após uma queda entre o envio e a resposta.
+    fila = abrir()
+    local reenvio = assert(fila:lote(100, 256 * 1024, {}))
+    assert(reenvio.lote_id == lote_wing and #reenvio.registros == 2)
+    assert(reenvio.registros[1].id == a and reenvio.registros[2].id == b)
+    assert(reenvio.registros[1].chave_livro == chave and reenvio.registros[1].pos_bp == pos_bp)
+    assert(reenvio.registros[1].criado_em == criado_em)
+
+    local estado, ack = disco["fila.jsonl"], disco["fila_ack.json"]
+    for _, id_invalido in ipairs({ "outro-lote", a }) do
+        local bloqueados = {}
+        local ok, erro = fila:confirmar(reenvio, {
+            { id = a, situacao = "confirmado" }, { id = id_invalido, situacao = "ja_aplicado" },
+        }, bloqueados)
+        assert(not ok and erro == "falha_de_contrato")
+        assert(next(bloqueados) == nil and disco["fila.jsonl"] == estado and disco["fila_ack.json"] == ack)
+    end
+
+    local bloqueados = {}
+    assert(fila:confirmar(reenvio, { { id = a, situacao = "confirmado" } }, bloqueados))
+    assert(bloqueados.outro_livro)
+    fila = abrir()
+    local parcial = assert(fila:lote(100, 256 * 1024, {}))
+    assert(#parcial.registros == 1 and parcial.registros[1].id == b)
+    assert(fila:confirmar(parcial, { { id = b, situacao = "rejeitado", motivo = "livro_sem_ficha" } }, {}))
+    fila = abrir()
+    parcial = assert(fila:lote(100, 256 * 1024, {}))
+    assert(#parcial.registros == 1 and parcial.registros[1].id == b)
+    assert(fila:confirmar(parcial, { { id = b, situacao = "rejeitado", motivo = "desconhecido" } }, {}))
+    fila = abrir()
+    parcial = assert(fila:lote(100, 256 * 1024, {}))
+    assert(#parcial.registros == 1 and parcial.registros[1].id == b)
+    assert(fila:confirmar(parcial, { { id = b, situacao = "rejeitado", motivo = "formato_invalido" } }, {}))
+    fila = abrir()
+    assert(fila:lote(100, 256 * 1024, {}) == nil)
+    assert(fila:acrescentar(progresso("novo")) == "K7MQ3TW4XA-000170")
+end
+
+if arg[1] then
+    provar_lote_wing(arg[1], assert(tonumber(arg[2])), assert(arg[3]), assert(arg[4]), assert(arg[5]))
+else
+    provar_lote_wing("sha256:epub-de-teste", 4231, "2026-12-12T14:20:00Z", "K7MQ3TW4XA-000120", "K7MQ3TW4XA-b-000120")
+end
+print("OK: reenvio com os IDs do Wing, resposta parcial, rejeição definitiva e validação dos IDs")

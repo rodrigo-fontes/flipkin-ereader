@@ -177,10 +177,6 @@ function Controle:enviar_pendentes()
                 if type(dados) ~= "table" or type(dados.resultados) ~= "table" then
                     return nil, "falha_de_contrato"
                 end
-                for _, resultado in ipairs(dados.resultados) do
-                    if type(resultado) ~= "table" or type(resultado.id) ~= "string"
-                        or type(resultado.situacao) ~= "string" then return nil, "falha_de_contrato" end
-                end
                 local gravou, falha = self.fila:confirmar(lote, dados.resultados, bloqueados)
                 if not gravou then return nil, falha end
                 for _, resultado in ipairs(dados.resultados) do

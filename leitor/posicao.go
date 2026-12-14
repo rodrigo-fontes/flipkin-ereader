@@ -6,18 +6,34 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"unicode/utf8"
 )
 
 // readingProgress representa centésimos de ponto percentual do texto.
 type readingProgress int
 
+const fullReadingProgress = 10_000
+
 func progressAt(offset, length int) readingProgress {
-	return readingProgress(int64(offset) * 10_000 / int64(length))
+	return readingProgress(int64(offset) * fullReadingProgress / int64(length))
 }
 
 func (p readingProgress) percent() int {
 	return int(p) / 100
+}
+
+func remoteProgressAction(local, effectiveTarget readingProgress, localKnown, confirmationPending bool) string {
+	switch {
+	case confirmationPending:
+		return "aguardar_confirmacao"
+	case !localKnown:
+		return "verificar_posicao_local"
+	case effectiveTarget > local:
+		return "avancar_para_remoto"
+	default:
+		return "manter_local"
+	}
 }
 
 type anchor struct {
@@ -46,6 +62,31 @@ func (b *book) progressForAnchor(position anchor) (readingProgress, bool) {
 		return progressAt(offset, b.length), true
 	}
 	return 0, false
+}
+
+func (b *book) anchorForProgress(progress readingProgress) (chapterIndex int, position anchor, effective readingProgress) {
+	// Escolha o último byte que ainda cabe na faixa de progresso solicitada.
+	limit := 0
+	if progress > 0 {
+		lastInRange := ((int64(progress)+1)*int64(b.length) - 1) / fullReadingProgress
+		limit = int(min(lastInRange, int64(b.length-1)))
+	}
+	index := sort.Search(len(b.chapters), func(i int) bool {
+		return b.chapters[i].offset > limit
+	}) - 1
+	section := b.chapters[index]
+	start, paragraphIndex := section.offset, 0
+	for limit > start+len(section.paragraphs[paragraphIndex]) {
+		start += len(section.paragraphs[paragraphIndex]) + 1
+		paragraphIndex++
+	}
+	paragraph := section.paragraphs[paragraphIndex]
+	// O separador entre parágrafos e os bytes de continuação UTF-8 não são âncoras.
+	at := min(limit-start, len(paragraph)-1)
+	for !utf8.RuneStart(paragraph[at]) {
+		at--
+	}
+	return index, anchor{Chapter: section.href, Paragraph: paragraphIndex, Byte: at}, progressAt(start+at, b.length)
 }
 
 func loadAnchor(filename string) (anchor, error) {
