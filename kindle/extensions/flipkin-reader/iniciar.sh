@@ -25,6 +25,7 @@ fi
 exec > "$log" 2>&1
 
 pid=
+voltar_interface=0
 gravar_orientacao() {
     temporario=$(mktemp "$orientacao_local/.wing-orientacao.XXXXXX") || return 1
     if ! cp "$1" "$temporario" || ! cmp -s "$1" "$temporario" || ! mv -f "$temporario" "$2"; then
@@ -119,7 +120,7 @@ limpar() {
         wait "$pid" || :
     fi
     restaurar_interface
-    if [ "$modo" = manual ]; then
+    if [ "$modo" = manual ] || [ "$voltar_interface" -eq 1 ]; then
         if timeout 5 lipc-set-prop com.lab126.appmgrd start app://com.lab126.booklet.home; then
             printf 'Retorno à interface solicitado.\n'
         fi
@@ -182,5 +183,10 @@ pid=$!
 status=0
 wait "$pid" || status=$?
 pid=
+if [ "$modo" = automatico ] && [ "$status" -eq 0 ] &&
+   [ -f "$pasta/iniciar.sh" ] && [ ! -f "$pasta/automatico" ]; then
+    # Ao desativar pelo USB, restaura também o quadro visível do Kindle.
+    voltar_interface=1
+fi
 printf 'Processo do leitor encerrado com status %s.\n' "$status"
 exit "$status"

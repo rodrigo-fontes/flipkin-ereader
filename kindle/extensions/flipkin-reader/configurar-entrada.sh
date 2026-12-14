@@ -30,7 +30,7 @@ case "${1-}" in
         if ! cmp -s "$job" "$destino"; then
             if [ -e "$destino" ]; then
                 case "$(cksum < "$destino")" in
-                    '4197131068 644'|'830234657 1494') ;;
+                    '4197131068 644'|'830234657 1494'|'2123852965 1547') ;;
                     *)
                         printf 'Configuração instalada desconhecida. Atualização interrompida.\n' >&2
                         exit 1

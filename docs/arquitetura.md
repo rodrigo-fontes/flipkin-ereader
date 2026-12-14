@@ -88,6 +88,10 @@ Ao reiniciar essa versão, Rodrigo viu a barra de pesquisa do Kindle antes da ab
 
 No reinício instrumentado, Rodrigo viu a tela inicial do Kindle por alguns segundos antes do livro. O gatilho do Upstart registrou espera pela interface nativa às 17:08:18 e iniciou o lançador do Wing às 17:09:12. A primeira página apareceu às 17:09:17, na posição 5 de 395, parágrafo 18, byte 50. A aquisição da tela levou 81 ms, e o primeiro quadro foi concluído em 1.869 ms desde o início da aquisição. Os cinco arquivos de posição e metadados conferiram com a cópia anterior.
 
+A prova de abertura antecipada usa o arquivo `abertura-antecipada` na extensão do Wing. Com ele presente e sem senha configurada, o Upstart tenta abrir o leitor assim que o gerenciador de janelas e a orientação estão disponíveis. O log registra o estado do aplicativo inicial do Kindle no momento da tentativa. Se o lançador sair com erro, o job volta a esperar pela interface nativa. Remover o arquivo restaura o fluxo habitual no próximo boot.
+
+A simulação do job confirmou a abertura com o aplicativo inicial do Kindle parado e a recuperação após erro. No Oasis, após reiniciar com o cabo desligado, Rodrigo viu o Wing abrir diretamente no livro. O gatilho e o lançador registraram 17:19:31, com `kppmainapp` ainda parado. A primeira página apareceu às 17:19:37, na posição 5 de 395, parágrafo 18, byte 50. Na montagem seguinte, Rodrigo viu diretamente a tela USB do Wing e os cinco arquivos de posição e metadados conferiram byte a byte. Com a entrada automática ativa, retirar o cabo sem ejetar devolveu o Wing à página do livro.
+
 Os demais ajustes, pet, pareamento, sincronização e testes de queda de energia ficam para etapas posteriores.
 
 ## Referência do plugin KOReader
