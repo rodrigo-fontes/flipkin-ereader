@@ -50,7 +50,7 @@ case "${1-}" in
         printf 'Entrada automática habilitada para o próximo boot.\n'
         initctl reload-configuration
         if ! initctl status "${job%.conf}" | grep -q ' start/'; then
-            initctl --no-wait start "${job%.conf}"
+            timeout 8 initctl start "${job%.conf}"
         fi
         ;;
     desativar)
