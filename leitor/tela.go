@@ -212,7 +212,15 @@ func paintMark(canvas *image.Gray, style *typography) {
 
 }
 
-func paintHome(style *typography, labels words, book *book, progress *page, notice string, manual bool) *image.Gray {
+type homeFeedback uint8
+
+const (
+	homeReady homeFeedback = iota
+	homeOpening
+	homeExiting
+)
+
+func paintHome(style *typography, labels words, book *book, progress *page, notice string, manual bool, feedback homeFeedback) *image.Gray {
 	canvas := blank()
 	paintMark(canvas, style)
 
@@ -242,20 +250,24 @@ func paintHome(style *typography, labels words, book *book, progress *page, noti
 	rect(canvas, image.Rect(margin, 840, margin+track.Dx()*percent/100, 856), ink)
 	write(canvas, style.detail, margin, 920, ellipsis(style.detail, detail, track.Dx()), muted)
 
-	rect(canvas, resumeArea, ink)
-	write(canvas, style.action, margin+43, 1082, action, white)
-	arrow(canvas, right-84, 1045, false, white, 4)
+	state := buttonReady
+	if feedback == homeOpening {
+		state = buttonPressed
+	}
+	shade := lightButtons.paint(canvas, resumeArea, state)
+	write(canvas, style.action, margin+43, 1082, action, shade)
+	arrow(canvas, right-84, 1045, false, shade, 4)
 	if notice != "" {
 		write(canvas, style.detail, margin, 1205, ellipsis(style.detail, notice, track.Dx()), muted)
 	}
 
 	if manual {
-		footer(canvas, style, labels.exit)
+		footer(canvas, style, labels.exit, feedback == homeExiting)
 	}
 	return canvas
 }
 
-func paintPage(style *typography, labels words, book *book, pages []page, index int) *image.Gray {
+func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool) *image.Gray {
 	canvas := blank()
 	current := pages[index]
 	if current.heading {
@@ -268,7 +280,7 @@ func paintPage(style *typography, labels words, book *book, pages []page, index 
 		write(canvas, style.book, margin, line.y, line.text, ink)
 	}
 
-	footer(canvas, style, labels.home)
+	footer(canvas, style, labels.home, pressed)
 	pageText := fmt.Sprintf("%d/%d", index+1, len(pages))
 	write(canvas, style.ui, (width-measure(style.ui, pageText))/2, 1591, pageText, muted)
 	position := fmt.Sprintf(labels.chapterCount, current.chapter+1, len(book.chapters)) + fmt.Sprintf(" · %d%%", current.percent)
@@ -276,10 +288,43 @@ func paintPage(style *typography, labels words, book *book, pages []page, index 
 	return canvas
 }
 
-func footer(canvas *image.Gray, style *typography, label string) {
+type buttonState uint8
+
+const (
+	buttonReady buttonState = iota
+	buttonPressed
+	buttonDisabled
+)
+
+type buttonPalette struct {
+	foreground, background color.Gray
+}
+
+var lightButtons = buttonPalette{foreground: ink, background: white}
+
+func (p buttonPalette) paint(canvas *image.Gray, area image.Rectangle, state buttonState) color.Gray {
+	foreground := p.foreground
+	if state == buttonDisabled {
+		foreground = rule
+	}
+	rect(canvas, area, foreground)
+	if state == buttonPressed {
+		return p.background
+	}
+	rect(canvas, area.Inset(3), p.background)
+	return foreground
+}
+
+func footer(canvas *image.Gray, style *typography, label string, pressed bool) {
 	rect(canvas, image.Rect(margin, footerTop, right, footerTop+2), rule)
-	arrow(canvas, margin, 1564, true, muted, 3)
-	write(canvas, style.ui, margin+52, 1591, label, muted)
+	area := footerArea.Inset(8)
+	state := buttonReady
+	if pressed {
+		state = buttonPressed
+	}
+	shade := lightButtons.paint(canvas, area, state)
+	arrow(canvas, area.Min.X+18, 1564, true, shade, 3)
+	write(canvas, style.ui, area.Min.X+65, 1591, label, shade)
 }
 
 func arrow(canvas *image.Gray, x, y int, backward bool, shade color.Gray, size int) {

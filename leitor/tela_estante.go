@@ -25,6 +25,9 @@ const (
 	shelfAtStart
 	shelfAtEnd
 	shelfConfirmed
+	shelfPreviousPressed
+	shelfNextPressed
+	shelfExit
 )
 
 var (
@@ -50,7 +53,7 @@ func paintShelf(style *typography, labels words, shelf *shelf, notice string, ma
 		}
 		write(canvas, style.detail, margin, 281, notice, ink)
 		if manual {
-			footer(canvas, style, labels.exit)
+			footer(canvas, style, labels.exit, feedback == shelfExit)
 		}
 		return canvas
 	}
@@ -66,7 +69,7 @@ func paintShelf(style *typography, labels words, shelf *shelf, notice string, ma
 
 	paintShelfNavigation(canvas, style, labels, shelf, feedback)
 	if manual {
-		footer(canvas, style, labels.exit)
+		footer(canvas, style, labels.exit, feedback == shelfExit)
 	}
 	return canvas
 }
@@ -114,13 +117,15 @@ func paintShelfPanel(canvas *image.Gray, style *typography, labels words, book s
 		write(canvas, style.ui, x, progressY, total, muted)
 	}
 
-	rect(canvas, shelfRead, ink)
+	state := buttonReady
 	if opening {
-		rect(canvas, shelfRead.Inset(5), white)
-		write(canvas, style.action, x+31, 676, ellipsis(style.action, labels.shelfOpening, width-62), ink)
-	} else {
-		write(canvas, style.action, x+31, 676, ellipsis(style.action, label, width-130), white)
-		arrow(canvas, shelfRead.Max.X-77, 646, false, white, 4)
+		state = buttonPressed
+		label = labels.shelfOpening
+	}
+	shade := lightButtons.paint(canvas, shelfRead, state)
+	write(canvas, style.action, x+31, 676, ellipsis(style.action, label, width-130), shade)
+	if !opening {
+		arrow(canvas, shelfRead.Max.X-77, 646, false, shade, 4)
 	}
 	if notice != "" {
 		write(canvas, style.ui, x, 760, ellipsis(style.ui, notice, width), ink)
@@ -161,22 +166,19 @@ func paintShelfNavigation(canvas *image.Gray, style *typography, labels words, s
 		status, shade = labels.shelfSelected, ink
 	}
 	write(canvas, style.ui, (width-measure(style.ui, status))/2, 1458, status, shade)
-	paintShelfNavButton(canvas, style, shelfBack, labels.previousPage, true, shelf.selected > 0, feedback == shelfAtStart)
-	paintShelfNavButton(canvas, style, shelfNext, labels.nextPage, false, shelf.selected+1 < len(shelf.books), feedback == shelfAtEnd)
+	paintShelfNavButton(canvas, style, shelfBack, labels.previousPage, true, shelf.selected > 0, feedback == shelfAtStart || feedback == shelfPreviousPressed)
+	paintShelfNavButton(canvas, style, shelfNext, labels.nextPage, false, shelf.selected+1 < len(shelf.books), feedback == shelfAtEnd || feedback == shelfNextPressed)
 }
 
 func paintShelfNavButton(canvas *image.Gray, style *typography, area image.Rectangle, label string, backward, enabled, pressed bool) {
-	border, shade := rule, rule
-	if enabled {
-		border, shade = ink, ink
+	state := buttonReady
+	switch {
+	case pressed:
+		state = buttonPressed
+	case !enabled:
+		state = buttonDisabled
 	}
-	rect(canvas, area, border)
-	if pressed {
-		rect(canvas, area, ink)
-		shade = white
-	} else {
-		rect(canvas, area.Inset(2), white)
-	}
+	shade := lightButtons.paint(canvas, area, state)
 	textX, arrowX := area.Min.X+24, area.Max.X-54
 	if backward {
 		textX, arrowX = area.Min.X+71, area.Min.X+24
@@ -234,13 +236,13 @@ func (r *reader) touchShelf(ctx context.Context, point image.Point) error {
 	case point.In(shelfRead):
 		return r.openShelfBook(ctx, s.selected)
 	case point.In(shelfBack):
-		return r.moveShelf(ctx, -1)
+		return r.navigateShelf(ctx, -1)
 	case point.In(shelfNext):
-		return r.moveShelf(ctx, 1)
+		return r.navigateShelf(ctx, 1)
 	}
 	for index := first; index < min(first+shelfPageSize, len(s.books)); index++ {
 		if point.In(shelfSlot(index - first)) {
-			return r.moveShelf(ctx, index-s.selected)
+			return r.moveShelf(ctx, index-s.selected, shelfReady)
 		}
 	}
 	return nil

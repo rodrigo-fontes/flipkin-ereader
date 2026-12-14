@@ -114,22 +114,30 @@ func run() error {
 func (r *reader) show(ctx context.Context, flash bool) error {
 	var canvas *image.Gray
 	if r.reading {
-		canvas = paintPage(r.style, r.labels, r.book, r.pages, r.current)
+		canvas = paintPage(r.style, r.labels, r.book, r.pages, r.current, false)
 	} else if r.shelf != nil {
 		r.shelf.loadVisibleDetails(r.style)
 		return r.showShelf(ctx, shelfReady, flash)
 	} else {
-		var progress *page
-		if r.saved >= 0 {
-			progress = &r.pages[r.saved]
-		}
-		canvas = paintHome(r.style, r.labels, r.book, progress, r.notice, !r.automatic)
+		canvas = r.homeCanvas(homeReady)
 	}
 	return r.present(ctx, canvas, flash)
 }
 
+func (r *reader) homeCanvas(feedback homeFeedback) *image.Gray {
+	var progress *page
+	if r.saved >= 0 {
+		progress = &r.pages[r.saved]
+	}
+	return paintHome(r.style, r.labels, r.book, progress, r.notice, !r.automatic, feedback)
+}
+
 func (r *reader) showShelf(ctx context.Context, feedback shelfFeedback, flash bool) error {
-	return r.present(ctx, paintShelf(r.style, r.labels, r.shelf, r.notice, !r.automatic, feedback), flash)
+	return r.present(ctx, r.shelfCanvas(feedback), flash)
+}
+
+func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
+	return paintShelf(r.style, r.labels, r.shelf, r.notice, !r.automatic, feedback)
 }
 
 func (r *reader) present(ctx context.Context, canvas *image.Gray, flash bool) error {
@@ -202,10 +210,10 @@ func (r *reader) activate(ctx context.Context) error {
 func (r *reader) turn(ctx context.Context, delta int) error {
 	if !r.reading {
 		if r.shelf != nil {
-			return r.moveShelf(ctx, delta)
+			return r.navigateShelf(ctx, delta)
 		}
 		if delta > 0 {
-			return r.activate(ctx)
+			return r.openFromHome(ctx)
 		}
 		return nil
 	}
@@ -218,9 +226,37 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 }
 
 func (r *reader) home(ctx context.Context) error {
+	if r.reading {
+		canvas := paintPage(r.style, r.labels, r.book, r.pages, r.current, true)
+		if err := r.confirmButton(ctx, canvas); err != nil {
+			return err
+		}
+	}
 	r.reading = false
 	r.refreshShelf()
 	return r.show(ctx, true)
+}
+
+func (r *reader) confirmButton(ctx context.Context, canvas *image.Gray) error {
+	if err := r.panel.show(ctx, canvas, false); err != nil {
+		return err
+	}
+	// Leave the partial e-ink update visible before replacing the whole screen.
+	timer := time.NewTimer(220 * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (r *reader) openFromHome(ctx context.Context) error {
+	if err := r.confirmButton(ctx, r.homeCanvas(homeOpening)); err != nil {
+		return err
+	}
+	return r.activate(ctx)
 }
 
 func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err error) {
@@ -228,11 +264,14 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 	case r.reading && point.In(footerArea):
 		return false, r.home(ctx)
 	case !r.reading && !r.automatic && point.In(footerArea):
-		return true, nil
+		if r.shelf != nil {
+			return true, r.confirmButton(ctx, r.shelfCanvas(shelfExit))
+		}
+		return true, r.confirmButton(ctx, r.homeCanvas(homeExiting))
 	case !r.reading && r.shelf != nil:
 		return false, r.touchShelf(ctx, point)
 	case !r.reading && point.In(resumeArea):
-		return false, r.activate(ctx)
+		return false, r.openFromHome(ctx)
 	}
 	return false, nil
 }
@@ -248,6 +287,8 @@ func (r *reader) simulate(ctx context.Context) error {
 		case "open":
 			if r.shelf != nil && !r.reading {
 				err = r.openShelfBook(ctx, r.shelf.selected)
+			} else if !r.reading {
+				err = r.openFromHome(ctx)
 			} else {
 				err = r.activate(ctx)
 			}

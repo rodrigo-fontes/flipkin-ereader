@@ -230,7 +230,7 @@ func (r *reader) openShelfBook(ctx context.Context, index int) error {
 	}
 	r.shelf.selected = index
 	r.notice = ""
-	if err := r.showShelf(ctx, shelfOpening, false); err != nil {
+	if err := r.confirmButton(ctx, r.shelfCanvas(shelfOpening)); err != nil {
 		return err
 	}
 	if err := r.chooseBook(r.shelf.books[index].path); err != nil {
@@ -241,7 +241,15 @@ func (r *reader) openShelfBook(ctx context.Context, index int) error {
 	return r.activate(ctx)
 }
 
-func (r *reader) moveShelf(ctx context.Context, delta int) error {
+func (r *reader) navigateShelf(ctx context.Context, delta int) error {
+	feedback := shelfNextPressed
+	if delta < 0 {
+		feedback = shelfPreviousPressed
+	}
+	return r.moveShelf(ctx, delta, feedback)
+}
+
+func (r *reader) moveShelf(ctx context.Context, delta int, feedback shelfFeedback) error {
 	s := r.shelf
 	if len(s.books) == 0 {
 		return nil
@@ -259,11 +267,12 @@ func (r *reader) moveShelf(ctx context.Context, delta int) error {
 	s.selected = next
 	r.notice = ""
 	if next/shelfPageSize != previous/shelfPageSize && !s.books[next].coverLoaded {
-		if err := r.showShelf(ctx, shelfReady, false); err != nil {
+		if err := r.showShelf(ctx, feedback, false); err != nil {
 			return err
 		}
 	}
-	return r.show(ctx, false)
+	s.loadVisibleDetails(r.style)
+	return r.showShelf(ctx, feedback, false)
 }
 
 func (r *reader) refreshShelf() {

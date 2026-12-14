@@ -178,17 +178,59 @@ func TestBibliotecaConfirmaComandosSemAlterarPosicoes(t *testing.T) {
 	if err := r.turn(ctx, 1); err != nil {
 		t.Fatal(err)
 	}
-	if len(frames) != 3 || frames[2].next != ink || library.selected != 1 {
+	if len(frames) != 3 || frames[1].next != ink || frames[2].next != ink || library.selected != 1 {
 		t.Fatalf("toque e botão físico no fim: seleção %d, telas %v", library.selected, frames)
 	}
 	if _, err := r.touch(ctx, shelfRead.Min); err != nil {
 		t.Fatal(err)
 	}
-	if len(frames) != 5 || frames[3].action != white || frames[4].action != ink || r.notice != r.labels.bookFailed || r.reading {
+	if len(frames) != 5 || frames[3].action != ink || frames[4].action != white || r.notice != r.labels.bookFailed || r.reading {
 		t.Fatalf("abertura inválida: telas %v, mensagem %q", frames, r.notice)
 	}
 	files, err := os.ReadDir(dir)
 	if err != nil || len(files) != 0 {
 		t.Fatalf("comandos escreveram dados sem abrir um EPUB: %v, %v", files, err)
+	}
+}
+
+func TestBotaoBibliotecaConfirmaToqueAntesDaTrocaDeTela(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fills []color.Gray
+	inside := footerArea.Min.Add(image.Pt(14, 14))
+	panel := &testDisplay{inspect: func(canvas *image.Gray) {
+		fills = append(fills, canvas.GrayAt(inside.X, inside.Y))
+	}}
+	dir := t.TempDir()
+	r := reader{
+		book: &book{}, pages: []page{{}}, reading: true, automatic: true,
+		style: style, labels: translations["pt"], panel: panel, shelf: &shelf{dir: dir, data: dir},
+	}
+	r.labels.home = r.labels.library
+	ctx := context.Background()
+	if err := r.show(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if exit, err := r.touch(ctx, inside); err != nil || exit {
+		t.Fatalf("toque em Biblioteca: saída %t, erro %v", exit, err)
+	}
+	if len(fills) != 3 || fills[0] != white || fills[1] != ink || fills[2] != white ||
+		panel.renders[1] || !panel.renders[2] || r.reading {
+		t.Fatalf("transição para a Biblioteca: preenchimentos %v, refrescos %v, leitura %t", fills, panel.renders, r.reading)
+	}
+}
+
+func TestBotaoPressionadoUsaContrasteDaPaleta(t *testing.T) {
+	area := image.Rect(0, 0, 16, 16)
+	for _, palette := range []buttonPalette{lightButtons, {foreground: white, background: ink}} {
+		canvas := image.NewGray(area)
+		if text := palette.paint(canvas, area, buttonReady); text != palette.foreground || canvas.GrayAt(8, 8) != palette.background {
+			t.Fatalf("estado de repouso com paleta %+v", palette)
+		}
+		if text := palette.paint(canvas, area, buttonPressed); text != palette.background || canvas.GrayAt(8, 8) != palette.foreground {
+			t.Fatalf("estado pressionado com paleta %+v", palette)
+		}
 	}
 }
