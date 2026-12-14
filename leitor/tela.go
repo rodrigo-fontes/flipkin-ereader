@@ -440,6 +440,40 @@ func arrow(canvas *image.Gray, x, y int, backward bool, shade color.Gray, size i
 	}
 }
 
+const (
+	settingsGearPixel = 2
+	settingsGearSize  = 17 * settingsGearPixel
+)
+
+func paintSettingsGear(canvas *image.Gray, origin image.Point, shade color.Gray) {
+	for row, pattern := range [...]string{
+		".......###.......",
+		".......###.......",
+		"...##.#####.##...",
+		"..#############..",
+		"..#############..",
+		"...####...####...",
+		"..####.....####..",
+		"#####.......#####",
+		"#####.......#####",
+		"#####.......#####",
+		"..####.....####..",
+		"...####...####...",
+		"..#############..",
+		"..#############..",
+		"...##.#####.##...",
+		".......###.......",
+		".......###.......",
+	} {
+		for column, pixel := range pattern {
+			if pixel == '#' {
+				x, y := origin.X+column*settingsGearPixel, origin.Y+row*settingsGearPixel
+				rect(canvas, image.Rect(x, y, x+settingsGearPixel, y+settingsGearPixel), shade)
+			}
+		}
+	}
+}
+
 func clippedLines(face font.Face, text string, width int) []string {
 	lines := wrap(face, text, width)
 	rows := make([]string, 0, min(len(lines), 2))

@@ -50,8 +50,15 @@ func paintShelf(style *typography, labels words, shelf *shelf, notice string, ma
 	paintMark(canvas, style)
 	write(canvas, style.ui, shelfSettings.Min.X-35-measure(style.ui, labels.library), 138, labels.library, ink)
 	settingsShade := plainAction(canvas, shelfSettings, feedback == shelfSettingsPressed)
-	write(canvas, style.ui, right-52-measure(style.ui, labels.settingsTitle), 134, labels.settingsTitle, settingsShade)
-	arrow(canvas, right-32, 111, false, settingsShade, 3)
+	const settingsPadding = 10
+	const settingsIconGap = 14
+	labelWidth := shelfSettings.Dx() - 2*settingsPadding - settingsGearSize - settingsIconGap
+	settingsLabel := ellipsis(style.ui, labels.settingsTitle, labelWidth)
+	labelX := shelfSettings.Max.X - settingsPadding - measure(style.ui, settingsLabel)
+	gearX := labelX - settingsIconGap - settingsGearSize
+	gearY := shelfSettings.Min.Y + (shelfSettings.Dy()-settingsGearSize)/2
+	paintSettingsGear(canvas, image.Pt(gearX, gearY), settingsShade)
+	write(canvas, style.ui, labelX, 134, settingsLabel, settingsShade)
 	rect(canvas, image.Rect(margin, 177, right, 180), rule)
 
 	if len(shelf.books) == 0 {
