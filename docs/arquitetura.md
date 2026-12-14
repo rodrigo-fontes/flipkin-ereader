@@ -98,6 +98,8 @@ Na abertura antecipada, se o Wing controla a tela e encontra o marcador da barra
 
 O diagnóstico registra a orientação, o framebuffer, o nível da luz frontal e os eventos de botão nos primeiros oito segundos do retorno antecipado por USB. Em uma rodada, a luz ficou em 0 nas três amostras. Em outra, com a iluminação em modo automático, Rodrigo viu a luz acender após retirar o cabo e o log registrou 309 nas três amostras, até 3,7 segundos após a volta do volume. Aos 6,8 segundos, o botão 109 foi registrado como avanço em orientação D, e Rodrigo confirmou que a página virou no sentido esperado. A inversão transitória relatada anteriormente segue sem reprodução.
 
+Na primeira execução da versão publicada `96c52a7`, o Wing abriu na página 7 de 395 com o aplicativo nativo do Kindle ainda parado. Após Rodrigo abrir a Biblioteca e esperar, uma barra de progresso apareceu sobre a interface, antes de conectar o cabo. Ao conectar, apareceu a tela USB do Wing e a barra sumiu. Após ejetar e retirar o cabo, a Biblioteca voltou sem a sobreposição. O log registrou o retorno à estante e confirmou que o BootActions ainda estava ativo na consulta imediatamente posterior ao limite do LIPC. A origem da sobreposição anterior à conexão segue em investigação.
+
 Os demais ajustes, pet, pareamento, sincronização e testes de queda de energia ficam para etapas posteriores.
 
 ## Referência do plugin KOReader
