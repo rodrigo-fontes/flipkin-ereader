@@ -194,13 +194,15 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 		panel.orientation, origin, panel.nativeOrientation, panel.nativeRotation)
 
 	var markerCheck <-chan time.Time
+	var ticker *time.Ticker
 	if marker != "" {
-		ticker := time.NewTicker(500 * time.Millisecond)
+		ticker = time.NewTicker(500 * time.Millisecond)
 		defer ticker.Stop()
 		markerCheck = ticker.C
 	}
-	var wake <-chan time.Time
+	var wake, usbRefresh <-chan time.Time
 	var asleep, usb, returningFromUSB bool
+	var usbAttempts int
 	for {
 		select {
 		case <-ctx.Done():
@@ -209,7 +211,9 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 			available, enabled := automaticMarkerStatus(marker)
 			switch {
 			case !available && !usb:
-				usb, returningFromUSB, wake = true, true, nil
+				usb, returningFromUSB, wake, usbRefresh = true, true, nil, nil
+				usbAttempts = 0
+				ticker.Reset(100 * time.Millisecond)
 				log.Print("partição de livros indisponível: cedendo a tela ao firmware")
 				if err := stock.release(); err != nil {
 					return err
@@ -219,8 +223,9 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 				return nil
 			case available && usb:
 				usb = false
+				ticker.Reset(500 * time.Millisecond)
 				if !asleep {
-					wake = time.After(time.Second)
+					wake = time.After(0)
 				}
 			}
 		case event, open := <-power:
@@ -229,7 +234,7 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 			}
 			switch event {
 			case "goingToScreenSaver":
-				asleep, wake = true, nil
+				asleep, wake, usbRefresh = true, nil, nil
 				if err := stock.release(); err != nil {
 					return err
 				}
@@ -249,6 +254,15 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 			wake = nil
 			_, _ = readOrientation()
 			if err := takeDisplay(); err != nil {
+				if returningFromUSB && usbAttempts < 4 {
+					usbAttempts++
+					log.Printf("aguardando a tela após o USB: %v", err)
+					if releaseErr := stock.release(); releaseErr != nil {
+						return releaseErr
+					}
+					wake = time.After(250 * time.Millisecond)
+					continue
+				}
 				return err
 			}
 			if err := app.show(ctx, true); err != nil {
@@ -257,9 +271,17 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 			if returningFromUSB {
 				app.recordProof("retorno do USB (%s): %s", panel.orientation, app.screenPosition())
 				returningFromUSB = false
+				// Uma atualização nativa já enfileirada pode terminar depois da tomada da tela.
+				usbRefresh = time.After(350 * time.Millisecond)
 			} else {
 				app.recordProof("retorno do descanso (%s): %s", panel.orientation, app.screenPosition())
 			}
+		case <-usbRefresh:
+			usbRefresh = nil
+			if err := app.show(ctx, true); err != nil {
+				return err
+			}
+			app.recordProof("refresco após USB (%s): %s", panel.orientation, app.screenPosition())
 		case event := <-out:
 			if event.err != nil {
 				return event.err

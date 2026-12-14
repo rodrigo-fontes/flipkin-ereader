@@ -39,8 +39,8 @@ A prova usa o firmware 5.16.2.1.1 e o EPUB sem DRM **O mapa das marés**, gerado
 | Navegação pelos botões físicos | Os logs confirmam a mudança de capítulo nos dois sentidos, entre 2/4 e 3/4, com os botões à esquerda e à direita. |
 | Retomada local | A âncora foi preservada após voltar à estante, acordar do descanso e reiniciar. |
 | Rotação | A página respondeu à rotação. O livro já abriu na posição física medida após girar durante a inicialização. |
-| Telas de boot | A logo horizontal foi aprovada com os botões à esquerda. Com os botões à direita, o reinício e o quadro intermediário ainda apareceram invertidos em um teste. |
-| Ejeção do USB | O Wing voltou sozinho à página. Ainda falta eliminar a aparição breve da interface nativa e o resíduo da barra de busca. |
+| Telas de boot | A logo horizontal foi aprovada com os botões à esquerda. No novo teste com os botões à direita, as telas de boot apareceram na orientação correta. |
+| Ejeção do USB | O Wing voltou sozinho à página salva, sem mostrar a interface do Kindle nem deixar resíduo da barra de busca. O log registrou a retomada e o segundo refresco de tela. O arquivo de posição ficou idêntico ao anterior ao teste. |
 
 Estante com vários livros, ajustes, pet, pareamento, sincronização e testes de queda de energia ficam para etapas posteriores.
 

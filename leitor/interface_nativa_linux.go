@@ -33,7 +33,7 @@ func (d *nativeDisplay) acquire(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if strings.Contains(string(status), "State:\tT") || strings.Contains(string(status), "State:\tt") {
+	if managerStopped(status) {
 		return fmt.Errorf("gerenciador de janelas já pausado")
 	}
 
@@ -54,7 +54,29 @@ func (d *nativeDisplay) acquire(ctx context.Context) error {
 	if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil {
 		return fmt.Errorf("pausar gerenciador de janelas: %w", err)
 	}
-	return nil
+	// O sinal é assíncrono. Aguarda a pausa antes de desenhar no framebuffer.
+	wait, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		status, err := os.ReadFile(filepath.Join(process, "status"))
+		if err != nil {
+			return fmt.Errorf("confirmar pausa do gerenciador de janelas: %w", err)
+		}
+		if managerStopped(status) {
+			return nil
+		}
+		select {
+		case <-wait.Done():
+			return fmt.Errorf("confirmar pausa do gerenciador de janelas: %w", wait.Err())
+		case <-tick.C:
+		}
+	}
+}
+
+func managerStopped(status []byte) bool {
+	return strings.Contains(string(status), "\nState:\tT") || strings.Contains(string(status), "\nState:\tt")
 }
 
 func (d *nativeDisplay) release() error {
