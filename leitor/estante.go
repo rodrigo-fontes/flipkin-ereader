@@ -28,7 +28,8 @@ type shelfBook struct {
 	path, title, author, coverPath, key string
 	info                                fs.FileInfo
 	cover, panelCover, slotCover        *image.Gray
-	pages, savedPage, percent           int
+	pages, savedPage                    int
+	progress                            readingProgress
 	counted, coverLoaded                bool
 }
 
@@ -69,16 +70,7 @@ func (s *shelf) refresh() error {
 				if title := epubTitle(opf); title != "" {
 					book.title = title
 				}
-				for _, creator := range opf.Creators {
-					creator = strings.Join(strings.Fields(creator), " ")
-					if creator == "" {
-						continue
-					}
-					if book.author != "" {
-						book.author += ", "
-					}
-					book.author += creator
-				}
+				book.author = epubAuthor(opf)
 				book.coverPath = epubCoverPath(packagePath, opf)
 			}
 		}
@@ -145,6 +137,11 @@ func (r *reader) chooseBook(path string) error {
 	if err != nil {
 		return err
 	}
+	r.loadBook(path, volume)
+	return nil
+}
+
+func (r *reader) loadBook(path string, volume *book) {
 	r.bookPath, r.book = path, volume
 	r.pages = paginate(volume, r.style)
 	r.position = filepath.Join(r.data, volume.key+".json")
@@ -158,7 +155,6 @@ func (r *reader) chooseBook(path string) error {
 		log.Printf("retomada: %v", err)
 		r.notice = r.labels.resumeFailed
 	}
-	return nil
 }
 
 func (r *reader) restoreLibrary() {
@@ -183,27 +179,49 @@ func (r *reader) restoreLibrary() {
 		r.notice = r.labels.resumeFailed
 		return
 	}
-	index := slices.IndexFunc(s.books, func(book shelfBook) bool { return book.path == target })
-	if index < 0 {
-		if s.last.Path != "" {
+	index, volume := s.resumeBook(target, s.last.Key)
+	if volume == nil {
+		if s.last.Path != "" || index >= 0 {
 			r.notice = r.labels.resumeFailed
 		}
 		return
 	}
-	if err := r.chooseBook(target); err != nil {
-		log.Printf("retomada: %v", err)
-		r.notice = r.labels.resumeFailed
+	r.loadBook(s.books[index].path, volume)
+	if r.saved < 0 {
 		return
 	}
-	if s.last.Key != "" && r.book.key != s.last.Key {
-		r.notice = r.labels.resumeFailed
-		return
+	s.selected = index
+	r.current, r.reading = r.saved, true
+	r.updateShelfProgress()
+	if s.last.Key != "" && r.bookPath != target {
+		if err := r.rememberBook(); err != nil {
+			log.Printf("retomada: %v", err)
+		}
 	}
-	if r.saved >= 0 {
-		s.selected = index
-		r.current, r.reading = r.saved, true
-		r.updateShelfProgress()
+}
+
+func (s *shelf) resumeBook(target, key string) (int, *book) {
+	index := slices.IndexFunc(s.books, func(book shelfBook) bool { return book.path == target })
+	if index >= 0 {
+		volume, err := openBook(target)
+		if err != nil {
+			log.Printf("retomada: %v", err)
+		} else if key == "" || volume.key == key {
+			return index, volume
+		}
 	}
+	if key != "" {
+		// Só procure pela chave do conteúdo quando o caminho original falhar.
+		for candidate, entry := range s.books {
+			if candidate == index {
+				continue
+			}
+			if volume, err := openBook(entry.path); err == nil && volume.key == key {
+				return candidate, volume
+			}
+		}
+	}
+	return index, nil
 }
 
 func (r *reader) rememberBook() error {
@@ -286,13 +304,55 @@ func (r *reader) moveShelf(ctx context.Context, delta int, feedback shelfFeedbac
 	return r.showShelf(ctx, feedback, false)
 }
 
-func (r *reader) refreshShelf() {
-	if r.shelf == nil || r.reading {
-		return
+func (r *reader) refreshShelf() bool {
+	if r.shelf == nil {
+		return false
 	}
 	if err := r.shelf.refresh(); err != nil {
 		log.Printf("estante: %v", err)
 		r.notice = r.labels.shelfFailed
+		return false
+	}
+	return true
+}
+
+func (r *reader) refreshAfterUSB() {
+	s := r.shelf
+	var selected shelfBook
+	if !r.reading && s != nil && s.selected < len(s.books) {
+		selected = s.books[s.selected]
+	}
+	if !r.refreshShelf() {
+		return
+	}
+	if !r.reading {
+		if selected.key != "" && len(s.books) > 0 && s.books[s.selected].key != selected.key {
+			if index, volume := s.resumeBook(selected.path, selected.key); volume != nil {
+				s.selected = index
+			}
+		}
+		return
+	}
+	index, volume := s.resumeBook(r.bookPath, r.book.key)
+	if volume == nil {
+		if err := r.saveReading(); err != nil {
+			log.Printf("salvar posição após USB: %v", err)
+			return
+		}
+		r.reading, r.notice = false, r.labels.resumeFailed
+		return
+	}
+	// A chave confirma o conteúdo. Mantenha a página já aberta em memória.
+	s.selected, r.bookPath = index, s.books[index].path
+	r.updateShelfProgress()
+	if err := r.saveReading(); err != nil {
+		log.Printf("salvar posição após USB: %v", err)
+		return
+	}
+	if r.saved >= 0 {
+		if err := r.rememberBook(); err != nil {
+			log.Printf("retomada após USB: %v", err)
+		}
 	}
 }
 
@@ -305,7 +365,7 @@ func (r *reader) updateShelfProgress() {
 		book.counted, book.pages, book.savedPage = true, len(r.pages), r.saved
 		book.key = r.book.key
 		if r.saved >= 0 {
-			book.percent = r.pages[r.saved].percent
+			book.progress = r.pages[r.saved].progress
 		}
 	}
 }
@@ -348,7 +408,7 @@ func (s *shelf) loadSelectedProgress(book *shelfBook, style *typography) {
 	if anchor, err := loadAnchor(filepath.Join(s.data, volume.key+".json")); err == nil {
 		book.savedPage = findPage(pages, volume.chapters, anchor)
 		if book.savedPage >= 0 {
-			book.percent = pages[book.savedPage].percent
+			book.progress = pages[book.savedPage].progress
 		}
 	}
 }

@@ -840,7 +840,7 @@ Testes de contrato mínimos:
 6. **Teto da fila local** (5000 registros ou 4 MB) e política de aviso.
 7. **Botão "Sincronizar" e o intervalo de 15 minutos:** `regras-de-sincronizacao.md` diz "qualquer que seja a origem" e também que o botão "envia na hora". Esta especificação libera o botão. Decisão do Rodrigo.
 8. **Horário de reinício da cota** (proposta: 00:00 de Brasília) e **valor da cota** (2 MB e 1000 registros, ainda não consultado com o `comercial`).
-9. **Nomes finais de endpoint e de campo:** do FlipKin (Issues dos pedidos PED-01 a PED-14, ainda não abertas).
+9. **Nomes finais de endpoint e de campo:** do FlipKin. As issues dos PED-01 a PED-15 estão vinculadas no [mapa de pedidos](pedidos-ao-flipkin.md#resumo).
 10. **Limite de tamanho do PNG** (400 KB, proposta) e formato de `especie` e `fase` na resposta de `/pet`: alinhar com o PED-10 e a arte em `assets/tela-descanso/pets/`.
 11. **Parecer 7 do advogado** pendente: não distribuir o plugin antes.
 12. **Multi-aparelho (R2 em diante):** o protocolo já traz `aparelho_id` em tudo; mudança prevista é só a lista de aparelhos e a regra de conflito entre aparelhos (as regras de criar, editar, apagar já valem).

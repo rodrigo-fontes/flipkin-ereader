@@ -34,13 +34,19 @@ func (p *oasisPanel) show(parent context.Context, canvas *image.Gray, full bool)
 	defer cancel()
 
 	if needsRotation(p.orientation, p.nativeOrientation, p.nativeRotation, framebufferRotation()) {
-		if p.rotated == nil || p.rotated.Bounds() != canvas.Bounds() {
-			p.rotated = image.NewGray(canvas.Bounds())
+		bounds := canvas.Bounds()
+		rotatedBounds := image.Rect(width-bounds.Max.X, height-bounds.Max.Y, width-bounds.Min.X, height-bounds.Min.Y)
+		rotated := p.rotated
+		if rotated == nil || rotated.Bounds() != rotatedBounds {
+			rotated = image.NewGray(rotatedBounds)
+		}
+		if bounds.Size() == image.Pt(width, height) {
+			p.rotated = rotated
 		}
 		for i, pixel := range canvas.Pix {
-			p.rotated.Pix[len(p.rotated.Pix)-1-i] = pixel
+			rotated.Pix[len(rotated.Pix)-1-i] = pixel
 		}
-		canvas = p.rotated
+		canvas = rotated
 	}
 	frame := filepath.Join(p.dir, "quadro.png")
 	// eips opens this temporary frame only after the writer has closed it.
@@ -53,6 +59,9 @@ func (p *oasisPanel) show(parent context.Context, canvas *image.Gray, full bool)
 		return err
 	}
 	args := []string{"-g", frame}
+	if origin := canvas.Bounds().Min; origin != (image.Point{}) {
+		args = append(args, "-x", strconv.Itoa(origin.X), "-y", strconv.Itoa(origin.Y))
+	}
 	if full {
 		args = append([]string{"-f"}, args...)
 	}
@@ -119,6 +128,16 @@ func savePortrait(filename, orientation string) error {
 	})
 }
 
+func wingSleepScreenAllowed(parent context.Context) bool {
+	if _, err := os.Stat("/var/local/system/userpasswdenabled"); !errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
+	defer cancel()
+	modules, err := exec.CommandContext(ctx, "lipc-get-prop", "com.lab126.blanket", "load").Output()
+	return err == nil && len(strings.TrimSpace(string(modules))) > 0 && !strings.Contains(string(modules), "ad_screensaver")
+}
+
 func runOasis(ctx context.Context, app *reader, lease, marker, orientationState string) error {
 	if lease == "" {
 		return fmt.Errorf("diretório de controle de tela ausente")
@@ -171,6 +190,7 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 		return err
 	}
 	stock := nativeDisplay{lease: lease}
+	useWingSleepScreen := wingSleepScreenAllowed(ctx)
 	defer func() {
 		if err := stock.release(); err != nil {
 			log.Printf("restaurar interface nativa: %v", err)
@@ -225,6 +245,7 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 	}
 	app.recordProof("orientação inicial: %s (%s), nativa=%s, framebuffer=%d",
 		panel.orientation, origin, panel.nativeOrientation, panel.nativeRotation)
+	app.recordProof("tela própria de descanso habilitada: %t", useWingSleepScreen)
 
 	var markerCheck <-chan time.Time
 	var ticker *time.Ticker
@@ -233,9 +254,13 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 		defer ticker.Stop()
 		markerCheck = ticker.C
 	}
-	var wake, usbRefresh <-chan time.Time
-	var asleep, usb, returningFromUSB bool
-	var usbAttempts int
+	var wake, transitionRefresh <-chan time.Time
+	var asleep, usb, returningFromUSB, wingSleepScreenShown bool
+	var takeoverAttempts int
+	var transitionStart time.Time
+	var firstFrameElapsed time.Duration
+	var transitionSource string
+	var libraryPress time.Time
 	for {
 		select {
 		case <-ctx.Done():
@@ -244,8 +269,9 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 			available, enabled := automaticMarkerStatus(marker)
 			switch {
 			case !available && !usb:
-				usb, returningFromUSB, wake, usbRefresh = true, true, nil, nil
-				usbAttempts = 0
+				usb, returningFromUSB, wake, transitionRefresh = true, true, nil, nil
+				wingSleepScreenShown = false
+				libraryPress = time.Time{}
 				ticker.Reset(100 * time.Millisecond)
 				log.Print("partição de livros indisponível: cedendo a tela ao firmware")
 				if err := stock.release(); err != nil {
@@ -258,6 +284,7 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 				usb = false
 				ticker.Reset(500 * time.Millisecond)
 				if !asleep {
+					transitionStart, takeoverAttempts = time.Now(), 0
 					wake = time.After(0)
 				}
 			}
@@ -267,7 +294,25 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 			}
 			switch event {
 			case "goingToScreenSaver":
-				asleep, wake, usbRefresh = true, nil, nil
+				if asleep {
+					continue
+				}
+				asleep, wake, transitionRefresh = true, nil, nil
+				libraryPress = time.Time{}
+				if app.readingPending && !usb {
+					if available, _ := automaticMarkerStatus(marker); marker == "" || available {
+						app.flushReading()
+					}
+				}
+				if useWingSleepScreen && !usb && stock.stillOwnsScreen() {
+					if err := panel.show(ctx, app.sleepCanvas(), true); err == nil {
+						wingSleepScreenShown = true
+						app.recordProof("tela de descanso do Wing exibida: %s", app.screenPosition())
+						continue
+					} else {
+						log.Printf("tela de descanso do Wing: %v", err)
+					}
+				}
 				if err := stock.release(); err != nil {
 					return err
 				}
@@ -275,54 +320,66 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 				if asleep {
 					asleep = false
 					if !usb {
-						delay := 2 * time.Second
-						if event == "exitingScreenSaver" {
-							delay = 350 * time.Millisecond
-						}
-						wake = time.After(delay)
+						transitionStart, takeoverAttempts = time.Now(), 0
+						wake = time.After(0)
 					}
 				}
 			}
 		case <-wake:
 			wake = nil
-			_, _ = readOrientation()
-			if err := takeDisplay(); err != nil {
-				if returningFromUSB && usbAttempts < 4 {
-					usbAttempts++
-					log.Printf("aguardando a tela após o USB: %v", err)
+			transitionSource = "descanso"
+			if returningFromUSB {
+				transitionSource = "USB"
+			}
+			var displayErr error
+			if wingSleepScreenShown && stock.stillOwnsScreen() {
+				if orientation := physicalPortrait(devices); orientation != "" && orientation != panel.orientation {
+					panel.orientation = orientation
+					if err := savePortrait(orientationState, orientation); err != nil {
+						log.Printf("salvar orientação do leitor: %v", err)
+					}
+				}
+			} else {
+				_, _ = readOrientation()
+				displayErr = takeDisplay()
+			}
+			wingSleepScreenShown = false
+			if displayErr != nil {
+				if takeoverAttempts < 4 {
+					takeoverAttempts++
+					log.Printf("aguardando a tela após %s: %v", transitionSource, displayErr)
 					if releaseErr := stock.release(); releaseErr != nil {
 						return releaseErr
 					}
 					wake = time.After(250 * time.Millisecond)
 					continue
 				}
-				return err
-			}
-			if returningFromUSB {
-				app.refreshShelf()
+				return displayErr
 			}
 			if err := app.show(ctx, true); err != nil {
 				return err
 			}
+			firstFrameElapsed = time.Since(transitionStart)
+			// Um refresco nativo já enfileirado pode terminar depois da tomada da tela.
+			transitionRefresh = time.After(350 * time.Millisecond)
 			if returningFromUSB {
-				app.recordProof("retorno do USB (%s): %s", panel.orientation, app.screenPosition())
+				// A leitura do volume pode esperar até o Wing estar visível.
+				app.refreshAfterUSB()
 				returningFromUSB = false
-				// Uma atualização nativa já enfileirada pode terminar depois da tomada da tela.
-				usbRefresh = time.After(350 * time.Millisecond)
-			} else {
-				app.recordProof("retorno do descanso (%s): %s", panel.orientation, app.screenPosition())
 			}
-		case <-usbRefresh:
-			usbRefresh = nil
+		case <-transitionRefresh:
+			transitionRefresh = nil
 			if err := app.show(ctx, true); err != nil {
 				return err
 			}
-			app.recordProof("refresco após USB (%s): %s", panel.orientation, app.screenPosition())
+			app.recordProof("retorno após %s (%s, primeiro quadro em %d ms, segundo em %d ms): %s",
+				transitionSource, panel.orientation, firstFrameElapsed.Milliseconds(), time.Since(transitionStart).Milliseconds(), app.screenPosition())
 		case event := <-out:
 			if event.err != nil {
 				return event.err
 			}
 			if event.orientation != "" && event.orientation != panel.orientation {
+				libraryPress = time.Time{}
 				panel.orientation = event.orientation
 				if err := savePortrait(orientationState, panel.orientation); err != nil {
 					log.Printf("salvar orientação do leitor: %v", err)
@@ -339,8 +396,17 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 			if asleep || usb || wake != nil {
 				continue
 			}
+			if event.touchLost && !libraryPress.IsZero() {
+				libraryPress = time.Time{}
+				if err := app.show(ctx, false); err != nil {
+					return err
+				}
+			}
 			switch event.key {
 			case keyForward, keyBack:
+				if !libraryPress.IsZero() {
+					continue
+				}
 				started := time.Now()
 				direction := pageDirection(event.key, panel.orientation)
 				wasReading, previous := app.reading, app.current
@@ -356,6 +422,37 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 			if event.tap != nil {
 				started := time.Now()
 				point := logicalTouch(*event.tap, *event.rawTouch, panel.orientation)
+				isLibrary := app.reading && app.settings == settingsClosed && point.In(footerArea)
+				if event.touchDown {
+					if isLibrary {
+						if err := panel.show(ctx, footerButtonFrame(app.style, app.labels.home, true), false); err != nil {
+							log.Printf("confirmação parcial da Biblioteca: %v", err)
+						} else {
+							app.refreshes++
+							libraryPress = time.Now().Add(buttonFeedbackDuration)
+							log.Printf("confirmação da Biblioteca no toque: %d ms", time.Since(started).Milliseconds())
+						}
+					}
+					continue
+				}
+				if !libraryPress.IsZero() {
+					deadline := libraryPress
+					libraryPress = time.Time{}
+					if isLibrary {
+						if err := app.openHome(ctx, deadline); err != nil {
+							return err
+						}
+						log.Printf("abertura da Biblioteca após soltar: %d ms", time.Since(started).Milliseconds())
+						continue
+					}
+					if err := panel.show(ctx, footerButtonFrame(app.style, app.labels.home, false), false); err != nil {
+						if err := app.show(ctx, false); err != nil {
+							return err
+						}
+					} else {
+						app.refreshes++
+					}
+				}
 				log.Printf("toque: %d,%d", point.X, point.Y)
 				exit, err := app.touch(ctx, point)
 				log.Printf("tempo de resposta ao toque: %d ms", time.Since(started).Milliseconds())

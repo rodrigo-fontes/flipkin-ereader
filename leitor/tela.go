@@ -49,6 +49,7 @@ type words struct {
 	pageTotal, onePage, pagesUnavailable                  string
 	shelfPosition, shelfRead, shelfLocalPages, shelfRoute string
 	shelfOpening, shelfFirst, shelfLast, shelfSelected    string
+	sleepReading, sleepPosition                           string
 	settingsWords
 }
 
@@ -58,9 +59,9 @@ type settingsWords struct {
 }
 
 var translations = map[string]words{
-	"pt": {"Continuar leitura", "Começar leitura", "Progresso local", "Retomar leitura", "Ler do início", "Sair do leitor", "Início", "Capítulo %d", "Capítulo %d de %d", "Nenhuma posição salva", "Posição anterior indisponível. Leia do início.", "Não foi possível salvar a posição.", "Biblioteca", "Nenhum livro no aparelho", "Não foi possível abrir a biblioteca.", "Não foi possível abrir este EPUB.", "Anterior", "Próximo", "%d páginas", "1 página", "Páginas indisponíveis", "Página %d de %d no Wing", "Ler livro", "%s no Wing", "No roteiro: %s", "Abrindo livro…", "Primeiro livro", "Último livro", "Selecionado", settingsWords{"Configurações", "Reiniciar aparelho", "Reiniciar agora?", "Confirmar reinício", "Cancelar", "Reiniciando…", "Não foi possível reiniciar. Tente de novo.", "Reinício disponível no aparelho."}},
-	"en": {"Continue reading", "Start reading", "Local progress", "Resume reading", "Read from the beginning", "Exit reader", "Home", "Chapter %d", "Chapter %d of %d", "No saved position", "Previous position unavailable. Start from the beginning.", "Could not save your position.", "Library", "No books on this device", "Could not open the library.", "Could not open this EPUB.", "Previous", "Next", "%d pages", "1 page", "Page count unavailable", "Page %d of %d on Wing", "Read book", "%s on Wing", "Reading plan: %s", "Opening book…", "First book", "Last book", "Selected", settingsWords{"Settings", "Restart device", "Restart now?", "Confirm restart", "Cancel", "Restarting…", "Could not restart. Try again.", "Restart is available on the device."}},
-	"es": {"Continuar la lectura", "Empezar a leer", "Progreso local", "Retomar la lectura", "Leer desde el principio", "Salir del lector", "Inicio", "Capítulo %d", "Capítulo %d de %d", "Sin posición guardada", "Posición anterior no disponible. Empieza desde el principio.", "No se pudo guardar la posición.", "Biblioteca", "No hay libros en el dispositivo", "No se pudo abrir la biblioteca.", "No se pudo abrir este EPUB.", "Anterior", "Siguiente", "%d páginas", "1 página", "Páginas no disponibles", "Página %d de %d en Wing", "Leer libro", "%s en Wing", "En el plan de lectura: %s", "Abriendo libro…", "Primer libro", "Último libro", "Seleccionado", settingsWords{"Configuración", "Reiniciar dispositivo", "¿Reiniciar ahora?", "Confirmar reinicio", "Cancelar", "Reiniciando…", "No se pudo reiniciar. Inténtalo de nuevo.", "El reinicio está disponible en el dispositivo."}},
+	"pt": {"Continuar leitura", "Começar leitura", "Progresso local", "Retomar leitura", "Ler do início", "Sair do leitor", "Início", "Capítulo %d", "Capítulo %d de %d", "Nenhuma posição salva", "Posição anterior indisponível. Leia do início.", "Não foi possível salvar a posição.", "Biblioteca", "Nenhum livro no aparelho", "Não foi possível abrir a biblioteca.", "Não foi possível abrir este EPUB.", "Anterior", "Próximo", "%d páginas", "1 página", "Páginas indisponíveis", "Página %d de %d no Wing", "Ler livro", "%s no Wing", "No roteiro: %s", "Abrindo livro…", "Primeiro livro", "Último livro", "Selecionado", "Leitura atual", "Página %d de %d", settingsWords{"Configurações", "Reiniciar aparelho", "Reiniciar agora?", "Confirmar reinício", "Cancelar", "Reiniciando…", "Não foi possível reiniciar. Tente de novo.", "Reinício disponível no aparelho."}},
+	"en": {"Continue reading", "Start reading", "Local progress", "Resume reading", "Read from the beginning", "Exit reader", "Home", "Chapter %d", "Chapter %d of %d", "No saved position", "Previous position unavailable. Start from the beginning.", "Could not save your position.", "Library", "No books on this device", "Could not open the library.", "Could not open this EPUB.", "Previous", "Next", "%d pages", "1 page", "Page count unavailable", "Page %d of %d on Wing", "Read book", "%s on Wing", "Reading plan: %s", "Opening book…", "First book", "Last book", "Selected", "Current reading", "Page %d of %d", settingsWords{"Settings", "Restart device", "Restart now?", "Confirm restart", "Cancel", "Restarting…", "Could not restart. Try again.", "Restart is available on the device."}},
+	"es": {"Continuar la lectura", "Empezar a leer", "Progreso local", "Retomar la lectura", "Leer desde el principio", "Salir del lector", "Inicio", "Capítulo %d", "Capítulo %d de %d", "Sin posición guardada", "Posición anterior no disponible. Empieza desde el principio.", "No se pudo guardar la posición.", "Biblioteca", "No hay libros en el dispositivo", "No se pudo abrir la biblioteca.", "No se pudo abrir este EPUB.", "Anterior", "Siguiente", "%d páginas", "1 página", "Páginas no disponibles", "Página %d de %d en Wing", "Leer libro", "%s en Wing", "En el plan de lectura: %s", "Abriendo libro…", "Primer libro", "Último libro", "Seleccionado", "Lectura actual", "Página %d de %d", settingsWords{"Configuración", "Reiniciar dispositivo", "¿Reiniciar ahora?", "Confirmar reinicio", "Cancelar", "Reiniciando…", "No se pudo reiniciar. Inténtalo de nuevo.", "El reinicio está disponible en el dispositivo."}},
 }
 
 type typography struct {
@@ -114,10 +115,11 @@ type line struct {
 }
 
 type page struct {
-	chapter, percent int
-	start            anchor
-	lines            []line
-	heading          bool
+	chapter  int
+	progress readingProgress
+	start    anchor
+	lines    []line
+	heading  bool
 }
 
 func wrap(face font.Face, text string, limit int) []line {
@@ -173,7 +175,7 @@ func paginate(book *book, style *typography) []page {
 				next.at.Chapter, next.at.Paragraph, next.y = chapter.href, p, y
 				if len(current.lines) == 0 {
 					current.start = next.at
-					current.percent = (offset + next.at.Byte) * 100 / book.length
+					current.progress = progressAt(offset+next.at.Byte, book.length)
 				}
 				current.lines = append(current.lines, next)
 				y += lineHeight
@@ -193,8 +195,7 @@ func findPage(pages []page, chapters []chapter, position anchor) int {
 		if section.href != position.Chapter {
 			continue
 		}
-		if position.Paragraph >= len(section.paragraphs) || position.Byte >= len(section.paragraphs[position.Paragraph]) ||
-			!utf8.RuneStart(section.paragraphs[position.Paragraph][position.Byte]) {
+		if !section.containsAnchor(position) {
 			return -1
 		}
 		if index+1 == len(pages) || pages[index+1].chapter != entry.chapter {
@@ -210,12 +211,49 @@ func findPage(pages []page, chapters []chapter, position anchor) int {
 
 func paintMark(canvas *image.Gray, style *typography) {
 	const markWidth = 448
-	markBounds := style.mark.Bounds()
-	markHeight := markWidth * markBounds.Dy() / markBounds.Dx()
-	markTop := 124 - markHeight/2
-	resize.CatmullRom.Scale(canvas, image.Rect(margin, markTop, margin+markWidth, markTop+markHeight),
-		style.mark, markBounds, draw.Over, nil)
+	paintMarkAt(canvas, style, image.Pt(margin+markWidth/2, 124), markWidth)
+}
 
+func (r *reader) sleepCanvas() *image.Gray {
+	const markWidth = 838
+	canvas := blank()
+	if !r.reading {
+		paintMarkAt(canvas, r.style, image.Pt(width/2, height/2), markWidth)
+		return canvas
+	}
+
+	style := r.style
+	paintMarkAt(canvas, style, image.Pt(width/2, 320), markWidth)
+	label := r.labels.sleepReading
+	write(canvas, style.label, (width-measure(style.label, label))/2, 713, label, muted)
+	title := clippedLines(style.chapter, r.book.title, right-margin)
+	for i, row := range title {
+		write(canvas, style.chapter, (width-measure(style.chapter, row))/2, 830+i*92, row, ink)
+	}
+	author := ellipsis(style.detail, r.book.author, right-margin)
+	write(canvas, style.detail, (width-measure(style.detail, author))/2, 812+len(title)*92, author, muted)
+
+	const trackWidth = 838
+	track := image.Rect((width-trackWidth)/2, 1162, (width+trackWidth)/2, 1171)
+	percent := r.pages[r.current].progress.percent()
+	percentLabel := fmt.Sprintf("%d%%", percent)
+	progress := track.Dx() * percent / 100
+	if percent == 0 && r.current > 0 {
+		percentLabel, progress = "<1%", track.Dx()/200
+	}
+	rect(canvas, track, rule)
+	rect(canvas, image.Rect(track.Min.X, track.Min.Y, track.Min.X+progress, track.Max.Y), ink)
+	pageLabel := fmt.Sprintf(r.labels.sleepPosition, r.current+1, len(r.pages))
+	write(canvas, style.ui, track.Min.X, 1236, pageLabel, ink)
+	write(canvas, style.ui, track.Max.X-measure(style.ui, percentLabel), 1236, percentLabel, ink)
+	return canvas
+}
+
+func paintMarkAt(canvas *image.Gray, style *typography, center image.Point, width int) {
+	markBounds := style.mark.Bounds()
+	height := width * markBounds.Dy() / markBounds.Dx()
+	topLeft := center.Sub(image.Pt(width/2, height/2))
+	resize.CatmullRom.Scale(canvas, image.Rectangle{Min: topLeft, Max: topLeft.Add(image.Pt(width, height))}, style.mark, markBounds, draw.Over, nil)
 }
 
 type homeFeedback uint8
@@ -237,7 +275,7 @@ func paintHome(style *typography, labels words, book *book, progress *page, noti
 		if chapterTitle := book.chapters[progress.chapter].title; chapterTitle != "" {
 			detail += " · " + chapterTitle
 		}
-		percent = progress.percent
+		percent = progress.progress.percent()
 	}
 	if !manual {
 		title = labels.library
@@ -289,7 +327,7 @@ func paintPage(style *typography, labels words, book *book, pages []page, index 
 	footer(canvas, style, labels.home, pressed)
 	pageText := fmt.Sprintf("%d/%d", index+1, len(pages))
 	write(canvas, style.ui, (width-measure(style.ui, pageText))/2, 1591, pageText, muted)
-	position := fmt.Sprintf(labels.chapterCount, current.chapter+1, len(book.chapters)) + fmt.Sprintf(" · %d%%", current.percent)
+	position := fmt.Sprintf(labels.chapterCount, current.chapter+1, len(book.chapters)) + fmt.Sprintf(" · %d%%", current.progress.percent())
 	write(canvas, style.ui, right-measure(style.ui, position), 1591, position, muted)
 	return canvas
 }
@@ -323,10 +361,24 @@ func (p buttonPalette) paint(canvas *image.Gray, area image.Rectangle, state but
 
 func footer(canvas *image.Gray, style *typography, label string, pressed bool) {
 	rect(canvas, image.Rect(margin, footerTop, right, footerTop+2), rule)
+	paintFooterButton(canvas, style, label, pressed)
+}
+
+func paintFooterButton(canvas *image.Gray, style *typography, label string, pressed bool) {
 	area := footerArea.Inset(8)
 	shade := lightButtons.paint(canvas, area, buttonPressState(pressed))
 	arrow(canvas, area.Min.X+18, 1564, true, shade, 3)
 	write(canvas, style.ui, area.Min.X+65, 1591, label, shade)
+}
+
+func footerButtonFrame(style *typography, label string, pressed bool) *image.Gray {
+	button := footerArea.Inset(8)
+	// Alinhe a região para o controlador e preserve a margem branca do botão.
+	area := image.Rect(button.Min.X&^7, button.Min.Y&^7, (button.Max.X+7)&^7, (button.Max.Y+7)&^7)
+	canvas := image.NewGray(area)
+	rect(canvas, area, white)
+	paintFooterButton(canvas, style, label, pressed)
+	return canvas
 }
 
 func buttonPressState(pressed bool) buttonState {

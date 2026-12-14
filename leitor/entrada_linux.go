@@ -39,6 +39,8 @@ type inputEvent struct {
 	key         uint16
 	tap         *image.Point
 	rawTouch    *touchInfo
+	touchDown   bool
+	touchLost   bool
 	orientation string
 	err         error
 }
@@ -236,18 +238,25 @@ func (dev device) events(done <-chan struct{}, output chan<- inputEvent) {
 		if dev.touch != nil {
 			if tap := touch.update(kind, code, value, dev.multitouch); tap != nil {
 				send(inputEvent{tap: tap, rawTouch: dev.touch})
+			} else if kind == evSync && code == synReport {
+				if point := touch.pressPoint(); point != nil {
+					send(inputEvent{tap: point, rawTouch: dev.touch, touchDown: true})
+				}
+			} else if kind == evSync && code == synDropped {
+				send(inputEvent{touchLost: true})
 			}
 		}
 	}
 }
 
 type touchState struct {
-	slot     int32
-	point    image.Point
-	haveX    bool
-	haveY    bool
-	down     bool
-	released bool
+	slot      int32
+	point     image.Point
+	haveX     bool
+	haveY     bool
+	down      bool
+	released  bool
+	pressSent bool
 }
 
 func (t *touchState) update(kind, code uint16, value int32, multi bool) *image.Point {
@@ -279,9 +288,19 @@ func (t *touchState) update(kind, code uint16, value int32, multi bool) *image.P
 	return nil
 }
 
+func (t *touchState) pressPoint() *image.Point {
+	if !t.down || t.pressSent || !t.haveX || !t.haveY {
+		return nil
+	}
+	t.pressSent = true
+	point := t.point
+	return &point
+}
+
 func (t *touchState) contact(down bool) {
 	if down && !t.down {
 		t.haveX, t.haveY, t.released = false, false, false
+		t.pressSent = false
 	}
 	if !down && t.down {
 		t.released = true

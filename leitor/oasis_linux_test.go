@@ -70,9 +70,19 @@ func TestMultitouchRelease(t *testing.T) {
 	touch.update(evAbs, absTracking, 10, true)
 	touch.update(evAbs, absMTX, 120, true)
 	touch.update(evAbs, absMTY, 300, true)
+	if got := touch.update(evSync, synReport, 0, true); got != nil {
+		t.Fatalf("o contato não deve abrir a Biblioteca: %v", got)
+	}
+	if got := touch.pressPoint(); got == nil || *got != image.Pt(120, 300) {
+		t.Fatalf("confirmação no contato: %v", got)
+	}
+	if got := touch.pressPoint(); got != nil {
+		t.Fatalf("confirmação repetida: %v", got)
+	}
+	touch.update(evAbs, absMTX, 140, true)
 	touch.update(evAbs, absTracking, -1, true)
 	point := touch.update(evSync, synReport, 0, true)
-	if point == nil || *point != image.Pt(120, 300) {
+	if point == nil || *point != image.Pt(140, 300) {
 		t.Fatalf("toque=%v", point)
 	}
 	if point := touch.update(evSync, synReport, 0, true); point != nil {

@@ -12,14 +12,15 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"unicode"
 )
 
 var errEmptyChapter = errors.New("capítulo sem texto legível")
 
 type book struct {
-	title, key string
-	chapters   []chapter
-	length     int
+	title, author, isbn, key string
+	chapters                 []chapter
+	length                   int
 }
 
 type chapter struct {
@@ -29,11 +30,21 @@ type chapter struct {
 }
 
 type packageXML struct {
-	Title    string   `xml:"metadata>title"`
-	Creators []string `xml:"metadata>creator"`
+	UniqueIdentifier string   `xml:"unique-identifier,attr"`
+	Title            string   `xml:"metadata>title"`
+	Creators         []string `xml:"metadata>creator"`
+	Identifiers      []struct {
+		ID     string `xml:"id,attr"`
+		Scheme string `xml:"scheme,attr"`
+		Value  string `xml:",chardata"`
+	} `xml:"metadata>identifier"`
 	Metadata []struct {
-		Name    string `xml:"name,attr"`
-		Content string `xml:"content,attr"`
+		Name     string `xml:"name,attr"`
+		Content  string `xml:"content,attr"`
+		Property string `xml:"property,attr"`
+		Scheme   string `xml:"scheme,attr"`
+		Refines  string `xml:"refines,attr"`
+		Value    string `xml:",chardata"`
 	} `xml:"metadata>meta"`
 	Manifest []struct {
 		ID         string `xml:"id,attr"`
@@ -54,7 +65,11 @@ func openBook(filename string) (*book, error) {
 	}
 	defer archive.Close()
 
-	files, packagePath, opf, err := epubPackage(&archive.Reader)
+	return readBook(&archive.Reader)
+}
+
+func readBook(archive *zip.Reader) (*book, error) {
+	files, packagePath, opf, err := epubPackage(archive)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +85,7 @@ func openBook(filename string) (*book, error) {
 		}
 	}
 
-	result := &book{title: title}
+	result := &book{title: title, author: epubAuthor(opf), isbn: epubISBN(opf)}
 	digest := sha256.New()
 	fmt.Fprintf(digest, "%q\n", result.title)
 	for _, entry := range opf.Spine {
@@ -112,6 +127,93 @@ func openBook(filename string) (*book, error) {
 
 func epubTitle(opf packageXML) string {
 	return strings.Join(strings.Fields(opf.Title), " ")
+}
+
+func epubAuthor(opf packageXML) string {
+	var authors []string
+	for _, creator := range opf.Creators {
+		if author := strings.Join(strings.Fields(creator), " "); author != "" {
+			authors = append(authors, author)
+		}
+	}
+	return strings.Join(authors, ", ")
+}
+
+func epubISBN(opf packageXML) string {
+	refined := make(map[string]bool)
+	for _, meta := range opf.Metadata {
+		if meta.Property != "identifier-type" || meta.Scheme != "onix:codelist5" {
+			continue
+		}
+		if id, ok := strings.CutPrefix(meta.Refines, "#"); ok && id != "" {
+			switch strings.TrimSpace(meta.Value) {
+			case "02", "15": // ISBN-10 and ISBN-13 in ONIX list 5.
+				refined[id] = true
+			}
+		}
+	}
+	var isbn string
+	for _, id := range opf.Identifiers {
+		value := strings.TrimSpace(id.Value)
+		const prefix = "urn:isbn:"
+		if strings.HasPrefix(strings.ToLower(value), prefix) {
+			value = value[len(prefix):]
+		} else if !refined[id.ID] && !strings.EqualFold(id.Scheme, "ISBN") {
+			continue
+		}
+		number := normalizeISBN(value)
+		if number == "" {
+			continue
+		}
+		if id.ID != "" && id.ID == opf.UniqueIdentifier {
+			return number
+		}
+		if isbn == "" {
+			isbn = number
+		}
+	}
+	return isbn
+}
+
+func normalizeISBN(value string) string {
+	number := strings.Map(func(r rune) rune {
+		if r == '-' || unicode.IsSpace(r) {
+			return -1
+		}
+		return unicode.ToUpper(r)
+	}, value)
+	switch len(number) {
+	case 10:
+		sum := 0
+		for i := range len(number) {
+			digit := number[i] - '0'
+			if i == 9 && number[i] == 'X' {
+				digit = 10
+			} else if digit > 9 {
+				return ""
+			}
+			sum += (10 - i) * int(digit)
+		}
+		if sum%11 == 0 {
+			body := "978" + number[:9]
+			return body + string(isbn13CheckDigit(body))
+		}
+	case 13:
+		if (strings.HasPrefix(number, "978") || strings.HasPrefix(number, "979") && number[3] != '0') &&
+			strings.IndexFunc(number, func(r rune) bool { return r < '0' || r > '9' }) < 0 &&
+			isbn13CheckDigit(number[:12]) == number[12] {
+			return number
+		}
+	}
+	return ""
+}
+
+func isbn13CheckDigit(body string) byte {
+	sum := 0
+	for i := range len(body) {
+		sum += (1 + 2*(i%2)) * int(body[i]-'0')
+	}
+	return byte('0' + (10-sum%10)%10)
 }
 
 func epubPackage(archive *zip.Reader) (map[string]*zip.File, string, packageXML, error) {

@@ -79,6 +79,14 @@ func managerStopped(status []byte) bool {
 	return strings.Contains(string(status), "\nState:\tT") || strings.Contains(string(status), "\nState:\tt")
 }
 
+func (d *nativeDisplay) stillOwnsScreen() bool {
+	if d.pid == 0 {
+		return false
+	}
+	status, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(d.pid), "status"))
+	return err == nil && managerStopped(status)
+}
+
 func (d *nativeDisplay) release() error {
 	var managerErr, pillowErr error
 	if d.pid != 0 {

@@ -1,13 +1,18 @@
 package main
 
 import (
+	"archive/zip"
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -75,6 +80,7 @@ func run() error {
 	epub := flag.String("epub", "o-mapa-das-mares.epub", "EPUB local")
 	library := flag.String("library", "", "diretório de EPUBs da estante")
 	data := flag.String("data", "posicoes", "diretório de posições")
+	info := flag.Bool("epub-info", false, "exibe metadados e progresso local do EPUB em JSON")
 	lang := flag.String("lang", "pt", "pt, en ou es")
 	preview := flag.String("preview", "", "simula a tela num PNG e recebe comandos pela entrada padrão")
 	automatic := flag.Bool("automatic", false, "abre a última leitura e oculta a saída de desenvolvimento")
@@ -93,6 +99,9 @@ func run() error {
 		return err
 	}
 	app := reader{style: style, labels: labels, data: *data, saved: -1, automatic: *automatic, proofLog: *launchLog}
+	if *info {
+		return app.writeEPUBInfo(os.Stdout, *epub)
+	}
 	if *library != "" {
 		app.shelf = &shelf{dir: filepath.Clean(*library), sample: filepath.Clean(*epub), data: *data}
 		app.labels.home = labels.library
@@ -113,6 +122,51 @@ func run() error {
 		return app.simulate(ctx)
 	}
 	return runOasis(ctx, &app, *displayLease, *bootMarker, *orientationState)
+}
+
+func (r *reader) writeEPUBInfo(output io.Writer, filename string) error {
+	file, err := os.Open(filename)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	stat, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	archive, err := zip.NewReader(file, stat.Size())
+	if err != nil {
+		return err
+	}
+	volume, err := readBook(archive)
+	if err != nil {
+		return err
+	}
+	digest := sha256.New()
+	if _, err := io.Copy(digest, file); err != nil {
+		return err
+	}
+	info := struct {
+		Title      string           `json:"titulo"`
+		Author     string           `json:"autor,omitempty"`
+		ISBN       string           `json:"isbn,omitempty"`
+		Format     string           `json:"formato"`
+		FileSHA256 string           `json:"sha256_arquivo"`
+		Pages      int              `json:"paginas_wing"`
+		Progress   *readingProgress `json:"progresso_local_bp,omitempty"`
+	}{
+		Title: volume.title, Author: volume.author, ISBN: volume.isbn, Format: "epub",
+		FileSHA256: hex.EncodeToString(digest.Sum(nil)), Pages: len(paginate(volume, r.style)),
+	}
+	position, err := loadAnchor(filepath.Join(r.data, volume.key+".json"))
+	if err == nil {
+		if progress, valid := volume.progressForAnchor(position); valid {
+			info.Progress = &progress
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		log.Printf("retomada: %v", err)
+	}
+	return json.NewEncoder(output).Encode(info)
 }
 
 func (r *reader) show(ctx context.Context, flash bool) error {
@@ -160,7 +214,7 @@ func (r *reader) present(ctx context.Context, canvas *image.Gray, flash bool) er
 		r.refreshes++
 	}
 	if r.reading {
-		log.Printf("%s · %d/%d · %d%%", r.pages[r.current].start.Chapter, r.current+1, len(r.pages), r.pages[r.current].percent)
+		log.Printf("%s · %d/%d · %d%%", r.pages[r.current].start.Chapter, r.current+1, len(r.pages), r.pages[r.current].progress.percent())
 	}
 	if !r.started {
 		r.started = true
@@ -201,13 +255,18 @@ func (r *reader) showAndSave(ctx context.Context, flash bool) error {
 		return err
 	}
 	r.readingPending = true
+	r.notice = ""
+	r.flushReading()
+	return nil
+}
+
+func (r *reader) flushReading() {
 	if err := r.saveReading(); err != nil {
 		log.Printf("salvar posição: %v", err)
 		r.notice = r.labels.saveFailed
-		return nil
+	} else if r.notice == r.labels.saveFailed {
+		r.notice = ""
 	}
-	r.notice = ""
-	return nil
 }
 
 func (r *reader) saveReading() error {
@@ -266,8 +325,13 @@ func (r *reader) home(ctx context.Context) error {
 			return err
 		}
 	}
+	return r.openHome(ctx, deadline)
+}
+
+func (r *reader) openHome(ctx context.Context, deadline time.Time) error {
 	r.reading = false
 	r.refreshShelf()
+	r.flushReading()
 	canvas := r.screenCanvas()
 	if err := waitForButton(ctx, deadline); err != nil {
 		return err
@@ -275,13 +339,15 @@ func (r *reader) home(ctx context.Context) error {
 	return r.present(ctx, canvas, false)
 }
 
+const buttonFeedbackDuration = 120 * time.Millisecond
+
 func (r *reader) showButtonPress(ctx context.Context, canvas *image.Gray) (time.Time, error) {
 	if err := r.panel.show(ctx, canvas, false); err != nil {
 		return time.Time{}, err
 	}
 	r.refreshes++
 	// Prepare the destination while the pressed state is visible.
-	return time.Now().Add(120 * time.Millisecond), nil
+	return time.Now().Add(buttonFeedbackDuration), nil
 }
 
 func waitForButton(ctx context.Context, deadline time.Time) error {
@@ -355,6 +421,8 @@ func (r *reader) simulate(ctx context.Context) error {
 			err = r.turn(ctx, -1)
 		case "home":
 			err = r.home(ctx)
+		case "sleep":
+			err = r.panel.show(ctx, r.sleepCanvas(), true)
 		case "exit":
 			return nil
 		default:

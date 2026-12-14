@@ -17,23 +17,23 @@ Aqui ficam todos os pedidos de mudança no app para atender ao aparelho. Context
 
 | ID | Pedido | Prioridade | Estado | Issue |
 |---|---|---|---|---|
-| PED-01 | Token de aparelho e revogação | Alta | novo | |
-| PED-02 | Pareamento por código curto | Alta | novo | |
-| PED-03 | Envio em lote idempotente | Alta | novo | |
-| PED-04 | Posição mais avançada com confirmação de recuo | Alta | novo | |
-| PED-05 | Notas e citações: edição, apagado de 30 dias, restauração | Média | novo | |
-| PED-06 | Ficha privada a partir de EPUB e entrada na estante | Alta | novo | |
-| PED-07 | Total de páginas por pessoa | Alta | novo | |
-| PED-08 | Resumo e lista de vínculos | Média | novo | |
-| PED-09 | Leitura de progresso e da estante para o aparelho | Média | novo | |
-| PED-10 | Estado do pet com PNG pronto | Média | novo | |
-| PED-11 | Contagem de apagados | Baixa | novo | |
-| PED-12 | Telas do app: Conectar aparelho e rótulo na estante | Média | novo | |
-| PED-13 | Limite diário e cota | Média | novo | |
-| PED-14 | Hora do servidor nas respostas | Baixa | novo | |
-| PED-15 | Identificador estável da conta no pareamento | Alta | novo | |
+| PED-01 | Token de aparelho e revogação | Alta | novo | [#1557](https://github.com/rodrigo-fontes/flipkin/issues/1557) |
+| PED-02 | Pareamento por código curto | Alta | novo | [#1557](https://github.com/rodrigo-fontes/flipkin/issues/1557) |
+| PED-03 | Envio em lote idempotente | Alta | novo | [#1672](https://github.com/rodrigo-fontes/flipkin/issues/1672) |
+| PED-04 | Posição mais avançada com confirmação de recuo | Alta | novo | [#1675](https://github.com/rodrigo-fontes/flipkin/issues/1675) |
+| PED-05 | Notas e citações: edição, apagado de 30 dias, restauração | Média | novo | [#1678](https://github.com/rodrigo-fontes/flipkin/issues/1678) |
+| PED-06 | Ficha privada a partir de EPUB e entrada na estante | Alta | novo | [#1673](https://github.com/rodrigo-fontes/flipkin/issues/1673) |
+| PED-07 | Total de páginas por pessoa | Alta | novo | [#1674](https://github.com/rodrigo-fontes/flipkin/issues/1674) |
+| PED-08 | Resumo e lista de vínculos | Média | novo | [#1557](https://github.com/rodrigo-fontes/flipkin/issues/1557) |
+| PED-09 | Leitura de progresso e da estante para o aparelho | Média | novo | [#1676](https://github.com/rodrigo-fontes/flipkin/issues/1676) |
+| PED-10 | Estado do pet com PNG pronto | Média | novo | [#1681](https://github.com/rodrigo-fontes/flipkin/issues/1681) |
+| PED-11 | Contagem de apagados | Baixa | novo | [#1678](https://github.com/rodrigo-fontes/flipkin/issues/1678) |
+| PED-12 | Telas do app: Conectar aparelho e rótulo na estante | Média | novo | [#1557](https://github.com/rodrigo-fontes/flipkin/issues/1557), [#1680](https://github.com/rodrigo-fontes/flipkin/issues/1680) |
+| PED-13 | Limite diário e cota | Média | novo | [#1679](https://github.com/rodrigo-fontes/flipkin/issues/1679) |
+| PED-14 | Hora do servidor nas respostas | Baixa | novo | [#1671](https://github.com/rodrigo-fontes/flipkin/issues/1671) |
+| PED-15 | Identificador estável da conta no pareamento | Alta | novo | [#1671](https://github.com/rodrigo-fontes/flipkin/issues/1671) |
 
-Ordem sugerida de entrega: PED-01, 02, 03 (o aparelho consegue parear e enviar), depois 06, 07, 04, e o resto.
+As issues vinculadas estavam abertas em 14/12/2026. O fluxo do primeiro EPUB depende do pareamento, de `conta_ref` e `hora_servidor`, da ficha e do lote. Para consultar o progresso no aparelho, depende também do total de páginas, da confirmação de recuo e da consulta manual. O teste transversal está na [#1682](https://github.com/rodrigo-fontes/flipkin/issues/1682).
 
 ## Pedidos
 

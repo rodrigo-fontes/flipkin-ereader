@@ -6,12 +6,46 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"unicode/utf8"
 )
+
+// readingProgress representa centésimos de ponto percentual do texto.
+type readingProgress int
+
+func progressAt(offset, length int) readingProgress {
+	return readingProgress(int64(offset) * 10_000 / int64(length))
+}
+
+func (p readingProgress) percent() int {
+	return int(p) / 100
+}
 
 type anchor struct {
 	Chapter   string `json:"chapter"`
 	Paragraph int    `json:"paragraph"`
 	Byte      int    `json:"byte"`
+}
+
+func (c chapter) containsAnchor(position anchor) bool {
+	if c.href != position.Chapter || position.Paragraph < 0 || position.Paragraph >= len(c.paragraphs) {
+		return false
+	}
+	paragraph := c.paragraphs[position.Paragraph]
+	return position.Byte >= 0 && position.Byte < len(paragraph) && utf8.RuneStart(paragraph[position.Byte])
+}
+
+func (b *book) progressForAnchor(position anchor) (readingProgress, bool) {
+	for _, section := range b.chapters {
+		if !section.containsAnchor(position) {
+			continue
+		}
+		offset := section.offset + position.Byte
+		for _, paragraph := range section.paragraphs[:position.Paragraph] {
+			offset += len(paragraph) + 1
+		}
+		return progressAt(offset, b.length), true
+	}
+	return 0, false
 }
 
 func loadAnchor(filename string) (anchor, error) {

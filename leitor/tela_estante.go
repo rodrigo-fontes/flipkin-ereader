@@ -106,13 +106,13 @@ func paintShelfPanel(canvas *image.Gray, style *typography, labels words, book s
 	if book.savedPage >= 0 && book.pages > 0 {
 		label = labels.resumeTitle
 		position := fmt.Sprintf(labels.shelfPosition, book.savedPage+1, book.pages)
-		percent := fmt.Sprintf("%d%%", book.percent)
+		percent := fmt.Sprintf("%d%%", book.progress.percent())
 		positionWidth := width - measure(style.ui, percent) - 29
 		write(canvas, style.ui, x, progressY, ellipsis(style.ui, position, positionWidth), ink)
 		write(canvas, style.ui, right-measure(style.ui, percent), progressY, percent, ink)
 		track := image.Rect(x, progressY+21, right, progressY+32)
 		rect(canvas, track, rule)
-		progress := track.Dx() * book.percent / 100
+		progress := track.Dx() * book.progress.percent() / 100
 		rect(canvas, image.Rect(track.Min.X, track.Min.Y, track.Min.X+progress, track.Max.Y), ink)
 	} else if book.counted {
 		total := shelfPages(labels, book.pages)

@@ -30,6 +30,14 @@ O pacote contém o executável ARM, o EPUB de prova e a extensão KUAL `flipkin-
 
 Para adicionar livros à Biblioteca do Wing, copie os EPUBs sem DRM para a pasta `extensions/flipkin-reader/livros/` do aparelho enquanto ele estiver conectado por USB. Crie a pasta se ela ainda não existir.
 
+Para inspecionar os dados que o Wing consegue ler de um EPUB, execute este comando a partir da raiz do repositório.
+
+```sh
+(cd leitor && go run . -epub-info -epub /caminho/livro.epub -data /caminho/posicoes)
+```
+
+A saída JSON inclui título, formato, total de páginas no Wing e `sha256_arquivo`, o SHA-256 dos bytes do EPUB em hexadecimal. Autor e ISBN aparecem quando disponíveis. Com uma posição salva válida, `progresso_local_bp` mostra a porcentagem do texto em centésimos de ponto percentual, calculada no ponto exato da âncora. Esse progresso independe da paginação. O comando lê as posições locais sem gravá-las nem enviar dados. O SHA-256 do arquivo serve para a prova de identificação da [ficha privada](https://github.com/rodrigo-fontes/flipkin/issues/1673). A chave usada para retomar a leitura continua derivada do conteúdo legível. O algoritmo de `chave_livro` da API segue em aberto.
+
 ## Índice
 
 - [Código do leitor independente](leitor/)
