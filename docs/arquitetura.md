@@ -11,6 +11,7 @@ O FlipKin Wing é um aplicativo independente para o Kindle Oasis 9 com jailbreak
 - **Roteiros.** O painel exibe `No roteiro: [nome-do-roteiro]` quando há um vínculo conhecido na Biblioteca do FlipKin. Quando houver mais de um, separa os nomes por vírgula. O protótipo lê o campo opcional `roteiros` do arquivo local `posicoes/livros.json`, na entrada do livro. A versão offline usa dados de exemplo na prévia. A integração com vínculos reais depende da sincronização.
 - **Leitura.** A página prioriza o texto do EPUB. Um rodapé discreto mostra a posição e os botões físicos avançam e voltam. A interface usa ícones em pixel art, contraste em escala de cinza e a tipografia já definida para a marca. O protótipo usa a tela em pé de 1264 × 1680 px.
 - **Retorno dos comandos.** Os botões do Wing têm contorno em repouso e ficam preenchidos ao receber o comando. O preenchimento usa a cor do texto do tema, com o rótulo em contraste. Assim, o botão pressionado fica preto no tema claro e branco quando houver tema escuro. Ao trocar de tela, o Wing exibe primeiro o botão pressionado.
+- **Configurações.** Na Biblioteca, **Configurações** abre o painel com **Reiniciar aparelho**. Após a confirmação, o Wing grava qualquer posição pendente antes de solicitar o reinício normal do sistema. Se a gravação falhar, continua no painel e informa o problema.
 - **Descanso.** A cena do pet em pixel art, com o nome e a data da última sincronização, dá continuidade à identidade do FlipKin quando o aparelho entra em descanso. A aplicação usa o último PNG disponível e recorre à arte “Mistério” quando necessário, conforme as regras existentes. A integração com suspensão entra depois da prova de leitura.
 
 ## Camadas e reaproveitamento
@@ -53,7 +54,7 @@ A [prévia da Biblioteca](../assets/previas/biblioteca-wing.png) usa os EPUBs em
 
 O simulador confirmou a seleção de cada capa, as posições independentes dos dois livros, a retomada automática do último livro e o rótulo com zero, um e vários roteiros. O binário de teste foi instalado no Oasis com a posição do livro de prova preservada. A conferência da nova Biblioteca na tela e‑ink segue pendente.
 
-Ajustes, pet, pareamento, sincronização e testes de queda de energia ficam para etapas posteriores.
+Os demais ajustes, pet, pareamento, sincronização e testes de queda de energia ficam para etapas posteriores.
 
 ## Referência do plugin KOReader
 

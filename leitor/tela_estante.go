@@ -30,6 +30,7 @@ const (
 	shelfPreviousPressed
 	shelfNextPressed
 	shelfExit
+	shelfSettingsPressed
 )
 
 var (
@@ -37,6 +38,7 @@ var (
 	shelfBack       = image.Rect(margin, 1394, margin+295, 1497)
 	shelfNext       = image.Rect(right-295, 1394, right, 1497)
 	shelfPanelCover = image.Rect(margin+4, 230, 365, 714)
+	shelfSettings   = image.Rect(right-310, 83, right, 159)
 )
 
 func shelfSlot(index int) image.Rectangle {
@@ -47,7 +49,8 @@ func shelfSlot(index int) image.Rectangle {
 func paintShelf(style *typography, labels words, shelf *shelf, notice string, manual bool, feedback shelfFeedback) *image.Gray {
 	canvas := blank()
 	paintMark(canvas, style)
-	write(canvas, style.ui, right-measure(style.ui, labels.library), 138, labels.library, ink)
+	write(canvas, style.ui, shelfSettings.Min.X-35-measure(style.ui, labels.library), 138, labels.library, ink)
+	centeredButton(canvas, style.ui, shelfSettings, labels.settingsTitle, 134, feedback == shelfSettingsPressed)
 	rect(canvas, image.Rect(margin, 177, right, 180), rule)
 
 	if len(shelf.books) == 0 {
@@ -238,6 +241,13 @@ func shelfPages(labels words, pages int) string {
 }
 
 func (r *reader) touchShelf(ctx context.Context, point image.Point) error {
+	if point.In(shelfSettings) {
+		if err := r.confirmButton(ctx, r.shelfCanvas(shelfSettingsPressed)); err != nil {
+			return err
+		}
+		r.settings = settingsReady
+		return r.show(ctx, false)
+	}
 	s := r.shelf
 	if len(s.books) == 0 {
 		return nil

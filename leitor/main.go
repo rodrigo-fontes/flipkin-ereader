@@ -17,23 +17,27 @@ import (
 )
 
 type reader struct {
-	book      *book
-	shelf     *shelf
-	bookPath  string
-	data      string
-	style     *typography
-	labels    words
-	pages     []page
-	position  string
-	current   int
-	saved     int
-	reading   bool
-	automatic bool
-	notice    string
-	proofLog  string
-	started   bool
-	refreshes int
-	panel     display
+	book           *book
+	shelf          *shelf
+	bookPath       string
+	data           string
+	style          *typography
+	labels         words
+	pages          []page
+	position       string
+	current        int
+	saved          int
+	reading        bool
+	readingPending bool
+	automatic      bool
+	notice         string
+	proofLog       string
+	started        bool
+	refreshes      int
+	panel          display
+	settings       settingsState
+	settingsNotice string
+	restartDevice  func(context.Context) error
 }
 
 type display interface {
@@ -116,6 +120,9 @@ func (r *reader) show(ctx context.Context, flash bool) error {
 }
 
 func (r *reader) screenCanvas() *image.Gray {
+	if r.settings != settingsClosed {
+		return r.settingsCanvas(image.Rectangle{})
+	}
 	if r.reading {
 		return paintPage(r.style, r.labels, r.book, r.pages, r.current, false)
 	}
@@ -163,6 +170,9 @@ func (r *reader) present(ctx context.Context, canvas *image.Gray, flash bool) er
 }
 
 func (r *reader) screenPosition() string {
+	if r.settings != settingsClosed {
+		return "configurações"
+	}
 	if !r.reading {
 		return "estante"
 	}
@@ -190,16 +200,29 @@ func (r *reader) showAndSave(ctx context.Context, flash bool) error {
 	if err := r.show(ctx, flash); err != nil {
 		return err
 	}
-	value := r.pages[r.current].start
-	if err := storeAnchor(r.position, value); err != nil {
+	r.readingPending = true
+	if err := r.saveReading(); err != nil {
 		log.Printf("salvar posição: %v", err)
 		r.notice = r.labels.saveFailed
 		return nil
 	}
-	r.saved = r.current
 	r.notice = ""
+	return nil
+}
+
+func (r *reader) saveReading() error {
+	if !r.readingPending {
+		return nil
+	}
+	if err := storeAnchor(r.position, r.pages[r.current].start); err != nil {
+		return err
+	}
+	r.saved = r.current
 	r.updateShelfProgress()
-	r.rememberBook()
+	if err := r.rememberBook(); err != nil {
+		return err
+	}
+	r.readingPending = false
 	return nil
 }
 
@@ -210,6 +233,9 @@ func (r *reader) activate(ctx context.Context, flash bool) error {
 }
 
 func (r *reader) turn(ctx context.Context, delta int) error {
+	if r.settings != settingsClosed {
+		return nil
+	}
 	if !r.reading {
 		if r.shelf != nil {
 			return r.navigateShelf(ctx, delta)
@@ -287,6 +313,8 @@ func (r *reader) openFromHome(ctx context.Context) error {
 
 func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err error) {
 	switch {
+	case r.settings != settingsClosed:
+		return false, r.touchSettings(ctx, point)
 	case r.reading && point.In(footerArea):
 		return false, r.home(ctx)
 	case !r.reading && !r.automatic && point.In(footerArea):

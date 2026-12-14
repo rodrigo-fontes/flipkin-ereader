@@ -125,6 +125,20 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 	}
 	panel := &oasisPanel{dir: dir, eips: eips}
 	app.panel = panel
+	app.restartDevice = func(ctx context.Context) error {
+		if marker != "" {
+			if available, _ := automaticMarkerStatus(marker); !available {
+				return fmt.Errorf("volume de livros indisponível")
+			}
+		}
+		ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		defer cancel()
+		output, err := exec.CommandContext(ctx, "/sbin/shutdown", "-r", "now").CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("solicitar reinício ao sistema: %w: %s", err, output)
+		}
+		return nil
+	}
 
 	devices, err := inputDevices()
 	if err != nil {

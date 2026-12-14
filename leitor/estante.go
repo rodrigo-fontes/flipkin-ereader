@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
@@ -204,24 +205,23 @@ func (r *reader) restoreLibrary() {
 	}
 }
 
-func (r *reader) rememberBook() {
+func (r *reader) rememberBook() error {
 	if r.shelf == nil {
-		return
+		return nil
 	}
 	s := r.shelf
 	last := lastBook{Path: r.bookPath, Key: r.book.key}
 	if s.last == last {
-		return
+		return nil
 	}
 	err := writeAtomic(s.data, filepath.Join(s.data, "ultimo-livro.json"), func(file *os.File) error {
 		return json.NewEncoder(file).Encode(last)
 	})
 	if err != nil {
-		log.Printf("salvar último livro: %v", err)
-		r.notice = r.labels.saveFailed
-		return
+		return fmt.Errorf("salvar último livro: %w", err)
 	}
 	s.last = last
+	return nil
 }
 
 func (r *reader) openShelfBook(ctx context.Context, index int) error {
@@ -233,6 +233,11 @@ func (r *reader) openShelfBook(ctx context.Context, index int) error {
 	deadline, err := r.showButtonPress(ctx, r.shelfCanvas(shelfOpening))
 	if err != nil {
 		return err
+	}
+	if err := r.saveReading(); err != nil {
+		log.Printf("salvar posição antes de abrir outro livro: %v", err)
+		r.notice = r.labels.saveFailed
+		return r.show(ctx, false)
 	}
 	openErr := r.chooseBook(r.shelf.books[index].path)
 	if err := waitForButton(ctx, deadline); err != nil {

@@ -1,0 +1,78 @@
+package main
+
+import (
+	"context"
+	"image"
+	"path/filepath"
+	"testing"
+)
+
+func TestReinicioPelasConfiguracoesConfirmaESalvaPosicao(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	want := anchor{Chapter: "capitulo.xhtml", Paragraph: 2, Byte: 15}
+	r := reader{
+		shelf: &shelf{data: dir}, data: dir, book: &book{key: "livro"},
+		bookPath: filepath.Join(dir, "livro.epub"), position: filepath.Join(dir, "livro.json"),
+		pages: []page{{start: want}}, readingPending: true, automatic: true,
+		style: style, labels: translations["pt"], panel: &testDisplay{},
+	}
+	calls := 0
+	r.restartDevice = func(context.Context) error {
+		calls++
+		if got, err := loadAnchor(r.position); err != nil || got != want {
+			t.Fatalf("posição antes de reiniciar = %+v, erro %v", got, err)
+		}
+		if r.shelf.last.Key != r.book.key || r.readingPending {
+			t.Fatal("reinício solicitado antes de guardar o último livro")
+		}
+		return nil
+	}
+	tap := func(point image.Point) {
+		t.Helper()
+		if exit, err := r.touch(context.Background(), point); exit || err != nil {
+			t.Fatalf("toque em %v: saída %t, erro %v", point, exit, err)
+		}
+	}
+	tap(shelfSettings.Min)
+	tap(settingsRestart.Min)
+	tap(settingsRestart.Min)
+	if r.settings != settingsConfirm || calls != 0 {
+		t.Fatalf("estado %v e %d reinícios antes da confirmação", r.settings, calls)
+	}
+	tap(settingsCancelButton.Min)
+	if r.settings != settingsReady || calls != 0 {
+		t.Fatalf("cancelar deixou estado %v e %d reinícios", r.settings, calls)
+	}
+	tap(settingsRestart.Min)
+	tap(settingsConfirmButton.Min)
+	tap(settingsConfirmButton.Min)
+	if r.settings != settingsRestarting || calls != 1 {
+		t.Fatalf("estado %v e %d reinícios após confirmar", r.settings, calls)
+	}
+}
+
+func TestFalhaAoSalvarPosicaoImpedeReinicio(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{
+		settings: settingsConfirm, position: t.TempDir(), readingPending: true,
+		pages: []page{{start: anchor{Chapter: "capitulo.xhtml"}}},
+		style: style, labels: translations["pt"], panel: &testDisplay{},
+		restartDevice: func(context.Context) error {
+			t.Fatal("reinício solicitado embora a posição não tenha sido salva")
+			return nil
+		},
+	}
+	if err := r.restartFromSettings(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if r.settings != settingsConfirm || r.settingsNotice != r.labels.saveFailed || !r.readingPending {
+		t.Fatalf("estado %v, aviso %q, posição pendente %t", r.settings, r.settingsNotice, r.readingPending)
+	}
+}

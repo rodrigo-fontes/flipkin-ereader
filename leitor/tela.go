@@ -49,12 +49,18 @@ type words struct {
 	pageTotal, onePage, pagesUnavailable                  string
 	shelfPosition, shelfRead, shelfLocalPages, shelfRoute string
 	shelfOpening, shelfFirst, shelfLast, shelfSelected    string
+	settingsWords
+}
+
+type settingsWords struct {
+	settingsTitle, restart, restartQuestion, restartConfirm, cancel string
+	restarting, restartFailed, restartUnavailable                   string
 }
 
 var translations = map[string]words{
-	"pt": {"Continuar leitura", "Começar leitura", "Progresso local", "Retomar leitura", "Ler do início", "Sair do leitor", "Início", "Capítulo %d", "Capítulo %d de %d", "Nenhuma posição salva", "Posição anterior indisponível. Leia do início.", "Não foi possível salvar a posição.", "Biblioteca", "Nenhum livro no aparelho", "Não foi possível abrir a biblioteca.", "Não foi possível abrir este EPUB.", "Anterior", "Próximo", "%d páginas", "1 página", "Páginas indisponíveis", "Página %d de %d no Wing", "Ler livro", "%s no Wing", "No roteiro: %s", "Abrindo livro…", "Primeiro livro", "Último livro", "Selecionado"},
-	"en": {"Continue reading", "Start reading", "Local progress", "Resume reading", "Read from the beginning", "Exit reader", "Home", "Chapter %d", "Chapter %d of %d", "No saved position", "Previous position unavailable. Start from the beginning.", "Could not save your position.", "Library", "No books on this device", "Could not open the library.", "Could not open this EPUB.", "Previous", "Next", "%d pages", "1 page", "Page count unavailable", "Page %d of %d on Wing", "Read book", "%s on Wing", "Reading plan: %s", "Opening book…", "First book", "Last book", "Selected"},
-	"es": {"Continuar la lectura", "Empezar a leer", "Progreso local", "Retomar la lectura", "Leer desde el principio", "Salir del lector", "Inicio", "Capítulo %d", "Capítulo %d de %d", "Sin posición guardada", "Posición anterior no disponible. Empieza desde el principio.", "No se pudo guardar la posición.", "Biblioteca", "No hay libros en el dispositivo", "No se pudo abrir la biblioteca.", "No se pudo abrir este EPUB.", "Anterior", "Siguiente", "%d páginas", "1 página", "Páginas no disponibles", "Página %d de %d en Wing", "Leer libro", "%s en Wing", "En el plan de lectura: %s", "Abriendo libro…", "Primer libro", "Último libro", "Seleccionado"},
+	"pt": {"Continuar leitura", "Começar leitura", "Progresso local", "Retomar leitura", "Ler do início", "Sair do leitor", "Início", "Capítulo %d", "Capítulo %d de %d", "Nenhuma posição salva", "Posição anterior indisponível. Leia do início.", "Não foi possível salvar a posição.", "Biblioteca", "Nenhum livro no aparelho", "Não foi possível abrir a biblioteca.", "Não foi possível abrir este EPUB.", "Anterior", "Próximo", "%d páginas", "1 página", "Páginas indisponíveis", "Página %d de %d no Wing", "Ler livro", "%s no Wing", "No roteiro: %s", "Abrindo livro…", "Primeiro livro", "Último livro", "Selecionado", settingsWords{"Configurações", "Reiniciar aparelho", "Reiniciar agora?", "Confirmar reinício", "Cancelar", "Reiniciando…", "Não foi possível reiniciar. Tente de novo.", "Reinício disponível no aparelho."}},
+	"en": {"Continue reading", "Start reading", "Local progress", "Resume reading", "Read from the beginning", "Exit reader", "Home", "Chapter %d", "Chapter %d of %d", "No saved position", "Previous position unavailable. Start from the beginning.", "Could not save your position.", "Library", "No books on this device", "Could not open the library.", "Could not open this EPUB.", "Previous", "Next", "%d pages", "1 page", "Page count unavailable", "Page %d of %d on Wing", "Read book", "%s on Wing", "Reading plan: %s", "Opening book…", "First book", "Last book", "Selected", settingsWords{"Settings", "Restart device", "Restart now?", "Confirm restart", "Cancel", "Restarting…", "Could not restart. Try again.", "Restart is available on the device."}},
+	"es": {"Continuar la lectura", "Empezar a leer", "Progreso local", "Retomar la lectura", "Leer desde el principio", "Salir del lector", "Inicio", "Capítulo %d", "Capítulo %d de %d", "Sin posición guardada", "Posición anterior no disponible. Empieza desde el principio.", "No se pudo guardar la posición.", "Biblioteca", "No hay libros en el dispositivo", "No se pudo abrir la biblioteca.", "No se pudo abrir este EPUB.", "Anterior", "Siguiente", "%d páginas", "1 página", "Páginas no disponibles", "Página %d de %d en Wing", "Leer libro", "%s en Wing", "En el plan de lectura: %s", "Abriendo libro…", "Primer libro", "Último libro", "Seleccionado", settingsWords{"Configuración", "Reiniciar dispositivo", "¿Reiniciar ahora?", "Confirmar reinicio", "Cancelar", "Reiniciando…", "No se pudo reiniciar. Inténtalo de nuevo.", "El reinicio está disponible en el dispositivo."}},
 }
 
 type typography struct {
@@ -318,13 +324,23 @@ func (p buttonPalette) paint(canvas *image.Gray, area image.Rectangle, state but
 func footer(canvas *image.Gray, style *typography, label string, pressed bool) {
 	rect(canvas, image.Rect(margin, footerTop, right, footerTop+2), rule)
 	area := footerArea.Inset(8)
-	state := buttonReady
-	if pressed {
-		state = buttonPressed
-	}
-	shade := lightButtons.paint(canvas, area, state)
+	shade := lightButtons.paint(canvas, area, buttonPressState(pressed))
 	arrow(canvas, area.Min.X+18, 1564, true, shade, 3)
 	write(canvas, style.ui, area.Min.X+65, 1591, label, shade)
+}
+
+func buttonPressState(pressed bool) buttonState {
+	if pressed {
+		return buttonPressed
+	}
+	return buttonReady
+}
+
+func centeredButton(canvas *image.Gray, face font.Face, area image.Rectangle, label string, baseline int, pressed bool) {
+	shade := lightButtons.paint(canvas, area, buttonPressState(pressed))
+	label = ellipsis(face, label, area.Dx()-32)
+	x := area.Min.X + (area.Dx()-measure(face, label))/2
+	write(canvas, face, x, baseline, label, shade)
 }
 
 func arrow(canvas *image.Gray, x, y int, backward bool, shade color.Gray, size int) {
