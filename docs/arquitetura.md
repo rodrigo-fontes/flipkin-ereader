@@ -68,6 +68,16 @@ Em 14/12/2026, a prova de captura offline no Oasis usou uma extensão KUAL e um 
 
 Ao reconectar o USB nessa prova, o Mac montou o volume enquanto a execução manual ainda mantinha a tela do Wing. O leitor passou a monitorar a disponibilidade do volume também na entrada manual pelo KUAL, para ceder a tela ao firmware durante o USB. Rodrigo confirmou que a tela USB apareceu ao repetir a conexão no Oasis.
 
+Após restaurar a entrada automática e reiniciar o Oasis com o USB desconectado, Rodrigo confirmou que a tela de descanso do Wing voltou a aparecer com o leitor aberto. Ao despertar, o Wing voltou à mesma página, com um único piscar observado durante a atualização da tela.
+
+Rodrigo aprovou no Oasis a versão com menos contornos na Biblioteca, nas Configurações e no rodapé da leitura. A prova rodou pela extensão KUAL separada. Após reconectar o USB, a entrada automática foi restaurada e o binário do leitor normal e os cinco arquivos de posição e metadados conferiram byte a byte com as cópias de referência.
+
+A versão aprovada foi instalada na extensão normal do Wing pelo USB, com cópia do executável e do script anteriores. Após a instalação, os dois arquivos instalados conferiram com o pacote, e a entrada automática e os cinco arquivos de posição e metadados ficaram idênticos às cópias de antes da instalação.
+
+Em uma extensão de teste separada no KUAL, o Wing carregou a arte USB em RAM e a desenhou depois que o firmware assumiu a tela. Com *O mapa das marés* aberto, Rodrigo confirmou que a tela USB do FlipKin Wing apareceu enquanto o Mac montava a unidade. Depois da ejeção, o log registrou o retorno à página 2 de 4, parágrafo 3, byte 191, a mesma posição gravada antes da ejeção. Na montagem, os cinco arquivos de posição e metadados do Wing normal conferiram byte a byte com a cópia anterior e o marcador de abertura automática foi restaurado para o próximo reinício.
+
+A arte foi incorporada ao executável da extensão normal. Na instalação e na montagem seguinte, os cinco arquivos de posição e metadados, o lançador e o marcador automático conferiram com a cópia anterior. Rodrigo viu a tela USB após a instalação. O log de retomada mais recente veio da extensão de teste do KUAL e a validação com a entrada automática do Wing normal ficou pendente.
+
 Os demais ajustes, pet, pareamento, sincronização e testes de queda de energia ficam para etapas posteriores.
 
 ## Referência do plugin KOReader

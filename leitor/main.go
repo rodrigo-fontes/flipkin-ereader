@@ -257,7 +257,7 @@ func run() error {
 		app.panel = pngDisplay(*preview)
 		return app.simulate(ctx)
 	}
-	return runOasis(ctx, &app, *displayLease, *bootMarker, *volumeMarker, *orientationState)
+	return runOasis(ctx, &app, *displayLease, *bootMarker, *volumeMarker, *orientationState, *lang)
 }
 
 func (r *reader) writeEPUBInfo(output io.Writer, filename string, options epubInfoOptions) error {

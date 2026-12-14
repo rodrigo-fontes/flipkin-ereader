@@ -18,10 +18,11 @@ const (
 )
 
 var (
-	settingsRestart       = image.Rect(margin, 347, right, 469)
-	settingsSync          = image.Rect(margin, 490, right, 612)
-	settingsCancelButton  = image.Rect(margin, 490, 510, 612)
-	settingsConfirmButton = image.Rect(542, 490, right, 612)
+	settingsRestart         = image.Rect(margin, 347, right, 469)
+	settingsRestartWithSync = image.Rect(margin, 476, right, 598)
+	settingsSync            = image.Rect(margin, 276, right, 398)
+	settingsCancelButton    = image.Rect(margin, 646, 510, 768)
+	settingsConfirmButton   = image.Rect(542, 646, right, 768)
 )
 
 func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
@@ -34,10 +35,10 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	noticeBaseline := 538
 	switch r.settings {
 	case settingsConfirm:
-		write(canvas, style.shelfHeading, margin, 284, labels.restartQuestion, ink)
-		centeredButton(canvas, style.action, settingsCancelButton, labels.cancel, 568, pressed == settingsCancelButton)
-		centeredButton(canvas, style.action, settingsConfirmButton, labels.restartConfirm, 568, pressed == settingsConfirmButton)
-		noticeBaseline = 675
+		write(canvas, style.shelfHeading, margin, 555, labels.restartQuestion, ink)
+		centeredButton(canvas, style.action, settingsCancelButton, labels.cancel, 724, pressed == settingsCancelButton)
+		centeredButton(canvas, style.action, settingsConfirmButton, labels.restartConfirm, 724, pressed == settingsConfirmButton)
+		noticeBaseline = 831
 	case settingsRestarting:
 		write(canvas, style.shelfHeading, margin, 284, labels.restarting, ink)
 		return canvas
@@ -45,9 +46,15 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		write(canvas, style.shelfHeading, margin, 284, labels.syncing, ink)
 		return canvas
 	default:
-		centeredButton(canvas, style.action, settingsRestart, labels.restart, 424, pressed == settingsRestart)
+		restart := r.restartArea()
+		shade := plainAction(canvas, restart, pressed == restart)
+		write(canvas, style.detail, restart.Min.X+28, restart.Min.Y+77, labels.restart, shade)
+		arrow(canvas, restart.Max.X-56, restart.Min.Y+56, false, shade, 3)
 		if r.testSync != nil {
-			centeredButton(canvas, style.action, settingsSync, labels.sync, 567, pressed == settingsSync)
+			shade := lightButtons.paint(canvas, settingsSync, buttonPressState(pressed == settingsSync))
+			write(canvas, style.action, settingsSync.Min.X+28, settingsSync.Min.Y+77, labels.sync, shade)
+			arrow(canvas, settingsSync.Max.X-56, settingsSync.Min.Y+56, false, shade, 3)
+			rect(canvas, image.Rect(margin, 434, right, 437), rule)
 			noticeBaseline = 675
 		}
 		footer(canvas, style, labels.library, pressed == footerArea)
@@ -58,11 +65,18 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	return canvas
 }
 
+func (r *reader) restartArea() image.Rectangle {
+	if r.testSync != nil {
+		return settingsRestartWithSync
+	}
+	return settingsRestart
+}
+
 func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 	if r.settings == settingsRestarting || r.settings == settingsSyncing {
 		return nil
 	}
-	action, back := settingsRestart, footerArea
+	action, back := r.restartArea(), footerArea
 	if r.settings == settingsConfirm {
 		action, back = settingsConfirmButton, settingsCancelButton
 	}

@@ -361,12 +361,32 @@ func (p buttonPalette) paint(canvas *image.Gray, area image.Rectangle, state but
 	if state == buttonDisabled {
 		foreground = rule
 	}
-	rect(canvas, area, foreground)
+	roundedAction(canvas, area, 8, foreground)
 	if state == buttonPressed {
 		return p.background
 	}
-	rect(canvas, area.Inset(3), p.background)
+	roundedAction(canvas, area.Inset(3), 5, p.background)
 	return foreground
+}
+
+func roundedAction(canvas *image.Gray, area image.Rectangle, radius int, shade color.Gray) {
+	rect(canvas, image.Rect(area.Min.X, area.Min.Y+radius, area.Max.X, area.Max.Y-radius), shade)
+	for y := range radius {
+		inset := radius
+		for (radius-inset)*(radius-inset)+(radius-y)*(radius-y) <= radius*radius {
+			inset--
+		}
+		rect(canvas, image.Rect(area.Min.X+inset, area.Min.Y+y, area.Max.X-inset, area.Min.Y+y+1), shade)
+		rect(canvas, image.Rect(area.Min.X+inset, area.Max.Y-y-1, area.Max.X-inset, area.Max.Y-y), shade)
+	}
+}
+
+func plainAction(canvas *image.Gray, area image.Rectangle, pressed bool) color.Gray {
+	if pressed {
+		rect(canvas, area, ink)
+		return white
+	}
+	return ink
 }
 
 func footer(canvas *image.Gray, style *typography, label string, pressed bool) {
@@ -376,7 +396,7 @@ func footer(canvas *image.Gray, style *typography, label string, pressed bool) {
 
 func paintFooterButton(canvas *image.Gray, style *typography, label string, pressed bool) {
 	area := footerArea.Inset(8)
-	shade := lightButtons.paint(canvas, area, buttonPressState(pressed))
+	shade := plainAction(canvas, area, pressed)
 	arrow(canvas, area.Min.X+18, 1564, true, shade, 3)
 	write(canvas, style.ui, area.Min.X+65, 1591, label, shade)
 }

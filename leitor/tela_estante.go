@@ -37,7 +37,7 @@ var (
 	shelfBack       = image.Rect(margin, 1394, margin+295, 1497)
 	shelfNext       = image.Rect(right-295, 1394, right, 1497)
 	shelfPanelCover = image.Rect(margin+4, 230, 365, 714)
-	shelfSettings   = image.Rect(right-310, 83, right, 159)
+	shelfSettings   = image.Rect(right-330, 71, right, 169)
 )
 
 func shelfSlot(index int) image.Rectangle {
@@ -49,7 +49,9 @@ func paintShelf(style *typography, labels words, shelf *shelf, notice string, ma
 	canvas := blank()
 	paintMark(canvas, style)
 	write(canvas, style.ui, shelfSettings.Min.X-35-measure(style.ui, labels.library), 138, labels.library, ink)
-	centeredButton(canvas, style.ui, shelfSettings, labels.settingsTitle, 134, feedback == shelfSettingsPressed)
+	settingsShade := plainAction(canvas, shelfSettings, feedback == shelfSettingsPressed)
+	write(canvas, style.ui, right-52-measure(style.ui, labels.settingsTitle), 134, labels.settingsTitle, settingsShade)
+	arrow(canvas, right-32, 111, false, settingsShade, 3)
 	rect(canvas, image.Rect(margin, 177, right, 180), rule)
 
 	if len(shelf.books) == 0 {
@@ -164,14 +166,17 @@ func paintShelfNavigation(canvas *image.Gray, style *typography, labels words, s
 }
 
 func paintShelfNavButton(canvas *image.Gray, style *typography, area image.Rectangle, label string, backward, enabled, pressed bool) {
-	state := buttonReady
+	shade := ink
 	switch {
 	case pressed:
-		state = buttonPressed
+		roundedAction(canvas, area, 8, ink)
+		shade = white
 	case !enabled:
-		state = buttonDisabled
+		shade = muted
+	default:
+		roundedAction(canvas, area, 8, muted)
+		roundedAction(canvas, area.Inset(2), 6, white)
 	}
-	shade := lightButtons.paint(canvas, area, state)
 	textX, arrowX := area.Min.X+24, area.Max.X-54
 	if backward {
 		textX, arrowX = area.Min.X+71, area.Min.X+24

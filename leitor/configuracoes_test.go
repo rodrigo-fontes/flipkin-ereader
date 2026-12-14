@@ -76,3 +76,23 @@ func TestFalhaAoSalvarPosicaoImpedeReinicio(t *testing.T) {
 		t.Fatalf("estado %v, aviso %q, posição pendente %t", r.settings, r.settingsNotice, r.readingPending)
 	}
 }
+
+func TestToqueRepetidoNoReinicioComSyncNaoConfirma(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{settings: settingsReady, testSync: &testSync{}, style: style, labels: translations["pt"], panel: &testDisplay{}}
+	for _, x := range []int{settingsRestartWithSync.Min.X + 10, settingsRestartWithSync.Max.X - 10} {
+		r.settings = settingsReady
+		point := image.Pt(x, (settingsRestartWithSync.Min.Y+settingsRestartWithSync.Max.Y)/2)
+		for range 2 {
+			if err := r.touchSettings(context.Background(), point); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if r.settings != settingsConfirm {
+			t.Fatalf("um segundo toque em %v fechou ou avançou a confirmação", point)
+		}
+	}
+}

@@ -7,6 +7,6 @@ import (
 	"fmt"
 )
 
-func runOasis(context.Context, *reader, string, string, string, string) error {
+func runOasis(context.Context, *reader, string, string, string, string, string) error {
 	return fmt.Errorf("use -preview para simular fora do Oasis")
 }
