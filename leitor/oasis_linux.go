@@ -86,6 +86,23 @@ func framebufferRotation() int {
 	return value
 }
 
+func usbFrontlightState() string {
+	paths, _ := filepath.Glob("/sys/class/backlight/*/actual_brightness")
+	if len(paths) == 0 {
+		paths, _ = filepath.Glob("/sys/class/backlight/*/brightness")
+	}
+	var values []string
+	for _, path := range paths {
+		if value, err := os.ReadFile(path); err == nil {
+			values = append(values, filepath.Base(filepath.Dir(path))+"/"+filepath.Base(path)+"="+strings.TrimSpace(string(value)))
+		}
+	}
+	if len(values) == 0 {
+		return "indisponível"
+	}
+	return strings.Join(values, ", ")
+}
+
 func needsRotation(logical, native string, base, current int) bool {
 	nativeTurned := base >= 0 && current >= 0 && (current+4-base)%4 == 2
 	return (logical != native) != nativeTurned
@@ -166,6 +183,11 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		if err != nil {
 			log.Printf("carregar tela USB do Wing: %v", err)
 		}
+	}
+	earlyBoot := false
+	if usbCanvas != nil && bootMarker != "" {
+		_, err := os.Stat(filepath.Join(filepath.Dir(bootMarker), "abertura-antecipada"))
+		earlyBoot = err == nil
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -283,6 +305,21 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	}
 	var wake, transitionRefresh <-chan time.Time
 	var asleep, usb, returningFromUSB, wingSleepScreenShown, usbDisplayHeld bool
+	var usbBootActionsLog string
+	var usbResumeStarted time.Time
+	const usbResumeTraceWindow = 8 * time.Second
+	traceUSBResume := func(format string, args ...any) {
+		if usbResumeStarted.IsZero() || time.Since(usbResumeStarted) > usbResumeTraceWindow {
+			return
+		}
+		app.recordProof("USB +%d ms: %s", time.Since(usbResumeStarted).Milliseconds(), fmt.Sprintf(format, args...))
+	}
+	traceUSBFrame := func(stage string) {
+		if !usbResumeStarted.IsZero() && time.Since(usbResumeStarted) <= usbResumeTraceWindow {
+			traceUSBResume("%s, orientação=%s, sensor=%q, framebuffer=%d, luz=%s",
+				stage, panel.orientation, physicalPortrait(devices), framebufferRotation(), usbFrontlightState())
+		}
+	}
 	var takeoverAttempts int
 	var transitionStart time.Time
 	var firstFrameElapsed time.Duration
@@ -299,13 +336,30 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			return nil
 		case <-markerCheck:
 			available, enabled := readingVolumeStatus(bootMarker, volumeMarker)
+			if available && usbBootActionsLog != "" {
+				app.recordProof("%s", usbBootActionsLog)
+				usbBootActionsLog = ""
+			}
 			switch {
 			case !available && !usb:
 				showWingScreen := usbCanvas != nil && !asleep && stock.stillOwnsScreen()
+				usbResumeStarted = time.Time{}
 				usb, returningFromUSB, wake, transitionRefresh = true, true, nil, nil
 				wingSleepScreenShown, usbDisplayHeld = false, false
 				libraryPress = time.Time{}
 				ticker.Reset(100 * time.Millisecond)
+				if earlyBoot {
+					result := "Wing sem controle da tela para desenhar o quadro USB"
+					if showWingScreen {
+						var err error
+						result, err = stopBootProgressBar(ctx, "/var/local/decanter/KPP_SPLASH_STARTED")
+						if err != nil {
+							result = err.Error()
+						}
+					}
+					usbBootActionsLog = fmt.Sprintf("BootActions na entrada USB (%s): %s", time.Now().Format("15:04:05.000"), result)
+					log.Print(usbBootActionsLog)
+				}
 				if showWingScreen {
 					// O firmware monta a unidade enquanto o Wing mantém o controle da tela.
 					if err := panel.show(ctx, usbCanvas, true); err == nil {
@@ -325,6 +379,10 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			case available && usb:
 				usb = false
 				ticker.Reset(500 * time.Millisecond)
+				if earlyBoot {
+					usbResumeStarted = time.Now()
+					traceUSBFrame("volume disponível")
+				}
 				if !asleep {
 					transitionStart, takeoverAttempts = time.Now(), 0
 					wake = time.After(0)
@@ -333,6 +391,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		case event, open := <-power:
 			if !open {
 				return fmt.Errorf("monitor de descanso encerrado")
+			}
+			if !usbResumeStarted.IsZero() && time.Since(usbResumeStarted) <= usbResumeTraceWindow {
+				traceUSBResume("evento de energia=%s, luz=%s", event, usbFrontlightState())
 			}
 			switch event {
 			case "goingToScreenSaver":
@@ -411,6 +472,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			// Um refresco nativo já enfileirado pode terminar depois da tomada da tela.
 			transitionRefresh = time.After(350 * time.Millisecond)
 			if returningFromUSB {
+				traceUSBFrame("primeiro quadro")
 				// A leitura do volume pode esperar até o Wing estar visível.
 				if usbDisplayHeld {
 					app.recordProof("tela USB direta do Wing exibida com controle de tela mantido até a ejeção")
@@ -425,6 +487,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			app.recordProof("retorno após %s (%s, primeiro quadro em %d ms, segundo em %d ms): %s",
 				transitionSource, panel.orientation, firstFrameElapsed.Milliseconds(), time.Since(transitionStart).Milliseconds(), app.screenPosition())
+			if transitionSource == "USB" {
+				traceUSBFrame("segundo quadro")
+			}
 		case event := <-out:
 			if event.err != nil {
 				return event.err
@@ -437,6 +502,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				continue
 			}
 			if event.orientation != "" && event.orientation != panel.orientation {
+				traceUSBResume("evento de orientação %s → %s", panel.orientation, event.orientation)
 				libraryPress = time.Time{}
 				panel.orientation = event.orientation
 				if err := savePortrait(orientationState, panel.orientation); err != nil {
@@ -470,6 +536,10 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				wasReading, previous := app.reading, app.current
 				if err := app.turn(ctx, direction); err != nil {
 					return err
+				}
+				if !usbResumeStarted.IsZero() && started.Sub(usbResumeStarted) <= usbResumeTraceWindow {
+					app.recordProof("USB +%d ms: botão físico %d, direção=%+d, orientação=%s",
+						started.Sub(usbResumeStarted).Milliseconds(), event.key, direction, panel.orientation)
 				}
 				log.Printf("botão físico %d: %d ms", event.key, time.Since(started).Milliseconds())
 				if wasReading && app.saved == app.current && app.pages[previous].chapter != app.pages[app.current].chapter {

@@ -92,6 +92,12 @@ A prova de abertura antecipada usa o arquivo `abertura-antecipada` na extensão 
 
 A simulação do job confirmou a abertura com o aplicativo inicial do Kindle parado e a recuperação após erro. No Oasis, após reiniciar com o cabo desligado, Rodrigo viu o Wing abrir diretamente no livro. O gatilho e o lançador registraram 17:19:31, com `kppmainapp` ainda parado. A primeira página apareceu às 17:19:37, na posição 5 de 395, parágrafo 18, byte 50. Na montagem seguinte, Rodrigo viu diretamente a tela USB do Wing e os cinco arquivos de posição e metadados conferiram byte a byte. Com a entrada automática ativa, retirar o cabo sem ejetar devolveu o Wing à página do livro.
 
+Na prova de conexão USB imediata no Oasis 9, a barra do Kindle apareceu sobre o livro durante a inicialização. Rodrigo confirmou que, ao conectar o cabo assim que o livro abriu, apareceu apenas a tela USB do Wing. Depois de ejetar o volume e retirar o cabo, a leitura voltou à página 5 de 395.
+
+Na abertura antecipada, se o Wing controla a tela e encontra o marcador da barra com o BootActions ativo, ele solicita o encerramento pelo LIPC antes de mostrar o quadro USB. A chamada tem limite de 1 segundo dentro de um orçamento de 1,5 segundo que inclui a consulta ao serviço. Nas rodadas com esse limite, o BootActions ainda estava ativo na consulta imediatamente posterior à falha. Em uma conexão seguinte, o serviço já constava encerrado. O intervalo e a causa do encerramento seguem em aberto.
+
+O diagnóstico registra a orientação, o framebuffer, o nível da luz frontal e os eventos de botão nos primeiros oito segundos do retorno antecipado por USB. Em uma rodada, a luz ficou em 0 nas três amostras. Em outra, com a iluminação em modo automático, Rodrigo viu a luz acender após retirar o cabo e o log registrou 309 nas três amostras, até 3,7 segundos após a volta do volume. Aos 6,8 segundos, o botão 109 foi registrado como avanço em orientação D, e Rodrigo confirmou que a página virou no sentido esperado. A inversão transitória relatada anteriormente segue sem reprodução.
+
 Os demais ajustes, pet, pareamento, sincronização e testes de queda de energia ficam para etapas posteriores.
 
 ## Referência do plugin KOReader
