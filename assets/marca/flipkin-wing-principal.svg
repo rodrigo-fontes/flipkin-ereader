@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 624 312" width="624" height="312" role="img">
+<title>FlipKin Wing</title>
+<g transform="translate(102 28) scale(.8)"><svg width="520" height="130" viewBox="0 0 520 130">
+  <defs>
+    <linearGradient id="lhChrome" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="44%" stop-color="#e9e6ff"/>
+      <stop offset="46%" stop-color="#8f82ff"/>
+      <stop offset="72%" stop-color="#c9c2ff"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="lhHeroBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#14122b"/>
+      <stop offset="52%" stop-color="#27215d"/>
+      <stop offset="82%" stop-color="#5a43a8"/>
+      <stop offset="100%" stop-color="#b96779"/>
+    </linearGradient>
+    <linearGradient id="lhSunGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffd23f"/>
+      <stop offset="55%" stop-color="#e88a3c"/>
+      <stop offset="100%" stop-color="#e85a3c"/>
+    </linearGradient>
+    <pattern id="lhScan" width="4" height="6" patternUnits="userSpaceOnUse">
+      <rect width="4" height="2" fill="#000000" opacity="0.14"/>
+    </pattern>
+  </defs>
+  <g transform="translate(24 30) scale(4)" shape-rendering="crispEdges"><rect x="0" y="13" width="24" height="3" fill="#111111"/><rect x="1" y="3" width="10" height="11" fill="#111111"/><rect x="2" y="4" width="8" height="9" fill="#ffffff"/><rect x="13" y="3" width="10" height="11" fill="#111111"/><rect x="14" y="4" width="8" height="9" fill="#ffffff"/><rect x="3" y="6" width="6" height="1" fill="#111111"/><rect x="3" y="8" width="5" height="1" fill="#111111"/><rect x="3" y="10" width="6" height="1" fill="#111111"/><rect x="15" y="6" width="6" height="1" fill="#111111"/><rect x="15" y="8" width="6" height="1" fill="#111111"/><rect x="15" y="10" width="4" height="1" fill="#111111"/><rect x="11" y="2" width="2" height="13" fill="#111111"/><rect x="20" y="0" width="1" height="3" fill="#111111"/><rect x="19" y="1" width="3" height="1" fill="#111111"/></g>
+  <g transform="translate(152 86)"><path fill="#111111" transform="skewX(-12)" aria-label="FlipKin" d="M13.92 0H3.48V-40.6H35.67V-32.48H13.92V-22.91H31.03V-14.79H13.92ZM53.81 0Q49.924 0.58 46.415 0.58Q42.906 0.58 40.528 -1.798Q38.15 -4.176 38.15 -8.12V-40.6H48.3V-9.57Q48.3 -8.7 48.88 -8.12Q49.46 -7.54 50.33 -7.54H53.81ZM69.63 -29.58V0H59.48V-21.75H55.13V-29.58ZM59.48 -41.18H69.63V-33.06H59.48ZM91.54 -22.91Q88.466 -22.91 84.58 -21.75V-7.83H93.28Q95.6 -7.83 95.6 -10.15V-20.88Q95.6 -21.75 95.02 -22.33Q94.44 -22.91 93.57 -22.91ZM84.58 0V9.86H74.43V-30.74H83.42L84 -27.84Q86.726 -29.638 89.597 -30.479Q92.468 -31.32 94.44 -31.32H97.05Q100.994 -31.32 103.372 -28.942Q105.75 -26.564 105.75 -22.62V-9.28Q105.75 -4.93 103.285 -2.465Q100.82 0 96.47 0ZM120.99 0H110.55V-40.6H120.99V-24.65H126.21L135.258 -40.6H146.278L134.91 -20.59L146.22 0H135.2L126.21 -16.53H120.99ZM160.938 -29.58V0H150.788V-21.75H146.438V-29.58ZM150.788 -41.18H160.938V-33.06H150.788ZM182.848 -22.91Q179.774 -22.91 175.888 -21.75V0H165.738V-30.74H174.728L175.308 -27.84Q178.034 -29.638 180.905 -30.479Q183.776 -31.32 185.748 -31.32H188.358Q192.302 -31.32 194.68 -28.942Q197.058 -26.564 197.058 -22.62V0H186.908V-20.88Q186.908 -21.75 186.328 -22.33Q185.748 -22.91 184.878 -22.91Z"/><g transform="translate(237 -42) skewX(-12)"><rect x="0" y="0" width="9" height="44" fill="#111111"/><rect x="14" y="0" width="9" height="44" fill="#111111"/><rect x="28" y="0" width="9" height="44" fill="#111111"/><rect x="42" y="0" width="9" height="44" fill="#111111"/></g></g>
+</svg></g><g transform="translate(108 151) scale(1.08)"><path fill="#111111" d="M0.26 0.00L25.26 0.00L26.08 62.00L49.37 23.00L68.37 23.00L75.08 62.00L98.56 8.00L108.26 0.00L127.26 0.00L80.00 100.00L58.00 100.00L51.29 61.00L30.00 100.00L7.00 100.00ZM142.26 0.00L167.26 0.00L146.00 100.00L121.00 100.00ZM185.26 0.00L208.26 0.00L230.14 57.00L242.26 0.00L267.26 0.00L246.00 100.00L224.00 100.00L200.12 43.00L188.00 100.00L164.00 100.00ZM301.26 0.00L376.26 0.00L359.79 21.00L307.79 21.00L297.88 30.00L289.16 71.00L295.46 79.00L329.46 79.00L338.16 71.00L340.50 60.00L315.50 60.00L319.12 43.00L368.12 43.00L361.10 76.00L333.00 100.00L280.00 100.00L262.89 77.00L274.37 23.00Z"/></g>
+</svg>
