@@ -214,11 +214,14 @@ func (r *reader) saveReading() error {
 	if !r.readingPending {
 		return nil
 	}
-	if err := storeAnchor(r.position, r.pages[r.current].start); err != nil {
-		return err
+	// A âncora salva pode indicar um ponto dentro da página atual.
+	if r.current != r.saved {
+		if err := storeAnchor(r.position, r.pages[r.current].start); err != nil {
+			return err
+		}
+		r.saved = r.current
+		r.updateShelfProgress()
 	}
-	r.saved = r.current
-	r.updateShelfProgress()
 	if err := r.rememberBook(); err != nil {
 		return err
 	}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"image"
 	"image/color"
@@ -167,7 +168,16 @@ func TestPrimeiraAberturaDaBibliotecaAposRetomada(t *testing.T) {
 	}
 	pages := paginate(volume, style)
 	position := filepath.Join(dir, volume.key+".json")
-	if err := storeAnchor(position, pages[1].start); err != nil {
+	saved := pages[1].start
+	saved.Byte++
+	if findPage(pages, volume.chapters, saved) != 1 {
+		t.Fatal("a prova precisa de uma âncora dentro da segunda página")
+	}
+	if err := storeAnchor(position, saved); err != nil {
+		t.Fatal(err)
+	}
+	original, err := os.ReadFile(position)
+	if err != nil {
 		t.Fatal(err)
 	}
 	library := &shelf{dir: dir, sample: sample, data: dir}
@@ -191,8 +201,20 @@ func TestPrimeiraAberturaDaBibliotecaAposRetomada(t *testing.T) {
 	if book := library.books[neighbor]; !book.counted || book.pages != len(pages) || book.savedPage != 1 {
 		t.Fatalf("progresso do vizinho após a seleção: %+v", book)
 	}
-	if got, err := loadAnchor(position); err != nil || got != pages[1].start {
-		t.Fatalf("posição depois de voltar à Biblioteca = %+v, erro %v", got, err)
+	if _, err := r.touch(ctx, shelfRead.Min); err != nil {
+		t.Fatal(err)
+	}
+	if !r.reading || r.current != 1 || r.bookPath != other || r.readingPending {
+		t.Fatalf("retomada pela Biblioteca: leitura=%t, página=%d, livro=%q, gravação pendente=%t", r.reading, r.current, r.bookPath, r.readingPending)
+	}
+	afterRestart := reader{style: style, labels: translations["pt"], data: dir, automatic: true,
+		shelf: &shelf{dir: dir, sample: sample, data: dir}, panel: &testDisplay{}}
+	afterRestart.restoreLibrary()
+	if !afterRestart.reading || afterRestart.current != 1 || afterRestart.bookPath != other {
+		t.Fatalf("retomada após reinício: leitura=%t, página=%d, livro=%q", afterRestart.reading, afterRestart.current, afterRestart.bookPath)
+	}
+	if got, err := os.ReadFile(position); err != nil || !bytes.Equal(got, original) {
+		t.Fatalf("a retomada alterou a âncora %s para %s, erro %v", original, got, err)
 	}
 }
 

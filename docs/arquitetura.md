@@ -28,7 +28,7 @@ O executável deve iniciar com as bibliotecas que empacota. A interface e o cicl
 
 ## Posição local e sincronização
 
-O leitor grava o caminho do capítulo, o índice do parágrafo e o deslocamento em bytes sob uma chave local derivada do conteúdo do EPUB. Grava após renderizar a página com sucesso, por arquivo temporário e promoção atômica. Ao reabrir, restaura a âncora antes de exibir a primeira página. Se a âncora não puder ser aplicada, abre no início e informa a falha de retomada.
+O leitor grava o caminho do capítulo, o índice do parágrafo e o deslocamento em bytes sob uma chave local derivada do conteúdo do EPUB. Grava após renderizar a página com sucesso, por arquivo temporário e promoção atômica. Ao reabrir, exibe a página correspondente e preserva a âncora existente até a próxima mudança de página. Se a âncora não puder ser aplicada, abre no início e informa a falha de retomada.
 
 O contrato de sincronização continua usando porcentagem do texto e segue as [regras de sincronização](regras-de-sincronizacao.md). A âncora local fica no aparelho. As chaves provisórias `md5p:` e os IDs já gravados na fila são preservados. Qualquer importação de dados do plugin exige uma regra explícita de compatibilidade antes de habilitar envio pelo leitor independente.
 

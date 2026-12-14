@@ -17,7 +17,7 @@ func TestReinicioPelasConfiguracoesConfirmaESalvaPosicao(t *testing.T) {
 	r := reader{
 		shelf: &shelf{data: dir}, data: dir, book: &book{key: "livro"},
 		bookPath: filepath.Join(dir, "livro.epub"), position: filepath.Join(dir, "livro.json"),
-		pages: []page{{start: want}}, readingPending: true, automatic: true,
+		pages: []page{{start: want}}, saved: -1, readingPending: true, automatic: true,
 		style: style, labels: translations["pt"], panel: &testDisplay{},
 	}
 	calls := 0
@@ -61,7 +61,7 @@ func TestFalhaAoSalvarPosicaoImpedeReinicio(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := reader{
-		settings: settingsConfirm, position: t.TempDir(), readingPending: true,
+		settings: settingsConfirm, position: t.TempDir(), saved: -1, readingPending: true,
 		pages: []page{{start: anchor{Chapter: "capitulo.xhtml"}}},
 		style: style, labels: translations["pt"], panel: &testDisplay{},
 		restartDevice: func(context.Context) error {
