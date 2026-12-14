@@ -82,6 +82,8 @@ Uma prova separada pelo KUAL comparou duas esperas entre a entrega da tela ao fi
 
 Na prova da tela USB direta pelo KUAL, o Wing manteve o controle da tela enquanto o firmware exportou o volume. O Mac montou a unidade, e Rodrigo confirmou que viu diretamente a tela USB do Wing e voltou à mesma página após a ejeção. Essa transição passou a ser usada quando o Wing em português está ativo e controla a tela. Em caso de falha ao desenhar ou ao pressionar o botão de ligar durante o USB, o Wing devolve a tela à interface nativa.
 
+Na extensão normal, após reiniciar com o cabo desconectado, o Wing abriu automaticamente *Memórias Póstumas de Brás Cubas* na página 5 de 395. Rodrigo confirmou a transição direta para a tela USB do Wing, com a unidade montada no Mac. O log registrou que o Wing manteve o controle da tela até a ejeção e voltou à página 5 de 395, parágrafo 18, byte 50. Na montagem seguinte foi instalada a versão com a engrenagem antes de **Configurações** na Biblioteca, com cópia do executável anterior e verificação byte a byte dos cinco arquivos de posição e metadados.
+
 Os demais ajustes, pet, pareamento, sincronização e testes de queda de energia ficam para etapas posteriores.
 
 ## Referência do plugin KOReader
