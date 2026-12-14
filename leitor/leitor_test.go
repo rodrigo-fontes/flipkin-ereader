@@ -143,6 +143,59 @@ func TestRoteirosDoLivro(t *testing.T) {
 	}
 }
 
+func TestPrimeiraAberturaDaBibliotecaAposRetomada(t *testing.T) {
+	dir := t.TempDir()
+	sample := filepath.Join(dir, "amostra.epub")
+	if output, err := exec.Command("python3", "teste/gerar_epub.py", sample).CombinedOutput(); err != nil {
+		t.Fatalf("gerar EPUB: %v: %s", err, output)
+	}
+	epub, err := os.ReadFile(sample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(dir, "vizinho.epub")
+	if err := os.WriteFile(other, epub, 0600); err != nil {
+		t.Fatal(err)
+	}
+	volume, err := openBook(sample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := paginate(volume, style)
+	position := filepath.Join(dir, volume.key+".json")
+	if err := storeAnchor(position, pages[1].start); err != nil {
+		t.Fatal(err)
+	}
+	library := &shelf{dir: dir, sample: sample, data: dir}
+	r := reader{style: style, labels: translations["pt"], data: dir, shelf: library, panel: &testDisplay{}, automatic: true}
+	r.restoreLibrary()
+	selected := library.selected
+	neighbor := 1 - selected
+	if book := library.books[selected]; !r.reading || !book.counted || book.pages != len(pages) || book.savedPage != 1 {
+		t.Fatalf("progresso disponível ao retomar: leitura=%t, livro=%+v", r.reading, book)
+	}
+	ctx := context.Background()
+	if err := r.home(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if book := library.books[neighbor]; book.counted || !book.coverLoaded {
+		t.Fatalf("a primeira abertura deve preparar a capa do vizinho e adiar a paginação: %+v", book)
+	}
+	if err := r.navigateShelf(ctx, neighbor-selected); err != nil {
+		t.Fatal(err)
+	}
+	if book := library.books[neighbor]; !book.counted || book.pages != len(pages) || book.savedPage != 1 {
+		t.Fatalf("progresso do vizinho após a seleção: %+v", book)
+	}
+	if got, err := loadAnchor(position); err != nil || got != pages[1].start {
+		t.Fatalf("posição depois de voltar à Biblioteca = %+v, erro %v", got, err)
+	}
+}
+
 func TestBibliotecaConfirmaComandosSemAlterarPosicoes(t *testing.T) {
 	dir := t.TempDir()
 	style, err := newTypography()

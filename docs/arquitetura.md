@@ -52,7 +52,11 @@ Na prova da Biblioteca revisada, o log mostrou que o quadro inicial ainda usava 
 
 A [prévia da Biblioteca](../assets/previas/biblioteca-wing.png) usa os EPUBs em português [Dom Casmurro](https://www.gutenberg.org/ebooks/55752) e [Memórias Póstumas de Brás Cubas](https://www.gutenberg.org/ebooks/54829), do Project Gutenberg. Os nomes dos roteiros na imagem são exemplos.
 
-O simulador confirmou a seleção de cada capa, as posições independentes dos dois livros, a retomada automática do último livro e o rótulo com zero, um e vários roteiros. O binário de teste foi instalado no Oasis com a posição do livro de prova preservada. A conferência da nova Biblioteca na tela e‑ink segue pendente.
+O simulador confirmou a seleção de cada capa, as posições independentes dos dois livros, a retomada automática do último livro e o rótulo com zero, um e vários roteiros.
+
+Em 14/12/2026, no Oasis 9 com firmware 5.16.2.1.1, Rodrigo reiniciou por **Biblioteca → Configurações → Reiniciar aparelho**. A interface do Kindle apareceu brevemente antes de o Wing reabrir *Memórias Póstumas de Brás Cubas* offline. O log registrou a página 5 de 395, parágrafo 18, byte 50, nas duas rodadas conferidas pelo USB. Os três arquivos de posição, o registro do último livro e os metadados da Biblioteca permaneceram idênticos, byte por byte.
+
+Rodrigo observou uma melhora na resposta dos botões e identificou uma demora na primeira volta do livro à Biblioteca. O Wing passou a reutilizar a paginação feita na retomada e a calcular as páginas dos demais livros quando forem selecionados. Rodrigo testou e aprovou a versão com esse ajuste no Oasis.
 
 Os demais ajustes, pet, pareamento, sincronização e testes de queda de energia ficam para etapas posteriores.
 

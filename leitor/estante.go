@@ -202,6 +202,7 @@ func (r *reader) restoreLibrary() {
 	if r.saved >= 0 {
 		s.selected = index
 		r.current, r.reading = r.saved, true
+		r.updateShelfProgress()
 	}
 }
 
@@ -318,19 +319,6 @@ func (s *shelf) loadVisibleDetails(style *typography) {
 			book.cover, book.panelCover, book.slotCover, book.coverLoaded = nil, nil, nil, false
 			continue
 		}
-		if !book.counted {
-			book.counted = true
-			if volume, err := openBook(book.path); err == nil {
-				pages := paginate(volume, style)
-				book.pages, book.key = len(pages), volume.key
-				if anchor, err := loadAnchor(filepath.Join(s.data, volume.key+".json")); err == nil {
-					book.savedPage = findPage(pages, volume.chapters, anchor)
-					if book.savedPage >= 0 {
-						book.percent = pages[book.savedPage].percent
-					}
-				}
-			}
-		}
 		if !book.coverLoaded {
 			book.cover, book.coverLoaded = coverThumbnail(book.path, book.coverPath), true
 			book.slotCover = fitShelfCover(book.cover, image.Pt(shelfSlotWidth-2*shelfCoverInset, shelfSlotCoverHeight))
@@ -338,8 +326,29 @@ func (s *shelf) loadVisibleDetails(style *typography) {
 	}
 	if first < end {
 		book := &s.books[s.selected]
+		// A contagem e a posição aparecem somente no painel do livro selecionado.
+		s.loadSelectedProgress(book, style)
 		if book.panelCover == nil {
 			book.panelCover = fitShelfCover(book.cover, shelfPanelCover.Size())
+		}
+	}
+}
+
+func (s *shelf) loadSelectedProgress(book *shelfBook, style *typography) {
+	if book.counted {
+		return
+	}
+	book.counted = true
+	volume, err := openBook(book.path)
+	if err != nil {
+		return
+	}
+	pages := paginate(volume, style)
+	book.pages, book.key = len(pages), volume.key
+	if anchor, err := loadAnchor(filepath.Join(s.data, volume.key+".json")); err == nil {
+		book.savedPage = findPage(pages, volume.chapters, anchor)
+		if book.savedPage >= 0 {
+			book.percent = pages[book.savedPage].percent
 		}
 	}
 }

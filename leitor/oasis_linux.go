@@ -20,18 +20,27 @@ type oasisPanel struct {
 	dir, orientation, nativeOrientation string
 	eips                                string
 	nativeRotation                      int
+	rotated                             *image.Gray
+	pngBuffer                           *png.EncoderBuffer
 }
 
+func (p *oasisPanel) Get() *png.EncoderBuffer { return p.pngBuffer }
+
+func (p *oasisPanel) Put(buffer *png.EncoderBuffer) { p.pngBuffer = buffer }
+
 func (p *oasisPanel) show(parent context.Context, canvas *image.Gray, full bool) error {
+	started := time.Now()
 	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
 	defer cancel()
 
 	if needsRotation(p.orientation, p.nativeOrientation, p.nativeRotation, framebufferRotation()) {
-		rotated := image.NewGray(canvas.Bounds())
-		for i, pixel := range canvas.Pix {
-			rotated.Pix[len(rotated.Pix)-1-i] = pixel
+		if p.rotated == nil || p.rotated.Bounds() != canvas.Bounds() {
+			p.rotated = image.NewGray(canvas.Bounds())
 		}
-		canvas = rotated
+		for i, pixel := range canvas.Pix {
+			p.rotated.Pix[len(p.rotated.Pix)-1-i] = pixel
+		}
+		canvas = p.rotated
 	}
 	frame := filepath.Join(p.dir, "quadro.png")
 	// eips opens this temporary frame only after the writer has closed it.
@@ -39,7 +48,7 @@ func (p *oasisPanel) show(parent context.Context, canvas *image.Gray, full bool)
 	if err != nil {
 		return err
 	}
-	encoder := png.Encoder{CompressionLevel: png.BestSpeed}
+	encoder := png.Encoder{CompressionLevel: png.BestSpeed, BufferPool: p}
 	if err := errors.Join(encoder.Encode(file, canvas), file.Close()); err != nil {
 		return err
 	}
@@ -47,11 +56,13 @@ func (p *oasisPanel) show(parent context.Context, canvas *image.Gray, full bool)
 	if full {
 		args = append([]string{"-f"}, args...)
 	}
+	frameReady := time.Now()
 	output, err := exec.CommandContext(ctx, p.eips, args...).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("desenho eips: %w: %s", err, output)
 	}
-	log.Printf("eips (refresco completo=%t): %s", full, strings.TrimSpace(string(output)))
+	log.Printf("eips (refresco completo=%t, preparar quadro=%d ms, comando=%d ms): %s",
+		full, frameReady.Sub(started).Milliseconds(), time.Since(frameReady).Milliseconds(), strings.TrimSpace(string(output)))
 	return nil
 }
 
@@ -330,20 +341,24 @@ func runOasis(ctx context.Context, app *reader, lease, marker, orientationState 
 			}
 			switch event.key {
 			case keyForward, keyBack:
+				started := time.Now()
 				direction := pageDirection(event.key, panel.orientation)
 				wasReading, previous := app.reading, app.current
 				if err := app.turn(ctx, direction); err != nil {
 					return err
 				}
+				log.Printf("botão físico %d: %d ms", event.key, time.Since(started).Milliseconds())
 				if wasReading && app.saved == app.current && app.pages[previous].chapter != app.pages[app.current].chapter {
 					app.recordProof("botão %d (%s): %d/%d → %s", event.key, panel.orientation,
 						previous+1, len(app.pages), app.screenPosition())
 				}
 			}
 			if event.tap != nil {
+				started := time.Now()
 				point := logicalTouch(*event.tap, *event.rawTouch, panel.orientation)
 				log.Printf("toque: %d,%d", point.X, point.Y)
 				exit, err := app.touch(ctx, point)
+				log.Printf("tempo de resposta ao toque: %d ms", time.Since(started).Milliseconds())
 				if err != nil || exit {
 					return err
 				}
