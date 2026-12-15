@@ -10,13 +10,14 @@ import (
 )
 
 const (
-	shelfCoverWidth       = 335
-	shelfCoverHeight      = 455
+	shelfCoverWidth       = 340
+	shelfCoverHeight      = 520
 	shelfGap              = 32
 	shelfSlotWidth        = (right - margin - 2*shelfGap) / shelfPageSize
-	shelfDetailX          = 410
-	shelfCoverInset       = 35
-	shelfSlotCoverHeight  = 320
+	shelfDetailX          = 474
+	shelfSlotCoverWidth   = 190
+	shelfCoverInset       = (shelfSlotWidth - shelfSlotCoverWidth) / 2
+	shelfSlotCoverHeight  = 260
 	shelfHeaderTitleRight = 805
 )
 
@@ -34,16 +35,16 @@ const (
 )
 
 var (
-	shelfRead       = image.Rect(shelfDetailX, 605, right, 714)
+	shelfRead       = image.Rect(shelfDetailX, 641, right, 745)
 	shelfBack       = image.Rect(margin, 1394, margin+295, 1497)
 	shelfNext       = image.Rect(right-295, 1394, right, 1497)
-	shelfPanelCover = image.Rect(margin+4, 230, 365, 714)
+	shelfPanelCover = image.Rect(margin, 225, margin+shelfCoverWidth, 225+shelfCoverHeight)
 	shelfSettings   = image.Rect(right-96, 99, right, 176)
 )
 
 func shelfSlot(index int) image.Rectangle {
 	x := margin + index*(shelfSlotWidth+shelfGap)
-	return image.Rect(x, 810, x+shelfSlotWidth, 1354)
+	return image.Rect(x, 810, x+shelfSlotWidth, 1274)
 }
 
 func paintShelf(style *typography, labels words, shelf *shelf, notice string, manual bool, feedback shelfFeedback) *image.Gray {
@@ -103,7 +104,7 @@ func paintShelfPanel(canvas *image.Gray, style *typography, labels words, book s
 		}
 	}
 
-	const progressY = 546
+	const progressY = 567
 	label := labels.shelfRead
 	if book.savedPage >= 0 && book.pages > 0 {
 		label = labels.resumeTitle
@@ -130,9 +131,9 @@ func paintShelfPanel(canvas *image.Gray, style *typography, labels words, book s
 		label = labels.shelfOpening
 	}
 	shade := lightButtons.paint(canvas, shelfRead, state)
-	write(canvas, style.action, x+31, 676, ellipsis(style.action, label, width-130), shade)
+	write(canvas, style.action, x+31, 705, ellipsis(style.action, label, width-130), shade)
 	if !opening {
-		arrow(canvas, shelfRead.Max.X-77, 646, false, shade, 4)
+		arrow(canvas, shelfRead.Max.X-77, 691, false, shade, 4)
 	}
 	if notice != "" {
 		write(canvas, style.ui, x, 760, ellipsis(style.ui, notice, width), ink)
@@ -143,12 +144,13 @@ func paintShelfSlot(canvas *image.Gray, style *typography, book shelfBook, area 
 	rect(canvas, area, rule)
 	rect(canvas, area.Inset(2), white)
 	coverTop := area.Min.Y + 28
-	cover := image.Rect(area.Min.X+shelfCoverInset, coverTop, area.Max.X-shelfCoverInset, coverTop+shelfSlotCoverHeight)
+	coverLeft := area.Min.X + shelfCoverInset
+	cover := image.Rect(coverLeft, coverTop, coverLeft+shelfSlotCoverWidth, coverTop+shelfSlotCoverHeight)
 	paintShelfCover(canvas, style, book.title, book.slotCover, cover)
 
 	x := area.Min.X + 22
 	for i, line := range clippedLines(style.shelfTitle, book.title, area.Dx()-44) {
-		write(canvas, style.shelfTitle, x, area.Min.Y+410+i*43, line, ink)
+		write(canvas, style.shelfTitle, x, area.Min.Y+335+i*43, line, ink)
 	}
 }
 
@@ -204,7 +206,8 @@ func fitShelfCover(art *image.Gray, size image.Point) *image.Gray {
 func paintShelfCover(canvas *image.Gray, style *typography, title string, art *image.Gray, bounds image.Rectangle) {
 	center := (bounds.Min.X + bounds.Max.X) / 2
 	fallbackWidth := min(bounds.Dx(), bounds.Dy()*2/3)
-	frame := image.Rect(center-fallbackWidth/2, bounds.Min.Y, center-fallbackWidth/2+fallbackWidth, bounds.Max.Y)
+	fallbackHeight := fallbackWidth * 3 / 2
+	frame := image.Rect(center-fallbackWidth/2, bounds.Max.Y-fallbackHeight, center-fallbackWidth/2+fallbackWidth, bounds.Max.Y)
 	if art != nil {
 		size := art.Bounds().Size()
 		frame = image.Rect(center-size.X/2, bounds.Max.Y-size.Y, center-size.X/2+size.X, bounds.Max.Y)
@@ -217,6 +220,11 @@ func paintShelfCover(canvas *image.Gray, style *typography, title string, art *i
 	rect(canvas, frame, white)
 	rect(canvas, image.Rect(frame.Min.X+13, frame.Min.Y, frame.Min.X+17, frame.Max.Y), rule)
 	rect(canvas, image.Rect(frame.Min.X+25, frame.Min.Y+48, frame.Max.X-15, frame.Min.Y+51), ink)
+	if frame.Dx() < 225 {
+		y := (frame.Min.Y + frame.Max.Y) / 2
+		paintSettingsIcon(canvas, image.Rect(center-34, y-34, center+34, y+34), iconReading, ink)
+		return
+	}
 	for i, line := range clippedLines(style.ui, title, frame.Dx()-40) {
 		write(canvas, style.ui, frame.Min.X+25, frame.Min.Y+109+i*43, line, ink)
 	}

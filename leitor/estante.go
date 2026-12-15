@@ -399,7 +399,7 @@ func (s *shelf) loadVisibleDetails(style *typography) {
 		}
 		if !book.coverLoaded {
 			book.cover, book.coverLoaded = coverThumbnail(book.path, book.coverPath), true
-			book.slotCover = fitShelfCover(book.cover, image.Pt(shelfSlotWidth-2*shelfCoverInset, shelfSlotCoverHeight))
+			book.slotCover = fitShelfCover(book.cover, image.Pt(shelfSlotCoverWidth, shelfSlotCoverHeight))
 		}
 	}
 	if first < end {
