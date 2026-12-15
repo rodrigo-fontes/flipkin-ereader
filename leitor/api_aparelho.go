@@ -90,29 +90,10 @@ func (api *deviceAPI) post(ctx context.Context, route, token string, body, resul
 }
 
 func (api *deviceAPI) request(ctx context.Context, method, route, token string, body, result any) error {
-	payload, err := json.Marshal(body)
-	if err != nil {
-		return errors.New("pedido da API inválido")
-	}
-	req, err := http.NewRequestWithContext(ctx, method, api.base.JoinPath(route).String(), bytes.NewReader(payload))
-	if err != nil {
-		return errors.New("pedido da API inválido")
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-FK-Plugin", "1.0.0")
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	response, err := api.client.Do(req)
-	if err != nil {
-		return errors.New("falha de comunicação com a API do aparelho")
-	}
-	defer response.Body.Close()
-
 	const maxResponse = 1 << 20
-	raw, err := io.ReadAll(io.LimitReader(response.Body, maxResponse+1))
-	if err != nil || len(raw) > maxResponse {
-		return errors.New("resposta da API do aparelho indisponível")
+	status, headers, raw, err := api.readResponse(ctx, method, route, token, body, nil, maxResponse)
+	if err != nil {
+		return err
 	}
 	var envelope struct {
 		Error      string      `json:"erro"`
@@ -120,25 +101,65 @@ func (api *deviceAPI) request(ctx context.Context, method, route, token string, 
 		RetryAfter int         `json:"retry_em_s"`
 		Quota      deviceQuota `json:"cota"`
 	}
-	decoded := json.Unmarshal(raw, &envelope)
-	if response.StatusCode == http.StatusUnauthorized && decoded == nil && envelope.Error == "token_invalido" {
-		return errDeviceToken
-	}
-	if route == "lote" && response.StatusCode == http.StatusTooManyRequests && decoded == nil && envelope.Error == "cota_diaria" {
+	if route == "lote" && status == http.StatusTooManyRequests && json.Unmarshal(raw, &envelope) == nil && envelope.Error == "cota_diaria" {
 		delay := quotaDelay(envelope.RetryAfter, envelope.Quota, envelope.ServerTime)
 		if delay == 0 {
-			seconds, _ := strconv.Atoi(response.Header.Get("Retry-After"))
+			seconds, _ := strconv.Atoi(headers.Get("Retry-After"))
 			delay = quotaDelay(seconds, deviceQuota{}, time.Time{})
 		}
 		return &deviceQuotaError{Delay: delay}
 	}
-	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("API do aparelho respondeu HTTP %d", response.StatusCode)
+	if status != http.StatusOK {
+		return fmt.Errorf("API do aparelho respondeu HTTP %d", status)
 	}
-	if decoded != nil || envelope.Error != "" || envelope.ServerTime.IsZero() || json.Unmarshal(raw, result) != nil {
+	if json.Unmarshal(raw, &envelope) != nil || envelope.Error != "" || envelope.ServerTime.IsZero() || json.Unmarshal(raw, result) != nil {
 		return errors.New("resposta da API do aparelho inválida")
 	}
 	return nil
+}
+
+func (api *deviceAPI) readResponse(ctx context.Context, method, route, token string, body any, headers http.Header, limit int) (int, http.Header, []byte, error) {
+	var payload io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return 0, nil, nil, errors.New("pedido da API inválido")
+		}
+		payload = bytes.NewReader(encoded)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, api.base.JoinPath(route).String(), payload)
+	if err != nil {
+		return 0, nil, nil, errors.New("pedido da API inválido")
+	}
+	for name, values := range headers {
+		req.Header[name] = values
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	req.Header.Set("X-FK-Plugin", "1.0.0")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	response, err := api.client.Do(req)
+	if err != nil {
+		return 0, nil, nil, errors.New("falha de comunicação com a API do aparelho")
+	}
+	defer response.Body.Close()
+
+	raw, err := io.ReadAll(io.LimitReader(response.Body, int64(limit)+1))
+	if err != nil || len(raw) > limit {
+		return 0, nil, nil, errors.New("resposta da API do aparelho indisponível")
+	}
+	if response.StatusCode == http.StatusUnauthorized {
+		var envelope struct {
+			Error string `json:"erro"`
+		}
+		if json.Unmarshal(raw, &envelope) == nil && envelope.Error == "token_invalido" {
+			return 0, nil, nil, errDeviceToken
+		}
+	}
+	return response.StatusCode, response.Header, raw, nil
 }
 
 func (api *deviceAPI) startPairing(ctx context.Context, id, name string) (pairingRequest, error) {

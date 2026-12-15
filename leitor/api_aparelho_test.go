@@ -142,6 +142,8 @@ func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
 		switch r.URL.Path {
 		case "/aparelho/verificar":
 			data["aparelho_id"] = device.DeviceID
+		case "/pet":
+			data["versao"], data["sem_pet"], data["png_bytes"] = "sem_pet", true, 0
 		case "/vinculos/resumo":
 			data["lista"] = "igual"
 		case "/livros/ficha":

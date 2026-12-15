@@ -226,6 +226,11 @@ func paintMark(canvas *image.Gray, style *typography) {
 }
 
 func (r *reader) sleepCanvas() *image.Gray {
+	if r.integrationSync != nil {
+		if canvas := r.integrationSync.petCanvas(); canvas != nil {
+			return canvas
+		}
+	}
 	const markWidth = 838
 	canvas := blank()
 	if !r.reading {
