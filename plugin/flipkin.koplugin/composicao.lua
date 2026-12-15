@@ -1,5 +1,6 @@
 local arquivo = require("nucleo/arquivo")
 local fichas = require("nucleo/fichas")
+local cota = require("nucleo/cota")
 local persistente = require("nucleo/fila_persistente")
 local maquina = require("nucleo/maquina")
 local pareamento = require("nucleo/pareamento")
@@ -93,6 +94,7 @@ function Controle:evento(tipo, evento)
     for _, acao in ipairs(acoes) do
         local ok, erro = true
         if acao.k == "gravar_credencial" then
+            self.cota_ate = nil
             token, segredo_chave = acao.token, acao.segredo_chave
             ok, erro = self:credencial(token, segredo_chave)
         elseif acao.k == "adotar_fila" then
@@ -108,6 +110,7 @@ function Controle:evento(tipo, evento)
             if ok and token and acao.k == "revogar_credencial" then
                 pcall(deps.post, "/aparelho/desparear", {}, token, self.aparelho)
             end
+            self.cota_ate = nil
             token, segredo_chave = nil, nil
         elseif acao.k == "gravar_estado" then
             ok, erro = self:gravar(estado, ctx, self.reservado)
@@ -203,6 +206,20 @@ function Controle:confirmar_fichas(lote, envio, confirmadas, bloqueados, prazo)
     return completas
 end
 
+function Controle:espera_cota()
+    if not self.cota_ate then return nil end
+    local relogio = self.deps.mono or self.deps.agora
+    local espera = self.cota_ate - relogio()
+    if espera > 0 then return espera end
+end
+
+function Controle:guardar_cota(resposta, headers)
+    local espera = cota.espera(resposta, headers and headers["retry-after"])
+    local relogio = self.deps.mono or self.deps.agora
+    if espera then self.cota_ate = relogio() + espera end
+    return nil, "cota_diaria"
+end
+
 function Controle:sincronizar()
     local ok, falha = self:enviar_pendentes()
     local deps = self.deps
@@ -229,6 +246,7 @@ function Controle:sincronizar()
 end
 
 function Controle:enviar_pendentes()
+    self.cota_proxima = nil
     if not self:conectado() then return nil, "sem_conexao" end
     local deps = self.deps
     if not deps.post then return nil, "servidor_indisponivel" end
@@ -245,6 +263,7 @@ function Controle:enviar_pendentes()
             if ficha_pendente then return nil, "ficha_pendente" end
             return true
         end
+        if self:espera_cota() then return nil, "cota_diaria" end
         local envio = lote_para_servidor(lote, deps.chave_livro, self.segredo_chave)
         if not envio then return nil, "falha_de_contrato" end
         -- O limite vale para o envelope JSON completo, além dos registros.
@@ -257,12 +276,14 @@ function Controle:enviar_pendentes()
             if not completas then
                 ficha_pendente = true
             else
-                local ok, status, resposta = pcall(deps.post, "/lote", envio, self.token, self.aparelho)
+                local ok, status, resposta, headers = pcall(deps.post, "/lote", envio, self.token, self.aparelho)
                 local detalhe = type(resposta) == "table" and resposta.erro
                 if ok and status == 401 and detalhe == "token_invalido" then
                     local limpo, falha = self:evento("token_invalido")
                     if not limpo then return nil, falha end
                     return nil, "conexao_perdida"
+                elseif ok and status == 429 and detalhe == "cota_diaria" then
+                    return self:guardar_cota(resposta, headers)
                 elseif ok and status == 413 and not reduziu and #lote.registros > 1 then
                     reduziu, limite = true, math.floor(#lote.registros / 2)
                 elseif not ok or status ~= 200 then
@@ -272,11 +293,16 @@ function Controle:enviar_pendentes()
                     if type(dados) ~= "table" or type(dados.resultados) ~= "table" then
                         return nil, "falha_de_contrato"
                     end
+                    if type(dados.cota) == "table" and dados.cota.aviso == "cota_proxima" then
+                        self.cota_proxima = true
+                    end
                     local gravou, falha = self.fila:confirmar(lote, dados.resultados, bloqueados)
                     if not gravou then return nil, falha end
                     for _, resultado in ipairs(dados.resultados) do
                         if resultado.situacao == "retido" and (resultado.motivo == "cota_diaria" or resultado.motivo == "cota_cheia") then
-                            return nil, "cota_diaria"
+                            local compactou, motivo = self.fila:compactar()
+                            if not compactou then return nil, motivo end
+                            return self:guardar_cota(dados, headers)
                         end
                     end
                 end

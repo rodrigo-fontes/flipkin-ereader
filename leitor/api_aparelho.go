@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -44,6 +45,31 @@ var (
 	errDeviceToken = errors.New("token do aparelho inválido")
 )
 
+type deviceQuota struct {
+	Restart string `json:"reinicia_em"`
+	Warning string `json:"aviso"`
+}
+
+type deviceQuotaError struct {
+	Delay time.Duration
+}
+
+func (*deviceQuotaError) Error() string { return "cota diária do aparelho atingida" }
+
+func quotaDelay(seconds int, quota deviceQuota, serverTime time.Time) time.Duration {
+	const maxDelay = 25 * time.Hour
+	if seconds > 0 && seconds <= int(maxDelay/time.Second) {
+		return time.Duration(seconds) * time.Second
+	}
+	restart, err := time.Parse(time.RFC3339, quota.Restart)
+	if err == nil && !serverTime.IsZero() {
+		if delay := restart.Sub(serverTime); delay > 0 && delay <= maxDelay {
+			return delay
+		}
+	}
+	return 0
+}
+
 func newDeviceAPI(address string) (*deviceAPI, error) {
 	base, err := url.Parse(address)
 	if err != nil || base.Scheme != "https" || base.Hostname() == "" ||
@@ -65,16 +91,26 @@ func (api *deviceAPI) post(ctx context.Context, route, token string, body, resul
 
 func (api *deviceAPI) request(ctx context.Context, method, route, token string, body, result any) error {
 	const maxResponse = 1 << 20
-	status, _, raw, err := api.readResponse(ctx, method, route, token, body, nil, maxResponse)
+	status, headers, raw, err := api.readResponse(ctx, method, route, token, body, nil, maxResponse)
 	if err != nil {
 		return err
 	}
+	var envelope struct {
+		Error      string      `json:"erro"`
+		ServerTime time.Time   `json:"hora_servidor"`
+		RetryAfter int         `json:"retry_em_s"`
+		Quota      deviceQuota `json:"cota"`
+	}
+	if route == "lote" && status == http.StatusTooManyRequests && json.Unmarshal(raw, &envelope) == nil && envelope.Error == "cota_diaria" {
+		delay := quotaDelay(envelope.RetryAfter, envelope.Quota, envelope.ServerTime)
+		if delay == 0 {
+			seconds, _ := strconv.Atoi(headers.Get("Retry-After"))
+			delay = quotaDelay(seconds, deviceQuota{}, time.Time{})
+		}
+		return &deviceQuotaError{Delay: delay}
+	}
 	if status != http.StatusOK {
 		return fmt.Errorf("API do aparelho respondeu HTTP %d", status)
-	}
-	var envelope struct {
-		Error      string    `json:"erro"`
-		ServerTime time.Time `json:"hora_servidor"`
 	}
 	if json.Unmarshal(raw, &envelope) != nil || envelope.Error != "" || envelope.ServerTime.IsZero() || json.Unmarshal(raw, result) != nil {
 		return errors.New("resposta da API do aparelho inválida")

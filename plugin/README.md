@@ -6,6 +6,8 @@ O servidor emite o código e o segredo de espera, que fica na memória até a tr
 
 Mesmo com a fila vazia, **Sincronizar** envia o resumo dos EPUBs conhecidos pelo plugin. O histórico e os arquivos de configuração locais do KOReader ajudam a distinguir livros presentes, ausentes e a revalidar. O plugin envia a lista completa somente após a resposta `mande`. A lista pode ser vazia. O hash não inclui a hora de sincronização, e os caminhos não saem do aparelho.
 
+Se a cota diária esgotar, o KOReader preserva os registros retidos e continua sincronizando os vínculos. Com o plugin aberto, o progresso volta a ser enviado depois da espera indicada pelo servidor. O menu também mostra o aviso de cota próxima quando a API o envia.
+
 A fila aceita `aplicado`, `confirmado` e `ja_aplicado` como confirmações. Uma resposta que repete um ID ou contém um ID alheio ao lote deixa os registros pendentes. Respostas parciais confirmam apenas os itens identificados com um resultado definitivo. Falta de ficha ou motivo de rejeição desconhecido mantém o registro na fila.
 
 ## Testes locais
@@ -17,6 +19,7 @@ lua spec/nucleo.lua
 lua spec/fila.lua
 lua spec/pareamento.lua
 lua spec/vinculos.lua
+lua spec/cota.lua
 ```
 
 ## Provas no Kindle Oasis 9

@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"log"
+	"time"
 )
 
 type settingsState uint8
@@ -128,7 +130,14 @@ func (r *reader) syncFromSettings(ctx context.Context) error {
 		result, err = r.testSync.send(ctx)
 	}
 	r.settings = settingsReady
+	var quota *deviceQuotaError
 	switch {
+	case errors.As(err, &quota):
+		r.settingsNotice = r.labels.syncQuotaFull
+		if quota.Delay > 0 {
+			minutes := int((quota.Delay + time.Minute - 1) / time.Minute)
+			r.settingsNotice = fmt.Sprintf(r.labels.syncQuotaRetry, minutes)
+		}
 	case err != nil:
 		if r.integrationSync == nil {
 			log.Printf("sincronizar com servidor de teste: %v", err)
@@ -136,6 +145,8 @@ func (r *reader) syncFromSettings(ctx context.Context) error {
 			log.Printf("sincronizar com a API do aparelho: %v", err)
 		}
 		r.settingsNotice = r.labels.syncFailed
+	case result.quotaNear:
+		r.settingsNotice = r.labels.syncQuotaNear
 	case result == (syncResult{}):
 		r.settingsNotice = r.labels.syncEmpty
 	default:
