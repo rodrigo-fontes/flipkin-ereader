@@ -15,8 +15,10 @@ local controle
 local textos = {
     ainda_nao_apareceu = "Ainda não apareceu no app. Tente novamente.",
     aleatoriedade_insuficiente = "Não foi possível gerar o código.",
+    muitas_requisicoes = "Muitas tentativas. Aguarde um pouco e tente novamente.",
     falha_de_contrato = "Não foi possível confirmar o pareamento.",
     falha_na_troca = "Não foi possível falar com o FlipKin. Tente novamente.",
+    servidor_indisponivel = "Servidor do FlipKin indisponível nesta instalação.",
     sem_wifi = "Sem conexão. Ative o Wi-Fi no KOReader e tente novamente.",
 }
 
@@ -39,6 +41,11 @@ local function dependencias()
     return {
         fs = fs, codec = require("rapidjson"), aviso = aviso, nome = "Kindle",
         aleatorio = aleatorio, agora = os.time,
+        -- HMAC-SHA256 do KOReader (ffi/sha2): (chave binária, mensagem) -> hexadecimal.
+        hmac_hex = function(chave, mensagem)
+            local sha2 = require("ffi/sha2")
+            return sha2.hmac(sha2.sha256, chave, mensagem)
+        end,
         mono = function() return require("ui/time").to_s(UIManager:getElapsedTimeSinceBoot()) end,
         conectado = function() return network:isConnected() end,
     }
@@ -78,8 +85,8 @@ function FlipKin:mostrar_pareamento()
     end
     if app:conectado() then return UI.mostrar_status(widgets, true) end
     app.ultimo_aviso = nil
-    local ok = app:abrir_codigo()
-    if not ok then return self:mensagem("Não foi possível salvar o pareamento.") end
+    local ok, erro = app:abrir_codigo()
+    if not ok then return self:mensagem(textos[erro] or "Não foi possível salvar o pareamento.") end
     if app.estado == "BLOQUEADO" then return self:mensagem("Pareamento bloqueado. Tente mais tarde.") end
     if not app.ctx.codigo then return self:mensagem(textos[app.ultimo_aviso] or "Sem conexão") end
     UI.mostrar_codigo(widgets, app.ctx.codigo, function()
@@ -100,7 +107,7 @@ function FlipKin:onCloseDocument()
     if not self.ui.document then return end
     local app = self:obter_controle()
     if not app then return end
-    local registro = Reader.progresso(self.ui, app.deps.agora())
+    local registro = Reader.progresso(self.ui, app.deps.agora(), app.segredo_chave, app.deps.hmac_hex)
     if not registro then return end
     local id, erro = app:guardar_progresso(registro)
     if not id and app.deps.aviso then app.deps.aviso(erro) end

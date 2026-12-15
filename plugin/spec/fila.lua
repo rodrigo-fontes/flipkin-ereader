@@ -107,6 +107,14 @@ local function provar_lote_wing(chave, pos_bp, criado_em, id_wing, lote_wing)
     fila = abrir()
     parcial = assert(fila:lote(100, 256 * 1024, {}))
     assert(#parcial.registros == 1 and parcial.registros[1].id == b)
+    assert(fila:confirmar(parcial, { { id = b, situacao = "retido", motivo = "livro_sem_ficha" } }, {}))
+    fila = abrir()
+    parcial = assert(fila:lote(100, 256 * 1024, {}))
+    assert(#parcial.registros == 1 and parcial.registros[1].id == b)
+    assert(fila:confirmar(parcial, { { id = b, situacao = "retido", motivo = "cota_cheia" } }, {}))
+    fila = abrir()
+    parcial = assert(fila:lote(100, 256 * 1024, {}))
+    assert(#parcial.registros == 1 and parcial.registros[1].id == b)
     assert(fila:confirmar(parcial, { { id = b, situacao = "rejeitado", motivo = "formato_invalido" } }, {}))
     fila = abrir()
     assert(fila:lote(100, 256 * 1024, {}) == nil)
@@ -116,6 +124,6 @@ end
 if arg[1] then
     provar_lote_wing(arg[1], assert(tonumber(arg[2])), assert(arg[3]), assert(arg[4]), assert(arg[5]))
 else
-    provar_lote_wing("sha256:epub-de-teste", 4231, "2026-12-12T14:20:00Z", "K7MQ3TW4XA-000120", "K7MQ3TW4XA-b-000120")
+    provar_lote_wing("k1:3f2a9c0b508b41aaab32f820d24685fa", 4231, "2026-12-12T14:20:00Z", "K7MQ3TW4XA-000120", "K7MQ3TW4XA-b-000120")
 end
 print("OK: reenvio com os IDs do Wing, resposta parcial, rejeição definitiva e validação dos IDs")

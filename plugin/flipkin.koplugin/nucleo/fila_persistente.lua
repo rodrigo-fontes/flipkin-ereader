@@ -13,7 +13,7 @@ local tipos = {
 local confirmados = { aplicado = true, confirmado = true, ja_aplicado = true }
 local rejeicoes = {
     formato_invalido = true, campo_grande_demais = true,
-    tipo_desconhecido = true, alvo_inexistente = true,
+    tipo_desconhecido = true, alvo_inexistente = true, campo_desconhecido = true,
 }
 
 local function inteiro(valor)
