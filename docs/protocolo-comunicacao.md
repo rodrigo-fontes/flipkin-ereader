@@ -107,7 +107,7 @@ Decisões de agrupamento, `[proposta]`:
 
 - A contagem de apagados (#10, PED-11) vem dentro de `/progresso/consulta`, para não abrir chamada extra e ligar o Wi-Fi só uma vez.
 - A cota do dia (PED-13) vem em toda resposta de `/lote` e em `/aparelho/verificar`.
-- O PNG do pet não é embutido em base64 no envio. O `/lote` devolve só a `versao` do pet; o aparelho baixa o PNG por `GET /pet/png` apenas quando a versão mudou (economiza dados e bateria). PED-10 permite as duas formas.
+- O PNG do pet não é embutido em base64 no envio. Durante a sincronização, o aparelho consulta `GET /pet` e baixa o PNG por `GET /pet/png` quando precisa atualizar o cache.
 
 ### 2.1 Convenção dos exemplos
 
@@ -296,8 +296,7 @@ Resposta de sucesso (HTTP 200). Cada registro volta com a sua situação; o apar
       "registros_usados": 40,
       "registros_limite": 1000,
       "reinicia_em": "2026-12-13T03:00:00Z"
-    },
-    "pet": { "versao": "7" }
+    }
   }
 }
 ```
@@ -454,31 +453,29 @@ Resposta:
 
 ### 2.9 Pet: `GET /pet` e `GET /pet/png`
 
-`GET /pet` (sem corpo) devolve os metadados:
+O aparelho consulta `GET /pet` durante a sincronização. A resposta traz os metadados na raiz:
 
 ```json
 {
-  "ok": true,
-  "hora": "2026-12-12T15:01:40Z",
-  "dados": {
-    "versao": "7",
-    "especie": "sapo",
-    "fase": 3,
-    "nome": "Pipo",
-    "data_estado": "2026-12-12",
-    "png_bytes": 41230
-  }
+  "hora_servidor": "2026-12-12T15:01:40Z",
+  "versao": "a1b2c3d4e5f6",
+  "especie": "sapo",
+  "fase": 3,
+  "nome": "Pipo",
+  "data_estado": "2026-12-12",
+  "png_bytes": 41230
 }
 ```
 
-`GET /pet/png` devolve o PNG pronto `[decidido, D2]`:
+Sem pet, `GET /pet` devolve `versao: "sem_pet"`, `sem_pet: true` e `png_bytes: 0`, além de `hora_servidor`. Isso confirma a remoção da arte do cache do pareamento. O aparelho usa a tela de descanso padrão. `/lote` e `/aparelho/verificar` retornam seus próprios dados. A versão da arte vem de `GET /pet`.
 
-- `Content-Type: image/png`; 8 bits cinza, 1264 x 1680 em pé; nome e data já desenhados (PED-10).
-- `ETag: "7"` (a `versao`). O aparelho manda `If-None-Match: "7"`; `304` sem corpo quando não mudou.
-- Espécie ou fase sem arte devolve o fallback "Mistério", nunca erro (PED-10).
-- O aparelho valida: assinatura PNG, `IHDR` com 1264 x 1680 e 8 bits cinza, e tamanho máximo (proposta: 400 KB). Se falhar, **descarta e mantém o PNG anterior**; sem anterior, usa `interrogacao.png` local. Grava em `.tmp`, `fsync`, `rename` (S4 e S5).
-- Quando baixar: quando `pet.versao` da resposta do `/lote` (ou do `/aparelho/verificar`) difere da guardada em `descanso/meta.json`. Tela de descanso sem sincronização mantém o último PNG.
-- Fora da cota diária.
+O aparelho chama `GET /pet/png` quando a versão mudou ou o cache válido está ausente. Quando tem uma versão anterior, envia seu ETag em `If-None-Match`. A rota pode devolver 304 caso a versão do servidor corresponda ao ETag enviado, ou 204 se o servidor já estiver sem pet. Na próxima sincronização o aparelho confirma o estado por `GET /pet`.
+
+- A resposta com arte traz `Content-Type: image/png` e o ETag da versão entre aspas. O servidor desenha o nome e a data e usa a arte “Mistério” para espécie ou fase sem arte.
+- O aparelho confere a versão do ETag, o tamanho informado, o limite de 400 KiB e decodifica o PNG em cinza de 8 bits, com 1264 × 1680 pixels em retrato.
+- Uma gravação atômica guarda a versão e o PNG no mesmo arquivo, isolado por pareamento. Em falha de rede, de servidor ou de validação, o descanso mantém a última arte válida. Sem cache válido, usa a tela de descanso padrão.
+- A revogação confirmada apaga a arte do pareamento. A tela de descanso consulta apenas o cache local.
+- As duas rotas ficam fora da cota diária.
 
 ## 3. Autenticação (token de aparelho)
 
@@ -523,15 +520,17 @@ Aparelho                                         Servidor
    |<-- ficha_id ------------------------------------|
    |  (ENVIANDO)                                    |
    |-- POST /lote (até 100 reg / 256 KB) ---------->|
-   |<-- resultados por id, cota, pet.versao --------|
+   |<-- resultados por id e cota -------------------|
    |   (repete /lote enquanto houver fila e cota)   |
    |  (RESUMO_VINCULOS)                             |
    |-- POST /vinculos/resumo ---------------------->|
    |<-- lista: igual | mande -----------------------|
    |-- PUT /vinculos/lista (só se "mande") -------->|
    |<-- ok ------------------------------------------|
-   |-- GET /pet/png (só se pet.versao mudou) ------->|
-   |<-- PNG ou 304 ----------------------------------|
+   |-- GET /pet ----------------------------------->|
+   |<-- metadados ou sem_pet ------------------------|
+   |-- GET /pet/png (se o cache precisa atualizar) >|
+   |<-- PNG, 304 ou 204 -----------------------------|
    |  desliga o Wi-Fi                               |
    |  (OCIOSO) grava ultimo_envio_ts                |
 ```
@@ -722,20 +721,19 @@ curl -sS https://flipkin.example/integracao/v1/lote \
       {"id":"K7MQ3TW4XA-000120","situacao":"aplicado"},
       {"id":"K7MQ3TW4XA-000121","situacao":"aplicado"}
     ],
-    "cota": {"bytes_usados":20112,"bytes_limite":2097152,"registros_usados":40,"registros_limite":1000,"reinicia_em":"2026-12-13T03:00:00Z"},
-    "pet": {"versao":"7"}
+    "cota": {"bytes_usados":20112,"bytes_limite":2097152,"registros_usados":40,"registros_limite":1000,"reinicia_em":"2026-12-13T03:00:00Z"}
   }
 }
 ```
 
-O aparelho: remove os 2 ids da fila, grava `fila_ack.json`, atualiza `ultimo_envio_ts` e o `contador_dia`, vê `pet.versao = 7` diferente de `descanso/meta.json` e baixa o PNG:
+O aparelho: remove os 2 ids da fila, grava `fila_ack.json`, atualiza `ultimo_envio_ts` e o `contador_dia`, consulta `GET /pet` e, se a versão da arte difere da versão em cache, baixa o PNG:
 
 ```bash
-curl -sS -H 'Authorization: Bearer fkd_EXEMPLO' -H 'If-None-Match: "6"' \
+curl -sS -H 'Authorization: Bearer fkd_EXEMPLO' -H 'If-None-Match: "0123456789ab"' \
   https://flipkin.example/integracao/v1/pet/png -o pet.tmp
 ```
 
-Valida, renomeia para o arquivo final (atômico) e desliga o Wi-Fi.
+Valida o PNG, grava a versão e a arte juntas com troca atômica e desliga o Wi-Fi.
 
 **Reenvio após queda** (a conexão caiu antes de o aparelho receber a resposta): o aparelho reenvia o mesmo lote; a resposta vem com `ja_aplicado` nos dois ids e `cota` sem mudança. Nada é duplicado.
 
@@ -841,7 +839,7 @@ Testes de contrato mínimos:
 7. **Botão "Sincronizar" e o intervalo de 15 minutos:** `regras-de-sincronizacao.md` diz "qualquer que seja a origem" e também que o botão "envia na hora". Esta especificação libera o botão. Decisão do Rodrigo.
 8. **Horário de reinício da cota** (proposta: 00:00 de Brasília) e **valor da cota** (2 MB e 1000 registros, ainda não consultado com o `comercial`).
 9. **Nomes finais de endpoint e de campo:** do FlipKin. As issues dos PED-01 a PED-15 estão vinculadas no [mapa de pedidos](pedidos-ao-flipkin.md#resumo).
-10. **Limite de tamanho do PNG** (400 KB, proposta) e formato de `especie` e `fase` na resposta de `/pet`: alinhar com o PED-10 e a arte em `assets/tela-descanso/pets/`.
+10. **Formato da arte do pet.** O contrato da seção 2.9 fixa o limite de 400 KiB. O servidor entrega os identificadores de espécie e fase usados para escolher a arte.
 11. **Parecer 7 do advogado** pendente: não distribuir o plugin antes.
 12. **Multi-aparelho (R2 em diante):** o protocolo já traz `aparelho_id` em tudo; mudança prevista é só a lista de aparelhos e a regra de conflito entre aparelhos (as regras de criar, editar, apagar já valem).
 13. **`conta_ref` na resposta `pareado` (B6):** pedido novo ao FlipKin (campo opaco e estável por conta). Sem ele, o aparelho não consegue saber se a fila é da mesma conta, e a decisão de descartar com confirmação (seção 3.1) não tem como ser aplicada; nesse caso a regra provisória é tratar toda conta nova como "diferente" e perguntar.
