@@ -42,6 +42,8 @@ type reader struct {
 	panel           display
 	settings        settingsState
 	settingsNotice  string
+	lighting        *deviceLighting
+	network         *deviceNetwork
 	restartDevice   func(context.Context) error
 	progressCapture *progressCapture
 	captureKey      string

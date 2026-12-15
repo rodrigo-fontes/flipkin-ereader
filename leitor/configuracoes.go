@@ -15,6 +15,8 @@ const (
 	settingsConfirm
 	settingsRestarting
 	settingsSyncing
+	settingsLighting
+	settingsNetwork
 )
 
 var (
@@ -23,6 +25,8 @@ var (
 	settingsSync            = image.Rect(margin, 276, right, 398)
 	settingsCancelButton    = image.Rect(margin, 646, 510, 768)
 	settingsConfirmButton   = image.Rect(542, 646, right, 768)
+	settingsLight           = image.Rect(margin, 786, right, 908)
+	settingsNetworkArea     = image.Rect(margin, 944, right, 1066)
 )
 
 func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
@@ -34,6 +38,12 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 
 	noticeBaseline := 538
 	switch r.settings {
+	case settingsLighting:
+		r.paintLighting(canvas, pressed)
+		noticeBaseline = 785
+	case settingsNetwork:
+		r.paintNetwork(canvas, pressed)
+		noticeBaseline = 785
 	case settingsConfirm:
 		write(canvas, style.shelfHeading, margin, 555, labels.restartQuestion, ink)
 		centeredButton(canvas, style.action, settingsCancelButton, labels.cancel, 724, pressed == settingsCancelButton)
@@ -57,6 +67,16 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 			rect(canvas, image.Rect(margin, 434, right, 437), rule)
 			noticeBaseline = 675
 		}
+		if r.lighting != nil {
+			shade := plainAction(canvas, settingsLight, pressed == settingsLight)
+			write(canvas, style.detail, settingsLight.Min.X+28, settingsLight.Min.Y+77, labels.lighting.title, shade)
+			arrow(canvas, settingsLight.Max.X-56, settingsLight.Min.Y+56, false, shade, 3)
+		}
+		if r.network != nil {
+			shade := plainAction(canvas, settingsNetworkArea, pressed == settingsNetworkArea)
+			write(canvas, style.detail, settingsNetworkArea.Min.X+28, settingsNetworkArea.Min.Y+77, labels.network.title, shade)
+			arrow(canvas, settingsNetworkArea.Max.X-56, settingsNetworkArea.Min.Y+56, false, shade, 3)
+		}
 		footer(canvas, style, labels.library, pressed == footerArea)
 	}
 	for i, line := range clippedLines(style.detail, r.settingsNotice, right-margin) {
@@ -73,6 +93,12 @@ func (r *reader) restartArea() image.Rectangle {
 }
 
 func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
+	if r.settings == settingsLighting {
+		return r.touchLighting(ctx, point)
+	}
+	if r.settings == settingsNetwork {
+		return r.touchNetwork(ctx, point)
+	}
 	if r.settings == settingsRestarting || r.settings == settingsSyncing {
 		return nil
 	}
@@ -81,6 +107,16 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		action, back = settingsConfirmButton, settingsCancelButton
 	}
 	switch {
+	case r.settings == settingsReady && r.network != nil && point.In(settingsNetworkArea):
+		r.settings = settingsNetwork
+		r.settingsNotice = ""
+		r.network.refresh(ctx)
+		return r.show(ctx, false)
+	case r.settings == settingsReady && r.lighting != nil && point.In(settingsLight):
+		r.settings = settingsLighting
+		r.settingsNotice = ""
+		r.lighting.refresh(ctx)
+		return r.show(ctx, false)
 	case r.settings == settingsReady && r.testSync != nil && point.In(settingsSync):
 		if err := r.confirmButton(ctx, r.settingsCanvas(settingsSync)); err != nil {
 			return err

@@ -202,6 +202,8 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	}
 	panel := &oasisPanel{dir: dir, eips: eips}
 	app.panel = panel
+	app.lighting = oasisLighting()
+	app.network = oasisNetwork()
 	app.restartDevice = func(ctx context.Context) error {
 		if available, _ := readingVolumeStatus(bootMarker, volumeMarker); !available {
 			return fmt.Errorf("volume de livros indisponível")
