@@ -5,7 +5,53 @@ import (
 	"errors"
 	"image"
 	"testing"
+	"time"
 )
+
+func TestWiFiAtualizaConexaoDepoisDeLigarRadio(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	state := [2]int{1, 0}
+	connectionReads := 0
+	panel := &testDisplay{}
+	r := reader{
+		settings: settingsNetwork, style: style, labels: translations["pt"], panel: panel,
+		network: &deviceNetwork{
+			state: state,
+			read:  func(_ context.Context, radio networkRadio) (int, error) { return state[radio], nil },
+			write: func(_ context.Context, radio networkRadio, value int) error {
+				state[radio] = value
+				return nil
+			},
+			connection: func(context.Context) (bool, error) {
+				connectionReads++
+				return connectionReads >= 3, nil
+			},
+			disconnect: func(context.Context) error { return nil },
+		},
+	}
+	if err := r.touchNetwork(ctx, networkWiFi.Min); err != nil {
+		t.Fatal(err)
+	}
+	if r.network.connected != 0 || len(panel.renders) == 0 {
+		t.Fatal("a tela deve aparecer antes de conectar à rede")
+	}
+	select {
+	case result := <-r.wifiWork:
+		if err := r.finishWiFiWork(ctx, result, true); err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("a observação não confirmou a reconexão")
+	}
+	if r.network.connected != 1 || r.settingsNotice != "" || r.wifiWork != nil {
+		t.Fatal("a tela não atualizou a conexão confirmada")
+	}
+}
 
 func TestWiFiConfirmaAjustePeloEstadoDoRadio(t *testing.T) {
 	style, err := newTypography()

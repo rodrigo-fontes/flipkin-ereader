@@ -13,9 +13,10 @@ type wifiNetwork struct {
 }
 
 type wifiResult struct {
-	networks   []wifiNetwork
-	connecting bool
-	err        error
+	networks            []wifiNetwork
+	connecting          bool
+	observingConnection bool
+	err                 error
 }
 
 type wifiWords struct {
@@ -113,6 +114,15 @@ func (r *reader) startWiFiScan(ctx context.Context) error {
 
 func (r *reader) finishWiFiWork(ctx context.Context, result wifiResult, redraw bool) error {
 	r.cancelWiFiWork()
+	if result.observingConnection {
+		if result.err == nil && r.settings == settingsNetwork && r.network != nil && r.network.state == [2]int{1, 1} {
+			r.network.connected = 1
+			if redraw {
+				return r.show(ctx, false)
+			}
+		}
+		return nil
+	}
 	if r.settings != settingsWiFiNetworks {
 		return nil
 	}
@@ -130,6 +140,12 @@ func (r *reader) finishWiFiWork(ctx context.Context, result wifiResult, redraw b
 		r.settings, r.settingsNotice = settingsNetwork, ""
 	default:
 		r.wifiNetworks, r.settingsNotice = result.networks, ""
+		for _, network := range result.networks {
+			if network.connected {
+				r.network.connected = 1
+				break
+			}
+		}
 		if len(result.networks) == 0 {
 			r.settingsNotice = labels.empty
 		}
@@ -144,7 +160,7 @@ func (r *reader) touchWiFiNetworks(ctx context.Context, point image.Point) error
 	if point.In(footerArea) {
 		r.cancelWiFiWork()
 		r.settings, r.settingsNotice = settingsNetwork, ""
-		return r.show(ctx, false)
+		return r.showNetwork(ctx)
 	}
 	if r.wifiWork != nil {
 		return nil

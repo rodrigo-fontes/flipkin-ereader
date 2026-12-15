@@ -339,6 +339,7 @@ func (r *reader) hasSettingsBack() bool {
 
 func (r *reader) selectSettings(ctx context.Context, next settingsState, area image.Rectangle) error {
 	r.cancelQuickProbe()
+	r.cancelWiFiWork()
 	if next == settingsLighting || next == settingsNetwork || next == settingsBluetooth || next == settingsAbout {
 		if err := r.confirmSetting(ctx, area); err != nil {
 			return err
@@ -354,6 +355,7 @@ func (r *reader) selectSettings(ctx context.Context, next settingsState, area im
 		if r.network != nil {
 			r.network.refresh(ctx)
 		}
+		return r.showNetwork(ctx)
 	case settingsBluetooth:
 		r.bluetooth.refresh(ctx)
 	case settingsAbout:

@@ -73,6 +73,34 @@ func (d *deviceNetwork) waitForRadioState(ctx context.Context, radio networkRadi
 	}
 }
 
+func waitForWiFiConnection(ctx context.Context, connection func(context.Context) (bool, error)) error {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(400 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+			if connected, err := connection(ctx); err == nil && connected {
+				return nil
+			}
+		}
+	}
+}
+
+func (r *reader) showNetwork(ctx context.Context) error {
+	d := r.network
+	if d == nil || d.connection == nil || d.connected == 1 || d.state != [2]int{1, 1} {
+		return r.show(ctx, false)
+	}
+	connection := d.connection
+	return r.runWiFiWork(ctx, r.settingsNotice, func(ctx context.Context) wifiResult {
+		return wifiResult{observingConnection: true, err: waitForWiFiConnection(ctx, connection)}
+	})
+}
+
 type networkWords struct {
 	title, wifi, airplane, wifiInAirplane, failed string
 }
@@ -137,6 +165,7 @@ func (r *reader) touchNetwork(ctx context.Context, point image.Point) error {
 	case point.In(networkBrowse) && r.network != nil && !r.airplane() && r.network.state[wifiRadio] == 1 && r.network.scan != nil:
 		return r.startWiFiScan(ctx)
 	case point.In(networkDisconnect) && r.network != nil && !r.airplane() && r.network.connected == 1 && r.network.disconnect != nil:
+		r.cancelWiFiWork()
 		if err := r.confirmSetting(ctx, networkDisconnect); err != nil {
 			return err
 		}
@@ -157,6 +186,7 @@ func (r *reader) changeRadio(ctx context.Context, area image.Rectangle, radio ne
 		return nil
 	}
 	r.cancelQuickProbe()
+	r.cancelWiFiWork()
 	if err := r.confirmSetting(ctx, area); err != nil {
 		return err
 	}
@@ -180,6 +210,9 @@ func (r *reader) changeRadio(ctx context.Context, area image.Rectangle, radio ne
 	}
 	if radio == wirelessRadio {
 		r.refreshVolume(ctx)
+	}
+	if r.settings == settingsNetwork {
+		return r.showNetwork(ctx)
 	}
 	return r.show(ctx, false)
 }
