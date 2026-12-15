@@ -138,6 +138,7 @@ func (api *deviceAPI) readResponse(ctx context.Context, method, route, token str
 		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("X-FK-Plugin", "1.0.0")
+	req.Header.Set("X-FK-Cliente", "wing")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}

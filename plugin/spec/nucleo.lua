@@ -20,6 +20,7 @@ local https = { request = function(request)
     assert(request.method == metodo_esperado)
     assert(request.cafile == "teste.crt" and request.verify == "peer" and request.redirect == false)
     assert(request.headers.Authorization == nil and request.headers["X-FK-Plugin"] == "1.0.0")
+    assert(request.headers["X-FK-Cliente"] == "koreader")
     assert(request.source == "{}")
     assert(request.sink("{") and request.sink("}"))
     return 1, 200

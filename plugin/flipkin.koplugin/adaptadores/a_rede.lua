@@ -18,6 +18,7 @@ function M.https(base, codec, ssl, https, ltn12)
             ["Content-Type"] = "application/json",
             ["Content-Length"] = tostring(#data),
             ["X-FK-Plugin"] = "1.0.0",
+            ["X-FK-Cliente"] = "koreader",
         }
         if token then headers.Authorization = "Bearer " .. token end
         local chunks, size = {}, 0
