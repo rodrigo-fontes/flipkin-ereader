@@ -32,7 +32,7 @@ func newTestSync(address string, queue progressCapture) (*testSync, error) {
 	}
 	return &testSync{
 		queue:   queue,
-		batches: base.JoinPath("lote").String(),
+		batches: base.JoinPath("functions", "v1", "aparelho", "v1", "lote").String(),
 		client: &http.Client{
 			Timeout: 5 * time.Second,
 			Transport: &http.Transport{
@@ -61,7 +61,10 @@ func (sync *testSync) send(ctx context.Context) (syncResult, error) {
 		return result, err
 	}
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("X-FK-Aparelho", sync.queue.device)
+	// Contrato api_aparelho.md 1: o aparelho vem do token; sem X-FK-Aparelho.
+	// O token abaixo é só de teste (o servidor de teste não o valida).
+	request.Header.Set("Authorization", "Bearer fkd_TESTE")
+	request.Header.Set("X-FK-Plugin", "wing-teste")
 	response, err := sync.client.Do(request)
 	if err != nil {
 		return result, err

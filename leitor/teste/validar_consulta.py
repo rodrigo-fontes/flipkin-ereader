@@ -1,11 +1,31 @@
 """Exercita a consulta e o lote de teste pela CLI com EPUBs e posições temporários."""
 import argparse
+import hashlib
+import hmac
 import json
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from zipfile import ZipFile
+
+
+HORA = "2026-12-12T15:01:20Z"
+# segredo_chave de teste (32 bytes em hexadecimal); o real chega na resposta "pareado".
+SEGREDO = "0123456789abcdef" * 4
+
+
+def chave_esperada(info):
+    """chave_livro do contrato (1.1), calculada fora do Go a partir da impressão parcial."""
+    mac = hmac.new(bytes.fromhex(SEGREDO), info["impressao_parcial"].encode(), hashlib.sha256)
+    return "k1:" + mac.hexdigest()[:32]
+
+
+def corpo_resposta(resultados, ok=True):
+    """Resposta de /lote no formato do contrato: sem envelope; erro como { erro, mensagem }."""
+    if not ok:
+        return {"erro": "token_invalido", "mensagem": "Token revogado.", "hora_servidor": HORA}
+    return {"resultados": resultados, "hora_servidor": HORA}
 
 
 def gerar_livros(diretorio):
@@ -37,7 +57,7 @@ def validar_resposta_lote(leitor, diretorio, pedido):
     enviado = lote.read_bytes()
 
     def conferir_resposta(resultados, acoes, ok=True, erro=None):
-        resposta.write_text(json.dumps({"ok": ok, "dados": {"resultados": resultados}}), encoding="utf-8")
+        resposta.write_text(json.dumps(corpo_resposta(resultados, ok)), encoding="utf-8")
         recebida = resposta.read_bytes()
         processo = subprocess.run(
             [leitor, "-conferir-lote", lote, "-resposta-lote", resposta],
@@ -84,7 +104,7 @@ def validar_resposta_lote(leitor, diretorio, pedido):
     conferir_resposta([{"id": "outro-lote", "situacao": "aplicado"}], [], erro="id alheio ao lote ou repetido")
     pedido["lote_id"] = "K7MQ3TW4XA-b-000119"
     lote.write_text(json.dumps(pedido), encoding="utf-8")
-    resposta.write_text(json.dumps({"ok": True, "dados": {"resultados": [repetido]}}), encoding="utf-8")
+    resposta.write_text(json.dumps(corpo_resposta([repetido])), encoding="utf-8")
     falha = subprocess.run(
         [leitor, "-conferir-lote", lote, "-resposta-lote", resposta, "-prever-reenvio"],
         text=True,
@@ -132,9 +152,9 @@ def validar_fila_offline(leitor, diretorio, pedido):
     executar("-adicionar-lote", lote)
 
     gravar(lote, inicial)
-    gravar(resposta, {"ok": True, "dados": {"resultados": [{"id": "outro-lote", "situacao": "aplicado"}]}})
+    gravar(resposta, corpo_resposta([{"id": "outro-lote", "situacao": "aplicado"}]))
     falhar(*conta, "-conferir-lote", lote, "-resposta-lote", resposta)
-    gravar(resposta, {"ok": True, "dados": {"resultados": [{"id": primeiro["id"], "situacao": "ja_aplicado"}]}})
+    gravar(resposta, corpo_resposta([{"id": primeiro["id"], "situacao": "ja_aplicado"}]))
     restou = {"lote_id": "K7MQ3TW4XA-b-000121", "registros": [segundo, terceiro]}
     conferir(executar("-conferir-lote", lote, "-resposta-lote", resposta) == restou, "resposta parcial incorreta")
     antes = fila.read_bytes()
@@ -142,9 +162,9 @@ def validar_fila_offline(leitor, diretorio, pedido):
     conferir(fila.read_bytes() == antes and executar() == restou, "a fila reaberta alterou registros pendentes")
     falhar(*conta, "-adicionar-lote", lote)
     gravar(lote, restou)
-    gravar(resposta, {"ok": True, "dados": {"resultados": [
+    gravar(resposta, corpo_resposta([
         {"id": segundo["id"], "situacao": "confirmado"}, {"id": terceiro["id"], "situacao": "aplicado"},
-    ]}})
+    ]))
     conferir(executar("-conferir-lote", lote, "-resposta-lote", resposta) == {"registros": []}, "a fila não esvaziou")
     conferir(json.loads(fila.read_text(encoding="utf-8"))["seq_max"] == 122, "a fila vazia perdeu a sequência")
     falhar(*conta, "-adicionar-lote", lote)
@@ -160,7 +180,7 @@ def validar_captura(leitor, diretorio, epub):
     def ler(comandos):
         subprocess.run(
             [
-                *opcoes_fila, "-capturar-progresso", "-aparelho-fila", "K7MQ3TW4XA",
+                *opcoes_fila, "-capturar-progresso", "-aparelho-fila", "K7MQ3TW4XA", "-segredo-chave", SEGREDO,
                 "-epub", epub, "-data", dados, "-preview", diretorio / "captura.png",
             ],
             input=comandos,
@@ -175,7 +195,7 @@ def validar_captura(leitor, diretorio, epub):
     def conferir_posicao(registro):
         info = json.loads(subprocess.check_output([leitor, "-epub-info", "-epub", epub, "-data", dados], text=True))
         conferir(registro["pos_bp"] == info["progresso_local_bp"], f"captura divergente da âncora: {registro}")
-        conferir(registro["chave_livro"] == "sha256:" + info["sha256_arquivo"], f"chave da captura divergente: {registro}")
+        conferir(registro["chave_livro"] == chave_esperada(info), f"chave da captura divergente: {registro}")
 
     ler("open\nnext\nsleep\nhome\nexit\n")
     primeira = pendentes()["registros"]
@@ -190,9 +210,9 @@ def validar_captura(leitor, diretorio, epub):
     conferir([item["id"] for item in segundas["registros"]] == ["K7MQ3TW4XA-000001", "K7MQ3TW4XA-000002"], str(segundas))
     conferir_posicao(segundas["registros"][1])
     lote.write_text(json.dumps(segundas), encoding="utf-8")
-    retorno = {"ok": True, "dados": {"resultados": [
+    retorno = corpo_resposta([
         {"id": item["id"], "situacao": "aplicado"} for item in segundas["registros"]
-    ]}}
+    ])
     resposta.write_text(json.dumps(retorno), encoding="utf-8")
     vazio = json.loads(subprocess.check_output([*opcoes_fila, "-conferir-lote", lote, "-resposta-lote", resposta], text=True))
     conferir(vazio == {"registros": []}, str(vazio))
@@ -220,7 +240,7 @@ def validar_botao_sincronizar(leitor, diretorio, epub):
             url = servidor.stdout.readline().strip()
             conferir(url.startswith("http://127.0.0.1:"), "o servidor de teste não criou o endereço local")
             argumentos = [
-                *opcoes_fila, "-capturar-progresso", "-aparelho-fila", "K7MQ3TW4XA",
+                *opcoes_fila, "-capturar-progresso", "-aparelho-fila", "K7MQ3TW4XA", "-segredo-chave", SEGREDO,
                 "-epub", epub, "-library", diretorio / "biblioteca-sincronizar", "-data", dados,
                 "-preview", diretorio / "sincronizar.png", "-servidor-teste", url,
             ]
@@ -250,7 +270,7 @@ def validar(leitor, diretorio, lua, http):
 
     def executar(epub, *argumentos, entrada=None, sucesso=True):
         return subprocess.run(
-            [leitor, "-epub", epub, "-data", posicoes, *argumentos],
+            [leitor, "-epub", epub, "-data", posicoes, "-segredo-chave", SEGREDO, *argumentos],
             input=entrada,
             text=True,
             capture_output=True,
@@ -283,15 +303,11 @@ def validar(leitor, diretorio, lua, http):
     conferir(len(salvos) == len(livros), "as posições dos EPUBs de teste precisam ser independentes")
 
     def gravar_resposta(entradas):
-        consulta.write_text(json.dumps({"ok": True, "dados": {"livros": entradas}}), encoding="utf-8")
+        consulta.write_text(json.dumps({"livros": entradas, "hora_servidor": HORA}), encoding="utf-8")
 
-    for legado, campo in ((False, "pos_bp"), (True, "posicao_bp")):
-        if legado:
-            chaves_esperadas = [info["chave_koreader_md5p"] for info in originais]
-            modo = ("-consulta-md5p",)
-        else:
-            chaves_esperadas = ["sha256:" + info["sha256_arquivo"] for info in originais]
-            modo = ()
+    for campo in ("pos_bp",):
+        chaves_esperadas = [chave_esperada(info) for info in originais]
+        modo = ()
         chaves = []
         for epub, esperada in zip(livros, chaves_esperadas):
             pedido = json.loads(executar(epub, "-epub-info", "-requisicao-progresso", *modo).stdout)
@@ -334,7 +350,7 @@ def validar(leitor, diretorio, lua, http):
         "registros": [{
             "id": "K7MQ3TW4XA-000120",
             "tipo": "progresso",
-            "chave_livro": "sha256:" + originais[0]["sha256_arquivo"],
+            "chave_livro": chave_esperada(originais[0]),
             "criado_em": "2026-12-12T14:20:00Z",
             "pos_bp": originais[0]["progresso_local_bp"],
         }],
@@ -365,7 +381,7 @@ def validar(leitor, diretorio, lua, http):
         validar_botao_sincronizar(leitor, diretorio, livros[0])
         print("OK: botão Sincronizar, resposta interrompida, reenvio do mesmo ID e posições intactas")
     conferir(arquivos_de_posicao() == salvos, "a prova alterou os arquivos de posição")
-    print("OK: requisição e resposta CLI por SHA-256 e md5p, confirmação, chave ausente e posições intactas")
+    print("OK: requisição e resposta CLI com chave_livro k1:, confirmação, chave ausente e posições intactas")
     print("OK: lote de progresso derivado da âncora, reenvio idêntico e contexto inválido rejeitado")
     print("OK: resposta do lote por id, confirmação, retenção, rejeição definitiva e JSONs intactos")
     print("OK: reenvio preserva os registros e os IDs e usa a sequência do primeiro pendente")

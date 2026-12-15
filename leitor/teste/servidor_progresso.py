@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 class LotesDeProgresso(BaseHTTPRequestHandler):
     def responder(self, status, dados):
+        dados = {**dados, "hora_servidor": "2026-12-12T15:01:00Z"}
         corpo = json.dumps(dados).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
@@ -14,24 +15,28 @@ class LotesDeProgresso(BaseHTTPRequestHandler):
         self.wfile.write(corpo)
 
     def do_POST(self):
-        if self.path != "/lote":
-            self.responder(404, {"ok": False})
+        if self.path != "/functions/v1/aparelho/v1/lote":
+            self.responder(404, {"erro": "nao_encontrado", "mensagem": "Caminho inexistente."})
             return
         try:
             tamanho = int(self.headers.get("Content-Length", "0"))
             if not 0 < tamanho <= 256 * 1024:
-                self.responder(413, {"ok": False})
+                self.responder(413, {"erro": "lote_grande_demais", "mensagem": "Lote grande demais."})
                 return
             lote = json.loads(self.rfile.read(tamanho))
             registros = lote["registros"]
             ids = [registro["id"] for registro in registros]
-            aparelho = self.headers["X-FK-Aparelho"]
+            if not self.headers.get("Authorization", "").startswith("Bearer "):
+                self.responder(401, {"erro": "token_invalido", "mensagem": "Token ausente."})
+                return
+            # O aparelho vem do token; o servidor de teste o deduz do prefixo do primeiro id.
+            aparelho = ids[0].rsplit("-", 1)[0]
             if not aparelho or not 0 < len(ids) <= 100 or len(set(ids)) != len(ids):
                 raise ValueError("lote inválido")
             if not all(id_registro.startswith(aparelho + "-") for id_registro in ids):
                 raise ValueError("id de outro aparelho")
         except (ValueError, TypeError, KeyError, AttributeError):
-            self.responder(400, {"ok": False})
+            self.responder(400, {"erro": "requisicao_invalida", "mensagem": "Pedido inválido."})
             return
 
         resultados = []
@@ -57,7 +62,7 @@ class LotesDeProgresso(BaseHTTPRequestHandler):
             self.server.interromper = False
             self.close_connection = True
             return
-        self.responder(200, {"ok": True, "dados": {"resultados": resultados}})
+        self.responder(200, {"resultados": resultados})
 
     def log_message(self, *_):
         pass
