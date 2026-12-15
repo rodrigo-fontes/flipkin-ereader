@@ -108,7 +108,7 @@ Nos **Ajustes rápidos**, um toque no centro da borda superior revela a alça tr
 
 Rodrigo confirmou no Oasis a conexão a uma rede salva, o cadastro de uma rede nova pelo Wing, o feedback das teclas, o olho de senha e a reconexão sem digitar a senha novamente. O Wing consulta os perfis do firmware e guarda a chave derivada de redes cadastradas nele em um diretório privado do armazenamento interno. As telas de conectividade permanecem no Wing durante o cadastro. O pareamento inicial de fones dentro do Wing e a validação física de Bluetooth e volume seguem pendentes.
 
-O trabalho de firmware preserva os mecanismos de recuperação do Kindle. A abertura antecipada já foi validada no Oasis com uma versão anterior. A abertura direta com esta versão e o ciclo de reinício, suspensão e USB ainda precisam ser conferidos no aparelho.
+O Wing preserva os mecanismos de recuperação do firmware. Em 15/12/2026, com a versão `8e8e474` instalada e a entrada automática habilitada, Rodrigo reiniciou o Oasis e confirmou que o Wing abriu direto na última página lida. As transições de suspensão e USB ainda precisam ser conferidas com essa versão no modo automático.
 
 ## Referência do plugin KOReader
 
