@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/draw"
 	"image/png"
 	"log"
 	"os"
@@ -29,6 +30,16 @@ type oasisPanel struct {
 func (p *oasisPanel) Get() *png.EncoderBuffer { return p.pngBuffer }
 
 func (p *oasisPanel) Put(buffer *png.EncoderBuffer) { p.pngBuffer = buffer }
+
+func (p *oasisPanel) showRegion(ctx context.Context, canvas *image.Gray, area image.Rectangle) error {
+	area = area.Intersect(canvas.Bounds())
+	if area.Empty() {
+		return nil
+	}
+	region := image.NewGray(area)
+	draw.Draw(region, area, canvas, area.Min, draw.Src)
+	return p.show(ctx, region, false)
+}
 
 func (p *oasisPanel) show(parent context.Context, canvas *image.Gray, full bool) error {
 	started := time.Now()
@@ -338,10 +349,28 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	var transitionSource string
 	var libraryPress time.Time
 	var touchStart *image.Point
+	var quickHide <-chan time.Time
+	var scheduledQuickHide time.Time
 	var sleepSync restSync
 	defer sleepSync.stop()
 	for {
+		deadline := app.quickHandleUntil
+		if touchStart != nil {
+			deadline = time.Time{}
+		}
+		if deadline != scheduledQuickHide {
+			scheduledQuickHide = deadline
+			quickHide = nil
+			if !deadline.IsZero() {
+				quickHide = time.After(time.Until(deadline))
+			}
+		}
 		select {
+		case <-quickHide:
+			quickHide = nil
+			if err := app.expireQuickHandle(ctx, time.Now(), !asleep && !usb && wake == nil); err != nil {
+				return err
+			}
 		case <-ctx.Done():
 			if !usb && app.progressCapture != nil && app.reading {
 				if available, _ := readingVolumeStatus(bootMarker, volumeMarker); available {
@@ -364,6 +393,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				wingSleepScreenShown, usbDisplayHeld = false, false
 				libraryPress = time.Time{}
 				touchStart = nil
+				app.quickHandleUntil = time.Time{}
 				ticker.Reset(100 * time.Millisecond)
 				if earlyBoot {
 					result := "Wing sem controle da tela para desenhar o quadro USB"
@@ -419,6 +449,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 				asleep, wake, transitionRefresh = true, nil, nil
 				app.touchLocked = false
+				app.quickHandleUntil = time.Time{}
 				libraryPress = time.Time{}
 				touchStart = nil
 				if !usb && (app.readingPending || app.progressCapture != nil && app.reading) {
@@ -593,7 +624,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			if event.tap != nil && !app.touchLocked {
 				started := time.Now()
 				point := logicalTouch(*event.tap, *event.rawTouch, panel.orientation)
-				isLibrary := app.reading && app.settings == settingsClosed && point.In(footerArea)
+				isLibrary := app.reading && app.settings == settingsClosed && app.quickHandleUntil.IsZero() && point.In(footerArea)
 				if event.touchDown {
 					touchStart = &point
 					if isLibrary {
@@ -609,6 +640,11 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 				start := touchStart
 				touchStart = nil
+				if app.settings == settingsClosed || app.settings == settingsQuick {
+					if start == nil && point.In(quickHandle) || start != nil && start.In(quickHandle) && event.touchDragged {
+						continue
+					}
+				}
 				if start != nil && libraryPress.IsZero() {
 					consumed, err := app.settingsGesture(ctx, *start, point)
 					if err != nil {

@@ -57,7 +57,7 @@ type reader struct {
 	settings            settingsState
 	settingsNotice      string
 	syncFromQuick       bool
-	hasOpenedQuick      bool
+	quickHandleUntil    time.Time
 	autoSync            bool
 	lastSyncAt          time.Time
 	bluetooth           *deviceBluetooth
@@ -473,11 +473,9 @@ func (r *reader) baseCanvas() *image.Gray {
 
 func (r *reader) readingCanvas(pressed bool) *image.Gray {
 	canvas := paintPage(r.style, r.labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor())
-	r.paintQuickHandle(canvas)
+	r.paintQuickHandle(canvas, false)
 	if r.touchLocked {
 		write(canvas, r.style.settingsDetail, margin+12, 1501, r.labels.readingControls.lockTouch, muted)
-	} else if !r.hasOpenedQuick {
-		write(canvas, r.style.label, margin+12, 1501, r.labels.controls.discover, muted)
 	}
 	if r.deviceOptions.ShowClock {
 		clock := time.Now().Format("15:04")
@@ -492,7 +490,7 @@ func (r *reader) homeCanvas(feedback homeFeedback) *image.Gray {
 		progress = &r.pages[r.saved]
 	}
 	canvas := paintHome(r.style, r.labels, r.book, progress, r.notice, !r.automatic, feedback)
-	r.paintQuickHandle(canvas)
+	r.paintQuickHandle(canvas, false)
 	return canvas
 }
 
@@ -502,7 +500,7 @@ func (r *reader) showShelf(ctx context.Context, feedback shelfFeedback, flash bo
 
 func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
 	canvas := paintShelf(r.style, r.labels, r.shelf, r.notice, !r.automatic, feedback)
-	r.paintQuickHandle(canvas)
+	r.paintQuickHandle(canvas, false)
 	return canvas
 }
 
@@ -614,6 +612,7 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 	if next < 0 || next >= len(r.pages) {
 		return nil
 	}
+	r.quickHandleUntil = time.Time{}
 	r.current, r.viewAnchor = next, r.pages[next].start
 	return r.showAndSave(ctx, r.deviceOptions.FullRefresh)
 }
@@ -691,7 +690,9 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 	case r.reading && r.touchLocked:
 		return false, nil
 	case point.In(quickHandle):
-		return false, r.openQuick(ctx)
+		return false, r.touchQuickHandle(ctx)
+	case !r.quickHandleUntil.IsZero():
+		return false, r.hideQuickHandle(ctx)
 	case r.reading && point.In(footerArea):
 		return false, r.home(ctx)
 	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < footerTop && point.X < width/5:

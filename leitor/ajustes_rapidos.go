@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"log"
 	"runtime/debug"
+	"time"
 
 	"golang.org/x/image/font"
 )
@@ -24,18 +25,20 @@ const (
 	iconLanguage
 )
 
+const quickHandleDuration = 5 * time.Second
+
 var (
-	quickHandle    = image.Rect(0, 0, width, 96)
-	quickPanel     = image.Rect(0, 96, width, 1370)
-	quickClose     = image.Rect(right-110, 130, right, 240)
-	quickLight     = image.Rect(margin, 264, right, 494)
-	quickWiFi      = image.Rect(margin, 526, 614, 679)
-	quickAirplane  = image.Rect(650, 526, right, 679)
-	quickAuto      = image.Rect(margin, 709, 614, 862)
-	quickBluetooth = image.Rect(650, 709, right, 862)
-	quickSync      = image.Rect(margin, 910, 614, 1031)
-	quickText      = image.Rect(margin, 1056, right, 1166)
-	quickSettings  = image.Rect(650, 910, right, 1031)
+	quickHandle    = image.Rect(380, 0, 884, 144)
+	quickTab       = image.Rect(422, 0, 842, 104)
+	quickPanel     = image.Rect(0, quickTab.Max.Y-3, width, 1234)
+	quickLight     = image.Rect(margin, 128, right, 358)
+	quickWiFi      = image.Rect(margin, 390, 614, 543)
+	quickAirplane  = image.Rect(650, 390, right, 543)
+	quickAuto      = image.Rect(margin, 573, 614, 726)
+	quickBluetooth = image.Rect(650, 573, right, 726)
+	quickSync      = image.Rect(margin, 774, 614, 895)
+	quickSettings  = image.Rect(650, 774, right, 895)
+	quickText      = image.Rect(margin, 920, right, 1030)
 )
 
 func paintSettingsText(canvas *image.Gray, style *typography, text string, x, baseline, maxWidth int) {
@@ -152,23 +155,78 @@ func absSetting(n int) int {
 	return n
 }
 
-func (r *reader) paintQuickHandle(canvas *image.Gray) {
+func (r *reader) paintQuickHandle(canvas *image.Gray, expanded bool) {
+	if !expanded && (r.settings != settingsClosed || r.quickHandleUntil.IsZero()) {
+		return
+	}
+	tab := quickTab
+	rect(canvas, tab, ink)
+	rect(canvas, image.Rect(tab.Min.X+3, 0, tab.Max.X-3, tab.Max.Y-3), white)
 	label := r.labels.controls.quick
-	if r.settings == settingsQuick || r.settings == settingsSyncing && r.syncFromQuick {
-		label = r.labels.controls.collapse
-	}
 	face := r.style.ui
-	y := 57
-	x := (width-measure(face, label))/2 + 19
-	shade := ink
-	if !r.reading {
-		rect(canvas, image.Rect(0, 0, width, quickHandle.Max.Y), ink)
-		shade = white
+	const chevronWidth = 30
+	x := (width - measure(face, label) - chevronWidth - 24) / 2
+	write(canvas, face, x, 66, label, ink)
+	center := x + measure(face, label) + 24 + chevronWidth/2
+	for dx := -chevronWidth / 2; dx <= chevronWidth/2; dx++ {
+		y := 45 + chevronWidth/2 - absSetting(dx)
+		if expanded {
+			y = 105 - y
+		}
+		rect(canvas, image.Rect(center+dx, y, center+dx+1, y+4), ink)
 	}
-	write(canvas, face, x, y, label, shade)
-	rect(canvas, image.Rect(x-62, 32, x-19, 35), shade)
-	rect(canvas, image.Rect(x-62, 43, x-19, 46), shade)
-	rect(canvas, image.Rect(0, quickHandle.Max.Y-2, width, quickHandle.Max.Y), rule)
+}
+
+type regionDisplay interface {
+	showRegion(context.Context, *image.Gray, image.Rectangle) error
+}
+
+func (r *reader) redrawQuickHandle(ctx context.Context) error {
+	if panel, ok := r.panel.(regionDisplay); ok {
+		if err := panel.showRegion(ctx, r.displayFrame(r.baseCanvas()), quickTab); err != nil {
+			return err
+		}
+		r.refreshes++
+		return nil
+	}
+	return r.show(ctx, false)
+}
+
+func (r *reader) revealQuickHandle(ctx context.Context) error {
+	r.quickHandleUntil = time.Now().Add(quickHandleDuration)
+	return r.redrawQuickHandle(ctx)
+}
+
+func (r *reader) hideQuickHandle(ctx context.Context) error {
+	r.quickHandleUntil = time.Time{}
+	return r.redrawQuickHandle(ctx)
+}
+
+func (r *reader) expireQuickHandle(ctx context.Context, now time.Time, redraw bool) error {
+	if r.quickHandleUntil.IsZero() || now.Before(r.quickHandleUntil) {
+		return nil
+	}
+	if redraw && r.settings == settingsClosed {
+		return r.hideQuickHandle(ctx)
+	}
+	r.quickHandleUntil = time.Time{}
+	return nil
+}
+
+func (r *reader) touchQuickHandle(ctx context.Context) error {
+	if r.settings == settingsQuick {
+		return r.collapseQuick(ctx)
+	}
+	if r.quickHandleUntil.IsZero() {
+		return r.revealQuickHandle(ctx)
+	}
+	return r.openQuick(ctx)
+}
+
+func (r *reader) collapseQuick(ctx context.Context) error {
+	r.settings, r.settingsNotice = settingsClosed, ""
+	r.quickHandleUntil = time.Now().Add(quickHandleDuration)
+	return r.show(ctx, false)
 }
 
 func (r *reader) refreshQuickControls(ctx context.Context) {
@@ -188,7 +246,7 @@ func (r *reader) refreshQuickControls(ctx context.Context) {
 
 func (r *reader) openQuick(ctx context.Context) error {
 	r.settings, r.settingsNotice = settingsQuick, ""
-	r.hasOpenedQuick = true
+	r.quickHandleUntil = time.Time{}
 	r.refreshQuickControls(ctx)
 	r.refreshVolume(ctx)
 	return r.show(ctx, false)
@@ -218,8 +276,7 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 	if r.quickVolumeOffset() != 0 {
 		r.paintQuickVolume(canvas)
 	}
-	write(canvas, style.shelfHeading, margin, 200, labels.controls.quick, ink)
-	centeredButton(canvas, style.action, quickClose, "×", 201, pressed == quickClose)
+	r.paintQuickHandle(canvas, true)
 	r.paintLightLevel(canvas, quickLight, pressed)
 
 	air := r.airplane()
@@ -292,11 +349,10 @@ func (r *reader) paintQuickTile(canvas *image.Gray, area image.Rectangle, title,
 func (r *reader) touchQuick(ctx context.Context, point image.Point) error {
 	panel, syncArea, settingsArea, textArea := r.quickActions()
 	switch {
+	case point.In(quickHandle) || !point.In(panel):
+		return r.collapseQuick(ctx)
 	case r.quickVolumeOffset() != 0 && (point.In(volumeTrack()) || point.In(volumeDown) || point.In(volumeUp)):
 		return r.touchVolume(ctx, point)
-	case point.In(quickClose) || !point.In(panel):
-		r.settings, r.settingsNotice = settingsClosed, ""
-		return r.show(ctx, false)
 	case r.reading && point.In(textArea):
 		return r.startTypography(ctx)
 	case point.In(settingsArea):
@@ -395,21 +451,30 @@ func (r *reader) changeBluetooth(ctx context.Context, area image.Rectangle) erro
 	return r.show(ctx, false)
 }
 
+func movedBeyondQuickTap(start, end image.Point) bool {
+	shift := end.Sub(start)
+	return shift.X*shift.X+shift.Y*shift.Y > 36*36
+}
+
 func (r *reader) settingsGesture(ctx context.Context, start, end image.Point) (bool, error) {
 	if r.touchLocked {
 		return false, nil
 	}
 	shift := end.Sub(start)
 	vertical := absSetting(shift.Y) > absSetting(shift.X)
-	if start.In(quickHandle) && vertical {
-		if r.settings == settingsClosed && shift.Y > 76 {
-			return true, r.openQuick(ctx)
+	if r.settings == settingsClosed || r.settings == settingsQuick {
+		fromHandle, toHandle := start.In(quickHandle), end.In(quickHandle)
+		if fromHandle || toHandle {
+			if !fromHandle || !toHandle || movedBeyondQuickTap(start, end) {
+				return true, nil
+			}
+			return true, r.touchQuickHandle(ctx)
 		}
-		if r.settings == settingsQuick && shift.Y < -76 {
-			return true, r.touchQuick(ctx, quickClose.Min)
+		if r.settings == settingsClosed && !r.quickHandleUntil.IsZero() {
+			return true, r.hideQuickHandle(ctx)
 		}
 	}
-	if r.reading && r.settings == settingsClosed && start.Y >= quickHandle.Max.Y && start.Y < footerArea.Min.Y && !vertical && absSetting(shift.X) > 120 {
+	if r.reading && r.settings == settingsClosed && start.Y >= bodyArea.Min.Y && start.Y < footerArea.Min.Y && !vertical && absSetting(shift.X) > 120 {
 		direction := 1
 		if shift.X > 0 {
 			direction = -1

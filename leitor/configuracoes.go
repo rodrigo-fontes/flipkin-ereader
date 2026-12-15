@@ -47,14 +47,14 @@ func settingsRow(index int) image.Rectangle {
 }
 
 type controlWords struct {
-	quick, collapse, discover, syncNow, syncTitle, connectionDesc, lightDesc, bluetoothDesc, syncDesc, about, aboutDesc                          string
+	quick, syncNow, syncTitle, connectionDesc, lightDesc, bluetoothDesc, syncDesc, about, aboutDesc                                              string
 	bluetooth, battery, version, storage, autoSync, autoSyncDesc, manualHint, autoLightHint                                                      string
 	wifiConnected, wifiDisconnected, wifiNeeded, connectNeeded, airplaneFirst, syncUnavailable, autoSaveFailed, networkSetupHint, wifiDisconnect string
 }
 
 var controlTranslations = map[string]controlWords{
 	"pt": {
-		"Ajustes rápidos", "Recolher", "Toque no topo para abrir os Ajustes rápidos.", "Sincronizar agora", "Sincronização",
+		"Ajustes rápidos", "Sincronizar agora", "Sincronização",
 		"Gerencie o Wi-Fi e o modo avião.", "Ajuste a luz frontal e o brilho automático.",
 		"Controle os acessórios sem fio.", "Controle o envio automático do progresso.",
 		"Sobre o aparelho", "Veja a bateria, a versão e as opções de reinício.",
@@ -68,7 +68,7 @@ var controlTranslations = map[string]controlWords{
 		"Para adicionar outra rede, abra os ajustes de Wi-Fi do Kindle.", "Desconectar da rede atual",
 	},
 	"en": {
-		"Quick settings", "Collapse", "Tap the top edge to open Quick settings.", "Sync now", "Sync",
+		"Quick settings", "Sync now", "Sync",
 		"Manage Wi-Fi and airplane mode.", "Adjust frontlight and automatic brightness.",
 		"Control wireless accessories.", "Manage automatic progress uploads.",
 		"About this device", "View battery, version, and restart options.",
@@ -82,7 +82,7 @@ var controlTranslations = map[string]controlWords{
 		"To add another network, open the Kindle Wi-Fi settings.", "Disconnect from current network",
 	},
 	"es": {
-		"Ajustes rápidos", "Cerrar panel", "Toca arriba para abrir los Ajustes rápidos.", "Sincronizar ahora", "Sincronización",
+		"Ajustes rápidos", "Sincronizar ahora", "Sincronización",
 		"Gestiona el Wi-Fi y el modo avión.", "Ajusta la luz frontal y el brillo automático.",
 		"Controla accesorios inalámbricos.", "Controla el envío automático del progreso.",
 		"Acerca del dispositivo", "Consulta la batería, la versión y las opciones de reinicio.",

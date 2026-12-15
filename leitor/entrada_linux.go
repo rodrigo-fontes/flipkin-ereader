@@ -36,13 +36,14 @@ const (
 )
 
 type inputEvent struct {
-	key         uint16
-	tap         *image.Point
-	rawTouch    *touchInfo
-	touchDown   bool
-	touchLost   bool
-	orientation string
-	err         error
+	key          uint16
+	tap          *image.Point
+	rawTouch     *touchInfo
+	touchDown    bool
+	touchDragged bool
+	touchLost    bool
+	orientation  string
+	err          error
 }
 
 type axis struct{ minimum, maximum int32 }
@@ -236,8 +237,13 @@ func (dev device) events(done <-chan struct{}, output chan<- inputEvent) {
 			}
 		}
 		if dev.touch != nil {
+			if kind == evSync && code == synReport && touch.pressSent && !touch.dragged {
+				start := logicalTouch(touch.pressAt, *dev.touch, "U")
+				at := logicalTouch(touch.point, *dev.touch, "U")
+				touch.dragged = movedBeyondQuickTap(start, at)
+			}
 			if tap := touch.update(kind, code, value, dev.multitouch); tap != nil {
-				send(inputEvent{tap: tap, rawTouch: dev.touch})
+				send(inputEvent{tap: tap, rawTouch: dev.touch, touchDragged: touch.dragged})
 			} else if kind == evSync && code == synReport {
 				if point := touch.pressPoint(); point != nil {
 					send(inputEvent{tap: point, rawTouch: dev.touch, touchDown: true})
@@ -257,6 +263,8 @@ type touchState struct {
 	down      bool
 	released  bool
 	pressSent bool
+	pressAt   image.Point
+	dragged   bool
 }
 
 func (t *touchState) update(kind, code uint16, value int32, multi bool) *image.Point {
@@ -293,6 +301,7 @@ func (t *touchState) pressPoint() *image.Point {
 		return nil
 	}
 	t.pressSent = true
+	t.pressAt = t.point
 	point := t.point
 	return &point
 }
@@ -300,7 +309,7 @@ func (t *touchState) pressPoint() *image.Point {
 func (t *touchState) contact(down bool) {
 	if down && !t.down {
 		t.haveX, t.haveY, t.released = false, false, false
-		t.pressSent = false
+		t.pressSent, t.dragged = false, false
 	}
 	if !down && t.down {
 		t.released = true

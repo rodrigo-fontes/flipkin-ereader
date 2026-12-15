@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"image"
 	"testing"
+	"time"
 )
 
 func TestPainelRapidoPreservaPaginaEOFechaSemNavegar(t *testing.T) {
@@ -22,20 +24,63 @@ func TestPainelRapidoPreservaPaginaEOFechaSemNavegar(t *testing.T) {
 			t.Fatalf("toque em %v: saída %t, erro %v", point, exit, err)
 		}
 	}
-	if consumed, err := r.settingsGesture(ctx, image.Pt(width/2, 44), image.Pt(width/2, 205)); !consumed || err != nil {
-		t.Fatalf("arrasto não abriu os ajustes: %t, %v", consumed, err)
+	top := image.Pt(width/2, 44)
+	initial := r.screenCanvas()
+	tap(image.Pt(20, 44))
+	if r.settings != settingsClosed || !r.quickHandleUntil.IsZero() {
+		t.Fatal("toque no canto revelou os ajustes")
 	}
-	if r.settings != settingsQuick || !r.hasOpenedQuick {
-		t.Fatalf("estado após abrir: %d", r.settings)
+	if consumed, err := r.settingsGesture(ctx, top, image.Pt(width/2, 205)); !consumed || err != nil || !r.quickHandleUntil.IsZero() {
+		t.Fatalf("arrasto no topo alterou o indicador: %t, %v", consumed, err)
+	}
+	tap(top)
+	if r.settings != settingsClosed || r.quickHandleUntil.IsZero() {
+		t.Fatal("primeiro toque deveria mostrar apenas a alça")
+	}
+	revealed := r.screenCanvas()
+	if bytes.Equal(initial.Pix, revealed.Pix) {
+		t.Fatal("a alça não apareceu no quadro")
+	}
+	for y := quickTab.Max.Y; y < height; y++ {
+		start := revealed.PixOffset(0, y)
+		if !bytes.Equal(initial.Pix[start:start+width], revealed.Pix[start:start+width]) {
+			t.Fatalf("revelar a alça redesenhou o conteúdo na linha %d", y)
+		}
+	}
+	tap(top)
+	if r.settings != settingsQuick || !r.quickHandleUntil.IsZero() {
+		t.Fatal("segundo toque deveria expandir o painel sem temporizador")
 	}
 	if err := r.turn(ctx, 1); err != nil {
 		t.Fatal(err)
 	}
-	tap(footerArea.Min)
-	if r.settings != settingsClosed || !r.reading || r.current != 1 || r.saved != 1 {
-		t.Fatalf("fechar o painel alterou a leitura: estado=%d lendo=%t página=%d salva=%d", r.settings, r.reading, r.current, r.saved)
+	// Outside the panel, the tap is consumed instead of opening the Library.
+	tap(image.Pt(width-1, height-1))
+	if r.settings != settingsClosed || r.quickHandleUntil.IsZero() || !r.reading || r.current != 1 || r.saved != 1 {
+		t.Fatalf("recolher alterou a leitura: estado=%d lendo=%t página=%d salva=%d", r.settings, r.reading, r.current, r.saved)
 	}
-	tap(quickHandle.Min)
+	deadline := r.quickHandleUntil
+	if err := r.expireQuickHandle(ctx, deadline.Add(-time.Millisecond), true); err != nil || r.quickHandleUntil.IsZero() {
+		t.Fatalf("a alça sumiu antes do prazo: %v", err)
+	}
+	if err := r.expireQuickHandle(ctx, deadline, true); err != nil || !r.quickHandleUntil.IsZero() {
+		t.Fatalf("a alça não sumiu no prazo: %v", err)
+	}
+	if !bytes.Equal(initial.Pix, r.screenCanvas().Pix) {
+		t.Fatal("após ocultar a alça, o quadro inicial deveria ter sido restaurado")
+	}
+	tap(top)
+	tap(footerArea.Min)
+	if !r.reading || !r.quickHandleUntil.IsZero() {
+		t.Fatal("toque fora da alça deveria só escondê-la")
+	}
+	tap(top)
+	tap(top)
+	tap(top)
+	if r.settings != settingsClosed || r.quickHandleUntil.IsZero() {
+		t.Fatal("tocar na alça aberta deveria só recolher o painel")
+	}
+	tap(top)
 	tap(quickSettings.Min)
 	tap(r.autoSyncArea().Min)
 	if r.settings != settingsAutoSync {

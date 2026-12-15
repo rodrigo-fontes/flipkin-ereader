@@ -26,9 +26,9 @@ func (r *reader) refreshVolume(ctx context.Context) {
 }
 
 var (
-	quickVolume = image.Rect(margin, 889, right, 1065)
-	volumeDown  = image.Rect(margin, 978, margin+88, 1058)
-	volumeUp    = image.Rect(right-88, 978, right, 1058)
+	quickVolume = image.Rect(margin, 753, right, 929)
+	volumeDown  = image.Rect(margin, 842, margin+88, 922)
+	volumeUp    = image.Rect(right-88, 842, right, 922)
 )
 
 func volumeTrack() image.Rectangle {
@@ -55,8 +55,8 @@ func (r *reader) paintQuickVolume(canvas *image.Gray) {
 	value := r.volume.level
 	label := fmt.Sprintf("%d%%", value)
 	write(canvas, r.style.ui, right-measure(r.style.ui, label), quickVolume.Min.Y+39, label, ink)
-	centeredButton(canvas, r.style.ui, volumeDown, "−", 1032, false)
-	centeredButton(canvas, r.style.ui, volumeUp, "+", 1032, false)
+	centeredButton(canvas, r.style.ui, volumeDown, "−", volumeDown.Min.Y+54, false)
+	centeredButton(canvas, r.style.ui, volumeUp, "+", volumeDown.Min.Y+54, false)
 	track := volumeTrack()
 	x := track.Min.X + (track.Dx()-1)*value/100
 	y := track.Min.Y + track.Dy()/2
