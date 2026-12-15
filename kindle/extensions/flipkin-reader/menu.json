@@ -49,8 +49,14 @@
       "exitmenu": false
     },
     {
-      "name": "KUAL — voltar à tela inicial do Kindle",
+      "name": "FlipKin Wing — diagnosticar áudio Bluetooth",
       "priority": 8,
+      "action": "/bin/sh /mnt/us/extensions/flipkin-reader/diagnosticar-audio.sh",
+      "exitmenu": false
+    },
+    {
+      "name": "KUAL — voltar à tela inicial do Kindle",
+      "priority": 9,
       "action": "/bin/sh /mnt/us/extensions/flipkin-reader/voltar-ao-kindle.sh",
       "exitmenu": true
     }

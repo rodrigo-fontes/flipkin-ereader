@@ -131,5 +131,6 @@ func (r *reader) changeRadio(ctx context.Context, area image.Rectangle, radio ne
 		log.Printf("ajustar rádio %d para %d: estado %d, erro %v", radio, value, d.state[radio], err)
 		r.settingsNotice = r.labels.network.failed
 	}
+	r.refreshVolume(ctx)
 	return r.show(ctx, false)
 }

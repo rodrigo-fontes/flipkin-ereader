@@ -52,6 +52,8 @@ type words struct {
 	shelfOpening, shelfFirst, shelfLast                   string
 	sleepReading, sleepPosition                           string
 	settingsWords
+	audio           [3]string
+	readingControls readingWords
 }
 
 type settingsWords struct {
@@ -65,14 +67,15 @@ type settingsWords struct {
 }
 
 var translations = map[string]words{
-	"pt": {"Continuar leitura", "Começar leitura", "Progresso local", "Retomar leitura", "Ler do início", "Sair do leitor", "Início", "Capítulo %d", "Capítulo %d de %d", "Nenhuma posição salva", "Posição anterior indisponível. Leia do início.", "Não foi possível salvar a posição.", "Biblioteca", "Nenhum livro no aparelho", "Não foi possível abrir a biblioteca.", "Não foi possível abrir este EPUB.", "Anterior", "Próximo", "%d páginas", "1 página", "Páginas indisponíveis", "Página %d de %d no Wing", "Ler livro", "%s no Wing", "No roteiro: %s", "Abrindo livro…", "Primeiro livro", "Último livro", "Leitura atual", "Página %d de %d", settingsWords{"Configurações", "Reiniciar aparelho", "Reiniciar agora?", "Confirmar reinício", "Cancelar", "Reiniciando…", "Não foi possível reiniciar. Tente de novo.", "Reinício disponível no aparelho.", "Sincronizar", "Sincronizando…", "Nenhum progresso pendente.", "%d confirmados · %d pendentes · %d rejeitados", "A sincronização falhou. A fila foi preservada.", "Cota diária atingida. A fila foi preservada.", "Cota diária atingida. Tente de novo em %d min.", "Cota diária perto do limite.", lightingWords{"Iluminação", "Luz frontal", "Brilho automático", "Ligado", "Desligado", "Indisponível", "Não foi possível confirmar o ajuste.", "Voltar às configurações"}, networkWords{"Conectividade", "Wi-Fi", "Modo avião", "Modo avião ligado", "Não foi possível confirmar o ajuste de rede."}, controlTranslations["pt"]}},
-	"en": {"Continue reading", "Start reading", "Local progress", "Resume reading", "Read from the beginning", "Exit reader", "Home", "Chapter %d", "Chapter %d of %d", "No saved position", "Previous position unavailable. Start from the beginning.", "Could not save your position.", "Library", "No books on this device", "Could not open the library.", "Could not open this EPUB.", "Previous", "Next", "%d pages", "1 page", "Page count unavailable", "Page %d of %d on Wing", "Read book", "%s on Wing", "Reading plan: %s", "Opening book…", "First book", "Last book", "Current reading", "Page %d of %d", settingsWords{"Settings", "Restart device", "Restart now?", "Confirm restart", "Cancel", "Restarting…", "Could not restart. Try again.", "Restart is available on the device.", "Sync", "Syncing…", "No pending progress.", "%d confirmed · %d pending · %d rejected", "Sync failed. The queue was preserved.", "Daily quota reached. The queue was preserved.", "Daily quota reached. Try again in %d min.", "Daily quota nearly reached.", lightingWords{"Lighting", "Frontlight", "Automatic brightness", "On", "Off", "Unavailable", "Could not confirm the setting.", "Back to settings"}, networkWords{"Connectivity", "Wi-Fi", "Airplane mode", "Airplane mode on", "Could not confirm the network setting."}, controlTranslations["en"]}},
-	"es": {"Continuar la lectura", "Empezar a leer", "Progreso local", "Retomar la lectura", "Leer desde el principio", "Salir del lector", "Inicio", "Capítulo %d", "Capítulo %d de %d", "Sin posición guardada", "Posición anterior no disponible. Empieza desde el principio.", "No se pudo guardar la posición.", "Biblioteca", "No hay libros en el dispositivo", "No se pudo abrir la biblioteca.", "No se pudo abrir este EPUB.", "Anterior", "Siguiente", "%d páginas", "1 página", "Páginas no disponibles", "Página %d de %d en Wing", "Leer libro", "%s en Wing", "En el plan de lectura: %s", "Abriendo libro…", "Primer libro", "Último libro", "Lectura actual", "Página %d de %d", settingsWords{"Configuración", "Reiniciar dispositivo", "¿Reiniciar ahora?", "Confirmar reinicio", "Cancelar", "Reiniciando…", "No se pudo reiniciar. Inténtalo de nuevo.", "El reinicio está disponible en el dispositivo.", "Sincronizar", "Sincronizando…", "No hay progreso pendiente.", "%d confirmados · %d pendientes · %d rechazados", "Falló la sincronización. Se conservó la cola.", "Se alcanzó la cuota diaria. Se conservó la cola.", "Cuota diaria alcanzada. Reintenta en %d min.", "La cuota diaria está cerca del límite.", lightingWords{"Iluminación", "Luz frontal", "Brillo automático", "Activado", "Desactivado", "No disponible", "No se pudo confirmar el ajuste.", "Volver a configuración"}, networkWords{"Conectividad", "Wi-Fi", "Modo avión", "Modo avión activado", "No se pudo confirmar el ajuste de red."}, controlTranslations["es"]}},
+	"pt": {"Continuar leitura", "Começar leitura", "Progresso local", "Retomar leitura", "Ler do início", "Sair do leitor", "Início", "Capítulo %d", "Capítulo %d de %d", "Nenhuma posição salva", "Posição anterior indisponível. Leia do início.", "Não foi possível salvar a posição.", "Biblioteca", "Nenhum livro no aparelho", "Não foi possível abrir a biblioteca.", "Não foi possível abrir este EPUB.", "Anterior", "Próximo", "%d páginas", "1 página", "Páginas indisponíveis", "Página %d de %d no Wing", "Ler livro", "%s no Wing", "No roteiro: %s", "Abrindo livro…", "Primeiro livro", "Último livro", "Leitura atual", "Página %d de %d", settingsWords{"Configurações", "Reiniciar aparelho", "Reiniciar agora?", "Confirmar reinício", "Cancelar", "Reiniciando…", "Não foi possível reiniciar. Tente de novo.", "Reinício disponível no aparelho.", "Sincronizar", "Sincronizando…", "Nenhum progresso pendente.", "%d confirmados · %d pendentes · %d rejeitados", "A sincronização falhou. A fila foi preservada.", "Cota diária atingida. A fila foi preservada.", "Cota diária atingida. Tente de novo em %d min.", "Cota diária perto do limite.", lightingWords{"Iluminação", "Luz frontal", "Brilho automático", "Ligado", "Desligado", "Indisponível", "Não foi possível confirmar o ajuste.", "Voltar às configurações"}, networkWords{"Conectividade", "Wi-Fi", "Modo avião", "Modo avião ligado", "Não foi possível confirmar o ajuste de rede."}, controlTranslations["pt"]}, audioWords["pt"], readingTranslations["pt"]},
+	"en": {"Continue reading", "Start reading", "Local progress", "Resume reading", "Read from the beginning", "Exit reader", "Home", "Chapter %d", "Chapter %d of %d", "No saved position", "Previous position unavailable. Start from the beginning.", "Could not save your position.", "Library", "No books on this device", "Could not open the library.", "Could not open this EPUB.", "Previous", "Next", "%d pages", "1 page", "Page count unavailable", "Page %d of %d on Wing", "Read book", "%s on Wing", "Reading plan: %s", "Opening book…", "First book", "Last book", "Current reading", "Page %d of %d", settingsWords{"Settings", "Restart device", "Restart now?", "Confirm restart", "Cancel", "Restarting…", "Could not restart. Try again.", "Restart is available on the device.", "Sync", "Syncing…", "No pending progress.", "%d confirmed · %d pending · %d rejected", "Sync failed. The queue was preserved.", "Daily quota reached. The queue was preserved.", "Daily quota reached. Try again in %d min.", "Daily quota nearly reached.", lightingWords{"Lighting", "Frontlight", "Automatic brightness", "On", "Off", "Unavailable", "Could not confirm the setting.", "Back to settings"}, networkWords{"Connectivity", "Wi-Fi", "Airplane mode", "Airplane mode on", "Could not confirm the network setting."}, controlTranslations["en"]}, audioWords["en"], readingTranslations["en"]},
+	"es": {"Continuar la lectura", "Empezar a leer", "Progreso local", "Retomar la lectura", "Leer desde el principio", "Salir del lector", "Inicio", "Capítulo %d", "Capítulo %d de %d", "Sin posición guardada", "Posición anterior no disponible. Empieza desde el principio.", "No se pudo guardar la posición.", "Biblioteca", "No hay libros en el dispositivo", "No se pudo abrir la biblioteca.", "No se pudo abrir este EPUB.", "Anterior", "Siguiente", "%d páginas", "1 página", "Páginas no disponibles", "Página %d de %d en Wing", "Leer libro", "%s en Wing", "En el plan de lectura: %s", "Abriendo libro…", "Primer libro", "Último libro", "Lectura actual", "Página %d de %d", settingsWords{"Configuración", "Reiniciar dispositivo", "¿Reiniciar ahora?", "Confirmar reinicio", "Cancelar", "Reiniciando…", "No se pudo reiniciar. Inténtalo de nuevo.", "El reinicio está disponible en el dispositivo.", "Sincronizar", "Sincronizando…", "No hay progreso pendiente.", "%d confirmados · %d pendientes · %d rechazados", "Falló la sincronización. Se conservó la cola.", "Se alcanzó la cuota diaria. Se conservó la cola.", "Cuota diaria alcanzada. Reintenta en %d min.", "La cuota diaria está cerca del límite.", lightingWords{"Iluminación", "Luz frontal", "Brillo automático", "Activado", "Desactivado", "No disponible", "No se pudo confirmar el ajuste.", "Volver a configuración"}, networkWords{"Conectividad", "Wi-Fi", "Modo avión", "Modo avión activado", "No se pudo confirmar el ajuste de red."}, controlTranslations["es"]}, audioWords["es"], readingTranslations["es"]},
 }
 
 type typography struct {
 	book, title, chapter, detail, ui, action, label, shelfTitle, shelfHeading, settingsDetail font.Face
 	mark                                                                                      image.Image
+	bookFont                                                                                  *opentype.Font
 }
 
 func newTypography() (*typography, error) {
@@ -106,6 +109,9 @@ func newTypography() (*typography, error) {
 			return nil, err
 		}
 		*setting.dest = face
+		if setting.dest == &result.book {
+			result.bookFont = parsed
+		}
 	}
 	logo, err := resources.ReadFile("recursos/marca.png")
 	if err != nil {
@@ -116,9 +122,10 @@ func newTypography() (*typography, error) {
 }
 
 type line struct {
-	text string
-	at   anchor
-	y    int
+	text            string
+	at              anchor
+	y               int
+	lastInParagraph bool
 }
 
 type page struct {
@@ -160,10 +167,20 @@ func wrap(face font.Face, text string, limit int) []line {
 			start++
 		}
 	}
+	if len(lines) > 0 {
+		lines[len(lines)-1].lastInParagraph = true
+	}
 	return lines
 }
 
 func paginate(book *book, style *typography) []page {
+	return paginateWithOptions(book, style, style.book, defaultReadingOptions)
+}
+
+func paginateWithOptions(book *book, style *typography, face font.Face, options readingOptions) []page {
+	options = options.normalized()
+	bookWidth := width - 2*options.margin() - options.Intensity
+	spacing := options.lineSpacing()
 	var pages []page
 	for index, chapter := range book.chapters {
 		current := page{chapter: index, heading: true}
@@ -173,11 +190,11 @@ func paginate(book *book, style *typography) []page {
 		}
 		offset := chapter.offset
 		for p, paragraph := range chapter.paragraphs {
-			for _, next := range wrap(style.book, paragraph, bodyArea.Dx()) {
-				if y > bodyArea.Max.Y && len(current.lines) > 0 {
+			for _, next := range wrap(face, paragraph, bookWidth) {
+				if y > bodyArea.Max.Y-max(options.Size/5-9, 0) && len(current.lines) > 0 {
 					pages = append(pages, current)
 					current = page{chapter: index}
-					y = 149
+					y = bodyArea.Min.Y + max(40, options.Size-4)
 				}
 				next.at.Chapter, next.at.Paragraph, next.y = chapter.href, p, y
 				if len(current.lines) == 0 {
@@ -185,9 +202,9 @@ func paginate(book *book, style *typography) []page {
 					current.progress = progressAt(offset+next.at.Byte, book.length)
 				}
 				current.lines = append(current.lines, next)
-				y += lineHeight
+				y += spacing
 			}
-			y += 28
+			y += (options.Size*28 + 22) / 44
 			offset += len(paragraph) + 1
 		}
 		pages = append(pages, current)
@@ -230,6 +247,14 @@ func paintMark(canvas *image.Gray, style *typography) {
 }
 
 func (r *reader) sleepCanvas() *image.Gray {
+	if r.deviceOptions.CoverSleep && r.reading && r.book != nil {
+		if cover := loadCover(r.bookPath, r.book.coverPath, image.Pt(width, height)); cover != nil {
+			canvas := blank()
+			at := image.Pt((width-cover.Bounds().Dx())/2, (height-cover.Bounds().Dy())/2)
+			draw.Draw(canvas, cover.Bounds().Add(at), cover, cover.Bounds().Min, draw.Src)
+			return canvas
+		}
+	}
 	if r.integrationSync != nil {
 		if canvas := r.integrationSync.petCanvas(); canvas != nil {
 			return canvas
@@ -331,7 +356,7 @@ func paintHome(style *typography, labels words, book *book, progress *page, noti
 	return canvas
 }
 
-func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool) *image.Gray {
+func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool, face font.Face, options readingOptions, stroke int, at anchor) *image.Gray {
 	canvas := blank()
 	current := pages[index]
 	if current.heading {
@@ -340,8 +365,13 @@ func paintPage(style *typography, labels words, book *book, pages []page, index 
 			write(canvas, style.chapter, margin, 243+i*84, row, ink)
 		}
 	}
-	for _, line := range current.lines {
-		write(canvas, style.book, margin, line.y, line.text, ink)
+	for i, line := range current.lines {
+		writeReadingLine(canvas, face, line, options, stroke, ink)
+		if at.Chapter != "" && at != current.start && line.at.Chapter == at.Chapter && line.at.Paragraph == at.Paragraph && line.at.Byte <= at.Byte &&
+			(i+1 == len(current.lines) || current.lines[i+1].at.Paragraph != at.Paragraph || current.lines[i+1].at.Byte > at.Byte) {
+			x := options.margin() - 21
+			rect(canvas, image.Rect(x, line.y-options.Size/2, x+5, line.y+2), muted)
+		}
 	}
 
 	footer(canvas, style, labels.home, pressed)

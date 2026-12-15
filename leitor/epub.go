@@ -37,9 +37,9 @@ func legacyBookKey(file io.ReaderAt, size int64) (string, error) {
 }
 
 type book struct {
-	title, author, isbn, key string
-	chapters                 []chapter
-	length                   int
+	title, author, isbn, key, coverPath string
+	chapters                            []chapter
+	length                              int
 }
 
 type chapter struct {
@@ -104,7 +104,7 @@ func readBook(archive *zip.Reader) (*book, error) {
 		}
 	}
 
-	result := &book{title: title, author: epubAuthor(opf), isbn: epubISBN(opf)}
+	result := &book{title: title, author: epubAuthor(opf), isbn: epubISBN(opf), coverPath: epubCoverPath(packagePath, opf)}
 	digest := sha256.New()
 	fmt.Fprintf(digest, "%q\n", result.title)
 	for _, entry := range opf.Spine {

@@ -19,44 +19,60 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/image/font"
 )
 
 type reader struct {
-	book              *book
-	shelf             *shelf
-	bookPath          string
-	data              string
-	style             *typography
-	labels            words
-	pages             []page
-	position          string
-	current           int
-	saved             int
-	reading           bool
-	readingPending    bool
-	automatic         bool
-	notice            string
-	proofLog          string
-	started           bool
-	refreshes         int
-	panel             display
-	settings          settingsState
-	settingsNotice    string
-	syncFromQuick     bool
-	hasOpenedQuick    bool
-	autoSync          bool
-	lastSyncAt        time.Time
-	bluetooth         *deviceBluetooth
-	discoverBluetooth func(context.Context) *deviceBluetooth
-	batteryLevel      func(context.Context) int
-	deviceBattery     int
-	lighting          *deviceLighting
-	network           *deviceNetwork
-	restartDevice     func(context.Context) error
-	progressCapture   *progressCapture
-	captureKey        string
-	testSync          *testSync
-	integrationSync   *integrationSync
+	book                *book
+	bookFace            font.Face
+	bookStroke          int
+	closeBookFace       func()
+	readingOptions      readingOptions
+	savedReadingOptions readingOptions
+	language            string
+	viewAnchor          anchor
+	textTab             typographyTab
+	fontSamples         []font.Face
+	closeSamples        []func()
+	deviceOptions       deviceOptions
+	touchLocked         bool
+	shelf               *shelf
+	bookPath            string
+	data                string
+	style               *typography
+	labels              words
+	pages               []page
+	position            string
+	current             int
+	saved               int
+	reading             bool
+	readingPending      bool
+	automatic           bool
+	notice              string
+	proofLog            string
+	started             bool
+	refreshes           int
+	panel               display
+	settings            settingsState
+	settingsNotice      string
+	syncFromQuick       bool
+	hasOpenedQuick      bool
+	autoSync            bool
+	lastSyncAt          time.Time
+	bluetooth           *deviceBluetooth
+	volume              *deviceVolume
+	discoverBluetooth   func(context.Context) *deviceBluetooth
+	deviceStorage       func() string
+	batteryLevel        func(context.Context) int
+	deviceBattery       int
+	lighting            *deviceLighting
+	network             *deviceNetwork
+	restartDevice       func(context.Context) error
+	progressCapture     *progressCapture
+	captureKey          string
+	testSync            *testSync
+	integrationSync     *integrationSync
 }
 
 type display interface {
@@ -275,7 +291,8 @@ func run() error {
 		}
 	}
 
-	labels, ok := translations[*lang]
+	language := *lang
+	labels, ok := translations[language]
 	if !ok {
 		return fmt.Errorf("idioma inválido: %s", *lang)
 	}
@@ -283,7 +300,27 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	app := reader{style: style, labels: labels, data: *data, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: readAutoSync(*data), deviceBattery: -1}
+	prefs := loadWingPreferences(*data)
+	explicitLanguage := false
+	flag.Visit(func(f *flag.Flag) { explicitLanguage = explicitLanguage || f.Name == "lang" })
+	if savedLabels, valid := translations[prefs.Language]; valid && !explicitLanguage && !*info {
+		language, labels = prefs.Language, savedLabels
+	}
+	app := reader{style: style, language: language, labels: labels, data: *data, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceOptions: prefs.Device}
+	if !*info {
+		if err := app.applyReadingOptions(prefs.Reading); err != nil {
+			log.Printf("tipografia salva: %v", err)
+		}
+		defer func() {
+			if app.closeBookFace != nil {
+				app.closeBookFace()
+			}
+			for _, release := range app.closeSamples {
+				release()
+			}
+		}()
+	}
+
 	if *testServer != "" {
 		app.testSync, err = newTestSync(*testServer, *capture)
 		if err != nil {
@@ -312,7 +349,7 @@ func run() error {
 		app.panel = pngDisplay(*preview)
 		return app.simulate(ctx)
 	}
-	return runOasis(ctx, &app, *displayLease, *bootMarker, *volumeMarker, *orientationState, *lang)
+	return runOasis(ctx, &app, *displayLease, *bootMarker, *volumeMarker, *orientationState, language)
 }
 
 func (r *reader) writeEPUBInfo(output io.Writer, filename string, options epubInfoOptions) error {
@@ -435,10 +472,16 @@ func (r *reader) baseCanvas() *image.Gray {
 }
 
 func (r *reader) readingCanvas(pressed bool) *image.Gray {
-	canvas := paintPage(r.style, r.labels, r.book, r.pages, r.current, pressed)
+	canvas := paintPage(r.style, r.labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor())
 	r.paintQuickHandle(canvas)
-	if !r.hasOpenedQuick {
+	if r.touchLocked {
+		write(canvas, r.style.settingsDetail, margin+12, 1501, r.labels.readingControls.lockTouch, muted)
+	} else if !r.hasOpenedQuick {
 		write(canvas, r.style.label, margin+12, 1501, r.labels.controls.discover, muted)
+	}
+	if r.deviceOptions.ShowClock {
+		clock := time.Now().Format("15:04")
+		write(canvas, r.style.ui, right-measure(r.style.ui, clock), 57, clock, ink)
 	}
 	return canvas
 }
@@ -465,7 +508,7 @@ func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
 
 func (r *reader) present(ctx context.Context, canvas *image.Gray, flash bool) error {
 	full := flash || r.refreshes >= 5
-	if err := r.panel.show(ctx, canvas, full); err != nil {
+	if err := r.panel.show(ctx, r.displayFrame(canvas), full); err != nil {
 		return err
 	}
 	if full {
@@ -535,7 +578,7 @@ func (r *reader) saveReading() error {
 	}
 	// A âncora salva pode indicar um ponto dentro da página atual.
 	if r.current != r.saved {
-		if err := storeAnchor(r.position, r.pages[r.current].start); err != nil {
+		if err := storeAnchor(r.position, r.activeAnchor()); err != nil {
 			return err
 		}
 		r.saved = r.current
@@ -571,8 +614,8 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 	if next < 0 || next >= len(r.pages) {
 		return nil
 	}
-	r.current = next
-	return r.showAndSave(ctx, false)
+	r.current, r.viewAnchor = next, r.pages[next].start
+	return r.showAndSave(ctx, r.deviceOptions.FullRefresh)
 }
 
 func (r *reader) home(ctx context.Context) error {
@@ -603,7 +646,7 @@ func (r *reader) openHome(ctx context.Context, deadline time.Time) error {
 const buttonFeedbackDuration = 120 * time.Millisecond
 
 func (r *reader) showButtonPress(ctx context.Context, canvas *image.Gray) (time.Time, error) {
-	if err := r.panel.show(ctx, canvas, false); err != nil {
+	if err := r.panel.show(ctx, r.displayFrame(canvas), false); err != nil {
 		return time.Time{}, err
 	}
 	r.refreshes++
@@ -645,10 +688,16 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 	switch {
 	case r.settings != settingsClosed:
 		return false, r.touchSettings(ctx, point)
+	case r.reading && r.touchLocked:
+		return false, nil
 	case point.In(quickHandle):
 		return false, r.openQuick(ctx)
 	case r.reading && point.In(footerArea):
 		return false, r.home(ctx)
+	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < footerTop && point.X < width/5:
+		return false, r.turn(ctx, -1)
+	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < footerTop && point.X > 4*width/5:
+		return false, r.turn(ctx, 1)
 	case !r.reading && !r.automatic && point.In(footerArea):
 		if r.shelf != nil {
 			return true, r.confirmButton(ctx, r.shelfCanvas(shelfExit))
@@ -694,6 +743,11 @@ func (r *reader) simulate(ctx context.Context) error {
 			}
 		case "quick":
 			err = r.openQuick(ctx)
+		case "text":
+			if !r.reading {
+				return errors.New("abra um livro para ajustar a tipografia")
+			}
+			err = r.startTypography(ctx)
 		case "sync":
 			if !r.syncAvailable() || r.settings != settingsReady && r.settings != settingsQuick {
 				return fmt.Errorf("Sincronizar requer um servidor e os Ajustes rápidos ou Configurações")
@@ -705,7 +759,7 @@ func (r *reader) simulate(ctx context.Context) error {
 			}
 		case "sleep":
 			r.captureReading()
-			err = r.panel.show(ctx, r.sleepCanvas(), true)
+			err = r.panel.show(ctx, r.displayFrame(r.sleepCanvas()), true)
 		case "exit":
 			return nil
 		default:

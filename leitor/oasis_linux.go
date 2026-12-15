@@ -205,6 +205,8 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	app.lighting = oasisLighting()
 	app.network = oasisNetwork()
 	app.discoverBluetooth = oasisBluetooth
+	app.volume = oasisVolume()
+	app.deviceStorage = oasisFreeSpace
 	app.batteryLevel = func(ctx context.Context) int {
 		value, err := readOasisSetting(ctx, "com.lab126.powerd", "battLevel")
 		if err != nil || value < 0 || value > 100 {
@@ -416,6 +418,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					continue
 				}
 				asleep, wake, transitionRefresh = true, nil, nil
+				app.touchLocked = false
 				libraryPress = time.Time{}
 				touchStart = nil
 				if !usb && (app.readingPending || app.progressCapture != nil && app.reading) {
@@ -430,8 +433,8 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				if !usb {
 					sleepSync.start(ctx, app, time.Now())
 				}
-				if useWingSleepScreen && !usb && stock.stillOwnsScreen() {
-					if err := panel.show(ctx, app.sleepCanvas(), true); err == nil {
+				if (useWingSleepScreen || app.deviceOptions.CoverSleep && app.reading) && !usb && stock.stillOwnsScreen() {
+					if err := panel.show(ctx, app.displayFrame(app.sleepCanvas()), true); err == nil {
 						wingSleepScreenShown = true
 						app.recordProof("tela de descanso do Wing exibida: %s", app.screenPosition())
 						continue
@@ -469,7 +472,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			var displayErr error
 			if (wingSleepScreenShown || usbDisplayHeld) && stock.stillOwnsScreen() {
-				if orientation := physicalPortrait(devices); orientation != "" && orientation != panel.orientation {
+				if orientation := physicalPortrait(devices); !app.deviceOptions.PortraitLock && orientation != "" && orientation != panel.orientation {
 					panel.orientation = orientation
 					if err := savePortrait(orientationState, orientation); err != nil {
 						log.Printf("salvar orientação do leitor: %v", err)
@@ -477,7 +480,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 			} else {
 				usbDisplayHeld = false
-				_, _ = readOrientation()
+				if !app.deviceOptions.PortraitLock {
+					_, _ = readOrientation()
+				}
 				displayErr = takeDisplay()
 			}
 			wingSleepScreenShown = false
@@ -532,7 +537,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				usbDisplayHeld = false
 				continue
 			}
-			if event.orientation != "" && event.orientation != panel.orientation {
+			if !app.deviceOptions.PortraitLock && event.orientation != "" && event.orientation != panel.orientation {
 				traceUSBResume("evento de orientação %s → %s", panel.orientation, event.orientation)
 				libraryPress = time.Time{}
 				touchStart = nil
@@ -568,6 +573,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 				started := time.Now()
 				direction := pageDirection(event.key, panel.orientation)
+				if app.deviceOptions.ReverseButtons {
+					direction = -direction
+				}
 				wasReading, previous := app.reading, app.current
 				if err := app.turn(ctx, direction); err != nil {
 					return err
@@ -582,14 +590,14 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						previous+1, len(app.pages), app.screenPosition())
 				}
 			}
-			if event.tap != nil {
+			if event.tap != nil && !app.touchLocked {
 				started := time.Now()
 				point := logicalTouch(*event.tap, *event.rawTouch, panel.orientation)
 				isLibrary := app.reading && app.settings == settingsClosed && point.In(footerArea)
 				if event.touchDown {
 					touchStart = &point
 					if isLibrary {
-						if err := panel.show(ctx, footerButtonFrame(app.style, app.labels.home, true), false); err != nil {
+						if err := panel.show(ctx, app.displayFrame(footerButtonFrame(app.style, app.labels.home, true)), false); err != nil {
 							log.Printf("confirmação parcial da Biblioteca: %v", err)
 						} else {
 							app.refreshes++
@@ -620,7 +628,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						log.Printf("abertura da Biblioteca após soltar: %d ms", time.Since(started).Milliseconds())
 						continue
 					}
-					if err := panel.show(ctx, footerButtonFrame(app.style, app.labels.home, false), false); err != nil {
+					if err := panel.show(ctx, app.displayFrame(footerButtonFrame(app.style, app.labels.home, false)), false); err != nil {
 						if err := app.show(ctx, false); err != nil {
 							return err
 						}

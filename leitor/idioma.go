@@ -1,0 +1,55 @@
+package main
+
+import (
+	"context"
+	"image"
+)
+
+var wingLanguages = [...]struct{ code, title string }{
+	{"pt", "Português"}, {"en", "English"}, {"es", "Español"},
+}
+
+var deviceLanguageWords = map[string][3]string{
+	"pt": {"Idioma", "Escolha o idioma da interface do Wing.", "Não foi possível salvar o idioma."},
+	"en": {"Language", "Choose the language for the Wing interface.", "Could not save the language."},
+	"es": {"Idioma", "Elige el idioma de la interfaz de Wing.", "No se pudo guardar el idioma."},
+}
+
+func (r *reader) languageWords() [3]string {
+	if labels, ok := deviceLanguageWords[r.language]; ok {
+		return labels
+	}
+	return deviceLanguageWords["pt"]
+}
+
+func (r *reader) paintLanguages(canvas *image.Gray, pressed image.Rectangle) {
+	for i, language := range wingLanguages {
+		area := settingsRow(i)
+		paintTextChoice(canvas, r.style, area, language.title, language.code == r.language, pressed)
+	}
+	footer(canvas, r.style, r.labels.lighting.back, pressed == footerArea)
+}
+
+func (r *reader) touchLanguages(ctx context.Context, point image.Point) error {
+	if point.In(footerArea) {
+		return r.selectSettings(ctx, settingsReady, footerArea)
+	}
+	for i, language := range wingLanguages {
+		if !point.In(settingsRow(i)) {
+			continue
+		}
+		prefs := loadWingPreferences(r.data)
+		prefs.Language = language.code
+		r.settingsNotice = ""
+		if err := saveWingPreferences(r.data, prefs); err != nil {
+			r.settingsNotice = r.languageWords()[2]
+		} else {
+			r.language, r.labels = language.code, translations[language.code]
+			if r.shelf != nil {
+				r.labels.home = r.labels.library
+			}
+		}
+		return r.show(ctx, false)
+	}
+	return nil
+}

@@ -20,11 +20,13 @@ const (
 	iconBattery
 	iconRestart
 	iconAirplane
+	iconReading
+	iconLanguage
 )
 
 var (
 	quickHandle    = image.Rect(0, 0, width, 96)
-	quickPanel     = image.Rect(0, 96, width, 1260)
+	quickPanel     = image.Rect(0, 96, width, 1370)
 	quickClose     = image.Rect(right-110, 130, right, 240)
 	quickLight     = image.Rect(margin, 264, right, 494)
 	quickWiFi      = image.Rect(margin, 526, 614, 679)
@@ -32,6 +34,7 @@ var (
 	quickAuto      = image.Rect(margin, 709, 614, 862)
 	quickBluetooth = image.Rect(650, 709, right, 862)
 	quickSync      = image.Rect(margin, 910, 614, 1031)
+	quickText      = image.Rect(margin, 1056, right, 1166)
 	quickSettings  = image.Rect(650, 910, right, 1031)
 )
 
@@ -128,6 +131,13 @@ func paintSettingsIcon(canvas *image.Gray, area image.Rectangle, icon settingsIc
 		stroke(p(-25, -15), p(18, -15), p(18, 15), p(-25, 15), p(-25, -15))
 		stroke(p(23, -7), p(23, 7))
 		stroke(p(-16, 0), p(5, 0))
+	case iconLanguage:
+		stroke(p(-25, 20), p(-12, -21), p(1, 20))
+		stroke(p(-21, 8), p(-3, 8))
+		stroke(p(6, -5), p(17, -5), p(24, 2), p(24, 20), p(12, 20), p(6, 14), p(12, 8), p(24, 8))
+	case iconReading:
+		stroke(p(-25, -20), p(-4, -20), p(0, -14), p(4, -20), p(25, -20), p(25, 19), p(4, 19), p(0, 25), p(-4, 19), p(-25, 19), p(-25, -20))
+		stroke(p(0, -14), p(0, 25))
 	case iconAirplane:
 		stroke(p(0, -25), p(0, 24))
 		stroke(p(-29, 6), p(0, -6), p(29, 6))
@@ -180,6 +190,7 @@ func (r *reader) openQuick(ctx context.Context) error {
 	r.settings, r.settingsNotice = settingsQuick, ""
 	r.hasOpenedQuick = true
 	r.refreshQuickControls(ctx)
+	r.refreshVolume(ctx)
 	return r.show(ctx, false)
 }
 
@@ -190,11 +201,23 @@ func (r *reader) quickAutoArea() image.Rectangle {
 	return image.Rect(quickAuto.Min.X, quickAuto.Min.Y, right, quickAuto.Max.Y)
 }
 
+func (r *reader) quickActions() (panel, sync, settings, text image.Rectangle) {
+	offset := r.quickVolumeOffset()
+	shift := image.Pt(0, offset)
+	panel = quickPanel
+	panel.Max.Y += offset
+	return panel, quickSync.Add(shift), quickSettings.Add(shift), quickText.Add(shift)
+}
+
 func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 	canvas := r.baseCanvas()
 	style, labels := r.style, r.labels
-	rect(canvas, quickPanel, white)
-	rect(canvas, image.Rect(0, quickPanel.Max.Y-7, width, quickPanel.Max.Y), ink)
+	panel, syncArea, settingsArea, textArea := r.quickActions()
+	rect(canvas, panel, white)
+	rect(canvas, image.Rect(0, panel.Max.Y-7, width, panel.Max.Y), ink)
+	if r.quickVolumeOffset() != 0 {
+		r.paintQuickVolume(canvas)
+	}
 	write(canvas, style.shelfHeading, margin, 200, labels.controls.quick, ink)
 	centeredButton(canvas, style.action, quickClose, "×", 201, pressed == quickClose)
 	r.paintLightLevel(canvas, quickLight, pressed)
@@ -222,13 +245,16 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 		syncLabel = labels.syncing
 	}
 	syncFill, syncText := ink, white
-	if pressed == quickSync {
+	if pressed == syncArea {
 		syncFill, syncText = muted, white
 	}
-	rect(canvas, quickSync, syncFill)
-	centeredText(canvas, style.ui, quickSync, syncLabel, 986, syncText)
-	centeredButton(canvas, style.ui, quickSettings, labels.settingsTitle, 986, pressed == quickSettings)
-	paintSettingsText(canvas, style, r.settingsNotice, margin, 1116, right-margin)
+	rect(canvas, syncArea, syncFill)
+	centeredText(canvas, style.ui, syncArea, syncLabel, syncArea.Min.Y+76, syncText)
+	centeredButton(canvas, style.ui, settingsArea, labels.settingsTitle, syncArea.Min.Y+76, pressed == settingsArea)
+	if r.reading {
+		centeredButton(canvas, style.ui, textArea, labels.readingControls.title, textArea.Min.Y+72, pressed == textArea)
+	}
+	paintSettingsText(canvas, style, r.settingsNotice, margin, textArea.Max.Y+64, right-margin)
 	return canvas
 }
 
@@ -264,14 +290,19 @@ func (r *reader) paintQuickTile(canvas *image.Gray, area image.Rectangle, title,
 }
 
 func (r *reader) touchQuick(ctx context.Context, point image.Point) error {
+	panel, syncArea, settingsArea, textArea := r.quickActions()
 	switch {
-	case point.In(quickClose) || !point.In(quickPanel):
+	case r.quickVolumeOffset() != 0 && (point.In(volumeTrack()) || point.In(volumeDown) || point.In(volumeUp)):
+		return r.touchVolume(ctx, point)
+	case point.In(quickClose) || !point.In(panel):
 		r.settings, r.settingsNotice = settingsClosed, ""
 		return r.show(ctx, false)
-	case point.In(quickSettings):
-		return r.selectSettings(ctx, settingsReady, quickSettings)
-	case point.In(quickSync):
-		if err := r.confirmButton(ctx, r.settingsCanvas(quickSync)); err != nil {
+	case r.reading && point.In(textArea):
+		return r.startTypography(ctx)
+	case point.In(settingsArea):
+		return r.selectSettings(ctx, settingsReady, settingsArea)
+	case point.In(syncArea):
+		if err := r.confirmButton(ctx, r.settingsCanvas(syncArea)); err != nil {
 			return err
 		}
 		if notice := r.syncBlock(ctx); notice != "" {
@@ -355,6 +386,7 @@ func (r *reader) changeBluetooth(ctx context.Context, area image.Rectangle) erro
 	next := 1 - r.bluetooth.value
 	err := r.bluetooth.write(ctx, next)
 	r.bluetooth.refresh(ctx)
+	r.refreshVolume(ctx)
 	r.settingsNotice = ""
 	if err != nil || r.bluetooth.value != next {
 		log.Printf("ajustar Bluetooth: %v", err)
@@ -364,6 +396,9 @@ func (r *reader) changeBluetooth(ctx context.Context, area image.Rectangle) erro
 }
 
 func (r *reader) settingsGesture(ctx context.Context, start, end image.Point) (bool, error) {
+	if r.touchLocked {
+		return false, nil
+	}
 	shift := end.Sub(start)
 	vertical := absSetting(shift.Y) > absSetting(shift.X)
 	if start.In(quickHandle) && vertical {
@@ -373,6 +408,16 @@ func (r *reader) settingsGesture(ctx context.Context, start, end image.Point) (b
 		if r.settings == settingsQuick && shift.Y < -76 {
 			return true, r.touchQuick(ctx, quickClose.Min)
 		}
+	}
+	if r.reading && r.settings == settingsClosed && start.Y >= quickHandle.Max.Y && start.Y < footerArea.Min.Y && !vertical && absSetting(shift.X) > 120 {
+		direction := 1
+		if shift.X > 0 {
+			direction = -1
+		}
+		return true, r.turn(ctx, direction)
+	}
+	if r.settings == settingsQuick && r.quickVolumeOffset() != 0 && start.In(volumeTrack()) && !vertical && absSetting(shift.X) > 12 {
+		return true, r.touchVolume(ctx, end)
 	}
 	if r.lighting == nil || r.lighting.level < 0 {
 		return false, nil

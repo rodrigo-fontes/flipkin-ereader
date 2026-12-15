@@ -144,13 +144,16 @@ func (r *reader) chooseBook(path string) error {
 func (r *reader) loadBook(path string, volume *book) {
 	r.bookPath, r.book = path, volume
 	r.captureKey = ""
-	r.pages = paginate(volume, r.style)
+	r.pages = paginateWithOptions(volume, r.style, r.layoutFace(), r.readingOptions.normalized())
 	r.position = filepath.Join(r.data, volume.key+".json")
 	r.current, r.saved, r.notice = 0, -1, ""
+	r.viewAnchor = anchor{}
 	if previous, err := loadAnchor(r.position); err == nil {
 		r.saved = findPage(r.pages, volume.chapters, previous)
 		if r.saved < 0 {
 			r.notice = r.labels.resumeFailed
+		} else {
+			r.viewAnchor = previous
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		log.Printf("retomada: %v", err)
@@ -457,6 +460,10 @@ func epubCoverPath(packagePath string, opf packageXML) string {
 }
 
 func coverThumbnail(filename, coverPath string) *image.Gray {
+	return loadCover(filename, coverPath, image.Pt(shelfCoverWidth, shelfCoverHeight))
+}
+
+func loadCover(filename, coverPath string, size image.Point) *image.Gray {
 	if coverPath == "" {
 		return nil
 	}
@@ -481,7 +488,7 @@ func coverThumbnail(filename, coverPath string) *image.Gray {
 		if err != nil {
 			return nil
 		}
-		width, height := shelfCoverWidth, shelfCoverHeight
+		width, height := size.X, size.Y
 		if config.Width*height > config.Height*width {
 			height = max(1, width*config.Height/config.Width)
 		} else {

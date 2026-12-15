@@ -23,6 +23,9 @@ const (
 	settingsConfirm
 	settingsRestarting
 	settingsSyncing
+	settingsTypography
+	settingsReading
+	settingsLanguage
 )
 
 var (
@@ -45,7 +48,7 @@ func settingsRow(index int) image.Rectangle {
 
 type controlWords struct {
 	quick, collapse, discover, syncNow, syncTitle, connectionDesc, lightDesc, bluetoothDesc, syncDesc, about, aboutDesc                          string
-	bluetooth, battery, version, autoSync, autoSyncDesc, manualHint, autoLightHint                                                               string
+	bluetooth, battery, version, storage, autoSync, autoSyncDesc, manualHint, autoLightHint                                                      string
 	wifiConnected, wifiDisconnected, wifiNeeded, connectNeeded, airplaneFirst, syncUnavailable, autoSaveFailed, networkSetupHint, wifiDisconnect string
 }
 
@@ -55,7 +58,7 @@ var controlTranslations = map[string]controlWords{
 		"Gerencie o Wi-Fi e o modo avião.", "Ajuste a luz frontal e o brilho automático.",
 		"Controle os acessórios sem fio.", "Controle o envio automático do progresso.",
 		"Sobre o aparelho", "Veja a bateria, a versão e as opções de reinício.",
-		"Bluetooth", "Bateria", "Versão do Wing", "Sincronização automática",
+		"Bluetooth", "Bateria", "Versão do Wing", "Espaço livre", "Sincronização automática",
 		"Após 30 minutos em descanso, o Wing envia o progresso pendente ao FlipKin.",
 		"Com essa opção desligada, você ainda pode usar Sincronizar agora nos Ajustes rápidos.",
 		"O brilho automático continua ativo após o ajuste manual.",
@@ -69,7 +72,7 @@ var controlTranslations = map[string]controlWords{
 		"Manage Wi-Fi and airplane mode.", "Adjust frontlight and automatic brightness.",
 		"Control wireless accessories.", "Manage automatic progress uploads.",
 		"About this device", "View battery, version, and restart options.",
-		"Bluetooth", "Battery", "Wing version", "Automatic sync",
+		"Bluetooth", "Battery", "Wing version", "Free space", "Automatic sync",
 		"After 30 minutes asleep, Wing sends pending progress to FlipKin.",
 		"You can still use Sync now in Quick settings when this option is off.",
 		"Automatic brightness remains active after a manual adjustment.",
@@ -83,7 +86,7 @@ var controlTranslations = map[string]controlWords{
 		"Gestiona el Wi-Fi y el modo avión.", "Ajusta la luz frontal y el brillo automático.",
 		"Controla accesorios inalámbricos.", "Controla el envío automático del progreso.",
 		"Acerca del dispositivo", "Consulta la batería, la versión y las opciones de reinicio.",
-		"Bluetooth", "Batería", "Versión de Wing", "Sincronización automática",
+		"Bluetooth", "Batería", "Versión de Wing", "Espacio libre", "Sincronización automática",
 		"Tras 30 minutos en reposo, Wing envía el progreso pendiente a FlipKin.",
 		"Con esta opción desactivada, puedes usar Sincronizar ahora en Ajustes rápidos.",
 		"El brillo automático sigue activo después del ajuste manual.",
@@ -98,6 +101,9 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	if r.settings == settingsQuick || r.settings == settingsSyncing && r.syncFromQuick {
 		return r.quickCanvas(pressed)
 	}
+	if r.settings == settingsTypography {
+		return r.typographyCanvas(pressed)
+	}
 	canvas := blank()
 	style, labels := r.style, r.labels
 	paintMark(canvas, style)
@@ -111,13 +117,17 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		title = labels.controls.bluetooth
 	case settingsAutoSync:
 		title = labels.controls.autoSync
+	case settingsLanguage:
+		title = r.languageWords()[0]
+	case settingsReading:
+		title = labels.readingControls.device
 	case settingsAbout, settingsConfirm:
 		title = labels.controls.about
 	}
 	write(canvas, style.ui, right-measure(style.ui, title), 138, title, ink)
 	rect(canvas, image.Rect(margin, 177, right, 180), rule)
 
-	noticeY := 1116
+	noticeY := 1440
 	switch r.settings {
 	case settingsLighting:
 		r.paintLighting(canvas, pressed)
@@ -144,12 +154,24 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		paintSettingsInfo(canvas, style, settingsRow(1), labels.controls.version, wingVersion())
 		paintSettingsEntry(canvas, style, settingsRestart, labels.restart, "", iconRestart, pressed)
 		footer(canvas, style, labels.lighting.back, pressed == footerArea)
-		noticeY = 818
+		if r.deviceStorage != nil {
+			label := labels.controls.storage
+			if value := r.deviceStorage(); value != "" && label != "" {
+				paintSettingsInfo(canvas, style, settingsRow(3), label, value)
+			}
+		}
+		noticeY = 964
 	case settingsConfirm:
 		write(canvas, style.shelfHeading, margin, 555, labels.restartQuestion, ink)
 		centeredButton(canvas, style.action, settingsCancelButton, labels.cancel, 724, pressed == settingsCancelButton)
 		centeredButton(canvas, style.action, settingsConfirmButton, labels.restartConfirm, 724, pressed == settingsConfirmButton)
 		noticeY = 831
+	case settingsLanguage:
+		r.paintLanguages(canvas, pressed)
+		noticeY = 860
+	case settingsReading:
+		r.deviceControlsCanvas(canvas, pressed)
+		noticeY = 1388
 	case settingsRestarting:
 		write(canvas, style.shelfHeading, margin, 284, labels.restarting, ink)
 		return canvas
@@ -164,6 +186,9 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		}
 		paintSettingsEntry(canvas, style, r.autoSyncArea(), labels.controls.syncTitle, labels.controls.syncDesc, iconSync, pressed)
 		paintSettingsEntry(canvas, style, r.aboutArea(), labels.controls.about, labels.controls.aboutDesc, iconBattery, pressed)
+		paintSettingsEntry(canvas, style, r.readingSettingsArea(), labels.readingControls.device, labels.readingControls.deviceDesc, iconReading, pressed)
+		language := r.languageWords()
+		paintSettingsEntry(canvas, style, r.languageArea(), language[0], language[1], iconLanguage, pressed)
 		back := labels.library
 		if r.reading {
 			back = labels.sleepReading
@@ -188,6 +213,14 @@ func (r *reader) aboutArea() image.Rectangle {
 	return settingsAboutArea
 }
 
+func (r *reader) readingSettingsArea() image.Rectangle {
+	return r.aboutArea().Add(image.Pt(0, 161))
+}
+
+func (r *reader) languageArea() image.Rectangle {
+	return r.readingSettingsArea().Add(image.Pt(0, 161))
+}
+
 func (r *reader) syncAvailable() bool {
 	return r.testSync != nil || r.integrationSync != nil
 }
@@ -196,6 +229,12 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 	switch r.settings {
 	case settingsQuick:
 		return r.touchQuick(ctx, point)
+	case settingsTypography:
+		return r.touchTypography(ctx, point)
+	case settingsLanguage:
+		return r.touchLanguages(ctx, point)
+	case settingsReading:
+		return r.touchDeviceControls(ctx, point)
 	case settingsLighting:
 		return r.touchLighting(ctx, point)
 	case settingsNetwork:
@@ -243,6 +282,10 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 			return r.selectSettings(ctx, settingsBluetooth, settingsBluetoothArea)
 		case point.In(r.autoSyncArea()):
 			return r.selectSettings(ctx, settingsAutoSync, r.autoSyncArea())
+		case point.In(r.languageArea()):
+			return r.selectSettings(ctx, settingsLanguage, r.languageArea())
+		case point.In(r.readingSettingsArea()):
+			return r.selectSettings(ctx, settingsReading, r.readingSettingsArea())
 		case point.In(r.aboutArea()):
 			return r.selectSettings(ctx, settingsAbout, r.aboutArea())
 		case point.In(footerArea):

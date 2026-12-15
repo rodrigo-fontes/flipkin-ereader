@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os/exec"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -105,4 +107,16 @@ func writeOasisSetting(ctx context.Context, service, property string, value int)
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	return exec.CommandContext(ctx, "lipc-set-prop", "-i", service, property, strconv.Itoa(value)).Run()
+}
+
+func oasisFreeSpace() string {
+	var stats syscall.Statfs_t
+	if err := syscall.Statfs("/mnt/us", &stats); err != nil || stats.Bsize <= 0 {
+		return ""
+	}
+	freeMiB := uint64(stats.Bavail) * uint64(stats.Bsize) / (1024 * 1024)
+	if freeMiB >= 1024 {
+		return fmt.Sprintf("%.1f GiB", float64(freeMiB)/1024)
+	}
+	return fmt.Sprintf("%d MiB", freeMiB)
 }
