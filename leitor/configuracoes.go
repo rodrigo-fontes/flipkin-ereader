@@ -50,7 +50,7 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		shade := plainAction(canvas, restart, pressed == restart)
 		write(canvas, style.detail, restart.Min.X+28, restart.Min.Y+77, labels.restart, shade)
 		arrow(canvas, restart.Max.X-56, restart.Min.Y+56, false, shade, 3)
-		if r.testSync != nil {
+		if r.syncAvailable() {
 			shade := lightButtons.paint(canvas, settingsSync, buttonPressState(pressed == settingsSync))
 			write(canvas, style.action, settingsSync.Min.X+28, settingsSync.Min.Y+77, labels.sync, shade)
 			arrow(canvas, settingsSync.Max.X-56, settingsSync.Min.Y+56, false, shade, 3)
@@ -65,8 +65,12 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	return canvas
 }
 
+func (r *reader) syncAvailable() bool {
+	return r.testSync != nil || r.integrationSync != nil
+}
+
 func (r *reader) restartArea() image.Rectangle {
-	if r.testSync != nil {
+	if r.syncAvailable() {
 		return settingsRestartWithSync
 	}
 	return settingsRestart
@@ -81,7 +85,7 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		action, back = settingsConfirmButton, settingsCancelButton
 	}
 	switch {
-	case r.settings == settingsReady && r.testSync != nil && point.In(settingsSync):
+	case r.settings == settingsReady && r.syncAvailable() && point.In(settingsSync):
 		if err := r.confirmButton(ctx, r.settingsCanvas(settingsSync)); err != nil {
 			return err
 		}
@@ -116,11 +120,21 @@ func (r *reader) syncFromSettings(ctx context.Context) error {
 	if err := r.show(ctx, false); err != nil {
 		return err
 	}
-	result, err := r.testSync.send(ctx)
+	var result syncResult
+	var err error
+	if r.integrationSync != nil {
+		result, err = r.integrationSync.send(ctx, r.shelf)
+	} else {
+		result, err = r.testSync.send(ctx)
+	}
 	r.settings = settingsReady
 	switch {
 	case err != nil:
-		log.Printf("sincronizar com servidor de teste: %v", err)
+		if r.integrationSync == nil {
+			log.Printf("sincronizar com servidor de teste: %v", err)
+		} else {
+			log.Printf("sincronizar com a API do aparelho: %v", err)
+		}
 		r.settingsNotice = r.labels.syncFailed
 	case result == (syncResult{}):
 		r.settingsNotice = r.labels.syncEmpty

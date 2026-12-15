@@ -15,9 +15,10 @@ import (
 )
 
 type progressCapture struct {
-	filename string
-	account  string
-	device   string
+	filename  string
+	account   string
+	device    string
+	statePath string
 }
 
 func hashEPUB(file io.Reader) (string, error) {
@@ -28,7 +29,7 @@ func hashEPUB(file io.Reader) (string, error) {
 	return hex.EncodeToString(digest.Sum(nil)), nil
 }
 
-func captureBookKey(filename, expectedContent string) (string, error) {
+func persistedCaptureKey(filename, expectedContent string, partial bool) (string, error) {
 	file, err := os.Open(filename)
 	if err != nil {
 		return "", err
@@ -48,6 +49,9 @@ func captureBookKey(filename, expectedContent string) (string, error) {
 	}
 	if volume.key != expectedContent {
 		return "", fmt.Errorf("o conteúdo do EPUB mudou durante a leitura")
+	}
+	if partial {
+		return legacyBookKey(file, stat.Size())
 	}
 	hash, err := hashEPUB(file)
 	if err != nil {
@@ -79,7 +83,7 @@ func (r *reader) captureSavedProgress() error {
 		return fmt.Errorf("a posição salva não corresponde ao texto do EPUB")
 	}
 	if r.captureKey == "" {
-		key, err := captureBookKey(r.bookPath, r.book.key)
+		key, err := persistedCaptureKey(r.bookPath, r.book.key, r.progressCapture.statePath != "")
 		if err != nil {
 			return err
 		}
@@ -98,7 +102,12 @@ func (capture progressCapture) store(key string, progress readingProgress, creat
 		return err
 	}
 	defer unlock()
-	queue, _, err := loadOfflineQueue(capture.filename, capture.account)
+	var queue offlineQueue
+	if capture.statePath == "" {
+		queue, _, err = loadOfflineQueue(capture.filename, capture.account)
+	} else {
+		queue, err = capture.loadDeviceQueue()
+	}
 	if err != nil {
 		return err
 	}
@@ -113,6 +122,9 @@ func (capture progressCapture) store(key string, progress readingProgress, creat
 	}
 	queue.Device = capture.device
 	queue.LastSequence++
+	if capture.statePath != "" {
+		created = created.Truncate(time.Millisecond)
+	}
 	record, err := json.Marshal(newProgressRecord(queue.Device, queue.LastSequence, key, progress, created))
 	if err != nil {
 		return err
@@ -123,4 +135,29 @@ func (capture progressCapture) store(key string, progress readingProgress, creat
 	}
 	queue.LastCapture[key] = progress
 	return storeOfflineQueue(capture.filename, queue)
+}
+
+// loadDeviceQueue só é chamada com o diretório da fila bloqueado.
+func (capture progressCapture) loadDeviceQueue() (offlineQueue, error) {
+	device, err := loadPairedDevice(capture.statePath)
+	if err != nil {
+		return offlineQueue{}, err
+	}
+	if device.DeviceID != capture.device {
+		return offlineQueue{}, fmt.Errorf("a fila offline pertence a outro aparelho")
+	}
+	queue, _, err := readOfflineQueue(capture.filename, "")
+	if err != nil {
+		return queue, err
+	}
+	if queue.Account != "" && device.Account != "" && queue.Account != device.Account {
+		if len(queue.Records) > 0 {
+			return queue, fmt.Errorf("a fila offline pertence a outra conta")
+		}
+		queue.LastCapture = nil
+	}
+	if device.Account != "" {
+		queue.Account = device.Account
+	}
+	return queue, nil
 }

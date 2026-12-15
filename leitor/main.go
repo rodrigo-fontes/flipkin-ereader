@@ -46,6 +46,7 @@ type reader struct {
 	progressCapture *progressCapture
 	captureKey      string
 	testSync        *testSync
+	integrationSync *integrationSync
 }
 
 type display interface {
@@ -116,6 +117,9 @@ func run() error {
 	addBatch := flag.String("adicionar-lote", "", "acrescenta um lote de progresso à fila offline")
 	captureProgress := flag.Bool("capturar-progresso", false, "registra a posição salva nos encerramentos da leitura")
 	queueDevice := flag.String("aparelho-fila", "", "identificador de teste do aparelho para a captura de progresso")
+	deviceEndpoint := flag.String("api-aparelho", "", "URL HTTPS base da API do aparelho, incluindo a versão")
+	pairingState := flag.String("estado-pareamento", "", "arquivo privado do estado de pareamento")
+	pairingName := flag.String("nome-aparelho", "FlipKin Wing", "nome mostrado no app ao parear")
 	testServer := flag.String("servidor-teste", "", "endereço HTTP local para habilitar Sincronizar")
 	var diagnostic epubInfoOptions
 	consultation := &diagnostic.consultation
@@ -143,10 +147,42 @@ func run() error {
 	volumeMarker := flag.String("volume-marker", "", "arquivo que indica que o volume de livros está disponível")
 	orientationState := flag.String("orientation-state", "", "posição física verificada do Oasis")
 	flag.Parse()
+	var integration *integrationSync
+	var capture *progressCapture
+	if *deviceEndpoint != "" || *pairingState != "" {
+		if *info || *captureProgress || *testServer != "" || *offlineQueue != "" ||
+			*queueAccount != "" || *queueDevice != "" || *sentBatch != "" || *batchResponse != "" {
+			return errors.New("execute a integração separadamente dos diagnósticos e da fila de teste")
+		}
+		if *pairingState == "" {
+			*pairingState = filepath.Join(*data, "integracao", "estado.json")
+		}
+		var api *deviceAPI
+		var err error
+		if *deviceEndpoint != "" {
+			api, err = newDeviceAPI(*deviceEndpoint)
+			if err != nil {
+				return err
+			}
+		}
+		if *library == "" {
+			if api == nil {
+				return errors.New("o pareamento requer -api-aparelho")
+			}
+			return pairDevice(context.Background(), api, *pairingState, *pairingName, os.Stdin, os.Stdout)
+		}
+		configured, err := newIntegrationSync(api, *pairingState)
+		if err != nil {
+			return err
+		}
+		capture = &configured.queue
+		if api != nil {
+			integration = configured
+		}
+	}
 	if *testServer != "" && (!*captureProgress || *library == "") {
 		return fmt.Errorf("-servidor-teste requer -capturar-progresso e -library")
 	}
-	var capture *progressCapture
 	if *captureProgress {
 		if *offlineQueue == "" || strings.TrimSpace(*queueAccount) == "" || !validDeviceID(*queueDevice) {
 			return fmt.Errorf("-capturar-progresso requer -fila-offline, -conta-fila e -aparelho-fila válido")
@@ -220,6 +256,15 @@ func run() error {
 		return fmt.Errorf("-pos-bp requer -epub-info")
 	}
 
+	if *library != "" && !*info && capture == nil {
+		local, err := newIntegrationSync(nil, filepath.Join(*data, "integracao", "estado.json"))
+		if err != nil {
+			log.Print("fila local do aparelho indisponível")
+		} else {
+			capture = &local.queue
+		}
+	}
+
 	labels, ok := translations[*lang]
 	if !ok {
 		return fmt.Errorf("idioma inválido: %s", *lang)
@@ -228,7 +273,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	app := reader{style: style, labels: labels, data: *data, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture}
+	app := reader{style: style, labels: labels, data: *data, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration}
 	if *testServer != "" {
 		app.testSync, err = newTestSync(*testServer, *capture)
 		if err != nil {
@@ -617,8 +662,8 @@ func (r *reader) simulate(ctx context.Context) error {
 			}
 			_, err = r.touch(ctx, shelfSettings.Min)
 		case "sync":
-			if r.settings != settingsReady || r.testSync == nil {
-				return fmt.Errorf("Sincronizar requer o servidor de teste e o painel Configurações")
+			if r.settings != settingsReady || !r.syncAvailable() {
+				return fmt.Errorf("Sincronizar requer uma API configurada e o painel Configurações")
 			}
 			err = r.touchSettings(ctx, settingsSync.Min)
 		case "sleep":
