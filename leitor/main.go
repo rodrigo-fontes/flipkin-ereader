@@ -61,8 +61,11 @@ type reader struct {
 	quickProbeCancel    context.CancelFunc
 	wifiWork            <-chan wifiResult
 	wifiCancel          context.CancelFunc
+	wifiDisconnecting   bool
 	wifiNetworks        []wifiNetwork
 	wifiPage            int
+	nativeSettings      func(context.Context) error
+	wantsKindleSettings bool
 	quickHandleUntil    time.Time
 	autoSync            bool
 	lastSyncAt          time.Time
@@ -709,7 +712,8 @@ func (r *reader) openFromHome(ctx context.Context) error {
 func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err error) {
 	switch {
 	case r.settings != settingsClosed:
-		return false, r.touchSettings(ctx, point)
+		err := r.touchSettings(ctx, point)
+		return r.wantsKindleSettings, err
 	case r.reading && r.touchLocked:
 		return false, nil
 	case point.In(quickHandle):

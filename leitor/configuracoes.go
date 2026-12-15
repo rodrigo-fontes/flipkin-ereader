@@ -39,6 +39,7 @@ var (
 	settingsAboutArea       = settingsRow(4)
 	settingsAutoSwitch      = settingsRow(0)
 	settingsBluetoothSwitch = settingsRow(0)
+	settingsBluetoothPair   = settingsRow(1)
 )
 
 func settingsRow(index int) image.Rectangle {
@@ -95,6 +96,33 @@ var controlTranslations = map[string]controlWords{
 		"Conecta Wing a FlipKin para sincronizar.", "No se pudo guardar la sincronización automática.",
 		"Para añadir otra red, abre los ajustes de Wi-Fi del Kindle.", "Desconectar de la red actual",
 	},
+}
+
+var nativeSettingsTranslations = map[string][4]string{
+	"pt": {"Abrir ajustes do Kindle", "Parear um fone", "Use os ajustes do Kindle e reabra o Wing ao terminar.", "Não foi possível abrir os ajustes do Kindle."},
+	"en": {"Open Kindle settings", "Pair headphones", "Use Kindle settings, then reopen Wing.", "Could not open Kindle settings."},
+	"es": {"Abrir ajustes del Kindle", "Emparejar auriculares", "Usa los ajustes del Kindle y vuelve a abrir Wing.", "No se pudieron abrir los ajustes del Kindle."},
+}
+
+func (r *reader) nativeSettingsWords() [4]string {
+	if labels, ok := nativeSettingsTranslations[r.language]; ok {
+		return labels
+	}
+	return nativeSettingsTranslations["pt"]
+}
+
+func (r *reader) requestNativeSettings(ctx context.Context, area image.Rectangle) error {
+	if err := r.confirmSetting(ctx, area); err != nil {
+		return err
+	}
+	if err := r.nativeSettings(ctx); err != nil {
+		log.Printf("solicitar configurações do Kindle: %v", err)
+		r.settingsNotice = r.nativeSettingsWords()[3]
+		return r.show(ctx, false)
+	}
+	r.captureReading()
+	r.wantsKindleSettings = true
+	return nil
 }
 
 func (r *reader) hasBatteryHealth() bool {
@@ -160,7 +188,7 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	case settingsBluetooth:
 		r.paintBluetooth(canvas, pressed)
 		footer(canvas, style, labels.lighting.back, pressed == footerArea)
-		noticeY = 593
+		noticeY = 640
 	case settingsAutoSync:
 		paintSettingsSwitch(canvas, style, settingsAutoSwitch, labels.controls.autoSync, iconSync, r.autoSync, true, pressed)
 		paintSettingsText(canvas, style, labels.controls.autoSyncDesc, margin, 506, right-margin)
@@ -272,6 +300,9 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 	case settingsBluetooth:
 		if point.In(settingsBluetoothSwitch) {
 			return r.changeBluetooth(ctx, settingsBluetoothSwitch)
+		}
+		if point.In(settingsBluetoothPair) && r.nativeSettings != nil && !r.airplane() {
+			return r.requestNativeSettings(ctx, settingsBluetoothPair)
 		}
 	case settingsAutoSync:
 		if point.In(settingsAutoSwitch) {

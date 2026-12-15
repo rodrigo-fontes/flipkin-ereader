@@ -558,6 +558,9 @@ func (r *reader) paintBluetooth(canvas *image.Gray, pressed image.Rectangle) {
 	paintSettingsSwitch(canvas, r.style, settingsBluetoothSwitch, r.labels.controls.bluetooth, iconBluetooth, r.bluetooth.value == 1 && available, available, pressed)
 	if r.airplane() {
 		paintSettingsText(canvas, r.style, r.labels.network.wifiInAirplane, margin, 491, right-margin)
+	} else if r.nativeSettings != nil {
+		labels := r.nativeSettingsWords()
+		paintSettingsEntry(canvas, r.style, settingsBluetoothPair, labels[1], labels[2], iconBluetooth, pressed)
 	}
 }
 
@@ -571,10 +574,13 @@ func (r *reader) changeBluetooth(ctx context.Context, area image.Rectangle) erro
 	}
 	next := 1 - r.bluetooth.value
 	err := r.bluetooth.write(ctx, next)
-	r.bluetooth.refresh(ctx)
+	r.bluetooth.value = waitForSettingState(ctx, next, func(ctx context.Context) int {
+		r.bluetooth.refresh(ctx)
+		return r.bluetooth.value
+	})
 	r.refreshVolume(ctx)
 	r.settingsNotice = ""
-	if err != nil || r.bluetooth.value != next {
+	if r.bluetooth.value != next {
 		log.Printf("ajustar Bluetooth: %v", err)
 		r.settingsNotice = r.labels.network.failed
 	}

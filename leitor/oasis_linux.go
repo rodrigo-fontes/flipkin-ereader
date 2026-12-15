@@ -217,6 +217,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	app.network = oasisNetwork()
 	app.discoverBluetooth = oasisBluetooth
 	app.volume = oasisVolume()
+	app.nativeSettings = func(context.Context) error {
+		return os.WriteFile(filepath.Join(lease, "abrir-ajustes"), nil, 0600)
+	}
 	app.deviceStorage = oasisFreeSpace
 	app.batteryHealth = func() int { return batteryHealthFromSupply("/sys/class/power_supply") }
 	app.batteryLevel = func(ctx context.Context) int {

@@ -29,17 +29,12 @@ func oasisNetwork() *deviceNetwork {
 	}
 	return &deviceNetwork{
 		state: [2]int{-1, -1}, connected: -1,
-		scan:    scanOasisWiFi,
-		connect: connectSavedOasisWiFi,
-		disconnect: func(ctx context.Context) error {
-			if err := writeOasisProperty(ctx, oasisWiFiService, "cmDisconnect", ""); err == nil {
-				return nil
-			}
-			return writeOasisProperty(ctx, oasisWiFiService, "cmd", "DISCONNECT")
-		},
+		scan:       scanOasisWiFi,
+		connect:    connectSavedOasisWiFi,
+		disconnect: disconnectOasisWiFi,
 		connection: func(ctx context.Context) (bool, error) {
-			state, err := readOasisProperty(ctx, "com.lab126.wifid", "cmState")
-			return state == "CONNECTED", err
+			_, connected, err := oasisWiFiAssociation(ctx)
+			return connected, err
 		},
 		read: func(ctx context.Context, radio networkRadio) (int, error) {
 			property := properties[radio]

@@ -107,6 +107,72 @@ func TestRedesAlternativasPreservamPerfilSalvo(t *testing.T) {
 	}
 }
 
+func TestStatusDoPerfilNaoSubstituiAssociacaoWiFi(t *testing.T) {
+	name, connected, known := supplicantAssociation("ssid=Casa\nwpa_state=DISCONNECTED\n")
+	if name != "" || connected || !known {
+		t.Fatalf("associação desligada: %q, %t, %t", name, connected, known)
+	}
+	name, connected, known = supplicantAssociation("ssid=Caf\\xc3\\xa9\nwpa_state=COMPLETED\n")
+	if name != "Café" || !connected || !known {
+		t.Fatalf("associação ativa: %q, %t, %t", name, connected, known)
+	}
+}
+
+func TestWiFiDesconectaEReconectaSemApagarPerfil(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	associated := true
+	r := reader{style: style, labels: translations["pt"], panel: &testDisplay{}, settings: settingsNetwork,
+		network: &deviceNetwork{state: [2]int{1, 1}, connected: 1,
+			connection: func(context.Context) (bool, error) { return associated, nil },
+			disconnect: func(context.Context) error { associated = false; return nil },
+			scan: func(context.Context) ([]wifiNetwork, error) {
+				return []wifiNetwork{{name: "Casa", saved: true, connected: associated}}, nil
+			},
+			connect: func(_ context.Context, name string) error { associated = name == "Casa"; return nil },
+		},
+	}
+	finish := func() {
+		t.Helper()
+		select {
+		case result := <-r.wifiWork:
+			if err := r.finishWiFiWork(ctx, result, true); err != nil {
+				t.Fatal(err)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	if err := r.touchNetwork(ctx, networkDisconnect.Min); err != nil {
+		t.Fatal(err)
+	}
+	if !r.wifiDisconnecting || r.settingsNotice != r.wifiWords().disconnecting {
+		t.Fatal("faltou feedback durante a desconexão")
+	}
+	finish()
+	if r.network.connected != 0 || r.settingsNotice != "" {
+		t.Fatal("a desconexão confirmada não atualizou a tela")
+	}
+	if err := r.touchNetwork(ctx, networkBrowse.Min); err != nil {
+		t.Fatal(err)
+	}
+	finish()
+	if len(r.wifiNetworks) != 1 || !r.wifiNetworks[0].saved || r.wifiNetworks[0].connected {
+		t.Fatalf("rede após desconectar: %+v", r.wifiNetworks)
+	}
+	if err := r.touchWiFiNetworks(ctx, wifiRow(0).Min); err != nil {
+		t.Fatal(err)
+	}
+	finish()
+	if r.settings != settingsNetwork || r.network.connected != 1 {
+		t.Fatal("a conexão confirmada não voltou à tela de conectividade")
+	}
+}
+
 func TestCartaoRapidoWiFiAbreBuscaSemAlterarRadio(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

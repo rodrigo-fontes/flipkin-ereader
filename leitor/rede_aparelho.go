@@ -52,14 +52,14 @@ func (d *deviceNetwork) refreshConnection(ctx context.Context) {
 	}
 }
 
-func (d *deviceNetwork) waitForRadioState(ctx context.Context, radio networkRadio, value int) int {
+func waitForSettingState(ctx context.Context, value int, read func(context.Context) int) int {
 	ctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
 	defer cancel()
 	ticker := time.NewTicker(120 * time.Millisecond)
 	defer ticker.Stop()
 	last := -1
 	for {
-		if observed := d.readRadio(ctx, radio); observed >= 0 {
+		if observed := read(ctx); observed >= 0 {
 			last = observed
 		}
 		if last == value {
@@ -73,8 +73,8 @@ func (d *deviceNetwork) waitForRadioState(ctx context.Context, radio networkRadi
 	}
 }
 
-func waitForWiFiConnection(ctx context.Context, connection func(context.Context) (bool, error)) error {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+func waitForWiFiConnection(ctx context.Context, connection func(context.Context) (bool, error), want bool, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	ticker := time.NewTicker(400 * time.Millisecond)
 	defer ticker.Stop()
@@ -83,7 +83,7 @@ func waitForWiFiConnection(ctx context.Context, connection func(context.Context)
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-ticker.C:
-			if connected, err := connection(ctx); err == nil && connected {
+			if connected, err := connection(ctx); err == nil && connected == want {
 				return nil
 			}
 		}
@@ -97,7 +97,7 @@ func (r *reader) showNetwork(ctx context.Context) error {
 	}
 	connection := d.connection
 	return r.runWiFiWork(ctx, r.settingsNotice, func(ctx context.Context) wifiResult {
-		return wifiResult{observingConnection: true, err: waitForWiFiConnection(ctx, connection)}
+		return wifiResult{observingConnection: true, err: waitForWiFiConnection(ctx, connection, true, 15*time.Second)}
 	})
 }
 
@@ -158,24 +158,29 @@ func (r *reader) touchNetwork(ctx context.Context, point image.Point) error {
 	switch {
 	case point.In(footerArea):
 		return r.selectSettings(ctx, settingsReady, footerArea)
+	case r.wifiDisconnecting:
+		return nil
 	case point.In(networkAirplane):
 		return r.changeRadio(ctx, networkAirplane, wirelessRadio)
 	case point.In(networkWiFi):
 		return r.changeRadio(ctx, networkWiFi, wifiRadio)
 	case point.In(networkBrowse) && r.network != nil && !r.airplane() && r.network.state[wifiRadio] == 1 && r.network.scan != nil:
 		return r.startWiFiScan(ctx)
-	case point.In(networkDisconnect) && r.network != nil && !r.airplane() && r.network.connected == 1 && r.network.disconnect != nil:
-		r.cancelWiFiWork()
+	case point.In(networkDisconnect) && r.network != nil && !r.airplane() && r.network.connected == 1 && r.network.disconnect != nil && r.network.connection != nil:
 		if err := r.confirmSetting(ctx, networkDisconnect); err != nil {
 			return err
 		}
-		err := r.network.disconnect(ctx)
-		r.network.refresh(ctx)
-		r.settingsNotice = ""
-		if err != nil || r.network.connected == 1 {
-			r.settingsNotice = r.labels.network.failed
-		}
-		return r.show(ctx, false)
+		disconnect, connection := r.network.disconnect, r.network.connection
+		err := r.runWiFiWork(ctx, r.wifiWords().disconnecting, func(ctx context.Context) wifiResult {
+			commandErr := disconnect(ctx)
+			confirmErr := waitForWiFiConnection(ctx, connection, false, 4*time.Second)
+			if confirmErr != nil {
+				log.Printf("desconectar Wi-Fi: comando %v, confirmação %v", commandErr, confirmErr)
+			}
+			return wifiResult{disconnecting: true, err: confirmErr}
+		})
+		r.wifiDisconnecting = err == nil
+		return err
 	}
 	return nil
 }
@@ -194,7 +199,7 @@ func (r *reader) changeRadio(ctx context.Context, area image.Rectangle, radio ne
 	value := 1 - d.state[radio]
 	err := d.write(ctx, radio, value)
 	// Firmware can acknowledge the write asynchronously. The observed radio state confirms the change.
-	d.state[radio] = d.waitForRadioState(ctx, radio, value)
+	d.state[radio] = waitForSettingState(ctx, value, func(ctx context.Context) int { return d.readRadio(ctx, radio) })
 	other := wirelessRadio
 	if radio == wirelessRadio {
 		other = wifiRadio

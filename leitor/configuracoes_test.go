@@ -7,6 +7,38 @@ import (
 	"testing"
 )
 
+func TestCadastroDeRedeEPareamentoAbremAjustesDoKindle(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, settings := range []settingsState{settingsWiFiNetworks, settingsBluetooth} {
+		requests := 0
+		r := reader{
+			settings: settings, style: style, labels: translations["pt"], panel: &testDisplay{},
+			bluetooth: &deviceBluetooth{value: 1},
+			nativeSettings: func(context.Context) error {
+				requests++
+				return nil
+			},
+		}
+		point := settingsBluetoothPair.Min
+		if settings == settingsWiFiNetworks {
+			_, native := r.wifiActions()
+			point = native.Min
+			for _, label := range nativeSettingsTranslations {
+				if measure(style.ui, label[0]) > native.Dx()-32 {
+					t.Fatalf("texto %q não cabe no botão", label[0])
+				}
+			}
+		}
+		exit, err := r.touch(context.Background(), point)
+		if err != nil || !exit || requests != 1 {
+			t.Fatalf("estado %v: saída %v, solicitações %d, erro %v", settings, exit, requests, err)
+		}
+	}
+}
+
 func TestReinicioPelasConfiguracoesConfirmaESalvaPosicao(t *testing.T) {
 	style, err := newTypography()
 	if err != nil {

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"slices"
 	"strings"
 	"time"
 )
@@ -59,16 +58,10 @@ func scanOasisWiFiLIPC(parent context.Context) ([]wifiNetwork, error) {
 			return nil, fmt.Errorf("interpretar a lista LIPC (%d bytes, contador %d): %w", len(raw), count, err)
 		}
 	}
-	if status, err := readOasisProperty(ctx, oasisWiFiService, "cmState"); err == nil && status == "CONNECTED" {
-		current, err := readOasisWiFiHash(ctx, "currentEssid")
-		if connected, parseErr := parseOasisWiFiNetworks(current); err == nil && parseErr == nil && len(connected) > 0 {
-			name := connected[0].name
-			for i := range networks {
-				networks[i].connected = networks[i].name == name
-			}
-			if !slices.ContainsFunc(networks, func(network wifiNetwork) bool { return network.name == name }) {
-				networks = append([]wifiNetwork{{name: name, saved: true, connected: true}}, networks...)
-			}
+	if saved, err := oasisSupplicant(ctx, "list_networks"); err == nil {
+		profiles := supplicantProfiles(saved)
+		for i := range networks {
+			networks[i].saved = networks[i].saved || profiles[networks[i].name].saved
 		}
 	}
 	return networks, nil
@@ -76,17 +69,30 @@ func scanOasisWiFiLIPC(parent context.Context) ([]wifiNetwork, error) {
 
 func scanOasisWiFi(ctx context.Context) ([]wifiNetwork, error) {
 	networks, primary := scanOasisWiFiLIPC(ctx)
-	if primary == nil && (len(networks) > 0 || ctx.Err() != nil) {
+	if (primary != nil || len(networks) == 0) && ctx.Err() == nil {
+		if fallback, err := scanSupplicantWiFi(ctx); err == nil {
+			networks = fallback
+		} else if primary != nil {
+			return nil, errors.Join(primary, fmt.Errorf("lista alternativa: %w", err))
+		}
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	name, connected, err := oasisWiFiAssociation(ctx)
+	if err != nil || connected && !validWiFiName(name) {
 		return networks, nil
 	}
-	fallback, err := scanSupplicantWiFi(ctx)
-	if err == nil {
-		return fallback, nil
+	listed := false
+	for i := range networks {
+		networks[i].connected = connected && networks[i].name == name
+		networks[i].saved = networks[i].saved || networks[i].connected
+		listed = listed || networks[i].connected
 	}
-	if primary == nil {
-		return networks, nil
+	if connected && !listed {
+		networks = append([]wifiNetwork{{name: name, saved: true, connected: true}}, networks...)
 	}
-	return nil, errors.Join(primary, fmt.Errorf("lista alternativa: %w", err))
+	return networks, nil
 }
 
 func oasisSupplicant(ctx context.Context, command string) (string, error) {
@@ -94,6 +100,33 @@ func oasisSupplicant(ctx context.Context, command string) (string, error) {
 	defer cancel()
 	raw, err := exec.CommandContext(ctx, "wpa_cli", "-i", "wlan0", command).Output()
 	return string(raw), err
+}
+
+func oasisWiFiAssociation(ctx context.Context) (string, bool, error) {
+	if status, err := oasisSupplicant(ctx, "status"); err == nil {
+		if name, connected, known := supplicantAssociation(status); known {
+			return name, connected, nil
+		}
+	}
+	status, err := readOasisProperty(ctx, oasisWiFiService, "cmState")
+	if err != nil || status != "CONNECTED" {
+		return "", false, err
+	}
+	current, err := readOasisWiFiHash(ctx, "currentEssid")
+	if networks, parseErr := parseOasisWiFiNetworks(current); err == nil && parseErr == nil && len(networks) > 0 {
+		return networks[0].name, true, nil
+	}
+	return "", true, nil
+}
+
+func disconnectOasisWiFi(ctx context.Context) error {
+	if reply, err := oasisSupplicant(ctx, "disconnect"); err == nil && strings.TrimSpace(reply) == "OK" {
+		return nil
+	}
+	if err := writeOasisProperty(ctx, oasisWiFiService, "cmDisconnect", ""); err == nil {
+		return nil
+	}
+	return writeOasisProperty(ctx, oasisWiFiService, "cmd", "DISCONNECT")
 }
 
 func scanSupplicantWiFi(parent context.Context) ([]wifiNetwork, error) {
@@ -133,24 +166,7 @@ func connectSavedOasisWiFi(parent context.Context, name string) error {
 		return err
 	}
 	return pollOasisWiFi(ctx, 400*time.Millisecond, func(ctx context.Context) (bool, error) {
-		status, err := readOasisProperty(ctx, oasisWiFiService, "cmState")
-		if err != nil || status != "CONNECTED" {
-			return false, nil
-		}
-		raw, err := readOasisWiFiHash(ctx, "currentEssid")
-		if err == nil {
-			networks, err := parseOasisWiFiNetworks(raw)
-			if err == nil && slices.ContainsFunc(networks, func(network wifiNetwork) bool { return network.name == name }) {
-				return true, nil
-			}
-		}
-		if fallback, err := oasisSupplicant(ctx, "status"); err == nil {
-			for _, line := range strings.Split(fallback, "\n") {
-				if ssid, ok := strings.CutPrefix(line, "ssid="); ok {
-					return supplicantName(ssid) == name, nil
-				}
-			}
-		}
-		return false, nil
+		current, connected, err := oasisWiFiAssociation(ctx)
+		return err == nil && connected && current == name, nil
 	})
 }
