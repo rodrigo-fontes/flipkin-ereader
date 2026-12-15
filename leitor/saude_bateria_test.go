@@ -30,6 +30,8 @@ func TestSaudeDaBateriaUsaSomenteCapacidadesComparaveis(t *testing.T) {
 		{"só carga atual", map[string]string{"capacity": "83", "charge_now": "830000", "charge_full_design": "1000000"}, -1},
 		{"unidades diferentes", map[string]string{"energy_full": "830000", "charge_full_design": "1000000"}, -1},
 		{"nominal ausente", map[string]string{"charge_full": "830000"}, -1},
+		{"valor que arredonda para zero", map[string]string{"charge_full": "1000", "charge_full_design": "1000000"}, -1},
+		{"energia válida após carga inválida", map[string]string{"charge_full": "1000", "charge_full_design": "1000000", "energy_full": "3060000", "energy_full_design": "3700000"}, 83},
 		{"acessório externo", map[string]string{"scope": "Device", "charge_full": "830000", "charge_full_design": "1000000"}, -1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

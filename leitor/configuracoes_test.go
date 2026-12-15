@@ -111,6 +111,10 @@ func TestSobreExibeSaudeSomenteComValorDisponivel(t *testing.T) {
 	if r.restartArea() != settingsRow(3) {
 		t.Fatal("a tela reservou espaço para a saúde indisponível")
 	}
+	r.deviceBatteryHealth = 0
+	if r.hasBatteryHealth() || r.restartArea() != settingsRow(3) {
+		t.Fatal("a tela deveria ocultar uma estimativa arredondada para 0%")
+	}
 	badgeX := margin + 8
 	badgeY := settingsRow(4).Min.Y + (settingsRow(4).Dy()-90)/2
 	if without.GrayAt(badgeX, badgeY) != white {

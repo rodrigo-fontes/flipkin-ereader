@@ -98,7 +98,7 @@ var controlTranslations = map[string]controlWords{
 }
 
 func (r *reader) hasBatteryHealth() bool {
-	return r.batteryHealth != nil && r.deviceBatteryHealth >= 0 && r.deviceBatteryHealth <= 100
+	return r.batteryHealth != nil && r.deviceBatteryHealth > 0 && r.deviceBatteryHealth <= 100
 }
 
 func (r *reader) aboutStorageRow() int {

@@ -26,10 +26,14 @@ func batteryHealthFromSupply(root string) int {
 			if fullErr != nil || designErr != nil || full == 0 || design == 0 || full > design+design/5 {
 				continue
 			}
+			percent := min(100, int((full*100+design/2)/design))
+			if percent == 0 {
+				continue
+			}
 			if estimate >= 0 {
 				return -1
 			}
-			estimate = min(100, int((full*100+design/2)/design))
+			estimate = percent
 			break
 		}
 	}
