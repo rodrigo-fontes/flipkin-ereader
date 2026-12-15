@@ -314,7 +314,7 @@ func run() error {
 	if savedLabels, valid := translations[prefs.Language]; valid && !explicitLanguage && !*info {
 		language, labels = prefs.Language, savedLabels
 	}
-	app := reader{style: style, language: language, labels: labels, data: *data, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceOptions: prefs.Device}
+	app := reader{style: style, language: language, labels: labels, data: *data, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device}
 	if !*info {
 		if err := app.applyReadingOptions(prefs.Reading); err != nil {
 			log.Printf("tipografia salva: %v", err)

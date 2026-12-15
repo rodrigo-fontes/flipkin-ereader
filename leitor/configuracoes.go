@@ -30,14 +30,13 @@ const (
 )
 
 var (
-	settingsCancelButton    = image.Rect(margin, 646, 510, 768)
-	settingsConfirmButton   = image.Rect(542, 646, right, 768)
+	settingsCancelButton    = image.Rect(margin, 605, 510, 727)
+	settingsConfirmButton   = image.Rect(542, 605, right, 727)
 	settingsNetworkArea     = settingsRow(0)
 	settingsLight           = settingsRow(1)
 	settingsBluetoothArea   = settingsRow(2)
 	settingsAutoSyncArea    = settingsRow(3)
 	settingsAboutArea       = settingsRow(4)
-	settingsRestart         = settingsRow(4)
 	settingsAutoSwitch      = settingsRow(0)
 	settingsBluetoothSwitch = settingsRow(0)
 )
@@ -98,6 +97,21 @@ var controlTranslations = map[string]controlWords{
 	},
 }
 
+func (r *reader) hasBatteryHealth() bool {
+	return r.batteryHealth != nil && r.deviceBatteryHealth >= 0 && r.deviceBatteryHealth <= 100
+}
+
+func (r *reader) aboutStorageRow() int {
+	if r.hasBatteryHealth() {
+		return 2
+	}
+	return 1
+}
+
+func (r *reader) restartArea() image.Rectangle {
+	return settingsRow(r.aboutStorageRow() + 2)
+}
+
 func paintSettingsHeader(canvas *image.Gray, style *typography, title string) {
 	paintMark(canvas, style)
 	write(canvas, style.ui, right-measure(style.ui, title), 138, title, ink)
@@ -154,12 +168,9 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		footer(canvas, style, labels.lighting.back, pressed == footerArea)
 		noticeY = 922
 	case settingsAbout:
-		charge, health, storage := labels.lighting.unavailable, labels.lighting.unavailable, labels.lighting.unavailable
+		charge, storage := labels.lighting.unavailable, labels.lighting.unavailable
 		if r.deviceBattery >= 0 && r.batteryLevel != nil {
 			charge = fmt.Sprintf("%d%%", r.deviceBattery)
-		}
-		if r.deviceBatteryHealth > 0 {
-			health = fmt.Sprintf("%d%%", r.deviceBatteryHealth)
 		}
 		if r.deviceStorage != nil {
 			if value := r.deviceStorage(); value != "" {
@@ -167,12 +178,17 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 			}
 		}
 		paintSettingsInfo(canvas, style, settingsRow(0), labels.controls.battery, charge, iconBattery)
-		paintSettingsInfo(canvas, style, settingsRow(1), labels.controls.batteryHealth, health, iconBatteryHealth)
-		paintSettingsInfo(canvas, style, settingsRow(2), labels.controls.storage, storage, iconStorage)
-		paintSettingsInfo(canvas, style, settingsRow(3), labels.controls.version, wingVersion(), iconVersion)
-		paintSettingsEntry(canvas, style, settingsRestart, labels.restart, "", iconRestart, pressed)
+		if r.hasBatteryHealth() {
+			health := fmt.Sprintf("%d%%", r.deviceBatteryHealth)
+			paintSettingsInfo(canvas, style, settingsRow(1), labels.controls.batteryHealth, health, iconBatteryHealth)
+		}
+		storageRow := r.aboutStorageRow()
+		paintSettingsInfo(canvas, style, settingsRow(storageRow), labels.controls.storage, storage, iconStorage)
+		paintSettingsInfo(canvas, style, settingsRow(storageRow+1), labels.controls.version, wingVersion(), iconVersion)
+		restart := r.restartArea()
+		paintSettingsEntry(canvas, style, restart, labels.restart, "", iconRestart, pressed)
 		footer(canvas, style, labels.lighting.back, pressed == footerArea)
-		noticeY = 1120
+		noticeY = restart.Max.Y + 66
 	case settingsConfirm:
 		write(canvas, style.shelfHeading, margin, 555, labels.restartQuestion, ink)
 		centeredButton(canvas, style.action, settingsCancelButton, labels.cancel, pressed == settingsCancelButton)
@@ -270,8 +286,8 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 			return r.show(ctx, false)
 		}
 	case settingsAbout:
-		if point.In(settingsRestart) {
-			return r.selectSettings(ctx, settingsConfirm, settingsRestart)
+		if restart := r.restartArea(); point.In(restart) {
+			return r.selectSettings(ctx, settingsConfirm, restart)
 		}
 	case settingsConfirm:
 		switch {
