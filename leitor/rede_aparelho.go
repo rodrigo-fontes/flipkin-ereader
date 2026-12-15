@@ -126,6 +126,7 @@ func (r *reader) changeRadio(ctx context.Context, area image.Rectangle, radio ne
 	if d == nil || d.state[radio] < 0 || radio == wifiRadio && d.state[wirelessRadio] != 1 {
 		return nil
 	}
+	r.cancelQuickProbe()
 	if err := r.confirmSetting(ctx, area); err != nil {
 		return err
 	}

@@ -57,6 +57,8 @@ type reader struct {
 	settings            settingsState
 	settingsNotice      string
 	syncFromQuick       bool
+	quickProbe          <-chan quickDeviceSnapshot
+	quickProbeCancel    context.CancelFunc
 	wifiWork            <-chan wifiResult
 	wifiCancel          context.CancelFunc
 	wifiNetworks        []wifiNetwork

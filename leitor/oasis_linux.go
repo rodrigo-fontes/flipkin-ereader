@@ -349,6 +349,14 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	var transitionSource string
 	var libraryPress time.Time
 	var touchStart *image.Point
+	var settingsBackPress settingsState
+	paintSettingsBack := func(pressed bool) error {
+		area := image.Rectangle{}
+		if pressed {
+			area = footerArea
+		}
+		return panel.showRegion(ctx, app.displayFrame(app.settingsCanvas(area)), footerArea.Inset(8))
+	}
 	var quickHide <-chan time.Time
 	var scheduledQuickHide time.Time
 	var sleepSync restSync
@@ -378,6 +386,10 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 			}
 			return nil
+		case snapshot := <-app.quickProbe:
+			if err := app.finishQuickProbe(ctx, snapshot, !asleep && !usb && wake == nil); err != nil {
+				return err
+			}
 		case result := <-app.wifiWork:
 			if err := app.finishWiFiWork(ctx, result, !asleep && !usb && wake == nil); err != nil {
 				return err
@@ -391,11 +403,13 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			switch {
 			case !available && !usb:
 				sleepSync.stop()
+				app.cancelQuickProbe()
 				showWingScreen := usbCanvas != nil && !asleep && stock.stillOwnsScreen()
 				usbResumeStarted = time.Time{}
 				usb, returningFromUSB, wake, transitionRefresh = true, true, nil, nil
 				wingSleepScreenShown, usbDisplayHeld = false, false
 				libraryPress = time.Time{}
+				settingsBackPress = settingsClosed
 				touchStart = nil
 				app.quickHandleUntil = time.Time{}
 				ticker.Reset(100 * time.Millisecond)
@@ -455,6 +469,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				app.touchLocked = false
 				app.quickHandleUntil = time.Time{}
 				libraryPress = time.Time{}
+				settingsBackPress = settingsClosed
 				touchStart = nil
 				if !usb && (app.readingPending || app.progressCapture != nil && app.reading) {
 					if available, _ := readingVolumeStatus(bootMarker, volumeMarker); available {
@@ -575,6 +590,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			if !app.deviceOptions.PortraitLock && event.orientation != "" && event.orientation != panel.orientation {
 				traceUSBResume("evento de orientação %s → %s", panel.orientation, event.orientation)
 				libraryPress = time.Time{}
+				settingsBackPress = settingsClosed
 				touchStart = nil
 				panel.orientation = event.orientation
 				if err := savePortrait(orientationState, panel.orientation); err != nil {
@@ -594,6 +610,12 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			if event.touchLost {
 				touchStart = nil
+				if settingsBackPress != settingsClosed && app.settings == settingsBackPress {
+					if err := paintSettingsBack(false); err != nil {
+						return err
+					}
+				}
+				settingsBackPress = settingsClosed
 			}
 			if event.touchLost && !libraryPress.IsZero() {
 				libraryPress = time.Time{}
@@ -631,6 +653,14 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				isLibrary := app.reading && app.settings == settingsClosed && app.quickHandleUntil.IsZero() && point.In(footerArea)
 				if event.touchDown {
 					touchStart = &point
+					if app.hasSettingsBack() && point.In(footerArea) {
+						if err := paintSettingsBack(true); err != nil {
+							log.Printf("feedback parcial do botão Voltar: %v", err)
+						} else {
+							settingsBackPress = app.settings
+							app.refreshes++
+						}
+					}
 					if isLibrary {
 						if err := panel.show(ctx, app.displayFrame(footerButtonFrame(app.style, app.labels.home, true)), false); err != nil {
 							log.Printf("confirmação parcial da Biblioteca: %v", err)
@@ -644,6 +674,19 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 				start := touchStart
 				touchStart = nil
+				if settingsBackPress != settingsClosed {
+					pressedOn := settingsBackPress
+					settingsBackPress = settingsClosed
+					if app.settings != pressedOn {
+						continue
+					}
+					if !point.In(footerArea) || event.touchDragged {
+						if err := paintSettingsBack(false); err != nil {
+							return err
+						}
+						continue
+					}
+				}
 				if app.settings == settingsClosed || app.settings == settingsQuick {
 					if start == nil && point.In(quickHandle) || start != nil && start.In(quickHandle) && event.touchDragged {
 						continue

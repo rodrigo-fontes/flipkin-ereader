@@ -20,7 +20,15 @@ func parseOasisWiFiNetworks(raw string) ([]wifiNetwork, error) {
 	text := strings.TrimSpace(raw)
 	entries := wifiHashEntry.FindAllStringSubmatch(text, -1)
 	if len(entries) == 0 && text != "" && text != "[]" {
-		return nil, errors.New("resposta de redes não reconhecida")
+		// Some firmware builds put one hash per line without braces.
+		for _, line := range strings.Split(text, "\n") {
+			if strings.Contains(line, "essid=") || strings.Contains(line, "essid =") {
+				entries = append(entries, []string{line, line})
+			}
+		}
+		if len(entries) == 0 {
+			return nil, errors.New("resposta de redes não reconhecida")
+		}
 	}
 	var networks []wifiNetwork
 	indices := make(map[string]int)
@@ -44,7 +52,7 @@ func parseOasisWiFiNetworks(raw string) ([]wifiNetwork, error) {
 				network.connected = value == "yes"
 			}
 		}
-		if network.name == "" || len(network.name) > 32 || !utf8.ValidString(network.name) || strings.ContainsFunc(network.name, unicode.IsControl) {
+		if !validWiFiName(network.name) {
 			continue
 		}
 		if i, ok := indices[network.name]; ok {
@@ -56,4 +64,51 @@ func parseOasisWiFiNetworks(raw string) ([]wifiNetwork, error) {
 		networks = append(networks, network)
 	}
 	return networks, nil
+}
+
+func parseSupplicantNetworks(scan, saved string) ([]wifiNetwork, error) {
+	rows := strings.Split(strings.TrimRight(scan, "\r\n"), "\n")
+	if len(rows) == 0 || !strings.HasPrefix(strings.ToLower(rows[0]), "bssid") {
+		return nil, errors.New("resposta de busca do Wi-Fi inválida")
+	}
+	profiles := make(map[string]wifiNetwork)
+	for _, line := range strings.Split(saved, "\n")[1:] {
+		fields := strings.SplitN(line, "\t", 4)
+		if len(fields) != 4 {
+			continue
+		}
+		name := supplicantName(fields[1])
+		profiles[name] = wifiNetwork{name: name, saved: true, connected: strings.Contains(fields[3], "[CURRENT]")}
+	}
+	var networks []wifiNetwork
+	seen := make(map[string]bool)
+	for _, line := range rows[1:] {
+		fields := strings.SplitN(line, "\t", 5)
+		if len(fields) != 5 {
+			continue
+		}
+		name := supplicantName(fields[4])
+		if !validWiFiName(name) || seen[name] {
+			continue
+		}
+		seen[name] = true
+		network := profiles[name]
+		network.name = name
+		networks = append(networks, network)
+	}
+	return networks, nil
+}
+
+func supplicantName(raw string) string {
+	if !strings.Contains(raw, `\`) {
+		return raw
+	}
+	if name, err := strconv.Unquote(`"` + strings.ReplaceAll(raw, `"`, `\"`) + `"`); err == nil {
+		return name
+	}
+	return raw
+}
+
+func validWiFiName(name string) bool {
+	return name != "" && len(name) <= 32 && utf8.ValidString(name) && !strings.ContainsFunc(name, unicode.IsControl)
 }

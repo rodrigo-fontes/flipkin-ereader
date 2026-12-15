@@ -304,7 +304,17 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 	return nil
 }
 
+func (r *reader) hasSettingsBack() bool {
+	switch r.settings {
+	case settingsReady, settingsLighting, settingsNetwork, settingsWiFiNetworks, settingsBluetooth, settingsAutoSync, settingsAbout, settingsReading, settingsLanguage:
+		return true
+	default:
+		return false
+	}
+}
+
 func (r *reader) selectSettings(ctx context.Context, next settingsState, area image.Rectangle) error {
+	r.cancelQuickProbe()
 	if next == settingsLighting || next == settingsNetwork || next == settingsBluetooth || next == settingsAbout {
 		if err := r.confirmSetting(ctx, area); err != nil {
 			return err

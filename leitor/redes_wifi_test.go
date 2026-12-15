@@ -96,3 +96,41 @@ func TestListaWiFiMostraEsperaEConectaRedeSalva(t *testing.T) {
 		t.Fatal("falha de busca sem mensagem específica")
 	}
 }
+
+func TestRedesAlternativasPreservamPerfilSalvo(t *testing.T) {
+	scan := "bssid / frequency / signal level / flags / ssid\n00:11:22:33:44:55\t2412\t-59\t[WPA2-PSK-CCMP][ESS]\tCasa 2G\n01:11:22:33:44:55\t2412\t-71\t[ESS]\tCasa 2G\n03:11:22:33:44:55\t2412\t-79\t[ESS]\tCaf\\xc3\\xa9\n"
+	saved := "network id / ssid / bssid / flags\n3\tCasa 2G\tany\t[CURRENT]\n"
+	networks, err := parseSupplicantNetworks(scan, saved)
+	want := []wifiNetwork{{name: "Casa 2G", saved: true, connected: true}, {name: "Café"}}
+	if err != nil || !reflect.DeepEqual(networks, want) {
+		t.Fatalf("redes: %+v, erro %v", networks, err)
+	}
+}
+
+func TestCartaoRapidoWiFiAbreBuscaSemAlterarRadio(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{style: style, labels: translations["pt"], panel: &testDisplay{}, settings: settingsQuick,
+		network: &deviceNetwork{state: [2]int{1, 1}, scan: func(context.Context) ([]wifiNetwork, error) { return nil, nil },
+			write: func(context.Context, networkRadio, int) error { t.Error("cartão Wi-Fi alterou o rádio"); return nil },
+		},
+	}
+	if err := r.touchQuick(ctx, quickWiFi.Min); err != nil {
+		t.Fatal(err)
+	}
+	if r.settings != settingsWiFiNetworks || r.settingsNotice != r.wifiWords().scanning {
+		t.Fatal("cartão Wi-Fi não abriu a busca")
+	}
+	select {
+	case result := <-r.wifiWork:
+		if err := r.finishWiFiWork(ctx, result, true); err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+}

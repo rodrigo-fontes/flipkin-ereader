@@ -106,6 +106,7 @@ func (r *reader) cancelWiFiWork() {
 }
 
 func (r *reader) startWiFiScan(ctx context.Context) error {
+	r.cancelQuickProbe()
 	r.settings, r.wifiPage, r.wifiNetworks = settingsWiFiNetworks, 0, nil
 	scan := r.network.scan
 	return r.runWiFiWork(ctx, r.wifiWords().scanning, func(ctx context.Context) wifiResult {

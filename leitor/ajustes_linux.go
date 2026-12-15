@@ -12,6 +12,7 @@ import (
 
 func oasisLighting() *deviceLighting {
 	return &deviceLighting{
+		level: -1, auto: -1,
 		read: func(ctx context.Context, property lightProperty) (int, error) {
 			return readOasisSetting(ctx, "com.lab126.powerd", string(property))
 		},
@@ -27,6 +28,7 @@ func oasisNetwork() *deviceNetwork {
 		wifiRadio:     {"com.lab126.wifid", "enable"},
 	}
 	return &deviceNetwork{
+		state: [2]int{-1, -1}, connected: -1,
 		scan:    scanOasisWiFi,
 		connect: connectSavedOasisWiFi,
 		disconnect: func(ctx context.Context) error {

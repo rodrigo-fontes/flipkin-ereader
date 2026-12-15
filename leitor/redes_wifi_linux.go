@@ -35,7 +35,7 @@ func pollOasisWiFi(ctx context.Context, interval time.Duration, done func(contex
 	}
 }
 
-func scanOasisWiFi(parent context.Context) ([]wifiNetwork, error) {
+func scanOasisWiFiLIPC(parent context.Context) ([]wifiNetwork, error) {
 	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
 	defer cancel()
 	if err := writeOasisProperty(ctx, oasisWiFiService, "scan", ""); err != nil {
@@ -54,7 +54,10 @@ func scanOasisWiFi(parent context.Context) ([]wifiNetwork, error) {
 	}
 	networks, err := parseOasisWiFiNetworks(raw)
 	if err != nil {
-		return nil, err
+		count, countErr := readOasisSetting(ctx, oasisWiFiService, "scanListCount")
+		if countErr != nil || count != 0 {
+			return nil, fmt.Errorf("interpretar a lista LIPC (%d bytes, contador %d): %w", len(raw), count, err)
+		}
 	}
 	if status, err := readOasisProperty(ctx, oasisWiFiService, "cmState"); err == nil && status == "CONNECTED" {
 		current, err := readOasisWiFiHash(ctx, "currentEssid")
@@ -69,6 +72,55 @@ func scanOasisWiFi(parent context.Context) ([]wifiNetwork, error) {
 		}
 	}
 	return networks, nil
+}
+
+func scanOasisWiFi(ctx context.Context) ([]wifiNetwork, error) {
+	networks, primary := scanOasisWiFiLIPC(ctx)
+	if primary == nil && (len(networks) > 0 || ctx.Err() != nil) {
+		return networks, nil
+	}
+	fallback, err := scanSupplicantWiFi(ctx)
+	if err == nil {
+		return fallback, nil
+	}
+	if primary == nil {
+		return networks, nil
+	}
+	return nil, errors.Join(primary, fmt.Errorf("lista alternativa: %w", err))
+}
+
+func oasisSupplicant(ctx context.Context, command string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	raw, err := exec.CommandContext(ctx, "wpa_cli", "-i", "wlan0", command).Output()
+	return string(raw), err
+}
+
+func scanSupplicantWiFi(parent context.Context) ([]wifiNetwork, error) {
+	if _, err := exec.LookPath("wpa_cli"); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(parent, 6*time.Second)
+	defer cancel()
+	value, err := oasisSupplicant(ctx, "scan")
+	if err != nil {
+		return nil, err
+	}
+	if response := strings.TrimSpace(value); response != "OK" && response != "FAIL-BUSY" {
+		return nil, errors.New("o rádio recusou a busca direta")
+	}
+	saved, _ := oasisSupplicant(ctx, "list_networks")
+	var networks []wifiNetwork
+	start := time.Now()
+	err = pollOasisWiFi(ctx, 650*time.Millisecond, func(ctx context.Context) (bool, error) {
+		raw, err := oasisSupplicant(ctx, "scan_results")
+		if err != nil {
+			return false, err
+		}
+		networks, err = parseSupplicantNetworks(raw, saved)
+		return time.Since(start) >= 1300*time.Millisecond && (len(networks) > 0 || time.Since(start) >= 3*time.Second), err
+	})
+	return networks, err
 }
 
 func connectSavedOasisWiFi(parent context.Context, name string) error {
@@ -86,10 +138,19 @@ func connectSavedOasisWiFi(parent context.Context, name string) error {
 			return false, nil
 		}
 		raw, err := readOasisWiFiHash(ctx, "currentEssid")
-		if err != nil {
-			return false, nil
+		if err == nil {
+			networks, err := parseOasisWiFiNetworks(raw)
+			if err == nil && slices.ContainsFunc(networks, func(network wifiNetwork) bool { return network.name == name }) {
+				return true, nil
+			}
 		}
-		networks, err := parseOasisWiFiNetworks(raw)
-		return slices.ContainsFunc(networks, func(network wifiNetwork) bool { return network.name == name }), err
+		if fallback, err := oasisSupplicant(ctx, "status"); err == nil {
+			for _, line := range strings.Split(fallback, "\n") {
+				if ssid, ok := strings.CutPrefix(line, "ssid="); ok {
+					return supplicantName(ssid) == name, nil
+				}
+			}
+		}
+		return false, nil
 	})
 }

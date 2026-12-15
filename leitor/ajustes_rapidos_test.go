@@ -143,3 +143,50 @@ func TestFaixaDeLuzSelecionaOsLimites(t *testing.T) {
 		}
 	}
 }
+
+type quickTestDisplay struct {
+	testDisplay
+	regions []image.Rectangle
+}
+
+func (d *quickTestDisplay) showRegion(_ context.Context, _ *image.Gray, area image.Rectangle) error {
+	d.regions = append(d.regions, area)
+	return nil
+}
+
+func TestPainelRapidoInverteIndicadorJuntoComControles(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &quickTestDisplay{}
+	lookup := make(chan struct{})
+	r := reader{style: style, labels: translations["pt"], panel: panel, shelf: &shelf{},
+		network: &deviceNetwork{state: [2]int{-1, -1}, read: func(ctx context.Context, _ networkRadio) (int, error) {
+			select {
+			case <-lookup:
+				return 1, nil
+			case <-ctx.Done():
+				return 0, ctx.Err()
+			}
+		}},
+	}
+	if err := r.revealQuickHandle(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.openQuick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(panel.regions) != 1 || len(panel.renders) != 1 || r.settings != settingsQuick {
+		t.Fatal("o painel deveria abrir no mesmo quadro que inverte o indicador")
+	}
+	if err := r.collapseQuick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if r.settings != settingsClosed || r.quickProbe != nil || len(panel.renders) != 2 {
+		t.Fatal("fechar dependia da consulta ao aparelho")
+	}
+	close(lookup)
+}

@@ -13,15 +13,18 @@ type deviceVolume struct {
 }
 
 func (r *reader) refreshVolume(ctx context.Context) {
-	if r.volume == nil {
+	if r.volume != nil {
+		r.volume.refresh(ctx, r.airplane())
+	}
+}
+
+func (v *deviceVolume) refresh(ctx context.Context, airplane bool) {
+	v.level = -1
+	if airplane {
 		return
 	}
-	r.volume.level = -1
-	if r.airplane() {
-		return
-	}
-	if value, err := r.volume.read(ctx); err == nil && value >= 0 && value <= 100 {
-		r.volume.level = value
+	if value, err := v.read(ctx); err == nil && value >= 0 && value <= 100 {
+		v.level = value
 	}
 }
 

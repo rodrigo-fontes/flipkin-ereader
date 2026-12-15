@@ -222,40 +222,105 @@ func (r *reader) touchQuickHandle(ctx context.Context) error {
 }
 
 func (r *reader) collapseQuick(ctx context.Context) error {
+	r.cancelQuickProbe()
 	r.settings, r.settingsNotice = settingsClosed, ""
 	r.quickHandleUntil = time.Now().Add(quickHandleDuration)
 	return r.show(ctx, false)
 }
 
-func (r *reader) refreshQuickControls(ctx context.Context) {
+type quickDeviceSnapshot struct {
+	lighting          *deviceLighting
+	network           *deviceNetwork
+	bluetooth         *deviceBluetooth
+	volume            *deviceVolume
+	discoverBluetooth func(context.Context) *deviceBluetooth
+}
+
+func (r *reader) quickSnapshot() quickDeviceSnapshot {
+	result := quickDeviceSnapshot{discoverBluetooth: r.discoverBluetooth}
 	if r.lighting != nil {
-		r.lighting.refresh(ctx)
+		copy := *r.lighting
+		result.lighting = &copy
 	}
 	if r.network != nil {
-		r.network.refresh(ctx)
+		copy := *r.network
+		result.network = &copy
 	}
-	switch {
-	case r.bluetooth != nil:
-		r.bluetooth.refresh(ctx)
-	case r.discoverBluetooth != nil:
-		r.bluetooth = r.discoverBluetooth(ctx)
+	if r.bluetooth != nil {
+		copy := *r.bluetooth
+		result.bluetooth = &copy
+	}
+	if r.volume != nil {
+		copy := *r.volume
+		result.volume = &copy
+	}
+	return result
+}
+
+func (s *quickDeviceSnapshot) refresh(ctx context.Context) {
+	if s.lighting != nil {
+		s.lighting.refresh(ctx)
+	}
+	if s.network != nil {
+		s.network.refresh(ctx)
+	}
+	if s.bluetooth != nil {
+		s.bluetooth.refresh(ctx)
+	} else if s.discoverBluetooth != nil {
+		s.bluetooth = s.discoverBluetooth(ctx)
+	}
+	if s.volume != nil {
+		s.volume.refresh(ctx, s.network != nil && s.network.state[wirelessRadio] == 0)
 	}
 }
 
-func (r *reader) openQuick(ctx context.Context) error {
-	if panel, ok := r.panel.(regionDisplay); ok && !r.quickHandleUntil.IsZero() {
-		frame := r.baseCanvas()
-		r.paintQuickHandle(frame, true)
-		if err := panel.showRegion(ctx, r.displayFrame(frame), quickTab); err != nil {
-			return err
-		}
-		r.refreshes++
+func (r *reader) nowQuickSnapshot(snapshot quickDeviceSnapshot) bool {
+	changed := r.lighting != nil && snapshot.lighting != nil && (r.lighting.level != snapshot.lighting.level || r.lighting.auto != snapshot.lighting.auto) ||
+		r.network != nil && snapshot.network != nil && (r.network.state != snapshot.network.state || r.network.connected != snapshot.network.connected) ||
+		(r.bluetooth == nil) != (snapshot.bluetooth == nil) ||
+		r.bluetooth != nil && snapshot.bluetooth != nil && r.bluetooth.value != snapshot.bluetooth.value ||
+		r.volume != nil && snapshot.volume != nil && r.volume.level != snapshot.volume.level
+	r.lighting, r.network, r.bluetooth, r.volume = snapshot.lighting, snapshot.network, snapshot.bluetooth, snapshot.volume
+	return changed
+}
+
+func (r *reader) cancelQuickProbe() {
+	if r.quickProbeCancel != nil {
+		r.quickProbeCancel()
 	}
+	r.quickProbe, r.quickProbeCancel = nil, nil
+}
+
+func (r *reader) finishQuickProbe(ctx context.Context, snapshot quickDeviceSnapshot, redraw bool) error {
+	r.cancelQuickProbe()
+	if r.settings == settingsQuick && r.nowQuickSnapshot(snapshot) && redraw {
+		return r.show(ctx, false)
+	}
+	return nil
+}
+
+func (r *reader) openQuick(ctx context.Context) error {
+	r.cancelQuickProbe()
 	r.settings, r.settingsNotice = settingsQuick, ""
 	r.quickHandleUntil = time.Time{}
-	r.refreshQuickControls(ctx)
-	r.refreshVolume(ctx)
-	return r.show(ctx, false)
+	snapshot := r.quickSnapshot()
+	if _, native := r.panel.(regionDisplay); !native {
+		snapshot.refresh(ctx)
+		r.nowQuickSnapshot(snapshot)
+		return r.show(ctx, false)
+	}
+	// Draw the panel and the upward triangle in the same frame.
+	if err := r.show(ctx, false); err != nil {
+		return err
+	}
+	background, cancel := context.WithCancel(ctx)
+	results := make(chan quickDeviceSnapshot, 1)
+	r.quickProbe, r.quickProbeCancel = results, cancel
+	go func() {
+		snapshot.refresh(background)
+		results <- snapshot
+	}()
+	return nil
 }
 
 func (r *reader) quickAutoArea() image.Rectangle {
@@ -344,10 +409,15 @@ func (r *reader) paintQuickTile(canvas *image.Gray, area image.Rectangle, title,
 		rect(canvas, image.Rect(area.Min.X, area.Max.Y-9, area.Max.X, area.Max.Y), ink)
 	}
 	paintSettingsIcon(canvas, image.Rect(area.Min.X+14, area.Min.Y+29, area.Min.X+100, area.Min.Y+115), icon, shade)
-	for i, line := range clippedLines(style.ui, title, area.Dx()-140) {
+	availableWidth := area.Dx() - 140
+	if icon == iconWiFi {
+		availableWidth -= 45
+		arrow(canvas, area.Max.X-31, area.Min.Y+area.Dy()/2, false, shade, 3)
+	}
+	for i, line := range clippedLines(style.ui, title, availableWidth) {
 		write(canvas, style.ui, area.Min.X+121, area.Min.Y+47+i*41, line, shade)
 	}
-	for i, line := range clippedLines(style.settingsDetail, state, area.Dx()-140) {
+	for i, line := range clippedLines(style.settingsDetail, state, availableWidth) {
 		write(canvas, style.settingsDetail, area.Min.X+121, area.Min.Y+107+i*34, line, shade)
 	}
 }
@@ -358,12 +428,15 @@ func (r *reader) touchQuick(ctx context.Context, point image.Point) error {
 	case point.In(quickHandle) || !point.In(panel):
 		return r.collapseQuick(ctx)
 	case r.quickVolumeOffset() != 0 && (point.In(volumeTrack()) || point.In(volumeDown) || point.In(volumeUp)):
+		r.cancelQuickProbe()
 		return r.touchVolume(ctx, point)
 	case r.reading && point.In(textArea):
+		r.cancelQuickProbe()
 		return r.startTypography(ctx)
 	case point.In(settingsArea):
 		return r.selectSettings(ctx, settingsReady, settingsArea)
 	case point.In(syncArea):
+		r.cancelQuickProbe()
 		if err := r.confirmSetting(ctx, syncArea); err != nil {
 			return err
 		}
@@ -374,7 +447,10 @@ func (r *reader) touchQuick(ctx context.Context, point image.Point) error {
 		r.captureReading()
 		return r.syncFromSettings(ctx)
 	case point.In(quickWiFi):
-		return r.changeRadio(ctx, quickWiFi, wifiRadio)
+		if r.network != nil && !r.airplane() && r.network.state[wifiRadio] == 1 && r.network.scan != nil {
+			return r.startWiFiScan(ctx)
+		}
+		return r.selectSettings(ctx, settingsNetwork, quickWiFi)
 	case point.In(quickAirplane):
 		return r.changeRadio(ctx, quickAirplane, wirelessRadio)
 	case point.In(quickBluetooth) && r.bluetooth != nil:
@@ -442,6 +518,7 @@ func (r *reader) changeBluetooth(ctx context.Context, area image.Rectangle) erro
 	if r.bluetooth.value < 0 || r.airplane() {
 		return nil
 	}
+	r.cancelQuickProbe()
 	if err := r.confirmSetting(ctx, area); err != nil {
 		return err
 	}
@@ -488,6 +565,7 @@ func (r *reader) settingsGesture(ctx context.Context, start, end image.Point) (b
 		return true, r.turn(ctx, direction)
 	}
 	if r.settings == settingsQuick && r.quickVolumeOffset() != 0 && start.In(volumeTrack()) && !vertical && absSetting(shift.X) > 12 {
+		r.cancelQuickProbe()
 		return true, r.touchVolume(ctx, end)
 	}
 	if r.lighting == nil || r.lighting.level < 0 {

@@ -139,6 +139,7 @@ func (r *reader) changeLighting(ctx context.Context, area image.Rectangle, prope
 	if (property == frontlightLevel && d.level == value) || (property == frontlightAuto && d.auto == value) {
 		return nil
 	}
+	r.cancelQuickProbe()
 	if !area.Empty() {
 		if err := r.confirmSetting(ctx, area); err != nil {
 			return err
