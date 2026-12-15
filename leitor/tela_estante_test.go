@@ -67,3 +67,26 @@ func TestEngrenagemNativaPreservaContornoESelecao(t *testing.T) {
 		}
 	}
 }
+
+func TestEngrenagemAlinhadaAoCabecalho(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	screen := paintShelf(style, translations["pt"], &shelf{}, "", true, shelfReady)
+	button := shelfSettings
+	top, bottom := button.Max.Y, button.Min.Y
+	for y := button.Min.Y; y < button.Max.Y; y++ {
+		for x := button.Min.X; x < button.Max.X; x++ {
+			if screen.GrayAt(x, y).Y < muted.Y {
+				top, bottom = min(top, y), max(bottom, y)
+			}
+		}
+	}
+	if top > bottom || absSetting(top+bottom+1-2*deviceHeaderCenterY) > 2 {
+		t.Fatalf("a engrenagem entre %d e %d não está alinhada ao centro %d", top, bottom, deviceHeaderCenterY)
+	}
+	if button.Min.Y+button.Max.Y != 2*deviceHeaderCenterY {
+		t.Fatal("a área pressionável precisa compartilhar o centro do cabeçalho")
+	}
+}

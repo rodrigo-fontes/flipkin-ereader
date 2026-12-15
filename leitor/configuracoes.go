@@ -114,7 +114,7 @@ func (r *reader) restartArea() image.Rectangle {
 
 func paintSettingsHeader(canvas *image.Gray, style *typography, title string) {
 	paintMark(canvas, style)
-	write(canvas, style.ui, right-measure(style.ui, title), 138, title, ink)
+	write(canvas, style.ui, right-measure(style.ui, title), deviceHeaderLabelY, title, ink)
 	rect(canvas, image.Rect(margin, 177, right, 180), rule)
 }
 

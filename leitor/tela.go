@@ -27,6 +27,9 @@ const (
 	right      = width - margin
 	footerTop  = 1519
 	lineHeight = 63
+
+	deviceHeaderCenterY = 124
+	deviceHeaderLabelY  = deviceHeaderCenterY + 14
 )
 
 var (
@@ -247,7 +250,7 @@ func findPageInChapter(pages []page, chapterIndex int, position anchor) int {
 
 func paintMark(canvas *image.Gray, style *typography) {
 	const markWidth = 448
-	paintMarkAt(canvas, style, image.Pt(margin+markWidth/2, 124), markWidth)
+	paintMarkAt(canvas, style, image.Pt(margin+markWidth/2, deviceHeaderCenterY), markWidth)
 }
 
 func (r *reader) sleepCanvas() *image.Gray {

@@ -37,7 +37,7 @@ const (
 var (
 	shelfRead       = image.Rect(shelfDetailX, 641, right, 745)
 	shelfPanelCover = image.Rect(margin, 225, margin+shelfCoverWidth, 225+shelfCoverHeight)
-	shelfSettings   = image.Rect(right-96, 99, right, 176)
+	shelfSettings   = image.Rect(right-96, deviceHeaderCenterY-39, right, deviceHeaderCenterY+39)
 )
 
 func shelfSlot(index int) image.Rectangle {
@@ -48,7 +48,7 @@ func shelfSlot(index int) image.Rectangle {
 func paintShelf(style *typography, labels words, shelf *shelf, notice string, manual bool, feedback shelfFeedback) *image.Gray {
 	canvas := blank()
 	paintMark(canvas, style)
-	write(canvas, style.ui, shelfHeaderTitleRight-measure(style.ui, labels.library), 138, labels.library, ink)
+	write(canvas, style.ui, shelfHeaderTitleRight-measure(style.ui, labels.library), deviceHeaderLabelY, labels.library, ink)
 	settingsShade := plainAction(canvas, shelfSettings, feedback == shelfSettingsPressed)
 	gearInset := image.Pt((shelfSettings.Dx()-settingsGearSize)/2, (shelfSettings.Dy()-settingsGearSize)/2)
 	paintSettingsGear(canvas, shelfSettings.Min.Add(gearInset), settingsShade)
