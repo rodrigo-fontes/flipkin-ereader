@@ -32,6 +32,8 @@ func TestQuotaPreservesProgressAndKeepsLinksAvailable(t *testing.T) {
 		case "/vinculos/resumo":
 			reply["lista"] = "igual"
 			links++
+		case "/pet":
+			reply["versao"], reply["sem_pet"], reply["png_bytes"] = "sem_pet", true, 0
 		case "/lote":
 			var lote struct {
 				Records []progressRecord `json:"registros"`
