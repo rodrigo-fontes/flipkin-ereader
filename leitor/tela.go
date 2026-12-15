@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"math"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -16,6 +17,7 @@ import (
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
+	"golang.org/x/image/vector"
 )
 
 const (
@@ -515,38 +517,49 @@ func arrow(canvas *image.Gray, x, y int, backward bool, shade color.Gray, size i
 	}
 }
 
-const (
-	settingsGearPixel = 3
-	settingsGearSize  = 17 * settingsGearPixel
-)
+const settingsGearSize = 51
 
-func paintSettingsGear(canvas *image.Gray, origin image.Point, shade color.Gray) {
-	for row, pattern := range [...]string{
-		".......###.......",
-		".......###.......",
-		"...##.#####.##...",
-		"..#############..",
-		"..#############..",
-		"...####...####...",
-		"..####.....####..",
-		"#####.......#####",
-		"#####.......#####",
-		"#####.......#####",
-		"..####.....####..",
-		"...####...####...",
-		"..#############..",
-		"..#############..",
-		"...##.#####.##...",
-		".......###.......",
-		".......###.......",
-	} {
-		for column, pixel := range pattern {
-			if pixel == '#' {
-				x, y := origin.X+column*settingsGearPixel, origin.Y+row*settingsGearPixel
-				rect(canvas, image.Rect(x, y, x+settingsGearPixel, y+settingsGearPixel), shade)
-			}
+var settingsGearMask = rasterSettingsGear()
+
+func rasterSettingsGear() *image.Alpha {
+	const (
+		teeth      = 8
+		rootRadius = 19.7
+		tipRadius  = 24.8
+		holeRadius = 8.9
+		center     = settingsGearSize / 2.0
+	)
+	mask := image.NewAlpha(image.Rect(0, 0, settingsGearSize, settingsGearSize))
+	raster := vector.NewRasterizer(settingsGearSize, settingsGearSize)
+	point := func(radius, angle float64) (float32, float32) {
+		return float32(center + radius*math.Cos(angle)), float32(center + radius*math.Sin(angle))
+	}
+	const step = 2 * math.Pi / teeth
+	outline := [...]struct{ offset, radius float64 }{
+		{-0.50, rootRadius}, {-0.27, rootRadius}, {-0.19, tipRadius},
+		{0.19, tipRadius}, {0.27, rootRadius},
+	}
+	raster.MoveTo(point(rootRadius, -math.Pi/2-0.50*step))
+	for tooth := range teeth {
+		angle := -math.Pi/2 + float64(tooth)*step
+		for _, edge := range outline {
+			raster.LineTo(point(edge.radius, angle+edge.offset*step))
 		}
 	}
+	raster.ClosePath()
+	// Draw the center in reverse so the background shows through the hole.
+	const holeSegments = 48
+	raster.MoveTo(point(holeRadius, 0))
+	for segment := 1; segment < holeSegments; segment++ {
+		raster.LineTo(point(holeRadius, -2*math.Pi*float64(segment)/holeSegments))
+	}
+	raster.ClosePath()
+	raster.Draw(mask, mask.Bounds(), image.Opaque, image.Point{})
+	return mask
+}
+
+func paintSettingsGear(canvas *image.Gray, origin image.Point, shade color.Gray) {
+	draw.DrawMask(canvas, settingsGearMask.Bounds().Add(origin), image.NewUniform(shade), image.Point{}, settingsGearMask, image.Point{}, draw.Over)
 }
 
 func clippedLines(face font.Face, text string, width int) []string {

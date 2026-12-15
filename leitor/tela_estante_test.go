@@ -2,6 +2,7 @@ package main
 
 import (
 	"image"
+	"image/color"
 	"testing"
 )
 
@@ -34,6 +35,35 @@ func TestCapaGeradaDaBibliotecaNaoAlongaAMoldura(t *testing.T) {
 		top := bounds.Max.Y - min(bounds.Dx(), bounds.Dy()*2/3)*3/2
 		if canvas.GrayAt(center, top-2) != ink || canvas.GrayAt(center, top-3) != white {
 			t.Fatalf("moldura alterna fora da proporção 2:3 na área %v", bounds)
+		}
+	}
+}
+
+func TestEngrenagemNativaPreservaContornoESelecao(t *testing.T) {
+	center := image.Pt(settingsGearSize/2, settingsGearSize/2)
+	if settingsGearMask.Bounds().Size() != image.Pt(51, 51) || settingsGearMask.AlphaAt(center.X, center.Y).A != 0 {
+		t.Fatal("a engrenagem precisa caber no desenho original e ter centro vazado")
+	}
+	smoothed := false
+	for _, opacity := range settingsGearMask.Pix {
+		if opacity > 0 && opacity < 255 {
+			smoothed = true
+			break
+		}
+	}
+	if !smoothed {
+		t.Fatal("o contorno da engrenagem não foi suavizado")
+	}
+	for _, sample := range []struct{ surface, glyph color.Gray }{
+		{white, ink}, {ink, white},
+	} {
+		canvas := image.NewGray(image.Rect(0, 0, 60, 60))
+		rect(canvas, canvas.Bounds(), sample.surface)
+		origin := image.Pt(4, 4)
+		paintSettingsGear(canvas, origin, sample.glyph)
+		if canvas.GrayAt(origin.X+center.X, origin.Y+center.Y) != sample.surface ||
+			canvas.GrayAt(origin.X+center.X, origin.Y+10) != sample.glyph {
+			t.Fatal("o centro vazado e o contraste precisam funcionar nos dois estados")
 		}
 	}
 }
