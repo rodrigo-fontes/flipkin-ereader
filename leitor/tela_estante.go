@@ -36,8 +36,6 @@ const (
 
 var (
 	shelfRead       = image.Rect(shelfDetailX, 641, right, 745)
-	shelfBack       = image.Rect(margin, 1394, margin+295, 1497)
-	shelfNext       = image.Rect(right-295, 1394, right, 1497)
 	shelfPanelCover = image.Rect(margin, 225, margin+shelfCoverWidth, 225+shelfCoverHeight)
 	shelfSettings   = image.Rect(right-96, 99, right, 176)
 )
@@ -163,29 +161,9 @@ func paintShelfNavigation(canvas *image.Gray, style *typography, labels words, s
 	case shelfAtEnd:
 		status, shade = labels.shelfLast, ink
 	}
-	write(canvas, style.ui, (width-measure(style.ui, status))/2, 1458, status, shade)
-	paintShelfNavButton(canvas, style, shelfBack, labels.previousPage, true, shelf.selected > 0, feedback == shelfAtStart || feedback == shelfPreviousPressed)
-	paintShelfNavButton(canvas, style, shelfNext, labels.nextPage, false, shelf.selected+1 < len(shelf.books), feedback == shelfAtEnd || feedback == shelfNextPressed)
-}
-
-func paintShelfNavButton(canvas *image.Gray, style *typography, area image.Rectangle, label string, backward, enabled, pressed bool) {
-	shade := ink
-	switch {
-	case pressed:
-		roundedAction(canvas, area, 8, ink)
-		shade = white
-	case !enabled:
-		shade = muted
-	default:
-		roundedAction(canvas, area, 8, muted)
-		roundedAction(canvas, area.Inset(2), 6, white)
-	}
-	textX, arrowX := area.Min.X+24, area.Max.X-54
-	if backward {
-		textX, arrowX = area.Min.X+71, area.Min.X+24
-	}
-	write(canvas, style.ui, textX, 1458, label, shade)
-	arrow(canvas, arrowX, 1435, backward, shade, 3)
+	paintPageStatus(canvas, style, status, shade)
+	paintNavigationButton(canvas, style, pageBack, labels.previousPage, true, shelf.selected > 0, feedback == shelfAtStart || feedback == shelfPreviousPressed)
+	paintNavigationButton(canvas, style, pageNext, labels.nextPage, false, shelf.selected+1 < len(shelf.books), feedback == shelfAtEnd || feedback == shelfNextPressed)
 }
 
 func fitShelfCover(art *image.Gray, size image.Point) *image.Gray {
@@ -256,9 +234,9 @@ func (r *reader) touchShelf(ctx context.Context, point image.Point) error {
 	switch {
 	case point.In(shelfRead):
 		return r.openShelfBook(ctx, s.selected)
-	case point.In(shelfBack):
+	case point.In(pageBack):
 		return r.navigateShelf(ctx, -1)
-	case point.In(shelfNext):
+	case point.In(pageNext):
 		return r.navigateShelf(ctx, 1)
 	}
 	for slot, index := range s.visibleOtherBooks() {

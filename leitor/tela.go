@@ -28,6 +28,8 @@ const (
 )
 
 var (
+	pageBack   = image.Rect(margin, 1394, margin+295, 1497)
+	pageNext   = image.Rect(right-295, 1394, right, 1497)
 	bodyArea   = image.Rect(margin, 109, right, 1480)
 	resumeArea = image.Rect(margin, 1000, right, 1132)
 	footerArea = image.Rect(margin, footerTop+2, margin+380, footerTop+118)
@@ -463,11 +465,39 @@ func buttonPressState(pressed bool) buttonState {
 	return buttonReady
 }
 
-func centeredButton(canvas *image.Gray, face font.Face, area image.Rectangle, label string, baseline int, pressed bool) {
+func centeredButton(canvas *image.Gray, face font.Face, area image.Rectangle, label string, pressed bool) {
 	shade := lightButtons.paint(canvas, area, buttonPressState(pressed))
 	label = ellipsis(face, label, area.Dx()-32)
 	x := area.Min.X + (area.Dx()-measure(face, label))/2
-	write(canvas, face, x, baseline, label, shade)
+	write(canvas, face, x, centeredBaseline(face, area), label, shade)
+}
+
+func centeredBaseline(face font.Face, area image.Rectangle) int {
+	return area.Min.Y + (area.Dy()+face.Metrics().CapHeight.Round())/2
+}
+
+func paintPageStatus(canvas *image.Gray, style *typography, status string, shade color.Gray) {
+	write(canvas, style.ui, (width-measure(style.ui, status))/2, 1458, status, shade)
+}
+
+func paintNavigationButton(canvas *image.Gray, style *typography, area image.Rectangle, label string, backward, enabled, pressed bool) {
+	shade := ink
+	switch {
+	case pressed:
+		roundedAction(canvas, area, 8, ink)
+		shade = white
+	case !enabled:
+		shade = muted
+	default:
+		roundedAction(canvas, area, 8, muted)
+		roundedAction(canvas, area.Inset(2), 6, white)
+	}
+	textX, arrowX := area.Min.X+24, area.Max.X-54
+	if backward {
+		textX, arrowX = area.Min.X+71, area.Min.X+24
+	}
+	write(canvas, style.ui, textX, 1458, label, shade)
+	arrow(canvas, arrowX, 1435, backward, shade, 3)
 }
 
 func arrow(canvas *image.Gray, x, y int, backward bool, shade color.Gray, size int) {

@@ -48,8 +48,8 @@ type networkWords struct {
 }
 
 var (
-	networkAirplane   = image.Rect(margin, 300, right, 422)
-	networkWiFi       = image.Rect(margin, 462, right, 584)
+	networkAirplane   = settingsRow(0)
+	networkWiFi       = settingsRow(1)
 	networkDisconnect = image.Rect(margin, 908, right, 1024)
 	networkBrowse     = image.Rect(margin, 717, right, 837)
 )
@@ -80,15 +80,15 @@ func (r *reader) paintNetwork(canvas *image.Gray, pressed image.Rectangle) {
 	labels, style := r.labels.network, r.style
 	airKnown := r.network != nil && r.network.state[wirelessRadio] >= 0
 	wifiKnown := airKnown && !r.airplane() && r.network.state[wifiRadio] >= 0
-	paintSettingsSwitch(canvas, style, networkAirplane, labels.airplane, r.airplane(), airKnown, pressed)
-	paintSettingsSwitch(canvas, style, networkWiFi, labels.wifi, wifiKnown && r.network.state[wifiRadio] == 1, wifiKnown, pressed)
+	paintSettingsSwitch(canvas, style, networkAirplane, labels.airplane, iconAirplane, r.airplane(), airKnown, pressed)
+	paintSettingsSwitch(canvas, style, networkWiFi, labels.wifi, iconWiFi, wifiKnown && r.network.state[wifiRadio] == 1, wifiKnown, pressed)
 	paintSettingsText(canvas, style, r.wifiLabel(), margin+12, 639, right-margin-24)
 	if wifiKnown && r.network.connected == 1 && r.network.disconnect != nil {
-		centeredButton(canvas, style.ui, networkDisconnect, r.labels.controls.wifiDisconnect, 783, pressed == networkDisconnect)
+		centeredButton(canvas, style.ui, networkDisconnect, r.labels.controls.wifiDisconnect, pressed == networkDisconnect)
 	}
 	if r.network != nil && r.network.scan != nil {
 		if wifiKnown && r.network.state[wifiRadio] == 1 {
-			centeredButton(canvas, style.ui, networkBrowse, r.wifiWords().title, 790, pressed == networkBrowse)
+			paintSettingsEntry(canvas, style, networkBrowse, r.wifiWords().title, "", iconWiFi, pressed)
 		} else {
 			paintSettingsText(canvas, style, r.wifiWords().enable, margin+12, 790, right-margin-24)
 		}

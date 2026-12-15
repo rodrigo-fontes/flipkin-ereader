@@ -821,8 +821,8 @@ func TestBibliotecaConfirmaComandosSemAlterarPosicoes(t *testing.T) {
 	var frames []feedbackFrame
 	panel := &testDisplay{inspect: func(canvas *image.Gray) {
 		frames = append(frames, feedbackFrame{
-			back:   canvas.GrayAt(shelfBack.Min.X+8, shelfBack.Min.Y+8),
-			next:   canvas.GrayAt(shelfNext.Min.X+8, shelfNext.Min.Y+8),
+			back:   canvas.GrayAt(pageBack.Min.X+8, pageBack.Min.Y+8),
+			next:   canvas.GrayAt(pageNext.Min.X+8, pageNext.Min.Y+8),
 			action: canvas.GrayAt(shelfRead.Min.X+10, shelfRead.Min.Y+10),
 		})
 	}}
@@ -838,7 +838,7 @@ func TestBibliotecaConfirmaComandosSemAlterarPosicoes(t *testing.T) {
 	if len(frames) != 1 || frames[0].back != ink || library.selected != 0 {
 		t.Fatalf("botão físico no início: seleção %d, telas %v", library.selected, frames)
 	}
-	if _, err := r.touch(ctx, shelfNext.Min); err != nil {
+	if _, err := r.touch(ctx, pageNext.Min); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.turn(ctx, 1); err != nil {
@@ -899,7 +899,7 @@ func TestBibliotecaMostraSelecionadoApenasNoPainel(t *testing.T) {
 	}
 	library.selected, library.books = 0, library.books[:1]
 	frame = r.shelfCanvas(shelfReady)
-	for _, area := range []image.Rectangle{shelfSlot(0), shelfBack, shelfNext} {
+	for _, area := range []image.Rectangle{shelfSlot(0), pageBack, pageNext} {
 		if got := frame.GrayAt(area.Min.X, area.Min.Y); got != white {
 			t.Fatalf("um único EPUB desenhou o espaço ou controle em %v: %v", area.Min, got)
 		}

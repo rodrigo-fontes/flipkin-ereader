@@ -38,8 +38,8 @@ var (
 	settingsAutoSyncArea    = settingsRow(3)
 	settingsAboutArea       = settingsRow(4)
 	settingsRestart         = settingsRow(4)
-	settingsAutoSwitch      = image.Rect(margin, 299, right, 435)
-	settingsBluetoothSwitch = image.Rect(margin, 299, right, 435)
+	settingsAutoSwitch      = settingsRow(0)
+	settingsBluetoothSwitch = settingsRow(0)
 )
 
 func settingsRow(index int) image.Rectangle {
@@ -98,6 +98,12 @@ var controlTranslations = map[string]controlWords{
 	},
 }
 
+func paintSettingsHeader(canvas *image.Gray, style *typography, title string) {
+	paintMark(canvas, style)
+	write(canvas, style.ui, right-measure(style.ui, title), 138, title, ink)
+	rect(canvas, image.Rect(margin, 177, right, 180), rule)
+}
+
 func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	if r.settings == settingsQuick || r.settings == settingsSyncing && r.syncFromQuick {
 		return r.quickCanvas(pressed)
@@ -110,7 +116,6 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	canvas := blank()
 	style, labels := r.style, r.labels
-	paintMark(canvas, style)
 	title := labels.settingsTitle
 	switch r.settings {
 	case settingsLighting:
@@ -128,8 +133,7 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	case settingsAbout, settingsConfirm:
 		title = labels.controls.about
 	}
-	write(canvas, style.ui, right-measure(style.ui, title), 138, title, ink)
-	rect(canvas, image.Rect(margin, 177, right, 180), rule)
+	paintSettingsHeader(canvas, style, title)
 
 	noticeY := 1440
 	switch r.settings {
@@ -144,7 +148,7 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		footer(canvas, style, labels.lighting.back, pressed == footerArea)
 		noticeY = 593
 	case settingsAutoSync:
-		paintSettingsSwitch(canvas, style, settingsAutoSwitch, labels.controls.autoSync, r.autoSync, true, pressed)
+		paintSettingsSwitch(canvas, style, settingsAutoSwitch, labels.controls.autoSync, iconSync, r.autoSync, true, pressed)
 		paintSettingsText(canvas, style, labels.controls.autoSyncDesc, margin, 506, right-margin)
 		paintSettingsText(canvas, style, labels.controls.manualHint, margin, 694, right-margin)
 		footer(canvas, style, labels.lighting.back, pressed == footerArea)
@@ -171,15 +175,15 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		noticeY = 1120
 	case settingsConfirm:
 		write(canvas, style.shelfHeading, margin, 555, labels.restartQuestion, ink)
-		centeredButton(canvas, style.action, settingsCancelButton, labels.cancel, 724, pressed == settingsCancelButton)
-		centeredButton(canvas, style.action, settingsConfirmButton, labels.restartConfirm, 724, pressed == settingsConfirmButton)
+		centeredButton(canvas, style.action, settingsCancelButton, labels.cancel, pressed == settingsCancelButton)
+		centeredButton(canvas, style.action, settingsConfirmButton, labels.restartConfirm, pressed == settingsConfirmButton)
 		noticeY = 831
 	case settingsLanguage:
 		r.paintLanguages(canvas, pressed)
 		noticeY = 860
 	case settingsReading:
 		r.deviceControlsCanvas(canvas, pressed)
-		noticeY = 1388
+		noticeY = 1430
 	case settingsRestarting:
 		write(canvas, style.shelfHeading, margin, 284, labels.restarting, ink)
 		return canvas

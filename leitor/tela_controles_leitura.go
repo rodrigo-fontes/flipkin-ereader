@@ -6,8 +6,7 @@ import (
 )
 
 func deviceControlArea(index int) image.Rectangle {
-	y := 230 + index*157
-	return image.Rect(margin, y, right, y+140)
+	return settingsRow(index)
 }
 
 func (r *reader) deviceControlsCanvas(canvas *image.Gray, pressed image.Rectangle) {
@@ -16,14 +15,15 @@ func (r *reader) deviceControlsCanvas(canvas *image.Gray, pressed image.Rectangl
 	for i, option := range []struct {
 		label   string
 		enabled bool
+		icon    settingsIcon
 	}{
-		{words.dark, p.Dark}, {words.pageRefresh, p.FullRefresh}, {words.reverse, p.ReverseButtons},
-		{words.orientation, p.PortraitLock}, {words.clock, p.ShowClock}, {words.cover, p.CoverSleep},
+		{words.dark, p.Dark, iconDark}, {words.pageRefresh, p.FullRefresh, iconSync}, {words.reverse, p.ReverseButtons, iconReading},
+		{words.orientation, p.PortraitLock, iconOrientation}, {words.clock, p.ShowClock, iconClock}, {words.cover, p.CoverSleep, iconVersion},
 	} {
-		paintSettingsSwitch(canvas, r.style, deviceControlArea(i), option.label, option.enabled, true, pressed)
+		paintSettingsSwitch(canvas, r.style, deviceControlArea(i), option.label, option.icon, option.enabled, true, pressed)
 	}
 	if r.reading {
-		paintSettingsEntry(canvas, r.style, deviceControlArea(6), words.lockTouch, "", iconLight, pressed)
+		paintSettingsEntry(canvas, r.style, deviceControlArea(6), words.lockTouch, "", iconTouchLock, pressed)
 	}
 	footer(canvas, r.style, r.labels.lighting.back, pressed == footerArea)
 }

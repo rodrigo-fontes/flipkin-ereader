@@ -26,6 +26,10 @@ const (
 	iconAirplane
 	iconReading
 	iconLanguage
+	iconDark
+	iconOrientation
+	iconClock
+	iconTouchLock
 )
 
 const quickHandleDuration = 5 * time.Second
@@ -50,55 +54,64 @@ func paintSettingsText(canvas *image.Gray, style *typography, text string, x, ba
 	}
 }
 
+func paintSettingsRowIcon(canvas *image.Gray, area image.Rectangle, icon settingsIcon, shade color.Gray) int {
+	y := area.Min.Y + (area.Dy()-90)/2
+	badge := image.Rect(area.Min.X+8, y, area.Min.X+98, y+90)
+	paintSettingsIcon(canvas, badge, icon, shade)
+	return badge.Max.X + 26
+}
+
+func paintSettingsRowRule(canvas *image.Gray, area image.Rectangle) {
+	rect(canvas, image.Rect(area.Min.X, area.Max.Y-2, area.Max.X, area.Max.Y), rule)
+}
+
 func paintSettingsEntry(canvas *image.Gray, style *typography, area image.Rectangle, title, detail string, icon settingsIcon, pressed image.Rectangle) {
 	shade := plainAction(canvas, area, area == pressed)
-	badge := image.Rect(area.Min.X+8, area.Min.Y+24, area.Min.X+98, area.Min.Y+114)
-	if area.Dy() < 140 {
-		badge = badge.Sub(image.Pt(0, 9))
+	x := paintSettingsRowIcon(canvas, area, icon, shade)
+	width := area.Max.X - x - 81
+	baseline := centeredBaseline(style.ui, area)
+	if detail != "" {
+		baseline = area.Min.Y + 62
 	}
-	paintSettingsIcon(canvas, badge, icon, shade)
-	x := badge.Max.X + 26
-	base := area.Min.Y + 62
-	if detail == "" {
-		base = area.Min.Y + 78
-	}
-	write(canvas, style.ui, x, base, title, shade)
-	for i, line := range clippedLines(style.settingsDetail, detail, area.Max.X-x-81) {
+	write(canvas, style.ui, x, baseline, ellipsis(style.ui, title, width), shade)
+	for i, line := range clippedLines(style.settingsDetail, detail, width) {
 		write(canvas, style.settingsDetail, x, area.Min.Y+106+34*i, line, shade)
 	}
-	arrow(canvas, area.Max.X-52, area.Min.Y+area.Dy()/2, false, shade, 3)
-	rect(canvas, image.Rect(area.Min.X, area.Max.Y-2, area.Max.X, area.Max.Y), rule)
+	arrow(canvas, area.Max.X-52, area.Min.Y+(area.Dy()-21)/2, false, shade, 3)
+	paintSettingsRowRule(canvas, area)
 }
 
 func paintSettingsInfo(canvas *image.Gray, style *typography, area image.Rectangle, title, value string, icon settingsIcon) {
-	badge := image.Rect(area.Min.X+8, area.Min.Y+24, area.Min.X+98, area.Min.Y+114)
-	paintSettingsIcon(canvas, badge, icon, ink)
-	x, baseline := badge.Max.X+26, area.Min.Y+83
+	x := paintSettingsRowIcon(canvas, area, icon, ink)
+	baseline := centeredBaseline(style.ui, area)
+	value = ellipsis(style.detail, value, area.Dx()/3)
 	valueX := area.Max.X - measure(style.detail, value)
 	write(canvas, style.ui, x, baseline, ellipsis(style.ui, title, valueX-x-22), ink)
 	write(canvas, style.detail, valueX, baseline, value, ink)
-	rect(canvas, image.Rect(area.Min.X, area.Max.Y-2, area.Max.X, area.Max.Y), rule)
+	paintSettingsRowRule(canvas, area)
 }
 
-func paintSettingsSwitch(canvas *image.Gray, style *typography, area image.Rectangle, title string, enabled, available bool, pressed image.Rectangle) {
+func paintSettingsSwitch(canvas *image.Gray, style *typography, area image.Rectangle, title string, icon settingsIcon, enabled, available bool, pressed image.Rectangle) {
 	shade := muted
 	if available {
 		shade = plainAction(canvas, area, area == pressed)
 	}
-	write(canvas, style.ui, area.Min.X+12, area.Min.Y+78, title, shade)
-	toggle := image.Rect(area.Max.X-134, area.Min.Y+39, area.Max.X-14, area.Min.Y+95)
+	x := paintSettingsRowIcon(canvas, area, icon, shade)
+	y := area.Min.Y + (area.Dy()-56)/2
+	toggle := image.Rect(area.Max.X-134, y, area.Max.X-14, y+56)
+	write(canvas, style.ui, x, centeredBaseline(style.ui, area), ellipsis(style.ui, title, toggle.Min.X-x-22), shade)
 	inner, fill := white, shade
 	if enabled {
 		inner, fill = shade, white
 	}
 	rect(canvas, toggle, shade)
 	rect(canvas, toggle.Inset(4), inner)
-	x := toggle.Min.X + 13
+	knobX := toggle.Min.X + 13
 	if enabled {
-		x = toggle.Max.X - 47
+		knobX = toggle.Max.X - 47
 	}
-	rect(canvas, image.Rect(x, toggle.Min.Y+12, x+34, toggle.Max.Y-12), fill)
-	rect(canvas, image.Rect(area.Min.X, area.Max.Y-2, area.Max.X, area.Max.Y), rule)
+	rect(canvas, image.Rect(knobX, toggle.Min.Y+12, knobX+34, toggle.Max.Y-12), fill)
+	paintSettingsRowRule(canvas, area)
 }
 
 func paintSettingsIcon(canvas *image.Gray, area image.Rectangle, icon settingsIcon, shade color.Gray) {
@@ -161,6 +174,20 @@ func paintSettingsIcon(canvas *image.Gray, area image.Rectangle, icon settingsIc
 	case iconReading:
 		stroke(p(-25, -20), p(-4, -20), p(0, -14), p(4, -20), p(25, -20), p(25, 19), p(4, 19), p(0, 25), p(-4, 19), p(-25, 19), p(-25, -20))
 		stroke(p(0, -14), p(0, 25))
+	case iconDark:
+		stroke(p(5, -25), p(-11, -23), p(-23, -10), p(-25, 4), p(-17, 19), p(-3, 25), p(13, 22), p(25, 10), p(11, 11), p(0, 3), p(-4, -11), p(5, -25))
+	case iconOrientation:
+		stroke(p(-25, -8), p(-20, -20), p(-7, -26), p(9, -24), p(21, -13))
+		stroke(p(21, -24), p(21, -13), p(10, -13))
+		stroke(p(25, 8), p(20, 20), p(7, 26), p(-9, 24), p(-21, 13))
+		stroke(p(-21, 24), p(-21, 13), p(-10, 13))
+	case iconClock:
+		stroke(p(-25, 0), p(-17, -17), p(0, -25), p(17, -17), p(25, 0), p(17, 17), p(0, 25), p(-17, 17), p(-25, 0))
+		stroke(p(0, -14), p(0, 0), p(13, 0))
+	case iconTouchLock:
+		stroke(p(-19, -3), p(19, -3), p(19, 25), p(-19, 25), p(-19, -3))
+		stroke(p(-11, -4), p(-11, -16), p(-5, -24), p(5, -24), p(11, -16), p(11, -4))
+		stroke(p(0, 8), p(0, 15))
 	case iconAirplane:
 		stroke(p(0, -25), p(0, 24))
 		stroke(p(-29, 6), p(0, -6), p(29, 6))
@@ -365,7 +392,7 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 	rect(canvas, panel, white)
 	rect(canvas, image.Rect(0, panel.Max.Y-7, width, panel.Max.Y), ink)
 	if r.quickVolumeOffset() != 0 {
-		r.paintQuickVolume(canvas)
+		r.paintQuickVolume(canvas, pressed)
 	}
 	r.paintQuickHandle(canvas, true)
 	r.paintLightLevel(canvas, quickLight, pressed)
@@ -397,10 +424,10 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 		syncFill, syncText = muted, white
 	}
 	rect(canvas, syncArea, syncFill)
-	centeredText(canvas, style.ui, syncArea, syncLabel, syncArea.Min.Y+76, syncText)
-	centeredButton(canvas, style.ui, settingsArea, labels.settingsTitle, syncArea.Min.Y+76, pressed == settingsArea)
+	centeredText(canvas, style.ui, syncArea, syncLabel, centeredBaseline(style.ui, syncArea), syncText)
+	centeredButton(canvas, style.ui, settingsArea, labels.settingsTitle, pressed == settingsArea)
 	if r.reading {
-		centeredButton(canvas, style.ui, textArea, labels.readingControls.title, textArea.Min.Y+72, pressed == textArea)
+		centeredButton(canvas, style.ui, textArea, labels.readingControls.title, pressed == textArea)
 	}
 	paintSettingsText(canvas, style, r.settingsNotice, margin, textArea.Max.Y+64, right-margin)
 	return canvas
@@ -528,7 +555,7 @@ func (b *deviceBluetooth) refresh(ctx context.Context) {
 
 func (r *reader) paintBluetooth(canvas *image.Gray, pressed image.Rectangle) {
 	available := r.bluetooth.value >= 0 && !r.airplane()
-	paintSettingsSwitch(canvas, r.style, settingsBluetoothSwitch, r.labels.controls.bluetooth, r.bluetooth.value == 1 && available, available, pressed)
+	paintSettingsSwitch(canvas, r.style, settingsBluetoothSwitch, r.labels.controls.bluetooth, iconBluetooth, r.bluetooth.value == 1 && available, available, pressed)
 	if r.airplane() {
 		paintSettingsText(canvas, r.style, r.labels.network.wifiInAirplane, margin, 491, right-margin)
 	}

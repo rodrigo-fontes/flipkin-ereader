@@ -75,7 +75,7 @@ func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
 	rect(canvas, textPanel, white)
 	rect(canvas, image.Rect(0, textPanel.Min.Y, width, textPanel.Min.Y+5), ink)
 	write(canvas, style.shelfHeading, margin, 792, words.title, ink)
-	centeredButton(canvas, style.ui, textDone, words.done, 789, pressed == textDone)
+	centeredButton(canvas, style.ui, textDone, words.done, pressed == textDone)
 	for i, label := range []string{words.fonts, words.sizeWeight, words.page} {
 		area := textTabArea(i)
 		paintTextChoice(canvas, style, area, label, typographyTab(i) == r.textTab, pressed)
@@ -107,9 +107,9 @@ func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
 		} {
 			y := textOptionArea(i, 0, 3).Min.Y + 67
 			write(canvas, style.ui, margin, y, row.label, ink)
-			centeredButton(canvas, style.action, textOptionArea(i, 0, 3), row.minus, y, pressed == textOptionArea(i, 0, 3))
+			centeredButton(canvas, style.action, textOptionArea(i, 0, 3), row.minus, pressed == textOptionArea(i, 0, 3))
 			centeredText(canvas, style.ui, textOptionArea(i, 1, 3), row.value, y, ink)
-			centeredButton(canvas, style.action, textOptionArea(i, 2, 3), row.plus, y, pressed == textOptionArea(i, 2, 3))
+			centeredButton(canvas, style.action, textOptionArea(i, 2, 3), row.plus, pressed == textOptionArea(i, 2, 3))
 		}
 	case textPage:
 		rows := []struct {
@@ -128,8 +128,8 @@ func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
 			}
 		}
 	}
-	centeredButton(canvas, style.ui, textReset, words.reset, 1594, pressed == textReset)
-	centeredButton(canvas, style.ui, textCancel, words.cancel, 1594, pressed == textCancel)
+	centeredButton(canvas, style.ui, textReset, words.reset, pressed == textReset)
+	centeredButton(canvas, style.ui, textCancel, words.cancel, pressed == textCancel)
 	paintSettingsText(canvas, style, r.settingsNotice, margin, 1662, right-margin)
 	return canvas
 }

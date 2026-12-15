@@ -42,7 +42,7 @@ type lightingWords struct {
 
 var (
 	lightLevelArea = image.Rect(margin, 255, right, 493)
-	lightAuto      = image.Rect(margin, 572, right, 714)
+	lightAuto      = settingsRow(2)
 )
 
 func lightControls(area image.Rectangle) (decrease, increase, track image.Rectangle) {
@@ -68,9 +68,8 @@ func (r *reader) paintLightLevel(canvas *image.Gray, area, pressed image.Rectang
 		return
 	}
 	decrease, increase, track := lightControls(area)
-	baseline := decrease.Min.Y + decrease.Dy()/2 + 16
-	centeredButton(canvas, style.action, decrease, "−", baseline, pressed == decrease)
-	centeredButton(canvas, style.action, increase, "+", baseline, pressed == increase)
+	centeredButton(canvas, style.action, decrease, "−", pressed == decrease)
+	centeredButton(canvas, style.action, increase, "+", pressed == increase)
 	center := track.Min.Y + track.Dy()/2
 	position := track.Min.X + track.Dx()*r.lighting.level/frontlightMax
 	rect(canvas, image.Rect(track.Min.X, center-5, track.Max.X, center+6), rule)
@@ -86,7 +85,7 @@ func (r *reader) paintLighting(canvas *image.Gray, pressed image.Rectangle) {
 	r.paintLightLevel(canvas, lightLevelArea, pressed)
 	available := r.lighting != nil && r.lighting.auto >= 0
 	auto := available && r.lighting.auto == 1
-	paintSettingsSwitch(canvas, style, lightAuto, labels.auto, auto, available, pressed)
+	paintSettingsSwitch(canvas, style, lightAuto, labels.auto, iconLight, auto, available, pressed)
 	if auto {
 		paintSettingsText(canvas, style, r.labels.controls.autoLightHint, margin, 784, right-margin)
 	}

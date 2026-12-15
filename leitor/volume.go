@@ -51,15 +51,15 @@ var audioWords = map[string][3]string{
 	"es": {"Volumen", "Auriculares Bluetooth", "No se pudo ajustar el volumen."},
 }
 
-func (r *reader) paintQuickVolume(canvas *image.Gray) {
+func (r *reader) paintQuickVolume(canvas *image.Gray, pressed image.Rectangle) {
 	labels := r.labels.audio
 	write(canvas, r.style.ui, margin, quickVolume.Min.Y+39, labels[0], ink)
 	write(canvas, r.style.settingsDetail, margin, quickVolume.Min.Y+76, labels[1], muted)
 	value := r.volume.level
 	label := fmt.Sprintf("%d%%", value)
 	write(canvas, r.style.ui, right-measure(r.style.ui, label), quickVolume.Min.Y+39, label, ink)
-	centeredButton(canvas, r.style.ui, volumeDown, "−", volumeDown.Min.Y+54, false)
-	centeredButton(canvas, r.style.ui, volumeUp, "+", volumeDown.Min.Y+54, false)
+	centeredButton(canvas, r.style.action, volumeDown, "−", pressed == volumeDown)
+	centeredButton(canvas, r.style.action, volumeUp, "+", pressed == volumeUp)
 	track := volumeTrack()
 	x := track.Min.X + (track.Dx()-1)*value/100
 	y := track.Min.Y + track.Dy()/2
@@ -74,14 +74,22 @@ func (r *reader) touchVolume(ctx context.Context, point image.Point) error {
 	}
 	track := volumeTrack()
 	value := min(max(0, (100*(point.X-track.Min.X)+(track.Dx()-1)/2)/(track.Dx()-1)), 100)
+	var button image.Rectangle
 	switch {
 	case point.In(volumeDown):
+		button = volumeDown
 		value = max(0, r.volume.level-5)
 	case point.In(volumeUp):
+		button = volumeUp
 		value = min(100, r.volume.level+5)
 	}
 	r.settingsNotice = ""
 	if value != r.volume.level {
+		if !button.Empty() {
+			if err := r.confirmSetting(ctx, button); err != nil {
+				return err
+			}
+		}
 		err := r.volume.write(ctx, value)
 		r.refreshVolume(ctx)
 		if err != nil || r.volume.level != value {

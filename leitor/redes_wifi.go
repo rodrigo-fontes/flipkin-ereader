@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"log"
 )
@@ -38,8 +39,6 @@ const wifiRows = 6
 
 var (
 	wifiAgain = image.Rect(margin, 1230, right, 1330)
-	wifiPrev  = image.Rect(margin, 1350, 438, 1450)
-	wifiNext  = image.Rect(right-344, 1350, right, 1450)
 )
 
 func wifiRow(row int) image.Rectangle {
@@ -50,9 +49,7 @@ func wifiRow(row int) image.Rectangle {
 func (r *reader) wifiNetworksCanvas(pressed image.Rectangle) *image.Gray {
 	canvas := blank()
 	style, labels := r.style, r.wifiWords()
-	paintMark(canvas, style)
-	write(canvas, style.ui, right-measure(style.ui, labels.title), 138, labels.title, ink)
-	rect(canvas, image.Rect(margin, 177, right, 180), rule)
+	paintSettingsHeader(canvas, style, labels.title)
 	first := r.wifiPage * wifiRows
 	end := min(first+wifiRows, len(r.wifiNetworks))
 	for position, network := range r.wifiNetworks[first:end] {
@@ -72,12 +69,11 @@ func (r *reader) wifiNetworksCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	paintSettingsText(canvas, style, r.settingsNotice, margin, statusY, right-margin)
 	if r.wifiWork == nil {
-		centeredButton(canvas, style.ui, wifiAgain, labels.scan, 1295, pressed == wifiAgain)
-		if first > 0 {
-			centeredButton(canvas, style.ui, wifiPrev, r.labels.previousPage, 1415, pressed == wifiPrev)
-		}
-		if end < len(r.wifiNetworks) {
-			centeredButton(canvas, style.ui, wifiNext, r.labels.nextPage, 1415, pressed == wifiNext)
+		centeredButton(canvas, style.ui, wifiAgain, labels.scan, pressed == wifiAgain)
+		if totalPages := (len(r.wifiNetworks) + wifiRows - 1) / wifiRows; totalPages > 1 {
+			paintPageStatus(canvas, style, fmt.Sprintf("%d / %d", r.wifiPage+1, totalPages), muted)
+			paintNavigationButton(canvas, style, pageBack, r.labels.previousPage, true, first > 0, pressed == pageBack)
+			paintNavigationButton(canvas, style, pageNext, r.labels.nextPage, false, end < len(r.wifiNetworks), pressed == pageNext)
 		}
 	}
 	footer(canvas, style, r.labels.lighting.back, pressed == footerArea)
@@ -156,10 +152,16 @@ func (r *reader) touchWiFiNetworks(ctx context.Context, point image.Point) error
 	switch {
 	case point.In(wifiAgain):
 		return r.startWiFiScan(ctx)
-	case point.In(wifiPrev) && r.wifiPage > 0:
+	case point.In(pageBack) && r.wifiPage > 0:
+		if err := r.confirmSetting(ctx, pageBack); err != nil {
+			return err
+		}
 		r.wifiPage--
 		return r.show(ctx, false)
-	case point.In(wifiNext) && (r.wifiPage+1)*wifiRows < len(r.wifiNetworks):
+	case point.In(pageNext) && (r.wifiPage+1)*wifiRows < len(r.wifiNetworks):
+		if err := r.confirmSetting(ctx, pageNext); err != nil {
+			return err
+		}
 		r.wifiPage++
 		return r.show(ctx, false)
 	}

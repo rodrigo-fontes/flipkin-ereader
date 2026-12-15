@@ -44,3 +44,31 @@ func TestModoAviaoBloqueiaAjusteDiretoDoWiFi(t *testing.T) {
 		t.Fatalf("Wi-Fi: escritas %v, estado %v", writes, r.network.state)
 	}
 }
+
+func TestDesconectarFicaNoProprioBotao(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{style: style, labels: translations["pt"], settings: settingsNetwork,
+		network: &deviceNetwork{state: [2]int{1, 1}, connected: 1, scan: func(context.Context) ([]wifiNetwork, error) { return nil, nil }},
+	}
+	before := r.settingsCanvas(image.Rectangle{})
+	r.network.disconnect = func(context.Context) error { return nil }
+	after := r.settingsCanvas(image.Rectangle{})
+	touched := false
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			if before.GrayAt(x, y) == after.GrayAt(x, y) {
+				continue
+			}
+			if !image.Pt(x, y).In(networkDisconnect) {
+				t.Fatalf("botão Desconectar alterou pixel fora da sua área em %d,%d", x, y)
+			}
+			touched = true
+		}
+	}
+	if !touched {
+		t.Fatal("botão Desconectar não foi desenhado")
+	}
+}
