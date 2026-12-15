@@ -29,9 +29,9 @@ type wifiWords struct {
 }
 
 var wifiTranslations = map[string]wifiWords{
-	"pt": {"Redes Wi-Fi", "Ligue o Wi-Fi para buscar redes.", "Buscar novamente", "Buscando redes…", "Conectando…", "Conectada", "Salva", "Nova rede", "Cadastre a rede nos ajustes de Wi-Fi do Kindle.", "Nenhuma rede encontrada.", "Não foi possível buscar redes. Tente novamente.", "A rede não conectou. Confira nos ajustes do Kindle.", "Desconectando…", "Não foi possível desconectar da rede atual."},
-	"en": {"Wi-Fi networks", "Turn on Wi-Fi to find networks.", "Scan again", "Scanning for networks…", "Connecting…", "Connected", "Saved", "New network", "Add the network in the Kindle Wi-Fi settings.", "No networks found.", "Could not scan for networks. Try again.", "The network did not connect. Check Kindle settings.", "Disconnecting…", "Could not disconnect from the current network."},
-	"es": {"Redes Wi-Fi", "Activa el Wi-Fi para buscar redes.", "Buscar de nuevo", "Buscando redes…", "Conectando…", "Conectada", "Guardada", "Nueva red", "Agrega la red en los ajustes Wi-Fi del Kindle.", "No se encontraron redes.", "No se pudo buscar redes. Inténtalo de nuevo.", "La red no se conectó. Revisa los ajustes del Kindle.", "Desconectando…", "No se pudo desconectar de la red actual."},
+	"pt": {"Redes Wi-Fi", "Ligue o Wi-Fi para buscar redes.", "Buscar novamente", "Buscando redes…", "Conectando…", "Conectada", "Salva", "Nova rede", "O Wing ainda não oferece cadastro para este tipo de rede.", "Nenhuma rede encontrada.", "Não foi possível buscar redes. Tente novamente.", "Não foi possível conectar a esta rede. Tente novamente.", "Desconectando…", "Não foi possível desconectar da rede atual."},
+	"en": {"Wi-Fi networks", "Turn on Wi-Fi to find networks.", "Scan again", "Scanning for networks…", "Connecting…", "Connected", "Saved", "New network", "Wing does not yet support adding this type of network.", "No networks found.", "Could not scan for networks. Try again.", "Could not connect to this network. Try again.", "Disconnecting…", "Could not disconnect from the current network."},
+	"es": {"Redes Wi-Fi", "Activa el Wi-Fi para buscar redes.", "Buscar de nuevo", "Buscando redes…", "Conectando…", "Conectada", "Guardada", "Nueva red", "Wing todavía no admite agregar este tipo de red.", "No se encontraron redes.", "No se pudo buscar redes. Inténtalo de nuevo.", "No se pudo conectar a esta red. Inténtalo de nuevo.", "Desconectando…", "No se pudo desconectar de la red actual."},
 }
 
 func (r *reader) wifiWords() wifiWords {
@@ -44,16 +44,6 @@ func (r *reader) wifiWords() wifiWords {
 const wifiRows = 6
 
 var wifiAgain = image.Rect(margin, 1230, right, 1330)
-
-func (r *reader) wifiActions() (scan, native image.Rectangle) {
-	scan = wifiAgain
-	if r.nativeSettings != nil {
-		middle := (margin + right) / 2
-		scan.Max.X = middle - 12
-		native = image.Rect(middle+12, wifiAgain.Min.Y, right, wifiAgain.Max.Y)
-	}
-	return scan, native
-}
 
 func wifiRow(row int) image.Rectangle {
 	y := 222 + row*149
@@ -83,11 +73,7 @@ func (r *reader) wifiNetworksCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	paintSettingsText(canvas, style, r.settingsNotice, margin, statusY, right-margin)
 	if r.wifiWork == nil {
-		scan, native := r.wifiActions()
-		centeredButton(canvas, style.ui, scan, labels.scan, pressed == scan)
-		if !native.Empty() {
-			centeredButton(canvas, style.ui, native, r.nativeSettingsWords()[0], pressed == native)
-		}
+		centeredButton(canvas, style.ui, wifiAgain, labels.scan, pressed == wifiAgain)
 		if totalPages := (len(r.wifiNetworks) + wifiRows - 1) / wifiRows; totalPages > 1 {
 			paintPageStatus(canvas, style, fmt.Sprintf("%d / %d", r.wifiPage+1, totalPages), muted)
 			paintNavigationButton(canvas, style, pageBack, r.labels.previousPage, true, first > 0, pressed == pageBack)
@@ -203,12 +189,9 @@ func (r *reader) touchWiFiNetworks(ctx context.Context, point image.Point) error
 	if r.wifiWork != nil {
 		return nil
 	}
-	scan, native := r.wifiActions()
 	switch {
-	case point.In(scan):
+	case point.In(wifiAgain):
 		return r.startWiFiScan(ctx)
-	case point.In(native):
-		return r.requestNativeSettings(ctx, native)
 	case point.In(pageBack) && r.wifiPage > 0:
 		if err := r.confirmSetting(ctx, pageBack); err != nil {
 			return err
@@ -239,8 +222,12 @@ func (r *reader) touchWiFiNetworks(ctx context.Context, point image.Point) error
 			r.settings, r.settingsNotice = settingsWiFiJoin, ""
 			return r.show(ctx, false)
 		}
-		if !network.saved || r.network.connect == nil {
+		if !network.saved {
 			r.settingsNotice = r.wifiWords().setup
+			return r.show(ctx, false)
+		}
+		if r.network.connect == nil {
+			r.settingsNotice = r.wifiWords().connectFailed
 			return r.show(ctx, false)
 		}
 		connect := r.network.connect

@@ -65,8 +65,6 @@ type reader struct {
 	wifiNetworks        []wifiNetwork
 	wifiPage            int
 	wifiJoin            *wifiJoinForm
-	nativeSettings      func(context.Context) error
-	wantsKindleSettings bool
 	quickHandleUntil    time.Time
 	autoSync            bool
 	lastSyncAt          time.Time
@@ -713,8 +711,7 @@ func (r *reader) openFromHome(ctx context.Context) error {
 func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err error) {
 	switch {
 	case r.settings != settingsClosed:
-		err := r.touchSettings(ctx, point)
-		return r.wantsKindleSettings, err
+		return false, r.touchSettings(ctx, point)
 	case r.reading && r.touchLocked:
 		return false, nil
 	case point.In(quickHandle):

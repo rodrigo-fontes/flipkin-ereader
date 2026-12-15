@@ -120,16 +120,13 @@ limpar() {
         wait "$pid" || :
     fi
     restaurar_interface
-    if [ -f "$trava/abrir-ajustes" ]; then
-        timeout 5 lipc-set-prop com.lab126.appmgrd start app://com.lab126.booklet.settings ||
-            timeout 5 lipc-set-prop com.lab126.appmgrd start app://com.lab126.booklet.home || :
-    elif [ "$modo" = manual ] || [ "$voltar_interface" -eq 1 ]; then
+    if [ "$modo" = manual ] || [ "$voltar_interface" -eq 1 ]; then
         if timeout 5 lipc-set-prop com.lab126.appmgrd start app://com.lab126.booklet.home; then
             printf 'Retorno à interface solicitado.\n'
         fi
     fi
     cat "$log" >> "$destino_log" || :
-    rm -f "$trava/leitor" "$trava/awesome-pid" "$trava/pillow-oculto" "$trava/abrir-ajustes" "$log"
+    rm -f "$trava/leitor" "$trava/awesome-pid" "$trava/pillow-oculto" "$log"
     rmdir "$trava"
 }
 trap limpar EXIT

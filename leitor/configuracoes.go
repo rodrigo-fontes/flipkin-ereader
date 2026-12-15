@@ -40,7 +40,6 @@ var (
 	settingsAboutArea       = settingsRow(4)
 	settingsAutoSwitch      = settingsRow(0)
 	settingsBluetoothSwitch = settingsRow(0)
-	settingsBluetoothPair   = settingsRow(1)
 )
 
 func settingsRow(index int) image.Rectangle {
@@ -49,16 +48,16 @@ func settingsRow(index int) image.Rectangle {
 }
 
 type controlWords struct {
-	syncNow, syncTitle, connectionDesc, lightDesc, bluetoothDesc, syncDesc, about, aboutDesc                                                     string
-	bluetooth, battery, batteryHealth, version, storage, autoSync, autoSyncDesc, manualHint, autoLightHint                                       string
-	wifiConnected, wifiDisconnected, wifiNeeded, connectNeeded, airplaneFirst, syncUnavailable, autoSaveFailed, networkSetupHint, wifiDisconnect string
+	syncNow, syncTitle, connectionDesc, lightDesc, bluetoothDesc, syncDesc, about, aboutDesc                                   string
+	bluetooth, battery, batteryHealth, version, storage, autoSync, autoSyncDesc, manualHint, autoLightHint                     string
+	wifiConnected, wifiDisconnected, wifiNeeded, connectNeeded, airplaneFirst, syncUnavailable, autoSaveFailed, wifiDisconnect string
 }
 
 var controlTranslations = map[string]controlWords{
 	"pt": {
 		"Sincronizar agora", "Sincronização",
 		"Gerencie o Wi-Fi e o modo avião.", "Ajuste a luz frontal e o brilho automático.",
-		"Controle os acessórios sem fio.", "Controle o envio automático do progresso.",
+		"Ligue ou desligue o Bluetooth.", "Controle o envio automático do progresso.",
 		"Sobre o aparelho", "Veja a bateria, a versão e as opções de reinício.",
 		"Bluetooth", "Carga da bateria", "Saúde da bateria", "Versão do Wing", "Espaço livre", "Sincronização automática",
 		"Após 30 minutos em descanso, o Wing envia o progresso pendente ao FlipKin.",
@@ -67,12 +66,12 @@ var controlTranslations = map[string]controlWords{
 		"Conectado", "Ligado, sem conexão", "Ligue o Wi-Fi para sincronizar.",
 		"Abra Conectividade nas Configurações e conecte-se a uma rede.", "Desative o modo avião e ligue o Wi-Fi para sincronizar.",
 		"Conecte o Wing ao FlipKin para sincronizar.", "Não foi possível salvar a sincronização automática.",
-		"Para adicionar outra rede, abra os ajustes de Wi-Fi do Kindle.", "Desconectar da rede atual",
+		"Desconectar da rede atual",
 	},
 	"en": {
 		"Sync now", "Sync",
 		"Manage Wi-Fi and airplane mode.", "Adjust frontlight and automatic brightness.",
-		"Control wireless accessories.", "Manage automatic progress uploads.",
+		"Turn Bluetooth on or off.", "Manage automatic progress uploads.",
 		"About this device", "View battery, version, and restart options.",
 		"Bluetooth", "Battery charge", "Battery health", "Wing version", "Free space", "Automatic sync",
 		"After 30 minutes asleep, Wing sends pending progress to FlipKin.",
@@ -81,12 +80,12 @@ var controlTranslations = map[string]controlWords{
 		"Connected", "On, not connected", "Turn on Wi-Fi to sync.",
 		"Open Connectivity in Settings and connect to a network.", "Turn off airplane mode and turn on Wi-Fi to sync.",
 		"Connect Wing to FlipKin to sync.", "Could not save automatic sync.",
-		"To add another network, open the Kindle Wi-Fi settings.", "Disconnect from current network",
+		"Disconnect from current network",
 	},
 	"es": {
 		"Sincronizar ahora", "Sincronización",
 		"Gestiona el Wi-Fi y el modo avión.", "Ajusta la luz frontal y el brillo automático.",
-		"Controla accesorios inalámbricos.", "Controla el envío automático del progreso.",
+		"Activa o desactiva el Bluetooth.", "Controla el envío automático del progreso.",
 		"Acerca del dispositivo", "Consulta la batería, la versión y las opciones de reinicio.",
 		"Bluetooth", "Carga de la batería", "Salud de la batería", "Versión de Wing", "Espacio libre", "Sincronización automática",
 		"Tras 30 minutos en reposo, Wing envía el progreso pendiente a FlipKin.",
@@ -95,35 +94,8 @@ var controlTranslations = map[string]controlWords{
 		"Conectado", "Activado, sin conexión", "Activa el Wi-Fi para sincronizar.",
 		"Abre Conectividad en Configuración y conéctate a una red.", "Desactiva el modo avión y activa el Wi-Fi para sincronizar.",
 		"Conecta Wing a FlipKin para sincronizar.", "No se pudo guardar la sincronización automática.",
-		"Para añadir otra red, abre los ajustes de Wi-Fi del Kindle.", "Desconectar de la red actual",
+		"Desconectar de la red actual",
 	},
-}
-
-var nativeSettingsTranslations = map[string][4]string{
-	"pt": {"Abrir ajustes do Kindle", "Parear um fone", "Use os ajustes do Kindle e reabra o Wing ao terminar.", "Não foi possível abrir os ajustes do Kindle."},
-	"en": {"Open Kindle settings", "Pair headphones", "Use Kindle settings, then reopen Wing.", "Could not open Kindle settings."},
-	"es": {"Abrir ajustes del Kindle", "Emparejar auriculares", "Usa los ajustes del Kindle y vuelve a abrir Wing.", "No se pudieron abrir los ajustes del Kindle."},
-}
-
-func (r *reader) nativeSettingsWords() [4]string {
-	if labels, ok := nativeSettingsTranslations[r.language]; ok {
-		return labels
-	}
-	return nativeSettingsTranslations["pt"]
-}
-
-func (r *reader) requestNativeSettings(ctx context.Context, area image.Rectangle) error {
-	if err := r.confirmSetting(ctx, area); err != nil {
-		return err
-	}
-	if err := r.nativeSettings(ctx); err != nil {
-		log.Printf("solicitar configurações do Kindle: %v", err)
-		r.settingsNotice = r.nativeSettingsWords()[3]
-		return r.show(ctx, false)
-	}
-	r.captureReading()
-	r.wantsKindleSettings = true
-	return nil
 }
 
 func (r *reader) hasBatteryHealth() bool {
@@ -306,9 +278,6 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 	case settingsBluetooth:
 		if point.In(settingsBluetoothSwitch) {
 			return r.changeBluetooth(ctx, settingsBluetoothSwitch)
-		}
-		if point.In(settingsBluetoothPair) && r.nativeSettings != nil && !r.airplane() {
-			return r.requestNativeSettings(ctx, settingsBluetoothPair)
 		}
 	case settingsAutoSync:
 		if point.In(settingsAutoSwitch) {

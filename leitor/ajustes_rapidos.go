@@ -558,9 +558,6 @@ func (r *reader) paintBluetooth(canvas *image.Gray, pressed image.Rectangle) {
 	paintSettingsSwitch(canvas, r.style, settingsBluetoothSwitch, r.labels.controls.bluetooth, iconBluetooth, r.bluetooth.value == 1 && available, available, pressed)
 	if r.airplane() {
 		paintSettingsText(canvas, r.style, r.labels.network.wifiInAirplane, margin, 491, right-margin)
-	} else if r.nativeSettings != nil {
-		labels := r.nativeSettingsWords()
-		paintSettingsEntry(canvas, r.style, settingsBluetoothPair, labels[1], labels[2], iconBluetooth, pressed)
 	}
 }
 

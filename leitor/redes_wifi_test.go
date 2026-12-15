@@ -146,7 +146,7 @@ func TestListaWiFiMostraEsperaEConectaRedeSalva(t *testing.T) {
 		t.Fatal(err)
 	}
 	if r.settingsNotice != r.wifiWords().setup || connected != "" {
-		t.Fatal("uma rede nova deveria indicar onde cadastrar")
+		t.Fatal("uma rede de tipo desconhecido deveria explicar o limite sem sair do Wing")
 	}
 	if err := r.touchWiFiNetworks(ctx, wifiRow(0).Min); err != nil {
 		t.Fatal(err)
