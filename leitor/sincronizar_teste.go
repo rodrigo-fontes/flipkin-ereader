@@ -22,6 +22,7 @@ type testSync struct {
 
 type syncResult struct {
 	confirmed, pending, rejected int
+	quotaNear                    bool
 }
 
 func newTestSync(address string, queue progressCapture) (*testSync, error) {

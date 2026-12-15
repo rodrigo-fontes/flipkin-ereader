@@ -22,32 +22,41 @@ import (
 )
 
 type reader struct {
-	book            *book
-	shelf           *shelf
-	bookPath        string
-	data            string
-	style           *typography
-	labels          words
-	pages           []page
-	position        string
-	current         int
-	saved           int
-	reading         bool
-	readingPending  bool
-	automatic       bool
-	notice          string
-	proofLog        string
-	started         bool
-	refreshes       int
-	panel           display
-	settings        settingsState
-	settingsNotice  string
-	lighting        *deviceLighting
-	network         *deviceNetwork
-	restartDevice   func(context.Context) error
-	progressCapture *progressCapture
-	captureKey      string
-	testSync        *testSync
+	book              *book
+	shelf             *shelf
+	bookPath          string
+	data              string
+	style             *typography
+	labels            words
+	pages             []page
+	position          string
+	current           int
+	saved             int
+	reading           bool
+	readingPending    bool
+	automatic         bool
+	notice            string
+	proofLog          string
+	started           bool
+	refreshes         int
+	panel             display
+	settings          settingsState
+	settingsNotice    string
+	syncFromQuick     bool
+	hasOpenedQuick    bool
+	autoSync          bool
+	lastSyncAt        time.Time
+	bluetooth         *deviceBluetooth
+	discoverBluetooth func(context.Context) *deviceBluetooth
+	batteryLevel      func(context.Context) int
+	deviceBattery     int
+	lighting          *deviceLighting
+	network           *deviceNetwork
+	restartDevice     func(context.Context) error
+	progressCapture   *progressCapture
+	captureKey        string
+	testSync          *testSync
+	integrationSync   *integrationSync
 }
 
 type display interface {
@@ -118,6 +127,9 @@ func run() error {
 	addBatch := flag.String("adicionar-lote", "", "acrescenta um lote de progresso à fila offline")
 	captureProgress := flag.Bool("capturar-progresso", false, "registra a posição salva nos encerramentos da leitura")
 	queueDevice := flag.String("aparelho-fila", "", "identificador de teste do aparelho para a captura de progresso")
+	deviceEndpoint := flag.String("api-aparelho", "", "URL HTTPS base da API do aparelho, incluindo a versão")
+	pairingState := flag.String("estado-pareamento", "", "arquivo privado do estado de pareamento")
+	pairingName := flag.String("nome-aparelho", "FlipKin Wing", "nome mostrado no app ao parear")
 	testServer := flag.String("servidor-teste", "", "endereço HTTP local para habilitar Sincronizar")
 	var diagnostic epubInfoOptions
 	consultation := &diagnostic.consultation
@@ -145,10 +157,42 @@ func run() error {
 	volumeMarker := flag.String("volume-marker", "", "arquivo que indica que o volume de livros está disponível")
 	orientationState := flag.String("orientation-state", "", "posição física verificada do Oasis")
 	flag.Parse()
+	var integration *integrationSync
+	var capture *progressCapture
+	if *deviceEndpoint != "" || *pairingState != "" {
+		if *info || *captureProgress || *testServer != "" || *offlineQueue != "" ||
+			*queueAccount != "" || *queueDevice != "" || *sentBatch != "" || *batchResponse != "" {
+			return errors.New("execute a integração separadamente dos diagnósticos e da fila de teste")
+		}
+		if *pairingState == "" {
+			*pairingState = filepath.Join(*data, "integracao", "estado.json")
+		}
+		var api *deviceAPI
+		var err error
+		if *deviceEndpoint != "" {
+			api, err = newDeviceAPI(*deviceEndpoint)
+			if err != nil {
+				return err
+			}
+		}
+		if *library == "" {
+			if api == nil {
+				return errors.New("o pareamento requer -api-aparelho")
+			}
+			return pairDevice(context.Background(), api, *pairingState, *pairingName, os.Stdin, os.Stdout)
+		}
+		configured, err := newIntegrationSync(api, *pairingState)
+		if err != nil {
+			return err
+		}
+		capture = &configured.queue
+		if api != nil {
+			integration = configured
+		}
+	}
 	if *testServer != "" && (!*captureProgress || *library == "") {
 		return fmt.Errorf("-servidor-teste requer -capturar-progresso e -library")
 	}
-	var capture *progressCapture
 	if *captureProgress {
 		if *offlineQueue == "" || strings.TrimSpace(*queueAccount) == "" || !validDeviceID(*queueDevice) {
 			return fmt.Errorf("-capturar-progresso requer -fila-offline, -conta-fila e -aparelho-fila válido")
@@ -222,6 +266,15 @@ func run() error {
 		return fmt.Errorf("-pos-bp requer -epub-info")
 	}
 
+	if *library != "" && !*info && capture == nil {
+		local, err := newIntegrationSync(nil, filepath.Join(*data, "integracao", "estado.json"))
+		if err != nil {
+			log.Print("fila local do aparelho indisponível")
+		} else {
+			capture = &local.queue
+		}
+	}
+
 	labels, ok := translations[*lang]
 	if !ok {
 		return fmt.Errorf("idioma inválido: %s", *lang)
@@ -230,7 +283,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	app := reader{style: style, labels: labels, data: *data, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture}
+	app := reader{style: style, labels: labels, data: *data, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: readAutoSync(*data), deviceBattery: -1}
 	if *testServer != "" {
 		app.testSync, err = newTestSync(*testServer, *capture)
 		if err != nil {
@@ -367,8 +420,12 @@ func (r *reader) screenCanvas() *image.Gray {
 	if r.settings != settingsClosed {
 		return r.settingsCanvas(image.Rectangle{})
 	}
+	return r.baseCanvas()
+}
+
+func (r *reader) baseCanvas() *image.Gray {
 	if r.reading {
-		return paintPage(r.style, r.labels, r.book, r.pages, r.current, false)
+		return r.readingCanvas(false)
 	}
 	if r.shelf != nil {
 		r.shelf.loadVisibleDetails(r.style)
@@ -377,12 +434,23 @@ func (r *reader) screenCanvas() *image.Gray {
 	return r.homeCanvas(homeReady)
 }
 
+func (r *reader) readingCanvas(pressed bool) *image.Gray {
+	canvas := paintPage(r.style, r.labels, r.book, r.pages, r.current, pressed)
+	r.paintQuickHandle(canvas)
+	if !r.hasOpenedQuick {
+		write(canvas, r.style.label, margin+12, 1501, r.labels.controls.discover, muted)
+	}
+	return canvas
+}
+
 func (r *reader) homeCanvas(feedback homeFeedback) *image.Gray {
 	var progress *page
 	if r.saved >= 0 {
 		progress = &r.pages[r.saved]
 	}
-	return paintHome(r.style, r.labels, r.book, progress, r.notice, !r.automatic, feedback)
+	canvas := paintHome(r.style, r.labels, r.book, progress, r.notice, !r.automatic, feedback)
+	r.paintQuickHandle(canvas)
+	return canvas
 }
 
 func (r *reader) showShelf(ctx context.Context, feedback shelfFeedback, flash bool) error {
@@ -390,7 +458,9 @@ func (r *reader) showShelf(ctx context.Context, feedback shelfFeedback, flash bo
 }
 
 func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
-	return paintShelf(r.style, r.labels, r.shelf, r.notice, !r.automatic, feedback)
+	canvas := paintShelf(r.style, r.labels, r.shelf, r.notice, !r.automatic, feedback)
+	r.paintQuickHandle(canvas)
+	return canvas
 }
 
 func (r *reader) present(ctx context.Context, canvas *image.Gray, flash bool) error {
@@ -508,7 +578,7 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 func (r *reader) home(ctx context.Context) error {
 	var deadline time.Time
 	if r.reading {
-		canvas := paintPage(r.style, r.labels, r.book, r.pages, r.current, true)
+		canvas := r.readingCanvas(true)
 		var err error
 		deadline, err = r.showButtonPress(ctx, canvas)
 		if err != nil {
@@ -575,6 +645,8 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 	switch {
 	case r.settings != settingsClosed:
 		return false, r.touchSettings(ctx, point)
+	case point.In(quickHandle):
+		return false, r.openQuick(ctx)
 	case r.reading && point.In(footerArea):
 		return false, r.home(ctx)
 	case !r.reading && !r.automatic && point.In(footerArea):
@@ -614,15 +686,23 @@ func (r *reader) simulate(ctx context.Context) error {
 		case "home":
 			err = r.home(ctx)
 		case "settings":
-			if r.reading || r.shelf == nil || r.settings != settingsClosed {
-				return fmt.Errorf("abra as configurações a partir da Biblioteca")
+			if r.settings == settingsQuick {
+				err = r.touchSettings(ctx, quickSettings.Min)
+			} else {
+				r.openSettings(ctx)
+				err = r.show(ctx, false)
 			}
-			_, err = r.touch(ctx, shelfSettings.Min)
+		case "quick":
+			err = r.openQuick(ctx)
 		case "sync":
-			if r.settings != settingsReady || r.testSync == nil {
-				return fmt.Errorf("Sincronizar requer o servidor de teste e o painel Configurações")
+			if !r.syncAvailable() || r.settings != settingsReady && r.settings != settingsQuick {
+				return fmt.Errorf("Sincronizar requer um servidor e os Ajustes rápidos ou Configurações")
 			}
-			err = r.touchSettings(ctx, settingsSync.Min)
+			if r.settings == settingsQuick {
+				err = r.touchQuick(ctx, quickSync.Min)
+			} else {
+				err = r.syncFromSettings(ctx)
+			}
 		case "sleep":
 			r.captureReading()
 			err = r.panel.show(ctx, r.sleepCanvas(), true)

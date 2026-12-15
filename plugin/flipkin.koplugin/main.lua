@@ -7,6 +7,7 @@ local Fs = require("adaptadores/a_fs")
 local UI = require("adaptadores/a_ui")
 local Composicao = require("composicao")
 local Reader = require("adaptadores/a_reader")
+local Rede = require("adaptadores/a_rede")
 
 local FlipKin = WidgetContainer:extend{ name = "flipkin" }
 local widgets = { manager = UIManager, ButtonDialog = ButtonDialog, InfoMessage = InfoMessage }
@@ -17,6 +18,7 @@ local textos = {
     aleatoriedade_insuficiente = "Não foi possível gerar o código.",
     falha_de_contrato = "Não foi possível confirmar o pareamento.",
     falha_na_troca = "Não foi possível falar com o FlipKin. Tente novamente.",
+    servidor_indisponivel = "Servidor do FlipKin indisponível nesta instalação.",
     sem_wifi = "Sem conexão. Ative o Wi-Fi no KOReader e tente novamente.",
 }
 
@@ -32,12 +34,30 @@ local function dependencias()
     local aviso = function(evento)
         require("logger").warn("FlipKin", evento)
     end
+    local lfs = require("libs/libkoreader-lfs")
     local fs, erro = Fs.abrir(DataStorage:getDataDir() .. "/flipkin",
-        require("libs/libkoreader-lfs"), require("ffi/util"), aviso)
+        lfs, require("ffi/util"), aviso)
     if not fs then return nil, erro end
     local network = require("ui/network/manager")
+    local codec = require("rapidjson")
+    local base = G_reader_settings:readSetting("flipkin_api_aparelho")
+    local post, chave_livro, sha256
+    if base then
+        local ok, transport = pcall(function()
+            return Rede.https(base, codec, require("ssl"), require("ssl.https"), require("ltn12"))
+        end)
+        local tem_sha, sha = pcall(require, "ffi/sha2")
+        if ok and tem_sha and type(sha.hmac) == "function" then
+            post, sha256 = transport, sha.sha256
+            chave_livro = function(chave, segredo) return Rede.chave_livro(sha, chave, segredo) end
+        end
+    end
     return {
-        fs = fs, codec = require("rapidjson"), aviso = aviso, nome = "Kindle",
+        fs = fs, codec = codec, aviso = aviso, nome = "Kindle",
+        post = post, chave_livro = chave_livro, sha256 = sha256,
+        presenca = function(conhecidos)
+            return Reader.presenca(conhecidos, require("readhistory").hist, require("docsettings"), lfs.attributes)
+        end,
         aleatorio = aleatorio, agora = os.time,
         mono = function() return require("ui/time").to_s(UIManager:getElapsedTimeSinceBoot()) end,
         conectado = function() return network:isConnected() end,
@@ -78,8 +98,8 @@ function FlipKin:mostrar_pareamento()
     end
     if app:conectado() then return UI.mostrar_status(widgets, true) end
     app.ultimo_aviso = nil
-    local ok = app:abrir_codigo()
-    if not ok then return self:mensagem("Não foi possível salvar o pareamento.") end
+    local ok, erro = app:abrir_codigo()
+    if not ok then return self:mensagem(textos[erro] or "Não foi possível salvar o pareamento.") end
     if app.estado == "BLOQUEADO" then return self:mensagem("Pareamento bloqueado. Tente mais tarde.") end
     if not app.ctx.codigo then return self:mensagem(textos[app.ultimo_aviso] or "Sem conexão") end
     UI.mostrar_codigo(widgets, app.ctx.codigo, function()
@@ -100,9 +120,9 @@ function FlipKin:onCloseDocument()
     if not self.ui.document then return end
     local app = self:obter_controle()
     if not app then return end
-    local registro = Reader.progresso(self.ui, app.deps.agora())
+    local registro, ficha = Reader.progresso(self.ui, app.deps.agora())
     if not registro then return end
-    local id, erro = app:guardar_progresso(registro)
+    local id, erro = app:guardar_progresso(registro, ficha)
     if not id and app.deps.aviso then app.deps.aviso(erro) end
 end
 
@@ -125,15 +145,24 @@ function FlipKin:addToMainMenu(itens)
                     return app.deps.sincronizar(app)
                 end
                 if not app then return self:mensagem("Sem conexão") end
-                local ok, erro = app:enviar_pendentes()
+                local ok, erro = app:sincronizar()
                 if ok then
+                    if app.cota_proxima then return self:mensagem("Cota diária perto do limite.") end
                     local total = #app.fila.visao.pendentes
                     return self:mensagem(total == 0 and "Fila em dia."
                         or ("Registros ainda pendentes: %d."):format(total))
                 end
+                if erro == "cota_diaria" then
+                    local espera = app:espera_cota()
+                    if espera then
+                        return self:mensagem(("Cota diária atingida. Tente de novo em %d min."):format(math.ceil(espera / 60)))
+                    end
+                end
                 self:mensagem(textos[erro] or ({
                     servidor_indisponivel = "Servidor do FlipKin indisponível nesta instalação.",
                     conexao_perdida = "Conexão perdida. Pareie o aparelho novamente.",
+                    vinculos_pendentes = "Não foi possível sincronizar a lista de livros. Tente novamente.",
+                    ficha_pendente = "Ainda há livros sem ficha. Abra o EPUB novamente ou tente sincronizar mais tarde.",
                     cota_diaria = "Cota diária atingida. Os registros pendentes serão preservados.",
                     sem_conexao = "Sem conexão",
                 })[erro] or "Envio interrompido. Tente sincronizar novamente.")

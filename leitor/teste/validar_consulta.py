@@ -206,6 +206,27 @@ def validar_captura(leitor, diretorio, epub):
     conferir_posicao(recuo[0])
 
 
+def validar_captura_sem_pareamento(leitor, diretorio, epub):
+    dados = diretorio / "posicoes-sem-pareamento"
+    argumentos = [
+        leitor, "-epub", epub, "-library", diretorio / "biblioteca-sem-pareamento",
+        "-data", dados, "-preview", diretorio / "sem-pareamento.png",
+    ]
+    subprocess.run(argumentos, input="open\nnext\nhome\nexit\n", text=True, check=True)
+    pasta = dados / "integracao"
+    estado = json.loads((pasta / "estado.json").read_text(encoding="utf-8"))
+    aparelho = estado["aparelho_id"]
+    fila = json.loads((pasta / f"fila-{aparelho}.json").read_text(encoding="utf-8"))
+    parcial = json.loads(subprocess.check_output(
+        [leitor, "-epub-info", "-epub", epub, "-data", dados], text=True,
+    ))["chave_koreader_md5p"]
+    conferir("token" not in estado and fila["conta_ref"] == "", "captura dependeu do pareamento")
+    registros = fila["registros"]
+    conferir(len(registros) == 1 and registros[0]["chave_livro"] == parcial, "a fila não guardou a impressão parcial")
+    conferir(registros[0]["id"] == f"{aparelho}-000001", "a fila local não reservou o ID do primeiro registro")
+    print("OK: Biblioteca captura na fila do aparelho sem conta nem servidor configurados")
+
+
 def validar_botao_sincronizar(leitor, diretorio, epub):
     script = Path(__file__).with_name("servidor_progresso.py")
     fila = diretorio / "sincronizar" / "fila.json"
@@ -361,6 +382,7 @@ def validar(leitor, diretorio, lua, http):
     validar_resposta_lote(leitor, diretorio, json.loads(lote))
     validar_fila_offline(leitor, diretorio, json.loads(lote))
     validar_captura(leitor, diretorio, livros[0])
+    validar_captura_sem_pareamento(leitor, diretorio, livros[0])
     if http:
         validar_botao_sincronizar(leitor, diretorio, livros[0])
         print("OK: botão Sincronizar, resposta interrompida, reenvio do mesmo ID e posições intactas")

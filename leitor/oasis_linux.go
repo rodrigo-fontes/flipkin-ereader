@@ -204,6 +204,14 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	app.panel = panel
 	app.lighting = oasisLighting()
 	app.network = oasisNetwork()
+	app.discoverBluetooth = oasisBluetooth
+	app.batteryLevel = func(ctx context.Context) int {
+		value, err := readOasisSetting(ctx, "com.lab126.powerd", "battLevel")
+		if err != nil || value < 0 || value > 100 {
+			return -1
+		}
+		return value
+	}
 	app.restartDevice = func(ctx context.Context) error {
 		if available, _ := readingVolumeStatus(bootMarker, volumeMarker); !available {
 			return fmt.Errorf("volume de livros indisponível")
@@ -327,6 +335,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	var firstFrameElapsed time.Duration
 	var transitionSource string
 	var libraryPress time.Time
+	var touchStart *image.Point
+	var sleepSync restSync
+	defer sleepSync.stop()
 	for {
 		select {
 		case <-ctx.Done():
@@ -344,11 +355,13 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			switch {
 			case !available && !usb:
+				sleepSync.stop()
 				showWingScreen := usbCanvas != nil && !asleep && stock.stillOwnsScreen()
 				usbResumeStarted = time.Time{}
 				usb, returningFromUSB, wake, transitionRefresh = true, true, nil, nil
 				wingSleepScreenShown, usbDisplayHeld = false, false
 				libraryPress = time.Time{}
+				touchStart = nil
 				ticker.Reset(100 * time.Millisecond)
 				if earlyBoot {
 					result := "Wing sem controle da tela para desenhar o quadro USB"
@@ -404,6 +417,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 				asleep, wake, transitionRefresh = true, nil, nil
 				libraryPress = time.Time{}
+				touchStart = nil
 				if !usb && (app.readingPending || app.progressCapture != nil && app.reading) {
 					if available, _ := readingVolumeStatus(bootMarker, volumeMarker); available {
 						if app.progressCapture != nil && app.reading {
@@ -412,6 +426,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 							app.flushReading()
 						}
 					}
+				}
+				if !usb {
+					sleepSync.start(ctx, app, time.Now())
 				}
 				if useWingSleepScreen && !usb && stock.stillOwnsScreen() {
 					if err := panel.show(ctx, app.sleepCanvas(), true); err == nil {
@@ -426,7 +443,16 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					return err
 				}
 				usbDisplayHeld = false
+			case "readyToSuspend":
+				if asleep && !usb {
+					sleepSync.arm(ctx, time.Now())
+				}
+			case "wakeupFromSuspend":
+				if asleep && !usb {
+					sleepSync.wake(ctx, app, time.Now())
+				}
 			case "outOfScreenSaver", "exitingScreenSaver":
+				sleepSync.stop()
 				if asleep {
 					asleep = false
 					if !usb {
@@ -496,6 +522,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			if event.err != nil {
 				return event.err
 			}
+			if event.key == keyPower && asleep {
+				sleepSync.stop()
+			}
 			if event.key == keyPower && usb && usbDisplayHeld {
 				if err := stock.release(); err != nil {
 					return err
@@ -506,6 +535,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			if event.orientation != "" && event.orientation != panel.orientation {
 				traceUSBResume("evento de orientação %s → %s", panel.orientation, event.orientation)
 				libraryPress = time.Time{}
+				touchStart = nil
 				panel.orientation = event.orientation
 				if err := savePortrait(orientationState, panel.orientation); err != nil {
 					log.Printf("salvar orientação do leitor: %v", err)
@@ -521,6 +551,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			if asleep || usb || wake != nil {
 				continue
+			}
+			if event.touchLost {
+				touchStart = nil
 			}
 			if event.touchLost && !libraryPress.IsZero() {
 				libraryPress = time.Time{}
@@ -554,6 +587,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				point := logicalTouch(*event.tap, *event.rawTouch, panel.orientation)
 				isLibrary := app.reading && app.settings == settingsClosed && point.In(footerArea)
 				if event.touchDown {
+					touchStart = &point
 					if isLibrary {
 						if err := panel.show(ctx, footerButtonFrame(app.style, app.labels.home, true), false); err != nil {
 							log.Printf("confirmação parcial da Biblioteca: %v", err)
@@ -564,6 +598,17 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						}
 					}
 					continue
+				}
+				start := touchStart
+				touchStart = nil
+				if start != nil && libraryPress.IsZero() {
+					consumed, err := app.settingsGesture(ctx, *start, point)
+					if err != nil {
+						return err
+					}
+					if consumed {
+						continue
+					}
 				}
 				if !libraryPress.IsZero() {
 					deadline := libraryPress
@@ -596,7 +641,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 
 func watchPower(ctx context.Context) (<-chan string, error) {
 	cmd := exec.CommandContext(ctx, "lipc-wait-event", "-m", "com.lab126.powerd",
-		"goingToScreenSaver,outOfScreenSaver,exitingScreenSaver")
+		"goingToScreenSaver,outOfScreenSaver,exitingScreenSaver,readyToSuspend,wakeupFromSuspend")
 	pipe, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
@@ -612,7 +657,7 @@ func watchPower(ctx context.Context) (<-chan string, error) {
 		for scanner.Scan() {
 			for _, field := range strings.Fields(scanner.Text()) {
 				switch field {
-				case "goingToScreenSaver", "outOfScreenSaver", "exitingScreenSaver":
+				case "goingToScreenSaver", "outOfScreenSaver", "exitingScreenSaver", "readyToSuspend", "wakeupFromSuspend":
 					select {
 					case events <- field:
 					case <-ctx.Done():

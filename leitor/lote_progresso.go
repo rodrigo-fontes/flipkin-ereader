@@ -107,11 +107,7 @@ func parseBatchReview(request batchPayload, responseData []byte) (batchReview, e
 	var response struct {
 		OK   *bool `json:"ok"`
 		Data struct {
-			Results []struct {
-				ID     string `json:"id"`
-				Status string `json:"situacao"`
-				Reason string `json:"motivo"`
-			} `json:"resultados"`
+			Results []recordReview `json:"resultados"`
 		} `json:"dados"`
 	}
 	if err := json.Unmarshal(responseData, &response); err != nil {
@@ -121,7 +117,11 @@ func parseBatchReview(request batchPayload, responseData []byte) (batchReview, e
 		return review, fmt.Errorf("a resposta do lote precisa informar ok")
 	}
 
-	review = batchReview{ID: request.ID, OK: *response.OK, Records: make([]recordReview, len(request.Records))}
+	return reviewBatchResults(request, *response.OK, response.Data.Results)
+}
+
+func reviewBatchResults(request batchPayload, ok bool, results []recordReview) (batchReview, error) {
+	review := batchReview{ID: request.ID, OK: ok, Records: make([]recordReview, len(request.Records))}
 	index := make(map[string]int, len(request.Records))
 	for i, raw := range request.Records {
 		var record struct {
@@ -137,7 +137,7 @@ func parseBatchReview(request batchPayload, responseData []byte) (batchReview, e
 		review.Records[i] = recordReview{ID: record.ID, Action: "manter_na_fila"}
 	}
 	if review.OK {
-		for _, result := range response.Data.Results {
+		for _, result := range results {
 			i, exists := index[result.ID]
 			if !exists {
 				return review, fmt.Errorf("a resposta contém um id alheio ao lote ou repetido")

@@ -38,7 +38,7 @@ var (
 	shelfBack       = image.Rect(margin, 1394, margin+295, 1497)
 	shelfNext       = image.Rect(right-295, 1394, right, 1497)
 	shelfPanelCover = image.Rect(margin+4, 230, 365, 714)
-	shelfSettings   = image.Rect(right-96, 71, right, 169)
+	shelfSettings   = image.Rect(right-96, 99, right, 176)
 )
 
 func shelfSlot(index int) image.Rectangle {
@@ -238,7 +238,7 @@ func (r *reader) touchShelf(ctx context.Context, point image.Point) error {
 		if err := r.confirmButton(ctx, r.shelfCanvas(shelfSettingsPressed)); err != nil {
 			return err
 		}
-		r.settings = settingsReady
+		r.openSettings(ctx)
 		return r.show(ctx, false)
 	}
 	s := r.shelf

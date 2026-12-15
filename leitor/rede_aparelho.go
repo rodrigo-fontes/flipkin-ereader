@@ -14,18 +14,30 @@ const (
 )
 
 type deviceNetwork struct {
-	read  func(context.Context, networkRadio) (int, error)
-	write func(context.Context, networkRadio, int) error
-	state [2]int
+	read       func(context.Context, networkRadio) (int, error)
+	write      func(context.Context, networkRadio, int) error
+	state      [2]int
+	connection func(context.Context) (bool, error)
+	disconnect func(context.Context) error
+	connected  int
 }
 
 func (d *deviceNetwork) refresh(ctx context.Context) {
+	d.connected = -1
 	for _, radio := range []networkRadio{wirelessRadio, wifiRadio} {
 		value, err := d.read(ctx, radio)
 		if err != nil || value < 0 || value > 1 {
 			value = -1
 		}
 		d.state[radio] = value
+	}
+	if d.state[wifiRadio] == 1 && d.state[wirelessRadio] == 1 && d.connection != nil {
+		if connected, err := d.connection(ctx); err == nil {
+			d.connected = 0
+			if connected {
+				d.connected = 1
+			}
+		}
 	}
 }
 
@@ -34,57 +46,75 @@ type networkWords struct {
 }
 
 var (
-	networkAirplane = image.Rect(margin, 300, right, 422)
-	networkWiFi     = image.Rect(margin, 462, right, 584)
+	networkAirplane   = image.Rect(margin, 300, right, 422)
+	networkWiFi       = image.Rect(margin, 462, right, 584)
+	networkDisconnect = image.Rect(margin, 717, right, 821)
 )
+
+func (r *reader) airplane() bool {
+	return r.network != nil && r.network.state[wirelessRadio] == 0
+}
+
+func (r *reader) wifiLabel() string {
+	labels := r.labels
+	switch {
+	case r.network == nil:
+		return labels.lighting.unavailable
+	case r.airplane():
+		return labels.network.wifiInAirplane
+	case r.network.state[wifiRadio] == 0:
+		return labels.lighting.disabled
+	case r.network.connected == 1:
+		return labels.controls.wifiConnected
+	case r.network.connected == 0:
+		return labels.controls.wifiDisconnected
+	default:
+		return r.settingState(r.network.state[wifiRadio] >= 0, r.network.state[wifiRadio] == 1)
+	}
+}
 
 func (r *reader) paintNetwork(canvas *image.Gray, pressed image.Rectangle) {
 	labels, style := r.labels.network, r.style
-	common, state := r.labels.lighting, r.network.state
-	airplane := common.unavailable
-	switch state[wirelessRadio] {
-	case 0:
-		airplane = common.enabled
-	case 1:
-		airplane = common.disabled
+	airKnown := r.network != nil && r.network.state[wirelessRadio] >= 0
+	wifiKnown := airKnown && !r.airplane() && r.network.state[wifiRadio] >= 0
+	paintSettingsSwitch(canvas, style, networkAirplane, labels.airplane, r.airplane(), airKnown, pressed)
+	paintSettingsSwitch(canvas, style, networkWiFi, labels.wifi, wifiKnown && r.network.state[wifiRadio] == 1, wifiKnown, pressed)
+	paintSettingsText(canvas, style, r.wifiLabel(), margin+12, 639, right-margin-24)
+	if wifiKnown && r.network.connected == 1 && r.network.disconnect != nil {
+		centeredButton(canvas, style.ui, networkDisconnect, r.labels.controls.wifiDisconnect, 783, pressed == networkDisconnect)
 	}
-	wifi := common.unavailable
-	switch {
-	case state[wirelessRadio] == 0:
-		wifi = labels.wifiInAirplane
-	case state[wifiRadio] == 0:
-		wifi = common.disabled
-	case state[wifiRadio] == 1:
-		wifi = common.enabled
+	if wifiKnown && r.network.state[wifiRadio] == 1 {
+		paintSettingsText(canvas, style, r.labels.controls.networkSetupHint, margin+12, 926, right-margin-24)
 	}
-	paintNetworkRow(canvas, style, networkAirplane, labels.airplane, airplane, state[wirelessRadio] >= 0, pressed)
-	paintNetworkRow(canvas, style, networkWiFi, labels.wifi, wifi, state[wirelessRadio] == 1 && state[wifiRadio] >= 0, pressed)
-	footer(canvas, style, common.back, pressed == footerArea)
-}
-
-func paintNetworkRow(canvas *image.Gray, style *typography, area image.Rectangle, label, value string, active bool, pressed image.Rectangle) {
-	shade := ink
-	if active {
-		shade = plainAction(canvas, area, area == pressed)
-	}
-	write(canvas, style.detail, area.Min.X+28, area.Min.Y+77, label, shade)
-	write(canvas, style.detail, area.Max.X-28-measure(style.detail, value), area.Min.Y+77, value, shade)
+	footer(canvas, style, r.labels.lighting.back, pressed == footerArea)
 }
 
 func (r *reader) touchNetwork(ctx context.Context, point image.Point) error {
-	d := r.network
-	var area image.Rectangle
-	var radio networkRadio
 	switch {
 	case point.In(footerArea):
-		r.settings = settingsReady
+		return r.selectSettings(ctx, settingsReady, footerArea)
+	case point.In(networkAirplane):
+		return r.changeRadio(ctx, networkAirplane, wirelessRadio)
+	case point.In(networkWiFi):
+		return r.changeRadio(ctx, networkWiFi, wifiRadio)
+	case point.In(networkDisconnect) && r.network != nil && !r.airplane() && r.network.connected == 1 && r.network.disconnect != nil:
+		if err := r.confirmButton(ctx, r.settingsCanvas(networkDisconnect)); err != nil {
+			return err
+		}
+		err := r.network.disconnect(ctx)
+		r.network.refresh(ctx)
 		r.settingsNotice = ""
+		if err != nil || r.network.connected == 1 {
+			r.settingsNotice = r.labels.network.failed
+		}
 		return r.show(ctx, false)
-	case point.In(networkAirplane) && d.state[wirelessRadio] >= 0:
-		area, radio = networkAirplane, wirelessRadio
-	case point.In(networkWiFi) && d.state[wirelessRadio] == 1 && d.state[wifiRadio] >= 0:
-		area, radio = networkWiFi, wifiRadio
-	default:
+	}
+	return nil
+}
+
+func (r *reader) changeRadio(ctx context.Context, area image.Rectangle, radio networkRadio) error {
+	d := r.network
+	if d == nil || d.state[radio] < 0 || radio == wifiRadio && d.state[wirelessRadio] != 1 {
 		return nil
 	}
 	if err := r.confirmButton(ctx, r.settingsCanvas(area)); err != nil {
@@ -94,6 +124,9 @@ func (r *reader) touchNetwork(ctx context.Context, point image.Point) error {
 	value := 1 - d.state[radio]
 	err := d.write(ctx, radio, value)
 	d.refresh(ctx)
+	if r.bluetooth != nil {
+		r.bluetooth.refresh(ctx)
+	}
 	if err != nil || d.state[radio] != value {
 		log.Printf("ajustar rádio %d para %d: estado %d, erro %v", radio, value, d.state[radio], err)
 		r.settingsNotice = r.labels.network.failed

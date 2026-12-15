@@ -38,13 +38,14 @@ func TestReinicioPelasConfiguracoesConfirmaESalvaPosicao(t *testing.T) {
 		}
 	}
 	tap(shelfSettings.Min)
+	tap(r.aboutArea().Min)
 	tap(settingsRestart.Min)
 	tap(settingsRestart.Min)
 	if r.settings != settingsConfirm || calls != 0 {
 		t.Fatalf("estado %v e %d reinícios antes da confirmação", r.settings, calls)
 	}
 	tap(settingsCancelButton.Min)
-	if r.settings != settingsReady || calls != 0 {
+	if r.settings != settingsAbout || calls != 0 {
 		t.Fatalf("cancelar deixou estado %v e %d reinícios", r.settings, calls)
 	}
 	tap(settingsRestart.Min)
@@ -82,10 +83,10 @@ func TestToqueRepetidoNoReinicioComSyncNaoConfirma(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := reader{settings: settingsReady, testSync: &testSync{}, style: style, labels: translations["pt"], panel: &testDisplay{}}
-	for _, x := range []int{settingsRestartWithSync.Min.X + 10, settingsRestartWithSync.Max.X - 10} {
-		r.settings = settingsReady
-		point := image.Pt(x, (settingsRestartWithSync.Min.Y+settingsRestartWithSync.Max.Y)/2)
+	r := reader{settings: settingsAbout, testSync: &testSync{}, style: style, labels: translations["pt"], panel: &testDisplay{}}
+	for _, x := range []int{settingsRestart.Min.X + 10, settingsRestart.Max.X - 10} {
+		r.settings = settingsAbout
+		point := image.Pt(x, (settingsRestart.Min.Y+settingsRestart.Max.Y)/2)
 		for range 2 {
 			if err := r.touchSettings(context.Background(), point); err != nil {
 				t.Fatal(err)

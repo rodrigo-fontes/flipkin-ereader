@@ -36,7 +36,7 @@ Para inspecionar os dados que o Wing consegue ler de um EPUB, execute este coman
 (cd leitor && go run . -epub-info -epub /caminho/livro.epub -data /caminho/posicoes)
 ```
 
-A saída JSON inclui título, formato, total de páginas no Wing e `sha256_arquivo`, o SHA-256 dos bytes do EPUB em hexadecimal. Autor e ISBN aparecem quando disponíveis. Com uma posição salva válida, `progresso_local_bp` mostra a porcentagem do texto em centésimos de ponto percentual, calculada no ponto exato da âncora. Esse progresso independe da paginação. O comando lê as posições locais sem gravá-las nem enviar dados. O SHA-256 do arquivo serve para a prova de identificação da [ficha privada](https://github.com/rodrigo-fontes/flipkin/issues/1673). A chave usada para retomar a leitura continua derivada do conteúdo legível. O algoritmo de `chave_livro` da API segue em aberto.
+A saída JSON inclui título, formato, total de páginas no Wing e `sha256_arquivo`, o SHA-256 dos bytes do EPUB em hexadecimal. Autor e ISBN aparecem quando disponíveis. Com uma posição salva válida, `progresso_local_bp` mostra a porcentagem do texto em centésimos de ponto percentual, calculada no ponto exato da âncora. Esse progresso independe da paginação. O comando lê as posições locais sem gravá-las nem enviar dados. O SHA-256 do arquivo serve para a prova de identificação da [ficha privada](https://github.com/rodrigo-fontes/flipkin/issues/1673). A chave usada para retomar a leitura continua derivada do conteúdo legível. A integração HTTPS deriva a `chave_livro` com HMAC-SHA256 sobre os 32 caracteres hexadecimais minúsculos da impressão parcial. A chave do HMAC são os 32 bytes do segredo da conta, decodificados do hexadecimal.
 
 Acrescente `-pos-bp 4231` para conferir uma posição do app de 42,31% do texto. O argumento aceita inteiros de 0 a 10000. O Wing localiza um ponto válido no texto e informa `progresso_alvo_bp`, `pagina_alvo_wing` (contando a partir de 1) e `acao_progresso`. Quando a posição cai entre caracteres, a prévia pode indicar um progresso ligeiramente anterior ao solicitado. O valor 10000 aponta para o último caractere legível. Os campos de alvo descrevem a posição proposta, mesmo quando a ação mantém a leitura local.
 
@@ -47,7 +47,7 @@ Acrescente `-pos-bp 4231` para conferir uma posição do app de 42,31% do texto.
 
 A prévia consulta os arquivos locais e preserva a posição salva.
 
-Use `-epub-info -requisicao-progresso -epub /caminho/livro.epub` para obter o corpo de teste da requisição, com a chave do EPUB em `chaves`. Esse modo imprime apenas o JSON da requisição. Acrescente `-consulta-md5p` para simular a chave provisória do plugin.
+Use `-epub-info -requisicao-progresso -epub /caminho/livro.epub` para obter o corpo de teste da requisição, com a chave do EPUB em `chaves`. Esse modo imprime apenas o JSON da requisição. Acrescente `-consulta-md5p` para simular a impressão parcial do KOReader.
 
 Para testar uma resposta completa da consulta do app, use `-epub-info -consulta-progresso resposta.json` com o EPUB correspondente. No JSON de teste, use `sha256:` seguido do valor de `sha256_arquivo` do EPUB no campo `chave_livro`. Essa chave vincula a resposta de teste ao arquivo analisado.
 
@@ -69,7 +69,7 @@ Para testar uma resposta completa da consulta do app, use `-epub-info -consulta-
 
 A prévia seleciona a entrada correspondente. Se ela vier com `conhecido: false`, a ação é `livro_desconhecido` e o JSON fica sem página alvo. Uma chave ausente, uma chave duplicada ou uma resposta inválida retorna erro. A prévia aceita `pos_bp`, usado no protocolo, e `posicao_bp`, usado na issue da consulta. Se os dois campos vierem juntos, os valores devem coincidir. [Protocolo da consulta](docs/protocolo-comunicacao.md#27-puxar-do-app-post-progressoconsulta) · [Issue #1676](https://github.com/rodrigo-fontes/flipkin/issues/1676)
 
-O diagnóstico também informa `chave_koreader_md5p`, que corresponde ao MD5 parcial usado nos registros provisórios do plugin. Para inspecionar um JSON construído com essa chave, use `-consulta-md5p` junto de `-consulta-progresso`. Como o MD5 parcial lê apenas amostras do arquivo, duas versões podem compartilhar a chave. A opção serve à prova local de compatibilidade. A consulta simulada usa SHA-256 por padrão. [Cálculo no KOReader](https://github.com/koreader/koreader/blob/master/frontend/util.lua#L1017-L1043) · [Semântica dos deslocamentos no Lua BitOp](https://bitop.luajit.org/api.html#bit_lshift)
+O diagnóstico também informa `chave_koreader_md5p`, que corresponde ao MD5 parcial guardado na fila local do plugin. Para inspecionar um JSON construído com essa chave, use `-consulta-md5p` junto de `-consulta-progresso`. Como o MD5 parcial lê apenas amostras do arquivo, duas versões podem compartilhar a chave. A opção serve à prova local de compatibilidade. A consulta simulada usa SHA-256 por padrão. [Cálculo no KOReader](https://github.com/koreader/koreader/blob/master/frontend/util.lua#L1017-L1043) · [Semântica dos deslocamentos no Lua BitOp](https://bitop.luajit.org/api.html#bit_lshift)
 
 Use `-epub-info -lote-progresso contexto.json -epub /caminho/livro.epub -data /caminho/posicoes` para montar um lote de teste com um registro de progresso. Use valores fictícios de aparelho, sequência e data no contexto.
 
@@ -110,6 +110,26 @@ Para repetir as provas de consulta e lote pela linha de comando, execute `python
 Inicie `python3 leitor/teste/servidor_progresso.py` no Mac e acrescente `-servidor-teste http://127.0.0.1:8765`, `-library /caminho/livros` e as opções de captura ao iniciar o Wing. Em **Biblioteca → Configurações → Sincronizar**, o Wing envia um lote de progresso, confere a resposta e atualiza a fila de teste. Se a resposta falhar, o registro fica disponível para outra tentativa com o mesmo ID.
 
 No simulador, `settings` abre Configurações e `sync` aciona o botão. Para repetir a prova completa, passe `--http` ao script `leitor/teste/validar_consulta.py`. Esse teste derruba a primeira resposta depois de aceitar o lote e verifica se o Wing usa o mesmo ID na tentativa seguinte.
+
+### Integração HTTPS em ambiente de teste
+
+Use a URL completa da função de teste, até `/functions/v1/aparelho/v1`. Guarde o estado de pareamento em uma pasta privada e persistente do aparelho. O arquivo contém as credenciais.
+
+```sh
+leitor -api-aparelho "$FLIPKIN_WING_API_TESTE" -estado-pareamento /caminho/privado/estado.json
+```
+
+Digite o código no app de teste e pressione Enter no terminal para solicitar a troca. Abra a Biblioteca com a mesma URL e o mesmo arquivo de estado.
+
+```sh
+leitor -api-aparelho "$FLIPKIN_WING_API_TESTE" -estado-pareamento /caminho/privado/estado.json -library /caminho/dos/epubs
+```
+
+O Wing guarda a posição e a impressão parcial na fila do aparelho, inclusive antes de parear. Na Biblioteca, a fila padrão fica em `<data>/integracao/`. Use a mesma opção `-data` ao parear para aproveitar essa fila, ou configure `-estado-pareamento` nas duas chamadas para usar outra pasta. Em **Biblioteca → Configurações → Sincronizar**, o Wing verifica a credencial, associa a fila à conta, deriva cada `chave_livro`, solicita as fichas dos EPUBs encontrados na Biblioteca e envia o lote. Falhas preservam os itens sem confirmação e a próxima tentativa usa os mesmos IDs. Se o aparelho for pareado a outra conta, os registros pendentes continuam associados à conta anterior.
+
+Cada sincronização envia também o resumo dos EPUBs presentes na Biblioteca. O Wing ordena os vínculos pela chave do livro e calcula o SHA-256 sobre os metadados e o estado, sem a data da sincronização. A lista completa vai apenas quando o servidor pede e pode ser vazia. O Wing usa o título do EPUB e mantém nomes e caminhos dos arquivos no aparelho. O envio de vínculos funciona mesmo com a fila de progresso vazia e fica fora da cota diária.
+
+Quando o servidor devolve `429 cota_diaria` ou retém parte do lote por cota, o Wing preserva os itens pendentes e continua enviando os vínculos. O aviso usa o tempo de espera ou a próxima virada informados pela API. Enquanto o Wing está aberto, novas tentativas respeitam essa espera. O servidor também pode avisar quando a cota está perto do limite.
 
 ## Índice
 

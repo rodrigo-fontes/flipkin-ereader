@@ -25,6 +25,13 @@ func oasisNetwork() *deviceNetwork {
 		wifiRadio:     {"com.lab126.wifid", "enable"},
 	}
 	return &deviceNetwork{
+		disconnect: func(ctx context.Context) error {
+			return writeOasisProperty(ctx, "com.lab126.wifid", "cmd", "DISCONNECT")
+		},
+		connection: func(ctx context.Context) (bool, error) {
+			state, err := readOasisProperty(ctx, "com.lab126.wifid", "cmState")
+			return state == "CONNECTED", err
+		},
 		read: func(ctx context.Context, radio networkRadio) (int, error) {
 			property := properties[radio]
 			return readOasisSetting(ctx, property.service, property.name)
@@ -37,13 +44,61 @@ func oasisNetwork() *deviceNetwork {
 }
 
 func readOasisSetting(ctx context.Context, service, property string) (int, error) {
-	ctx, cancel := context.WithTimeout(ctx, time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "lipc-get-prop", service, property).Output()
+	value, err := readOasisProperty(ctx, service, property)
 	if err != nil {
 		return 0, err
 	}
-	return strconv.Atoi(strings.TrimSpace(string(out)))
+	return strconv.Atoi(value)
+}
+
+func readOasisProperty(ctx context.Context, service, property string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "lipc-get-prop", service, property).Output()
+	return strings.TrimSpace(string(out)), err
+}
+
+func oasisBluetooth(ctx context.Context) *deviceBluetooth {
+	ctx, cancel := context.WithTimeout(ctx, 900*time.Millisecond)
+	defer cancel()
+	for _, service := range []string{"com.lab126.btfd", "com.lab126.cmd", "com.lab126.btService"} {
+		b := &deviceBluetooth{
+			read: func(ctx context.Context) (int, error) {
+				return readOasisSetting(ctx, service, "btEnabled")
+			},
+			write: func(ctx context.Context, value int) error {
+				return writeOasisSetting(ctx, service, "btEnabled", value)
+			},
+		}
+		b.refresh(ctx)
+		if b.value >= 0 {
+			return b
+		}
+	}
+	const service = "com.lab126.btfd"
+	b := &deviceBluetooth{
+		read: func(ctx context.Context) (int, error) {
+			return readOasisSetting(ctx, service, "BTstate")
+		},
+		write: func(ctx context.Context, value int) error {
+			audible, err := readOasisSetting(ctx, service, "isAudibleAvailable")
+			if err == nil && audible == 0 {
+				return writeOasisProperty(ctx, service, "BTenable", strconv.Itoa(value)+":1")
+			}
+			return writeOasisProperty(ctx, service, "BTenable", strconv.FormatBool(value == 1))
+		},
+	}
+	b.refresh(ctx)
+	if b.value >= 0 {
+		return b
+	}
+	return nil
+}
+
+func writeOasisProperty(ctx context.Context, service, property, value string) error {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	return exec.CommandContext(ctx, "lipc-set-prop", service, property, value).Run()
 }
 
 func writeOasisSetting(ctx context.Context, service, property string, value int) error {
