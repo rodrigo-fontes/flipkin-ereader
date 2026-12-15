@@ -100,7 +100,15 @@ O diagnóstico registra a orientação, o framebuffer, o nível da luz frontal e
 
 Na primeira execução da versão publicada `96c52a7`, o Wing abriu na página 7 de 395 com o aplicativo nativo do Kindle ainda parado. Após Rodrigo abrir a Biblioteca e esperar, uma barra de progresso apareceu sobre a interface, antes de conectar o cabo. Ao conectar, apareceu a tela USB do Wing e a barra sumiu. Após ejetar e retirar o cabo, a Biblioteca voltou sem a sobreposição. O log registrou o retorno à estante e confirmou que o BootActions ainda estava ativo na consulta imediatamente posterior ao limite do LIPC. A origem da sobreposição anterior à conexão segue em investigação.
 
-Os demais ajustes, pet, pareamento, sincronização e testes de queda de energia ficam para etapas posteriores.
+## Validações dos ajustes no Oasis 9
+
+Rodrigo validou a proporção das capas, o botão **Voltar** e o alinhamento da engrenagem da Biblioteca. Em **Sobre o aparelho**, o Wing oculta a saúde da bateria quando o firmware não fornece uma medição válida.
+
+Nos **Ajustes rápidos**, um toque no centro da borda superior revela a alça triangular. Tocar na alça expande ou recolhe o painel. O leitor oferece tamanho, intensidade, alinhamento e fontes da seleção do Wing. Os controles de aparelho consultam os serviços do firmware.
+
+Rodrigo confirmou no Oasis a conexão a uma rede salva, o cadastro de uma rede nova pelo Wing, o feedback das teclas, o olho de senha e a reconexão sem digitar a senha novamente. O Wing consulta os perfis do firmware e guarda a chave derivada de redes cadastradas nele em um diretório privado do armazenamento interno. As telas de conectividade permanecem no Wing durante o cadastro. O pareamento inicial de fones dentro do Wing e a validação física de Bluetooth e volume seguem pendentes.
+
+O trabalho de firmware preserva os mecanismos de recuperação do Kindle. A abertura antecipada já foi validada no Oasis com uma versão anterior. A abertura direta com esta versão e o ciclo de reinício, suspensão e USB ainda precisam ser conferidos no aparelho.
 
 ## Referência do plugin KOReader
 

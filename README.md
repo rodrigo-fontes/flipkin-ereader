@@ -19,7 +19,7 @@ A cada validação aprovada pelo Rodrigo, atualize a `main` deste repositório n
 
 ## Compilar o protótipo
 
-Com Go e Python 3 instalados, execute a partir da raiz do repositório:
+Com Go 1.24 ou superior e Python 3 instalados, execute a partir da raiz do repositório.
 
 ```sh
 (cd leitor && go test ./...)
