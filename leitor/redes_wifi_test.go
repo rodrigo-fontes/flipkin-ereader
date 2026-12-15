@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"image"
@@ -9,6 +10,72 @@ import (
 	"testing"
 	"time"
 )
+
+type wifiRegionDisplay struct {
+	testDisplay
+	regions []image.Rectangle
+	frames  []*image.Gray
+}
+
+func (d *wifiRegionDisplay) showRegion(_ context.Context, frame *image.Gray, area image.Rectangle) error {
+	d.regions = append(d.regions, area)
+	d.frames = append(d.frames, frame)
+	return nil
+}
+
+func TestTecladoWiFiConfirmaToqueSemRefrescoCompleto(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &wifiRegionDisplay{}
+	r := reader{style: style, labels: translations["pt"], panel: panel, settings: settingsWiFiJoin, refreshes: 8,
+		wifiJoin: &wifiJoinForm{network: wifiNetwork{name: "Casa", security: wifiWPA2}},
+	}
+	var key image.Rectangle
+	r.wifiJoin.keys(func(label string, area image.Rectangle) {
+		if label == "a" {
+			key = area
+		}
+	})
+	ctx := context.Background()
+	pressed, err := r.pressWiFiJoinKey(ctx, key.Min)
+	if err != nil || pressed != key || len(r.wifiJoin.password) != 0 {
+		t.Fatal("pressionar deve realçar a tecla antes de inserir a letra")
+	}
+	if err := r.touchWiFiJoin(ctx, key.Min); err != nil {
+		t.Fatal(err)
+	}
+	if string(r.wifiJoin.password) != "a" || !reflect.DeepEqual(panel.regions, []image.Rectangle{key, key, wifiPasswordField}) {
+		t.Fatalf("regiões atualizadas: %v", panel.regions)
+	}
+	if len(panel.renders) != 0 || bytes.Equal(panel.frames[0].Pix, panel.frames[1].Pix) {
+		t.Fatal("a tecla deve mudar de aparência por atualização parcial")
+	}
+}
+
+func TestOlhoDoWiFiMostraEOcultaSenha(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &wifiRegionDisplay{}
+	r := reader{style: style, labels: translations["pt"], panel: panel, settings: settingsWiFiJoin,
+		wifiJoin: &wifiJoinForm{network: wifiNetwork{name: "Casa", security: wifiWPA2}, password: []byte("abc123xy")},
+	}
+	ctx := context.Background()
+	for _, want := range []bool{true, false} {
+		if err := r.touchWiFiJoin(ctx, wifiPasswordEye.Min); err != nil {
+			t.Fatal(err)
+		}
+		if r.wifiJoin.visible != want || string(r.wifiJoin.password) != "abc123xy" {
+			t.Fatal("o olho deve alterar somente a visibilidade")
+		}
+	}
+	if !reflect.DeepEqual(panel.regions, []image.Rectangle{wifiPasswordField, wifiPasswordField}) || bytes.Equal(panel.frames[0].Pix, panel.frames[1].Pix) {
+		t.Fatal("a alternância deve redesenhar só o campo de senha")
+	}
+}
 
 func TestListaWiFiExtraiSomenteRedesValidas(t *testing.T) {
 	raw := `0:{ essid="Casa 2G" unknown="{field}" known="yes" connected="no" }

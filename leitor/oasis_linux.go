@@ -36,6 +36,9 @@ func (p *oasisPanel) showRegion(ctx context.Context, canvas *image.Gray, area im
 	if area.Empty() {
 		return nil
 	}
+	if area == canvas.Bounds() {
+		return p.show(ctx, canvas, false)
+	}
 	region := image.NewGray(area)
 	draw.Draw(region, area, canvas, area.Min, draw.Src)
 	return p.show(ctx, region, false)
@@ -354,6 +357,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	var usbFinalRefresh bool
 	var libraryPress time.Time
 	var touchStart *image.Point
+	var wifiKeyPress image.Rectangle
 	var settingsBackPress settingsState
 	paintSettingsBack := func(pressed bool) error {
 		area := image.Rectangle{}
@@ -416,6 +420,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				libraryPress = time.Time{}
 				settingsBackPress = settingsClosed
 				touchStart = nil
+				wifiKeyPress = image.Rectangle{}
 				app.quickHandleUntil = time.Time{}
 				ticker.Reset(100 * time.Millisecond)
 				if earlyBoot {
@@ -477,6 +482,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				libraryPress = time.Time{}
 				settingsBackPress = settingsClosed
 				touchStart = nil
+				wifiKeyPress = image.Rectangle{}
 				if !usb && (app.readingPending || app.progressCapture != nil && app.reading) {
 					if available, _ := readingVolumeStatus(bootMarker, volumeMarker); available {
 						if app.progressCapture != nil && app.reading {
@@ -616,6 +622,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				libraryPress = time.Time{}
 				settingsBackPress = settingsClosed
 				touchStart = nil
+				wifiKeyPress = image.Rectangle{}
 				panel.orientation = event.orientation
 				if err := savePortrait(orientationState, panel.orientation); err != nil {
 					log.Printf("salvar orientação do leitor: %v", err)
@@ -634,6 +641,12 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			if event.touchLost {
 				touchStart = nil
+				if !wifiKeyPress.Empty() && app.settings == settingsWiFiJoin {
+					if err := app.redrawWiFiJoin(ctx, image.Rectangle{}, wifiKeyPress); err != nil {
+						return err
+					}
+				}
+				wifiKeyPress = image.Rectangle{}
 				if settingsBackPress != settingsClosed && app.settings == settingsBackPress {
 					if err := paintSettingsBack(false); err != nil {
 						return err
@@ -677,6 +690,13 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				isLibrary := app.reading && app.settings == settingsClosed && app.quickHandleUntil.IsZero() && point.In(footerArea)
 				if event.touchDown {
 					touchStart = &point
+					if app.settings == settingsWiFiJoin {
+						pressed, err := app.pressWiFiJoinKey(ctx, point)
+						if err != nil {
+							return err
+						}
+						wifiKeyPress = pressed
+					}
 					if app.hasSettingsBack() && point.In(footerArea) {
 						if err := paintSettingsBack(true); err != nil {
 							log.Printf("feedback parcial do botão Voltar: %v", err)
@@ -698,6 +718,21 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 				start := touchStart
 				touchStart = nil
+				pressedKey := wifiKeyPress
+				wifiKeyPress = image.Rectangle{}
+				if app.settings == settingsWiFiJoin && app.wifiWork == nil {
+					releasedKey, _ := app.wifiJoin.keyAt(point)
+					if start != nil && (pressedKey != releasedKey || event.touchDragged) {
+						if !pressedKey.Empty() {
+							if err := app.redrawWiFiJoin(ctx, image.Rectangle{}, pressedKey); err != nil {
+								return err
+							}
+						}
+						if !pressedKey.Empty() || !releasedKey.Empty() {
+							continue
+						}
+					}
+				}
 				if settingsBackPress != settingsClosed {
 					pressedOn := settingsBackPress
 					settingsBackPress = settingsClosed
