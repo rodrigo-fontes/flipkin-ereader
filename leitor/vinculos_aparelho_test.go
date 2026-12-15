@@ -53,6 +53,8 @@ func TestLibraryLinksOnlyUploadWhenRequested(t *testing.T) {
 		switch r.URL.Path {
 		case "/aparelho/verificar":
 			reply["aparelho_id"] = device.DeviceID
+		case "/pet":
+			reply["versao"], reply["sem_pet"], reply["png_bytes"] = "sem_pet", true, 0
 		case "/vinculos/resumo":
 			var body struct {
 				Hash  string `json:"hash_vinculos"`

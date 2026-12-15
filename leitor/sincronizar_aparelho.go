@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,6 +107,14 @@ func (sync *integrationSync) send(ctx context.Context, shelf *shelf) (result syn
 	if linksErr == nil && !errors.Is(err, errDeviceToken) {
 		linksErr = sync.sendLinks(ctx, shelf, status.ServerTime)
 	}
+	if !errors.Is(err, errDeviceToken) && !errors.Is(linksErr, errDeviceToken) {
+		if petErr := sync.refreshPet(ctx); errors.Is(petErr, errDeviceToken) {
+			return result, errors.Join(err, linksErr, petErr)
+		} else if petErr != nil {
+			// A arte é opcional e não altera o resultado do envio de leitura.
+			log.Printf("atualizar tela de descanso: %v", petErr)
+		}
+	}
 	return result, errors.Join(err, linksErr)
 }
 
@@ -181,7 +190,7 @@ func (sync *integrationSync) clearRevokedDevice() error {
 		return err
 	}
 	sync.device = pairedDevice{DeviceID: current.DeviceID, Name: current.Name}
-	return storePairedDevice(sync.statePath, sync.device)
+	return errors.Join(removePetCache(petCachePath(sync.statePath, current)), storePairedDevice(sync.statePath, sync.device))
 }
 
 func (sync *integrationSync) ensureBookCards(ctx context.Context, shelf *shelf, needed map[string]bool) error {
