@@ -10,7 +10,7 @@ import (
 )
 
 // lipc-hash-prop emits indexed blocks with quoted strings and scalars.
-// Parse only the fields used by the list. No profile passwords are read.
+// Decode only the fields used by the list. Ignore credential fields.
 var (
 	wifiHashEntry = regexp.MustCompile(`\{((?:"(?:[^"\\]|\\.)*"|[^"{}])*)\}`)
 	wifiHashField = regexp.MustCompile(`([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*("(?:[^"\\]|\\.)*"|[^\s,;}]+)`)
@@ -36,6 +36,11 @@ func parseOasisWiFiNetworks(raw string) ([]wifiNetwork, error) {
 		var network wifiNetwork
 		var secured string
 		for _, field := range wifiHashField.FindAllStringSubmatch(entry[1], -1) {
+			switch field[1] {
+			case "essid", "known", "connected", "key_mgmt", "smethod", "secured":
+			default:
+				continue
+			}
 			value := field[2]
 			if value[0] == '"' {
 				var err error

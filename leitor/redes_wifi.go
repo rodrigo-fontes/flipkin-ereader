@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"log"
@@ -156,8 +157,9 @@ func (r *reader) finishWiFiWork(ctx context.Context, result wifiResult, redraw b
 		return nil
 	}
 	labels := r.wifiWords()
+	notSaved := result.connecting && errors.Is(result.err, errWiFiNotSaved)
 	switch {
-	case result.err != nil:
+	case result.err != nil && !notSaved:
 		// Log only the operation and its error, never the network or the raw response.
 		log.Printf("operação Wi-Fi não confirmada: %v", result.err)
 		r.settingsNotice = labels.scanFailed
@@ -171,6 +173,9 @@ func (r *reader) finishWiFiWork(ctx context.Context, result wifiResult, redraw b
 		r.network.connected = 1
 		r.clearWiFiJoin()
 		r.settings, r.settingsNotice = settingsNetwork, r.wifiConnectedNotice(result.target)
+		if notSaved {
+			r.settingsNotice = r.wifiJoinWords().saveFailed
+		}
 	default:
 		r.wifiNetworks, r.settingsNotice = result.networks, ""
 		for _, network := range result.networks {

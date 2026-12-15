@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"image"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -251,14 +252,38 @@ func TestWingCadastraRedeNovaEConfirmaConexao(t *testing.T) {
 }
 
 func TestPerfilWiFiPreparaChaveSemEnviarSenhaEmClaro(t *testing.T) {
-	profile, err := oasisWiFiProfile(wifiNetwork{name: "IEEE", security: wifiWPA2}, "password")
+	profile, err := newWiFiProfile(wifiNetwork{name: "IEEE", security: wifiWPA2}, "password")
 	const expected = "f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e"
-	if err != nil || !strings.Contains(profile, expected) || strings.Contains(profile, "password") {
+	if err != nil || !strings.Contains(profile.nativeRecord(), expected) || strings.Contains(profile.nativeRecord(), "password") {
 		t.Fatal("perfil WPA2 não produziu a chave esperada")
 	}
-	profile, err = oasisWiFiProfile(wifiNetwork{name: `Rede "pública"`, security: wifiOpen}, "")
-	if err != nil || !strings.Contains(profile, `essid="Rede \"pública\""`) || strings.Contains(profile, "psk=") {
+	profile, err = newWiFiProfile(wifiNetwork{name: `Rede "pública"`, security: wifiOpen}, "")
+	if err != nil || !strings.Contains(profile.nativeRecord(), `essid="Rede \"pública\""`) || strings.Contains(profile.nativeRecord(), "psk=") {
 		t.Fatal("perfil aberto contém campos inesperados ou nome sem escape")
+	}
+}
+
+func TestPerfilWiFiSobreviveAReabertura(t *testing.T) {
+	dir := t.TempDir()
+	profile, err := newWiFiProfile(wifiNetwork{name: "Casa / sala", security: wifiWPA2}, "password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rememberWiFiProfile(dir, profile); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := loadWiFiProfile(dir, profile.Name)
+	if err != nil || loaded != profile {
+		t.Fatal("o perfil persistido não pode reconstruir a conexão")
+	}
+	path := wifiProfilePath(dir, profile.Name)
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatal("o perfil com a chave derivada deve ter permissões privadas")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || bytes.Contains(data, []byte("password")) {
+		t.Fatal("o perfil armazenado contém a senha original")
 	}
 }
 

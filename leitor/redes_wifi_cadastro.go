@@ -2,14 +2,10 @@ package main
 
 import (
 	"context"
-	"crypto/pbkdf2"
-	"crypto/sha1"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"image"
 	"image/color"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -55,13 +51,13 @@ type wifiJoinForm struct {
 }
 
 type wifiJoinWords struct {
-	title, password, open, connect, invalid, space, erase, connected, failed string
+	title, password, open, connect, invalid, space, erase, connected, failed, saveFailed string
 }
 
 var wifiJoinTranslations = map[string]wifiJoinWords{
-	"pt": {"Adicionar rede", "Senha do Wi-Fi", "Rede aberta", "Conectar", "Use de 8 a 63 caracteres ou uma chave de 64 dígitos hexadecimais.", "Espaço", "Apagar", "Conectado à rede %s", "Não foi possível conectar. Confira a senha e tente novamente."},
-	"en": {"Add network", "Wi-Fi password", "Open network", "Connect", "Use 8–63 characters or a 64-digit hexadecimal key.", "Space", "Delete", "Connected to %s", "Could not connect. Check the password and try again."},
-	"es": {"Agregar red", "Contraseña de Wi-Fi", "Red abierta", "Conectar", "Usa de 8 a 63 caracteres o una clave hexadecimal de 64 dígitos.", "Espacio", "Borrar", "Conectado a %s", "No se pudo conectar. Revisa la contraseña e inténtalo de nuevo."},
+	"pt": {"Adicionar rede", "Senha do Wi-Fi", "Rede aberta", "Conectar", "Use de 8 a 63 caracteres ou uma chave de 64 dígitos hexadecimais.", "Espaço", "Apagar", "Conectado à rede %s", "Não foi possível conectar. Confira a senha e tente novamente.", "Conectado. O Wing não conseguiu salvar a rede."},
+	"en": {"Add network", "Wi-Fi password", "Open network", "Connect", "Use 8–63 characters or a 64-digit hexadecimal key.", "Space", "Delete", "Connected to %s", "Could not connect. Check the password and try again.", "Connected. Wing could not save the network."},
+	"es": {"Agregar red", "Contraseña de Wi-Fi", "Red abierta", "Conectar", "Usa de 8 a 63 caracteres o una clave hexadecimal de 64 dígitos.", "Espacio", "Borrar", "Conectado a %s", "No se pudo conectar. Revisa la contraseña e inténtalo de nuevo.", "Conectado. Wing no pudo guardar la red."},
 }
 
 func (r *reader) wifiJoinWords() wifiJoinWords {
@@ -314,31 +310,4 @@ func (r *reader) touchWiFiJoin(ctx context.Context, point image.Point) error {
 
 func (r *reader) wifiConnectedNotice(name string) string {
 	return fmt.Sprintf(r.wifiJoinWords().connected, name)
-}
-
-func oasisWiFiProfile(network wifiNetwork, password string) (string, error) {
-	if !validWiFiName(network.name) || !network.security.canJoin() {
-		return "", errors.New("tipo de rede indisponível")
-	}
-	name := strconv.Quote(network.name)
-	if network.security == wifiOpen {
-		return fmt.Sprintf("{essid=%s, smethod=\"open\", secured=\"no\", store_nw_user_pref=(0)}\n", name), nil
-	}
-	if !validWiFiPassword(password) {
-		return "", errors.New("senha incompatível com WPA")
-	}
-	key := password
-	if len(password) != 64 {
-		derived, err := pbkdf2.Key(sha1.New, password, []byte(network.name), 4096, 32)
-		if err != nil {
-			return "", errors.New("não foi possível preparar a chave Wi-Fi")
-		}
-		key = hex.EncodeToString(derived)
-		clear(derived)
-	}
-	method := "wpa2"
-	if network.security == wifiWPA {
-		method = "wpa"
-	}
-	return fmt.Sprintf("{essid=%s, smethod=%q, secured=\"yes\", psk=%q, store_nw_user_pref=(0)}\n", name, method, key), nil
 }

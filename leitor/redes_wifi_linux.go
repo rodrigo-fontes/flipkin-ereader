@@ -4,12 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os/exec"
 	"strings"
 	"time"
 )
 
-const oasisWiFiService = "com.lab126.wifid"
+const (
+	oasisWiFiService  = "com.lab126.wifid"
+	oasisWiFiProfiles = "/var/local/flipkin-wing/wifi"
+)
 
 func readOasisWiFiHash(ctx context.Context, property string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -58,8 +62,6 @@ func scanOasisWiFiLIPC(parent context.Context) ([]wifiNetwork, error) {
 			return nil, fmt.Errorf("interpretar a lista LIPC (%d bytes, contador %d): %w", len(raw), count, err)
 		}
 	}
-	saved, _ := oasisSupplicant(ctx, "list_networks")
-	profiles := supplicantProfiles(saved)
 	security := make(map[string]wifiSecurity)
 	if raw, err := oasisSupplicant(ctx, "scan_results"); err == nil {
 		cached, _ := parseSupplicantNetworks(raw, "")
@@ -68,10 +70,8 @@ func scanOasisWiFiLIPC(parent context.Context) ([]wifiNetwork, error) {
 		}
 	}
 	for i := range networks {
-		name := networks[i].name
-		networks[i].saved = networks[i].saved || profiles[name].saved
 		if networks[i].security == wifiUnknown {
-			networks[i].security = security[name]
+			networks[i].security = security[networks[i].name]
 		}
 	}
 	return networks, nil
@@ -89,6 +89,15 @@ func scanOasisWiFi(ctx context.Context) ([]wifiNetwork, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
+	profiles, _ := oasisStoredWiFiProfiles(ctx)
+	for i := range networks {
+		name := networks[i].name
+		if !networks[i].saved {
+			_, remembered := profiles[name]
+			_, localErr := loadWiFiProfile(oasisWiFiProfiles, name)
+			networks[i].saved = remembered || localErr == nil
+		}
+	}
 	name, connected, err := oasisWiFiAssociation(ctx)
 	if err != nil || connected && !validWiFiName(name) {
 		return networks, nil
@@ -96,11 +105,12 @@ func scanOasisWiFi(ctx context.Context) ([]wifiNetwork, error) {
 	listed := false
 	for i := range networks {
 		networks[i].connected = connected && networks[i].name == name
-		networks[i].saved = networks[i].saved || networks[i].connected
 		listed = listed || networks[i].connected
 	}
 	if connected && !listed {
-		networks = append([]wifiNetwork{{name: name, saved: true, connected: true}}, networks...)
+		_, remembered := profiles[name]
+		_, localErr := loadWiFiProfile(oasisWiFiProfiles, name)
+		networks = append([]wifiNetwork{{name: name, saved: remembered || localErr == nil, connected: true}}, networks...)
 	}
 	return networks, nil
 }
@@ -166,7 +176,7 @@ func scanSupplicantWiFi(parent context.Context) ([]wifiNetwork, error) {
 	return networks, err
 }
 
-func connectSavedOasisWiFi(parent context.Context, name string) error {
+func connectOasisWiFiProfile(parent context.Context, name string) error {
 	if name == "" || len(name) > 32 || strings.IndexByte(name, 0) >= 0 {
 		return errors.New("nome de rede inválido")
 	}
@@ -181,30 +191,79 @@ func connectSavedOasisWiFi(parent context.Context, name string) error {
 	})
 }
 
-func joinOasisWiFi(ctx context.Context, network wifiNetwork, password string) error {
-	profile, err := oasisWiFiProfile(network, password)
+func oasisStoredWiFiProfiles(ctx context.Context) (map[string]wifiNetwork, bool) {
+	list, listErr := oasisSupplicant(ctx, "list_networks")
+	profiles := supplicantProfiles(list)
+	checked := listErr == nil && strings.HasPrefix(strings.ToLower(list), "network id")
+	count, countErr := readOasisSetting(ctx, oasisWiFiService, "profileCount")
+	if countErr == nil && count == 0 {
+		return profiles, true
+	}
+	raw, readErr := readOasisWiFiHash(ctx, "profileData")
+	if readErr != nil {
+		return profiles, checked
+	}
+	stored, parseErr := parseOasisWiFiNetworks(raw)
+	if parseErr != nil {
+		return profiles, checked
+	}
+	for _, network := range stored {
+		profiles[network.name] = network
+	}
+	return profiles, checked || len(stored) > 0
+}
+
+func connectSavedOasisWiFi(ctx context.Context, name string) error {
+	profile, err := loadWiFiProfile(oasisWiFiProfiles, name)
 	if err != nil {
-		return err
+		return connectOasisWiFiProfile(ctx, name)
 	}
-	saved, err := oasisSupplicant(ctx, "list_networks")
-	checked := err == nil && strings.HasPrefix(saved, "network id")
-	if checked && supplicantProfiles(saved)[network.name].saved {
-		return connectSavedOasisWiFi(ctx, network.name)
+	profiles, checked := oasisStoredWiFiProfiles(ctx)
+	if _, exists := profiles[name]; exists {
+		return connectOasisWiFiProfile(ctx, name)
 	}
+	if !checked {
+		if err := connectOasisWiFiProfile(ctx, name); err == nil || ctx.Err() != nil {
+			return err
+		}
+	}
+	return createAndConnectOasisWiFi(ctx, profile, checked)
+}
+
+func createAndConnectOasisWiFi(ctx context.Context, profile wifiProfile, checked bool) error {
 	setup, stop := context.WithTimeout(ctx, 3*time.Second)
 	command := exec.CommandContext(setup, "lipc-hash-prop", oasisWiFiService, "createProfile")
-	command.Stdin = strings.NewReader(profile)
-	err = command.Run()
+	command.Stdin = strings.NewReader(profile.nativeRecord())
+	err := command.Run()
 	stop()
 	if err != nil {
 		return errors.New("o Kindle não aceitou o novo perfil")
 	}
-	err = connectSavedOasisWiFi(ctx, network.name)
+	err = connectOasisWiFiProfile(ctx, profile.Name)
 	if err != nil && checked {
 		// Remove somente o perfil recém-criado e permite tentar outra senha.
-		if deleteErr := writeOasisProperty(context.WithoutCancel(ctx), oasisWiFiService, "deleteProfile", network.name); deleteErr != nil {
+		if deleteErr := writeOasisProperty(context.WithoutCancel(ctx), oasisWiFiService, "deleteProfile", profile.Name); deleteErr != nil {
 			return errors.Join(err, errors.New("não foi possível desfazer o perfil recém-criado"))
 		}
 	}
 	return err
+}
+
+func joinOasisWiFi(ctx context.Context, network wifiNetwork, password string) error {
+	profile, err := newWiFiProfile(network, password)
+	if err != nil {
+		return err
+	}
+	profiles, checked := oasisStoredWiFiProfiles(ctx)
+	if _, exists := profiles[network.name]; exists {
+		return connectOasisWiFiProfile(ctx, network.name)
+	}
+	if err := createAndConnectOasisWiFi(ctx, profile, checked); err != nil {
+		return err
+	}
+	if err := rememberWiFiProfile(oasisWiFiProfiles, profile); err != nil {
+		log.Printf("salvar perfil Wi-Fi local: %v", err)
+		return errWiFiNotSaved
+	}
+	return nil
 }
