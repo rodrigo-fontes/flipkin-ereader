@@ -10,6 +10,7 @@ import (
 type wifiNetwork struct {
 	name             string
 	saved, connected bool
+	security         wifiSecurity
 }
 
 type wifiResult struct {
@@ -17,6 +18,7 @@ type wifiResult struct {
 	connecting          bool
 	disconnecting       bool
 	observingConnection bool
+	target              string
 	err                 error
 }
 
@@ -150,7 +152,7 @@ func (r *reader) finishWiFiWork(ctx context.Context, result wifiResult, redraw b
 		}
 		return nil
 	}
-	if r.settings != settingsWiFiNetworks {
+	if r.settings != settingsWiFiNetworks && r.settings != settingsWiFiJoin {
 		return nil
 	}
 	labels := r.wifiWords()
@@ -161,10 +163,14 @@ func (r *reader) finishWiFiWork(ctx context.Context, result wifiResult, redraw b
 		r.settingsNotice = labels.scanFailed
 		if result.connecting {
 			r.settingsNotice = labels.connectFailed
+			if r.wifiJoin != nil && r.wifiJoin.network.security != wifiOpen {
+				r.settingsNotice = r.wifiJoinWords().failed
+			}
 		}
 	case result.connecting:
 		r.network.connected = 1
-		r.settings, r.settingsNotice = settingsNetwork, ""
+		r.clearWiFiJoin()
+		r.settings, r.settingsNotice = settingsNetwork, r.wifiConnectedNotice(result.target)
 	default:
 		r.wifiNetworks, r.settingsNotice = result.networks, ""
 		for _, network := range result.networks {
@@ -217,7 +223,15 @@ func (r *reader) touchWiFiNetworks(ctx context.Context, point image.Point) error
 			continue
 		}
 		if network.connected {
-			r.settings, r.settingsNotice = settingsNetwork, ""
+			r.settings, r.settingsNotice = settingsNetwork, r.wifiConnectedNotice(network.name)
+			return r.show(ctx, false)
+		}
+		if !network.saved && r.network.join != nil && network.security.canJoin() {
+			if err := r.confirmSetting(ctx, wifiRow(i)); err != nil {
+				return err
+			}
+			r.wifiJoin = &wifiJoinForm{network: network}
+			r.settings, r.settingsNotice = settingsWiFiJoin, ""
 			return r.show(ctx, false)
 		}
 		if !network.saved || r.network.connect == nil {
@@ -226,7 +240,7 @@ func (r *reader) touchWiFiNetworks(ctx context.Context, point image.Point) error
 		}
 		connect := r.network.connect
 		return r.runWiFiWork(ctx, r.wifiWords().connecting, func(ctx context.Context) wifiResult {
-			return wifiResult{connecting: true, err: connect(ctx, network.name)}
+			return wifiResult{connecting: true, target: network.name, err: connect(ctx, network.name)}
 		})
 	}
 	return nil

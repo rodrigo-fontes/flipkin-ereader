@@ -34,6 +34,7 @@ func parseOasisWiFiNetworks(raw string) ([]wifiNetwork, error) {
 	indices := make(map[string]int)
 	for _, entry := range entries {
 		var network wifiNetwork
+		var secured string
 		for _, field := range wifiHashField.FindAllStringSubmatch(entry[1], -1) {
 			value := field[2]
 			if value[0] == '"' {
@@ -50,7 +51,16 @@ func parseOasisWiFiNetworks(raw string) ([]wifiNetwork, error) {
 				network.saved = value == "yes"
 			case "connected":
 				network.connected = value == "yes"
+			case "key_mgmt", "smethod":
+				if security := detectWiFiSecurity(value); security != wifiUnknown {
+					network.security = security
+				}
+			case "secured":
+				secured = value
 			}
+		}
+		if network.security == wifiUnknown && secured == "no" {
+			network.security = wifiOpen
 		}
 		if !validWiFiName(network.name) {
 			continue
@@ -58,6 +68,9 @@ func parseOasisWiFiNetworks(raw string) ([]wifiNetwork, error) {
 		if i, ok := indices[network.name]; ok {
 			networks[i].saved = networks[i].saved || network.saved
 			networks[i].connected = networks[i].connected || network.connected
+			if networks[i].security == wifiUnknown {
+				networks[i].security = network.security
+			}
 			continue
 		}
 		indices[network.name] = len(networks)
@@ -99,9 +112,28 @@ func parseSupplicantNetworks(scan, saved string) ([]wifiNetwork, error) {
 		seen[name] = true
 		network := profiles[name]
 		network.name = name
+		network.security = detectWiFiSecurity(fields[3])
 		networks = append(networks, network)
 	}
 	return networks, nil
+}
+
+func detectWiFiSecurity(raw string) wifiSecurity {
+	flags := strings.ToUpper(strings.ReplaceAll(raw, "_", "-"))
+	switch {
+	case strings.Contains(flags, "EAP"), strings.Contains(flags, "WEP"), strings.Contains(flags, "OWE"):
+		return wifiOther
+	case strings.Contains(flags, "WPA2-PSK"), flags == "WPA2", strings.Contains(flags, "RSN-PSK"):
+		return wifiWPA2
+	case strings.Contains(flags, "SAE"), strings.Contains(flags, "WPA3"):
+		return wifiOther
+	case strings.Contains(flags, "WPA-PSK"), flags == "WPA":
+		return wifiWPA
+	case flags == "OPEN", flags == "NONE", flags == "[ESS]", flags == "[WPS][ESS]":
+		return wifiOpen
+	default:
+		return wifiUnknown
+	}
 }
 
 func supplicantName(raw string) string {

@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"errors"
+	"image"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -85,7 +87,7 @@ func TestListaWiFiMostraEsperaEConectaRedeSalva(t *testing.T) {
 		t.Fatal("falta feedback para a conexão")
 	}
 	waitWork()
-	if connected != "Salva" || r.settings != settingsNetwork || r.network.connected != 1 {
+	if connected != "Salva" || r.settings != settingsNetwork || r.network.connected != 1 || r.settingsNotice != "Conectado à rede Salva" {
 		t.Fatal("a rede salva não foi confirmada")
 	}
 	r.settings = settingsWiFiNetworks
@@ -101,9 +103,95 @@ func TestRedesAlternativasPreservamPerfilSalvo(t *testing.T) {
 	scan := "bssid / frequency / signal level / flags / ssid\n00:11:22:33:44:55\t2412\t-59\t[WPA2-PSK-CCMP][ESS]\tCasa 2G\n01:11:22:33:44:55\t2412\t-71\t[ESS]\tCasa 2G\n03:11:22:33:44:55\t2412\t-79\t[ESS]\tCaf\\xc3\\xa9\n"
 	saved := "network id / ssid / bssid / flags\n3\tCasa 2G\tany\t[CURRENT]\n"
 	networks, err := parseSupplicantNetworks(scan, saved)
-	want := []wifiNetwork{{name: "Casa 2G", saved: true, connected: true}, {name: "Café"}}
+	want := []wifiNetwork{{name: "Casa 2G", saved: true, connected: true, security: wifiWPA2}, {name: "Café", security: wifiOpen}}
 	if err != nil || !reflect.DeepEqual(networks, want) {
 		t.Fatalf("redes: %+v, erro %v", networks, err)
+	}
+}
+
+func TestWingCadastraRedeNovaEConfirmaConexao(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	newNetwork := wifiNetwork{name: "Casa nova", security: wifiWPA2}
+	var submitted string
+	attempts := 0
+	r := reader{style: style, labels: translations["pt"], panel: &testDisplay{}, settings: settingsWiFiNetworks,
+		wifiNetworks: []wifiNetwork{newNetwork}, network: &deviceNetwork{
+			join: func(ctx context.Context, network wifiNetwork, password string) error {
+				if network != newNetwork {
+					return errors.New("rede errada")
+				}
+				submitted = password
+				attempts++
+				if attempts == 1 {
+					return errors.New("o aparelho recusou a conexão")
+				}
+				return nil
+			},
+		},
+	}
+	tap := func(point image.Point) {
+		t.Helper()
+		if _, err := r.touch(ctx, point); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tap(wifiRow(0).Min)
+	if r.settings != settingsWiFiJoin {
+		t.Fatal("rede nova não abriu o formulário do Wing")
+	}
+	tap(wifiJoinSubmit.Min)
+	if r.wifiWork != nil || r.settingsNotice != r.wifiJoinWords().invalid {
+		t.Fatal("senha curta deveria ser recusada antes de tentar conectar")
+	}
+	for _, key := range "abc123xy" {
+		var area image.Rectangle
+		r.wifiJoin.keys(func(label string, bounds image.Rectangle) {
+			if string(key) == label {
+				area = bounds
+			}
+		})
+		if area.Empty() {
+			t.Fatalf("tecla %c indisponível", key)
+		}
+		tap(area.Min)
+	}
+	finish := func() {
+		t.Helper()
+		select {
+		case result := <-r.wifiWork:
+			if err := r.finishWiFiWork(ctx, result, true); err != nil {
+				t.Fatal(err)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	tap(wifiJoinSubmit.Min)
+	finish()
+	if r.settings != settingsWiFiJoin || r.settingsNotice != r.wifiJoinWords().failed {
+		t.Fatal("a tentativa recusada deveria manter o formulário e explicar a falha")
+	}
+	tap(wifiJoinSubmit.Min)
+	finish()
+	if submitted != "abc123xy" || r.settings != settingsNetwork || r.wifiJoin != nil || r.settingsNotice != "Conectado à rede Casa nova" {
+		t.Fatal("o fluxo não cadastrou a rede e confirmou a associação")
+	}
+}
+
+func TestPerfilWiFiPreparaChaveSemEnviarSenhaEmClaro(t *testing.T) {
+	profile, err := oasisWiFiProfile(wifiNetwork{name: "IEEE", security: wifiWPA2}, "password")
+	const expected = "f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e"
+	if err != nil || !strings.Contains(profile, expected) || strings.Contains(profile, "password") {
+		t.Fatal("perfil WPA2 não produziu a chave esperada")
+	}
+	profile, err = oasisWiFiProfile(wifiNetwork{name: `Rede "pública"`, security: wifiOpen}, "")
+	if err != nil || !strings.Contains(profile, `essid="Rede \"pública\""`) || strings.Contains(profile, "psk=") {
+		t.Fatal("perfil aberto contém campos inesperados ou nome sem escape")
 	}
 }
 

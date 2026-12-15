@@ -27,6 +27,7 @@ const (
 	settingsReading
 	settingsLanguage
 	settingsWiFiNetworks
+	settingsWiFiJoin
 )
 
 var (
@@ -152,6 +153,9 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	if r.settings == settingsWiFiNetworks {
 		return r.wifiNetworksCanvas(pressed)
+	}
+	if r.settings == settingsWiFiJoin {
+		return r.wifiJoinCanvas(pressed)
 	}
 	if r.settings == settingsTypography {
 		return r.typographyCanvas(pressed)
@@ -297,6 +301,8 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.touchNetwork(ctx, point)
 	case settingsWiFiNetworks:
 		return r.touchWiFiNetworks(ctx, point)
+	case settingsWiFiJoin:
+		return r.touchWiFiJoin(ctx, point)
 	case settingsBluetooth:
 		if point.In(settingsBluetoothSwitch) {
 			return r.changeBluetooth(ctx, settingsBluetoothSwitch)
@@ -361,7 +367,7 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 
 func (r *reader) hasSettingsBack() bool {
 	switch r.settings {
-	case settingsReady, settingsLighting, settingsNetwork, settingsWiFiNetworks, settingsBluetooth, settingsAutoSync, settingsAbout, settingsReading, settingsLanguage:
+	case settingsReady, settingsLighting, settingsNetwork, settingsWiFiNetworks, settingsWiFiJoin, settingsBluetooth, settingsAutoSync, settingsAbout, settingsReading, settingsLanguage:
 		return true
 	default:
 		return false

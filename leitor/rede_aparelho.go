@@ -23,6 +23,7 @@ type deviceNetwork struct {
 	connected  int
 	scan       func(context.Context) ([]wifiNetwork, error)
 	connect    func(context.Context, string) error
+	join       func(context.Context, wifiNetwork, string) error
 }
 
 func (d *deviceNetwork) refresh(ctx context.Context) {

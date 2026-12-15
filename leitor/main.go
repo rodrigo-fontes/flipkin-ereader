@@ -64,6 +64,7 @@ type reader struct {
 	wifiDisconnecting   bool
 	wifiNetworks        []wifiNetwork
 	wifiPage            int
+	wifiJoin            *wifiJoinForm
 	nativeSettings      func(context.Context) error
 	wantsKindleSettings bool
 	quickHandleUntil    time.Time

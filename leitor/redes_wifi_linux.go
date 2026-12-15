@@ -58,10 +58,20 @@ func scanOasisWiFiLIPC(parent context.Context) ([]wifiNetwork, error) {
 			return nil, fmt.Errorf("interpretar a lista LIPC (%d bytes, contador %d): %w", len(raw), count, err)
 		}
 	}
-	if saved, err := oasisSupplicant(ctx, "list_networks"); err == nil {
-		profiles := supplicantProfiles(saved)
-		for i := range networks {
-			networks[i].saved = networks[i].saved || profiles[networks[i].name].saved
+	saved, _ := oasisSupplicant(ctx, "list_networks")
+	profiles := supplicantProfiles(saved)
+	security := make(map[string]wifiSecurity)
+	if raw, err := oasisSupplicant(ctx, "scan_results"); err == nil {
+		cached, _ := parseSupplicantNetworks(raw, "")
+		for _, network := range cached {
+			security[network.name] = network.security
+		}
+	}
+	for i := range networks {
+		name := networks[i].name
+		networks[i].saved = networks[i].saved || profiles[name].saved
+		if networks[i].security == wifiUnknown {
+			networks[i].security = security[name]
 		}
 	}
 	return networks, nil
@@ -169,4 +179,32 @@ func connectSavedOasisWiFi(parent context.Context, name string) error {
 		current, connected, err := oasisWiFiAssociation(ctx)
 		return err == nil && connected && current == name, nil
 	})
+}
+
+func joinOasisWiFi(ctx context.Context, network wifiNetwork, password string) error {
+	profile, err := oasisWiFiProfile(network, password)
+	if err != nil {
+		return err
+	}
+	saved, err := oasisSupplicant(ctx, "list_networks")
+	checked := err == nil && strings.HasPrefix(saved, "network id")
+	if checked && supplicantProfiles(saved)[network.name].saved {
+		return connectSavedOasisWiFi(ctx, network.name)
+	}
+	setup, stop := context.WithTimeout(ctx, 3*time.Second)
+	command := exec.CommandContext(setup, "lipc-hash-prop", oasisWiFiService, "createProfile")
+	command.Stdin = strings.NewReader(profile)
+	err = command.Run()
+	stop()
+	if err != nil {
+		return errors.New("o Kindle não aceitou o novo perfil")
+	}
+	err = connectSavedOasisWiFi(ctx, network.name)
+	if err != nil && checked {
+		// Remove somente o perfil recém-criado e permite tentar outra senha.
+		if deleteErr := writeOasisProperty(context.WithoutCancel(ctx), oasisWiFiService, "deleteProfile", network.name); deleteErr != nil {
+			return errors.Join(err, errors.New("não foi possível desfazer o perfil recém-criado"))
+		}
+	}
+	return err
 }

@@ -743,9 +743,14 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						app.refreshes++
 					}
 				}
-				log.Printf("toque: %d,%d", point.X, point.Y)
+				inWiFiForm := app.settings == settingsWiFiJoin
+				if !inWiFiForm {
+					log.Printf("toque: %d,%d", point.X, point.Y)
+				}
 				exit, err := app.touch(ctx, point)
-				log.Printf("tempo de resposta ao toque: %d ms", time.Since(started).Milliseconds())
+				if !inWiFiForm {
+					log.Printf("tempo de resposta ao toque: %d ms", time.Since(started).Milliseconds())
+				}
 				if err != nil || exit {
 					return err
 				}
