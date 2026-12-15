@@ -4,6 +4,7 @@ import (
 	"context"
 	"image"
 	"log"
+	"time"
 )
 
 type networkRadio uint8
@@ -25,20 +26,49 @@ type deviceNetwork struct {
 }
 
 func (d *deviceNetwork) refresh(ctx context.Context) {
-	d.connected = -1
 	for _, radio := range []networkRadio{wirelessRadio, wifiRadio} {
-		value, err := d.read(ctx, radio)
-		if err != nil || value < 0 || value > 1 {
-			value = -1
-		}
-		d.state[radio] = value
+		d.state[radio] = d.readRadio(ctx, radio)
 	}
+	d.refreshConnection(ctx)
+}
+
+func (d *deviceNetwork) readRadio(ctx context.Context, radio networkRadio) int {
+	value, err := d.read(ctx, radio)
+	if err != nil || value < 0 || value > 1 {
+		return -1
+	}
+	return value
+}
+
+func (d *deviceNetwork) refreshConnection(ctx context.Context) {
+	d.connected = -1
 	if d.state[wifiRadio] == 1 && d.state[wirelessRadio] == 1 && d.connection != nil {
 		if connected, err := d.connection(ctx); err == nil {
 			d.connected = 0
 			if connected {
 				d.connected = 1
 			}
+		}
+	}
+}
+
+func (d *deviceNetwork) waitForRadioState(ctx context.Context, radio networkRadio, value int) int {
+	ctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+	defer cancel()
+	ticker := time.NewTicker(120 * time.Millisecond)
+	defer ticker.Stop()
+	last := -1
+	for {
+		if observed := d.readRadio(ctx, radio); observed >= 0 {
+			last = observed
+		}
+		if last == value {
+			return last
+		}
+		select {
+		case <-ctx.Done():
+			return last
+		case <-ticker.C:
 		}
 	}
 }
@@ -133,11 +163,18 @@ func (r *reader) changeRadio(ctx context.Context, area image.Rectangle, radio ne
 	r.settingsNotice = ""
 	value := 1 - d.state[radio]
 	err := d.write(ctx, radio, value)
-	d.refresh(ctx)
+	// Firmware can acknowledge the write asynchronously. The observed radio state confirms the change.
+	d.state[radio] = d.waitForRadioState(ctx, radio, value)
+	other := wirelessRadio
+	if radio == wirelessRadio {
+		other = wifiRadio
+	}
+	d.state[other] = d.readRadio(ctx, other)
+	d.refreshConnection(ctx)
 	if r.bluetooth != nil && radio == wirelessRadio {
 		r.bluetooth.refresh(ctx)
 	}
-	if err != nil || d.state[radio] != value {
+	if d.state[radio] != value {
 		log.Printf("ajustar rádio %d para %d: estado %d, erro %v", radio, value, d.state[radio], err)
 		r.settingsNotice = r.labels.network.failed
 	}

@@ -2,9 +2,69 @@ package main
 
 import (
 	"context"
+	"errors"
 	"image"
 	"testing"
 )
+
+func TestWiFiConfirmaAjustePeloEstadoDoRadio(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name       string
+		oldReads   int
+		commandErr error
+		staysOff   bool
+	}{
+		{name: "confirmação atrasada", oldReads: 1},
+		{name: "comando falha mas o rádio liga", commandErr: errors.New("resposta perdida")},
+		{name: "rádio permanece desligado", commandErr: errors.New("ajuste recusado"), staysOff: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			reads, requested := 0, 0
+			r := reader{
+				settings: settingsNetwork, style: style, labels: translations["pt"], panel: &testDisplay{},
+				network: &deviceNetwork{
+					state: [2]int{1, 0},
+					read: func(_ context.Context, radio networkRadio) (int, error) {
+						if radio == wirelessRadio {
+							return 1, nil
+						}
+						reads++
+						if test.staysOff || reads <= test.oldReads {
+							return 0, nil
+						}
+						return requested, nil
+					},
+					write: func(_ context.Context, radio networkRadio, value int) error {
+						if radio != wifiRadio || value != 1 {
+							t.Fatalf("ajuste inesperado: rádio %d, valor %d", radio, value)
+						}
+						requested = value
+						if test.staysOff {
+							cancel()
+						}
+						return test.commandErr
+					},
+				},
+			}
+			if err := r.touchNetwork(ctx, networkWiFi.Min); err != nil {
+				t.Fatal(err)
+			}
+			want, notice := 1, ""
+			if test.staysOff {
+				want, notice = 0, r.labels.network.failed
+			}
+			if r.network.state[wifiRadio] != want || r.settingsNotice != notice {
+				t.Fatalf("Wi-Fi = %d, aviso = %q", r.network.state[wifiRadio], r.settingsNotice)
+			}
+		})
+	}
+}
 
 func TestModoAviaoBloqueiaAjusteDiretoDoWiFi(t *testing.T) {
 	style, err := newTypography()
