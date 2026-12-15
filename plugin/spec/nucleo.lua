@@ -8,11 +8,34 @@ local sync = require("nucleo/sync")
 local rede = require("adaptadores/a_rede")
 local interface = require("adaptadores/a_ui")
 
+local ssl = { checkhostname = function() end, get_system_ca = function() return "teste.crt" end }
+local ltn12 = { source = { string = function(data) return data end } }
+local codec = {
+    encode = function(body) assert(body.aparelho_id == "id"); return "{}" end,
+    decode = function(body) assert(body == "{}"); return { situacao = "aguardando" } end,
+}
+local metodo_esperado = "POST"
+local https = { request = function(request)
+    assert(request.url == "https://teste.example/functions/v1/aparelho/v1/pareamento/trocar")
+    assert(request.method == metodo_esperado)
+    assert(request.cafile == "teste.crt" and request.verify == "peer" and request.redirect == false)
+    assert(request.headers.Authorization == nil and request.headers["X-FK-Plugin"] == "1.0.0")
+    assert(request.source == "{}")
+    assert(request.sink("{") and request.sink("}"))
+    return 1, 200
+end }
+assert(not rede.https("http://teste.example/functions/v1/aparelho/v1", codec, ssl, https, ltn12))
+local post = assert(rede.https("https://teste.example/functions/v1/aparelho/v1", codec, ssl, https, ltn12))
+local status, payload = post("/pareamento/trocar", { aparelho_id = "id" })
+assert(status == 200 and payload.situacao == "aguardando")
+metodo_esperado = "PUT"
+assert(post("/pareamento/trocar", { aparelho_id = "id" }, nil, nil, "PUT") == 200)
+
 local estado, ctx, acoes = maquina.passo(pareamento, "NAO_PAREADO", { dono_fila = "conta-a" }, {
-    tipo = "abrir_pareamento", agora = 100, mono = 1, bytes = string.rep(string.char(255, 0), 8),
+    tipo = "abrir_pareamento", agora = 100, mono = 1, codigo = "AAAAAAAA", segredo_espera = string.rep("a", 64),
 })
 assert(estado == "AGUARDANDO_CODIGO" and ctx.codigo == "AAAAAAAA")
-assert(acoes[2].k == "mostra_codigo")
+assert(#acoes == 0 and ctx.segredo_espera == string.rep("a", 64))
 local expirado = maquina.passo(pareamento, estado, ctx, {
     tipo = "toque_ja_digitei", agora = 700, mono = 2,
 })
@@ -23,10 +46,11 @@ local _, _, toque = maquina.passo(pareamento, estado, ctx, {
 assert(toque[1].k == "trocar_codigo")
 
 local evento = rede.trocar_codigo(function(rota, corpo)
-    assert(rota == "/pareamento/trocar" and corpo.codigo == "AAAAAAAA")
-    assert(corpo.aparelho_id == "id" and corpo.nome_aparelho == "Oasis")
-    return 200, { ok = true, dados = { situacao = "pareado", token = "fkd_exemplo", conta_ref = "conta-b" } }
-end, { id = "id", nome = "Oasis" }, toque[1].codigo, "2026-12-13T12:00:00Z")
+    assert(rota == "/pareamento/trocar" and corpo.segredo_espera == string.rep("a", 64) and not corpo.codigo)
+    assert(corpo.aparelho_id == "id" and not corpo.nome_aparelho)
+    return 200, { situacao = "pareado", token = "fkd_exemplo", conta_ref = "conta-b", segredo_chave = string.rep("b", 64) }
+end, { id = "id", nome = "Oasis" }, toque[1].segredo_espera)
+evento.tipo = "resposta_troca"
 local pareado, novo, troca = maquina.passo(pareamento, estado, ctx, evento)
 assert(pareado == "PAREADO" and novo.conta_pendente and novo.dono_fila == "conta-a")
 assert(troca[1].k == "gravar_credencial" and troca[3].k == "pergunta_conta_diferente")

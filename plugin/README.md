@@ -1,8 +1,10 @@
 # Plugin FlipKin para KOReader
 
-O estado fica em `<dataDir>/flipkin/`, com a credencial em arquivo separado. Ao fechar um EPUB, o plugin usa o MD5 parcial fornecido pelo KOReader como chave provisória do livro. O botão **Sincronizar** envia os registros pendentes com o transporte configurado, desde que haja uma conta ativa e a troca de conta esteja resolvida.
+O estado fica em `<dataDir>/flipkin/`, com a credencial em arquivo separado. Ao fechar um EPUB, o plugin guarda a impressão parcial do KOReader na fila local, inclusive antes de parear. No envio, deriva a chave `k1` calculando HMAC-SHA256 sobre o texto hexadecimal minúsculo da impressão parcial, com os 32 bytes decodificados do segredo da conta. O botão **Sincronizar** envia os registros pendentes com o transporte configurado, desde que haja uma conta ativa e a troca de conta esteja resolvida.
 
-O transporte real ainda não está configurado. O teste injeta um servidor falso, que aplica o progresso uma vez e devolve `ja_aplicado` ao reenvio. Fichas, consulta de progresso, RTC e restauração de Wi-Fi ainda dependem das etapas seguintes do roadmap.
+O servidor emite o código e o segredo de espera, que fica na memória até a troca. Para testar HTTPS, configure `flipkin_api_aparelho` nas preferências do KOReader com a URL da função de teste, até `/functions/v1/aparelho/v1`. O transporte requer a versão do LuaSec do KOReader com verificação de hostname e bundle de CAs, além de `ffi/sha2`. Os testes simulam respostas do contrato, incluindo confirmação pendente e `ja_aplicado` no reenvio. Antes do lote, o plugin pede a ficha para cada EPUB com progresso pendente. Guarda o título, autor e ISBN dos metadados originais do EPUB em `livros.json`, separado da fila. O ISBN é opcional e, quando identificado como ISBN-10 válido, é convertido para ISBN-13. Se a ficha falhar, os registros daquele livro ficam na fila e os outros livros podem seguir. Para uma leitura antiga capturada sem metadados, reabra e feche o EPUB. A consulta de progresso, o RTC e a restauração de Wi-Fi seguem pendentes.
+
+Mesmo com a fila vazia, **Sincronizar** envia o resumo dos EPUBs conhecidos pelo plugin. O histórico e os arquivos de configuração locais do KOReader ajudam a distinguir livros presentes, ausentes e a revalidar. O plugin envia a lista completa somente após a resposta `mande`. A lista pode ser vazia. O hash não inclui a hora de sincronização, e os caminhos não saem do aparelho.
 
 A fila aceita `aplicado`, `confirmado` e `ja_aplicado` como confirmações. Uma resposta que repete um ID ou contém um ID alheio ao lote deixa os registros pendentes. Respostas parciais confirmam apenas os itens identificados com um resultado definitivo. Falta de ficha ou motivo de rejeição desconhecido mantém o registro na fila.
 
@@ -14,6 +16,7 @@ Na pasta `plugin/`, com Lua instalado:
 lua spec/nucleo.lua
 lua spec/fila.lua
 lua spec/pareamento.lua
+lua spec/vinculos.lua
 ```
 
 ## Provas no Kindle Oasis 9

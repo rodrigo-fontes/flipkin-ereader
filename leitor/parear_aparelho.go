@@ -1,0 +1,126 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math/big"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+type pairedDevice struct {
+	DeviceID   string `json:"aparelho_id"`
+	Token      string `json:"token,omitempty"`
+	BookSecret string `json:"segredo_chave,omitempty"`
+	Account    string `json:"conta_ref,omitempty"`
+	Name       string `json:"nome_aparelho,omitempty"`
+}
+
+func storePairedDevice(filename string, device pairedDevice) error {
+	dir := filepath.Dir(filename)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	return writeAtomic(dir, filename, func(file *os.File) error {
+		return json.NewEncoder(file).Encode(device)
+	})
+}
+
+func loadPairedDevice(filename string) (pairedDevice, error) {
+	var device pairedDevice
+	data, err := os.ReadFile(filename)
+	if err != nil {
+		return device, err
+	}
+	if json.Unmarshal(data, &device) != nil || !validDeviceID(device.DeviceID) {
+		return pairedDevice{}, errors.New("estado do pareamento inválido")
+	}
+	return device, nil
+}
+
+// O chamador mantém o bloqueio do diretório ao criar o ID.
+func ensurePairedDevice(filename string) (pairedDevice, error) {
+	device, err := loadPairedDevice(filename)
+	if !errors.Is(err, os.ErrNotExist) {
+		return device, err
+	}
+	const alphabet = "ACDEFGHJKMNPQRTUWXY23456789"
+	var id [10]byte
+	for i := range id {
+		index, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
+		if err != nil {
+			return pairedDevice{}, err
+		}
+		id[i] = alphabet[index.Int64()]
+	}
+	device = pairedDevice{DeviceID: string(id[:])}
+	return device, storePairedDevice(filename, device)
+}
+
+func pairDevice(ctx context.Context, api *deviceAPI, filename, name string, input io.Reader, output io.Writer) error {
+	dir := filepath.Dir(filename)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	unlock, err := lockOfflineQueue(dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	device, err := ensurePairedDevice(filename)
+	if err != nil {
+		return err
+	}
+	started := time.Now()
+	request, err := api.startPairing(ctx, device.DeviceID, name)
+	if err != nil {
+		return err
+	}
+	expires := started.Add(request.Expires.Sub(request.ServerTime))
+	scanner := bufio.NewScanner(input)
+	for {
+		if _, err := fmt.Fprintf(output, "Código: %s. Digite no app e pressione Enter para confirmar.\n", request.Code); err != nil {
+			return err
+		}
+		if !scanner.Scan() {
+			if err := scanner.Err(); err != nil {
+				return err
+			}
+			return errors.New("pareamento cancelado")
+		}
+		if strings.TrimSpace(scanner.Text()) != "" {
+			return errors.New("pareamento cancelado")
+		}
+		if !time.Now().Before(expires) {
+			return errors.New("código expirado, inicie o pareamento novamente")
+		}
+		result, err := api.exchangePairing(ctx, device.DeviceID, request.WaitSecret)
+		if err != nil {
+			return err
+		}
+		switch result.Status {
+		case "aguardando":
+			if _, err := fmt.Fprintln(output, "Aguardando a confirmação no app."); err != nil {
+				return err
+			}
+		case "bloqueado":
+			return fmt.Errorf("pareamento bloqueado, tente novamente em %d segundos", result.RetryAfter)
+		case "expirado", "usado":
+			return errors.New("código expirado ou usado, inicie o pareamento novamente")
+		case "pareado":
+			device.Token, device.BookSecret, device.Account, device.Name = result.Token, result.BookSecret, result.Account, name
+			if err := storePairedDevice(filename, device); err != nil {
+				return err
+			}
+			_, err := fmt.Fprintln(output, "Aparelho conectado.")
+			return err
+		}
+	}
+}

@@ -109,6 +109,14 @@ func offlineItems(records []json.RawMessage) ([]offlineItem, error) {
 }
 
 func loadOfflineQueue(filename, account string) (offlineQueue, []offlineItem, error) {
+	queue, items, err := readOfflineQueue(filename, account)
+	if err == nil && queue.Account != account {
+		return queue, nil, fmt.Errorf("a fila offline pertence a outra conta")
+	}
+	return queue, items, err
+}
+
+func readOfflineQueue(filename, account string) (offlineQueue, []offlineItem, error) {
 	queue := offlineQueue{Format: offlineQueueFormat, Account: account, Records: []json.RawMessage{}}
 	file, err := os.Open(filename)
 	if errors.Is(err, os.ErrNotExist) {
@@ -127,9 +135,6 @@ func loadOfflineQueue(filename, account string) (offlineQueue, []offlineItem, er
 	if len(data) > offlineQueueBytes || json.Unmarshal(data, &queue) != nil ||
 		queue.Format != offlineQueueFormat || queue.Records == nil || len(queue.Records) > offlineQueueCount {
 		return queue, nil, fmt.Errorf("arquivo da fila offline inválido")
-	}
-	if queue.Account != account {
-		return queue, nil, fmt.Errorf("a fila offline pertence a outra conta de teste")
 	}
 	items, err := offlineItems(queue.Records)
 	if err != nil {
