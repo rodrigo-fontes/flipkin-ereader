@@ -88,6 +88,34 @@ func TestPainelRapidoPreservaPaginaEOFechaSemNavegar(t *testing.T) {
 	}
 }
 
+func TestIndicadorRapidoMostraTrianguloPreenchido(t *testing.T) {
+	r := reader{quickHandleUntil: time.Now().Add(quickHandleDuration)}
+	down, up := blank(), blank()
+	r.paintQuickHandle(down, false)
+	r.paintQuickHandle(up, true)
+	center := (quickTab.Min.X + quickTab.Max.X) / 2
+	if down.GrayAt(center, quickTab.Min.Y+1) != ink || up.GrayAt(center, quickTab.Min.Y+1) != ink {
+		t.Fatal("o indicador deveria ter fundo escuro")
+	}
+	foregroundWidth := func(frame *image.Gray, y int) int {
+		span := 0
+		for x := center - 20; x < center+20; x++ {
+			if frame.GrayAt(x, y) == white {
+				span++
+			}
+		}
+		return span
+	}
+	top, bottom := quickTab.Min.Y+13, quickTab.Min.Y+31
+	if foregroundWidth(down, top) != 34 || foregroundWidth(down, bottom) != 2 ||
+		foregroundWidth(up, top) != 2 || foregroundWidth(up, bottom) != 34 {
+		t.Fatal("triângulos deveriam ser preenchidos e inverter sem sair da posição")
+	}
+	if down.GrayAt(quickTab.Min.X, quickTab.Min.Y) != white || up.GrayAt(quickTab.Min.X, quickTab.Min.Y) != white {
+		t.Fatal("os cantos do indicador deveriam ser arredondados")
+	}
+}
+
 func TestPreferenciaDeSincronizacaoSobreviveReabertura(t *testing.T) {
 	r := reader{data: t.TempDir()}
 	if readAutoSync(r.data) {

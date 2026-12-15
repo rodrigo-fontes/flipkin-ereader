@@ -29,8 +29,8 @@ const quickHandleDuration = 5 * time.Second
 
 var (
 	quickHandle    = image.Rect(380, 0, 884, 144)
-	quickTab       = image.Rect(422, 0, 842, 104)
-	quickPanel     = image.Rect(0, quickTab.Max.Y-3, width, 1234)
+	quickTab       = image.Rect(580, 19, 684, 65)
+	quickPanel     = image.Rect(0, 101, width, 1234)
 	quickLight     = image.Rect(margin, 128, right, 358)
 	quickWiFi      = image.Rect(margin, 390, 614, 543)
 	quickAirplane  = image.Rect(650, 390, right, 543)
@@ -160,20 +160,18 @@ func (r *reader) paintQuickHandle(canvas *image.Gray, expanded bool) {
 		return
 	}
 	tab := quickTab
-	rect(canvas, tab, ink)
-	rect(canvas, image.Rect(tab.Min.X+3, 0, tab.Max.X-3, tab.Max.Y-3), white)
-	label := r.labels.controls.quick
-	face := r.style.ui
-	const chevronWidth = 30
-	x := (width - measure(face, label) - chevronWidth - 24) / 2
-	write(canvas, face, x, 66, label, ink)
-	center := x + measure(face, label) + 24 + chevronWidth/2
-	for dx := -chevronWidth / 2; dx <= chevronWidth/2; dx++ {
-		y := 45 + chevronWidth/2 - absSetting(dx)
+	roundedAction(canvas, tab, tab.Dy()/2, ink)
+
+	const halfWidth, triangleHeight = 17, 19
+	center := tab.Min.X + tab.Dx()/2
+	top := tab.Min.Y + (tab.Dy()-triangleHeight)/2
+	for row := range triangleHeight {
+		half := halfWidth - row*(halfWidth-1)/(triangleHeight-1)
+		y := top + row
 		if expanded {
-			y = 105 - y
+			y = top + triangleHeight - 1 - row
 		}
-		rect(canvas, image.Rect(center+dx, y, center+dx+1, y+4), ink)
+		rect(canvas, image.Rect(center-half, y, center+half, y+1), white)
 	}
 }
 
