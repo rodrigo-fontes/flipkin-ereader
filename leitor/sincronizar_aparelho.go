@@ -12,10 +12,11 @@ import (
 )
 
 type integrationSync struct {
-	api       *deviceAPI
-	device    pairedDevice
-	statePath string
-	queue     progressCapture
+	api        *deviceAPI
+	device     pairedDevice
+	statePath  string
+	queue      progressCapture
+	quotaUntil time.Time
 }
 
 func newIntegrationSync(api *deviceAPI, statePath string) (*integrationSync, error) {
@@ -77,6 +78,9 @@ func (sync *integrationSync) send(ctx context.Context, shelf *shelf) (result syn
 		!deviceAccount.MatchString(current.Account) || !deviceSecret.MatchString(current.BookSecret) {
 		return result, errors.New("pareie o aparelho antes de sincronizar")
 	}
+	if current.Account != sync.device.Account {
+		sync.quotaUntil = time.Time{}
+	}
 	sync.device = current
 	defer func() {
 		if errors.Is(err, errDeviceToken) {
@@ -84,8 +88,9 @@ func (sync *integrationSync) send(ctx context.Context, shelf *shelf) (result syn
 		}
 	}()
 	var status struct {
-		DeviceID   string    `json:"aparelho_id"`
-		ServerTime time.Time `json:"hora_servidor"`
+		DeviceID   string      `json:"aparelho_id"`
+		ServerTime time.Time   `json:"hora_servidor"`
+		Quota      deviceQuota `json:"cota"`
 	}
 	if err := sync.api.post(ctx, "aparelho/verificar", sync.device.Token, struct{}{}, &status); err != nil {
 		return result, err
@@ -102,17 +107,21 @@ func (sync *integrationSync) send(ctx context.Context, shelf *shelf) (result syn
 			linksErr = errors.New("não foi possível atualizar a Biblioteca antes de sincronizar")
 		}
 	}
-	result, err = sync.sendProgress(ctx, shelf)
+	result, err = sync.sendProgress(ctx, shelf, status.Quota.Warning == "cota_proxima")
 	if linksErr == nil && !errors.Is(err, errDeviceToken) {
 		linksErr = sync.sendLinks(ctx, shelf, status.ServerTime)
 	}
 	return result, errors.Join(err, linksErr)
 }
 
-func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf) (result syncResult, err error) {
+func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quotaNear bool) (result syncResult, err error) {
+	result.quotaNear = quotaNear
 	batch, err := nextOfflineBatch(sync.queue.filename, sync.device.Account)
 	if err != nil || len(batch.Records) == 0 {
 		return result, err
+	}
+	if delay := time.Until(sync.quotaUntil); delay > 0 {
+		return result, &deviceQuotaError{Delay: delay}
 	}
 	wire := batchPayload{ID: batch.ID, Records: make([]json.RawMessage, 0, len(batch.Records))}
 	needed := make(map[string]bool)
@@ -142,9 +151,15 @@ func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf) (re
 	}
 
 	var response struct {
-		Results []recordReview `json:"resultados"`
+		Results    []recordReview `json:"resultados"`
+		Quota      deviceQuota    `json:"cota"`
+		ServerTime time.Time      `json:"hora_servidor"`
 	}
 	if err := sync.api.post(ctx, "lote", sync.device.Token, wire, &response); err != nil {
+		var quota *deviceQuotaError
+		if errors.As(err, &quota) && quota.Delay > 0 {
+			sync.quotaUntil = time.Now().Add(quota.Delay)
+		}
 		return result, err
 	}
 	if response.Results == nil {
@@ -157,6 +172,8 @@ func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf) (re
 	if err := updateOfflineQueue(sync.queue.filename, sync.device.Account, batch, &review); err != nil {
 		return result, err
 	}
+	result.quotaNear = result.quotaNear || response.Quota.Warning == "cota_proxima"
+	quotaFull := false
 	for _, item := range review.Records {
 		switch item.Action {
 		case "confirmar":
@@ -165,7 +182,15 @@ func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf) (re
 			result.rejected++
 		default:
 			result.pending++
+			quotaFull = quotaFull || item.Status == "retido" && (item.Reason == "cota_cheia" || item.Reason == "cota_diaria")
 		}
+	}
+	if quotaFull {
+		delay := quotaDelay(0, response.Quota, response.ServerTime)
+		if delay > 0 {
+			sync.quotaUntil = time.Now().Add(delay)
+		}
+		return result, &deviceQuotaError{Delay: delay}
 	}
 	return result, nil
 }
@@ -181,6 +206,7 @@ func (sync *integrationSync) clearRevokedDevice() error {
 		return err
 	}
 	sync.device = pairedDevice{DeviceID: current.DeviceID, Name: current.Name}
+	sync.quotaUntil = time.Time{}
 	return storePairedDevice(sync.statePath, sync.device)
 }
 

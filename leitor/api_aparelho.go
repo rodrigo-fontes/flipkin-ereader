@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -43,6 +44,31 @@ var (
 	deviceSecret   = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	errDeviceToken = errors.New("token do aparelho inválido")
 )
+
+type deviceQuota struct {
+	Restart string `json:"reinicia_em"`
+	Warning string `json:"aviso"`
+}
+
+type deviceQuotaError struct {
+	Delay time.Duration
+}
+
+func (*deviceQuotaError) Error() string { return "cota diária do aparelho atingida" }
+
+func quotaDelay(seconds int, quota deviceQuota, serverTime time.Time) time.Duration {
+	const maxDelay = 25 * time.Hour
+	if seconds > 0 && seconds <= int(maxDelay/time.Second) {
+		return time.Duration(seconds) * time.Second
+	}
+	restart, err := time.Parse(time.RFC3339, quota.Restart)
+	if err == nil && !serverTime.IsZero() {
+		if delay := restart.Sub(serverTime); delay > 0 && delay <= maxDelay {
+			return delay
+		}
+	}
+	return 0
+}
 
 func newDeviceAPI(address string) (*deviceAPI, error) {
 	base, err := url.Parse(address)
@@ -89,12 +115,22 @@ func (api *deviceAPI) request(ctx context.Context, method, route, token string, 
 		return errors.New("resposta da API do aparelho indisponível")
 	}
 	var envelope struct {
-		Error      string    `json:"erro"`
-		ServerTime time.Time `json:"hora_servidor"`
+		Error      string      `json:"erro"`
+		ServerTime time.Time   `json:"hora_servidor"`
+		RetryAfter int         `json:"retry_em_s"`
+		Quota      deviceQuota `json:"cota"`
 	}
 	decoded := json.Unmarshal(raw, &envelope)
 	if response.StatusCode == http.StatusUnauthorized && decoded == nil && envelope.Error == "token_invalido" {
 		return errDeviceToken
+	}
+	if route == "lote" && response.StatusCode == http.StatusTooManyRequests && decoded == nil && envelope.Error == "cota_diaria" {
+		delay := quotaDelay(envelope.RetryAfter, envelope.Quota, envelope.ServerTime)
+		if delay == 0 {
+			seconds, _ := strconv.Atoi(response.Header.Get("Retry-After"))
+			delay = quotaDelay(seconds, deviceQuota{}, time.Time{})
+		}
+		return &deviceQuotaError{Delay: delay}
 	}
 	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("API do aparelho respondeu HTTP %d", response.StatusCode)

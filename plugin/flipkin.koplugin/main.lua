@@ -147,9 +147,16 @@ function FlipKin:addToMainMenu(itens)
                 if not app then return self:mensagem("Sem conexão") end
                 local ok, erro = app:sincronizar()
                 if ok then
+                    if app.cota_proxima then return self:mensagem("Cota diária perto do limite.") end
                     local total = #app.fila.visao.pendentes
                     return self:mensagem(total == 0 and "Fila em dia."
                         or ("Registros ainda pendentes: %d."):format(total))
+                end
+                if erro == "cota_diaria" then
+                    local espera = app:espera_cota()
+                    if espera then
+                        return self:mensagem(("Cota diária atingida. Tente de novo em %d min."):format(math.ceil(espera / 60)))
+                    end
                 end
                 self:mensagem(textos[erro] or ({
                     servidor_indisponivel = "Servidor do FlipKin indisponível nesta instalação.",

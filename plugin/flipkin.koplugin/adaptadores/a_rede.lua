@@ -21,7 +21,7 @@ function M.https(base, codec, ssl, https, ltn12)
         }
         if token then headers.Authorization = "Bearer " .. token end
         local chunks, size = {}, 0
-        local ok, status = https.request {
+        local ok, status, response_headers = https.request {
             url = base .. rota, method = metodo or "POST", headers = headers,
             cafile = ca, verify = "peer", redirect = false,
             source = ltn12.source.string(data),
@@ -36,7 +36,7 @@ function M.https(base, codec, ssl, https, ltn12)
         }
         if not ok then return end
         local decoded, resposta = pcall(codec.decode, table.concat(chunks))
-        return tonumber(status), decoded and resposta or nil
+        return tonumber(status), decoded and resposta or nil, response_headers
     end
 end
 

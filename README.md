@@ -129,6 +129,8 @@ O Wing guarda a posição e a impressão parcial na fila do aparelho, inclusive 
 
 Cada sincronização envia também o resumo dos EPUBs presentes na Biblioteca. O Wing ordena os vínculos pela chave do livro e calcula o SHA-256 sobre os metadados e o estado, sem a data da sincronização. A lista completa vai apenas quando o servidor pede e pode ser vazia. O Wing usa o título do EPUB e mantém nomes e caminhos dos arquivos no aparelho. O envio de vínculos funciona mesmo com a fila de progresso vazia e fica fora da cota diária.
 
+Quando o servidor devolve `429 cota_diaria` ou retém parte do lote por cota, o Wing preserva os itens pendentes e continua enviando os vínculos. O aviso usa o tempo de espera ou a próxima virada informados pela API. Enquanto o Wing está aberto, novas tentativas respeitam essa espera. O servidor também pode avisar quando a cota está perto do limite.
+
 ## Índice
 
 - [Código do leitor independente](leitor/)
