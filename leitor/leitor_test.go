@@ -45,6 +45,31 @@ func TestQuadroParcialDoBotaoBiblioteca(t *testing.T) {
 	}
 }
 
+func TestRotulosDoRodapeCabemNoBotao(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	area := footerArea.Inset(8)
+	for lang, labels := range translations {
+		for _, label := range []string{labels.lighting.back, labels.library, labels.home, labels.exit, labels.sleepReading} {
+			if measure(style.ui, label) > area.Dx()-65-16 {
+				t.Errorf("%s: rótulo não cabe no rodapé: %q", lang, label)
+			}
+		}
+	}
+	long := "Voltar às configurações anteriores da Biblioteca do FlipKin Wing"
+	for _, pressed := range []bool{false, true} {
+		canvas := blank()
+		paintFooterButton(canvas, style, long, pressed)
+		for x := area.Max.X; x < right; x++ {
+			if canvas.GrayAt(x, 1590) != white {
+				t.Fatalf("texto ou fundo fora do botão no pixel %d", x)
+			}
+		}
+	}
+}
+
 func (d *testDisplay) show(_ context.Context, canvas *image.Gray, full bool) error {
 	d.renders = append(d.renders, full)
 	if d.inspect != nil {

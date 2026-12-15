@@ -355,7 +355,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		if pressed {
 			area = footerArea
 		}
-		return panel.showRegion(ctx, app.displayFrame(app.settingsCanvas(area)), footerArea.Inset(8))
+		return panel.showRegion(ctx, app.displayFrame(app.settingsCanvas(area)), footerButtonRegion())
 	}
 	var quickHide <-chan time.Time
 	var scheduledQuickHide time.Time
