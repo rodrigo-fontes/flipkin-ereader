@@ -142,7 +142,7 @@ deps = {
                                             -- por isso o resultado é gravado em livros.json (estrutura 4.3)
   },
   aleatorio = { bytes = function(n) end },  -- fonte do sistema, não os.time (protocolo 2.2)
-  cripto    = { sha256 = function(s) end, crc32 = function(s) end },   -- S1 decide se é Lua puro
+  cripto    = { sha256 = function(s) end, hmac_hex = function(chave_bin, msg) end, crc32 = function(s) end },   -- S1 decide se é Lua puro; hmac_hex vem de ffi/sha2 (chave_livro k1:)
   config    = { versao_plugin = "0.1.0", base_url = "https://..." },
 }
 ```
@@ -150,7 +150,7 @@ deps = {
 Regras:
 
 - `fs` recebe **nome lógico** (`"fila.jsonl"`), não caminho. Quem monta o caminho absoluto é o adaptador, a partir de `DataStorage:getDataDir()`. O núcleo não tem como sair da pasta (`estrutura-dados-local.md` 8.6).
-- `reader.livro_aberto()` entrega a `chave_livro` já calculada; o caminho do arquivo fica dentro do adaptador e não é guardado (decidido).
+- `reader.livro_aberto()` entrega a `chave_livro` já calculada (`k1:` por HMAC-SHA256 da impressão parcial com o `segredo_chave`; sem segredo, `nil`); o caminho do arquivo fica dentro do adaptador e não é guardado (decidido).
 - `ui.aviso` recebe uma **chave** de texto (`"aviso.sem_wifi"`). Os textos em pt, en e es ficam no adaptador. Isso mantém o núcleo sem texto de interface e permite testar por chave.
 - Um fake de cada dependência fica em `spec/fakes/` e implementa o mesmo contrato, com gravação das chamadas para o teste verificar ordem e contagem.
 
@@ -524,34 +524,43 @@ Tabela (resumo; cada linha é um teste):
 
 | Estado | Evento | Guarda | Ações | Próximo |
 |---|---|---|---|---|
-| NAO_PAREADO | `abrir_pareamento` | | gerar código, `gravar estado`, `aviso mostra_codigo` | AGUARDANDO_CODIGO |
+| NAO_PAREADO | `abrir_pareamento` | sem Wi-Fi | `aviso sem_wifi` | NAO_PAREADO |
+| NAO_PAREADO | `abrir_pareamento` | ok | `http /pareamento/iniciar` (código e `segredo_espera` vêm do servidor) | (resposta abaixo) |
+| NAO_PAREADO | `http_resp{codigo, segredo_espera}` | | `gravar estado` (guarda código e `segredo_espera`), `aviso mostra_codigo` | AGUARDANDO_CODIGO |
 | NAO_PAREADO | `ler_sem_conectar` | | | NAO_PAREADO |
 | AGUARDANDO_CODIGO | `toque_ja_digitei` | `expirou(agora, mono)` (5.6: mono ou hora local) | `gravar estado` | EXPIRADO |
 | AGUARDANDO_CODIGO | `toque_ja_digitei` | sem Wi-Fi | `aviso sem_wifi` | SEM_WIFI |
-| AGUARDANDO_CODIGO | `toque_ja_digitei` | ok | `sessao_rede` + `http /pareamento/trocar` | (resposta abaixo) |
+| AGUARDANDO_CODIGO | `toque_ja_digitei` | ok | `sessao_rede` + `http /pareamento/trocar` (corpo: `aparelho_id` e `segredo_espera`) | (resposta abaixo) |
 | AGUARDANDO_CODIGO | `http_resp{situacao=aguardando}` | | `aviso ainda_nao_apareceu` | AGUARDANDO_CODIGO |
-| AGUARDANDO_CODIGO | `http_resp{situacao=pareado}` | token válido e `conta_ref` presente, mesma conta ou fila sem dono | `gravar credencial` (1), `gravar estado` (2), `aviso pareado` (3) | PAREADO |
+| AGUARDANDO_CODIGO | `http_resp{situacao=pareado}` | token, `segredo_chave` e `conta_ref` válidos, mesma conta ou fila sem dono | `gravar credencial` com token e `segredo_chave` (1), `gravar estado` (2), `aviso pareado` (3) | PAREADO |
 | AGUARDANDO_CODIGO | `http_resp{situacao=pareado}` | `conta_ref` diferente do dono da fila | `gravar credencial` (1), `gravar estado` com `conta_pendente` (2), `pergunta conta_diferente{n}` (3) | PAREADO (envio bloqueado) |
 | AGUARDANDO_CODIGO | `http_resp{situacao=expirado ou usado}` | | `gravar estado` | EXPIRADO |
-| AGUARDANDO_CODIGO | `http_resp{situacao=bloqueado}` | | `gravar estado` (guarda `bloqueado_ate`) | BLOQUEADO |
+| AGUARDANDO_CODIGO | `http_resp{situacao=bloqueado}` | | `gravar estado` (guarda `bloqueado_ate` = agora + `retry_em_s`) | BLOQUEADO |
 | SEM_WIFI | `toque_ja_digitei` | | igual ao de AGUARDANDO_CODIGO | |
-| EXPIRADO | `abrir_pareamento` | só por toque | gerar código novo | AGUARDANDO_CODIGO |
+| EXPIRADO | `abrir_pareamento` | só por toque | `http /pareamento/iniciar` (código novo) | AGUARDANDO_CODIGO |
 | BLOQUEADO | `abrir_pareamento` | `agora >= bloqueado_ate` | | NAO_PAREADO |
 | PAREADO | `conta_apagar_confirmado` | `conta_pendente` | `fila_descartar` (barreira), `gravar estado` (`conta_pendente` falso, por último), `log fila_descartada n` | PAREADO |
 | PAREADO | `conta_agora_nao` | `conta_pendente` | apaga token, melhor esforço `/aparelho/desparear`, `gravar estado` (fila intocada) | NAO_PAREADO |
 | PAREADO | `desparear` | pergunta "apagar também o que não foi enviado (N)?", padrão "Não" | apaga token, melhor esforço `/aparelho/desparear`; só com "Sim" explícito, `fila_descartar` | NAO_PAREADO |
 | PAREADO | `token_invalido` (emitido pelo sync, 7.3) | | apaga token, `gravar estado`, `aviso conexao_perdida` | CONEXAO_PERDIDA |
-| CONEXAO_PERDIDA | `abrir_pareamento` | | gerar código | AGUARDANDO_CODIGO |
+| CONEXAO_PERDIDA | `abrir_pareamento` | | `http /pareamento/iniciar` | AGUARDANDO_CODIGO |
 
 Pseudocódigo do fluxo crítico (código e troca):
 
 ```lua
 -- nucleo/pareamento.lua   (cada função devolve estado', patch, acoes)
 T.NAO_PAREADO.abrir_pareamento = function(ctx, ev)
-  local codigo = gerar_codigo(ev.bytes_aleatorios)        -- bytes vêm do executor via deps.aleatorio
+  if ev.sem_wifi then return nil, {}, { {k="aviso", chave="pareamento.sem_wifi"} } end
+  return nil, {}, { {k="sessao_rede", origem="manual", corpo={
+      {k="http", rota="/pareamento/iniciar",
+       corpo={aparelho_id=ctx.aparelho_id, nome_aparelho=ctx.nome}} } } }   -- o código vem do servidor (contrato 4.1)
+end
+
+T.NAO_PAREADO.http_resp = function(ctx, ev)
+  local d = ev.dados                                                      -- corpo da resposta, sem envelope
   return "AGUARDANDO_CODIGO",
-         { codigo = codigo, gerado_em = ev.agora, gerado_mono = ev.mono },
-         { {k="gravar", arq="estado"}, {k="aviso", chave="pareamento.mostra_codigo", args={codigo}} }
+         { codigo = d.codigo, segredo_espera = d.segredo_espera, gerado_em = ev.agora, gerado_mono = ev.mono },
+         { {k="gravar", arq="estado"}, {k="aviso", chave="pareamento.mostra_codigo", args={d.codigo}} }
 end
 
 T.AGUARDANDO_CODIGO.toque_ja_digitei = function(ctx, ev)
@@ -560,35 +569,37 @@ T.AGUARDANDO_CODIGO.toque_ja_digitei = function(ctx, ev)
   end
   return nil, {}, { {k="sessao_rede", origem="manual", corpo={
       {k="http", rota="/pareamento/trocar",
-       corpo={codigo=ctx.codigo, aparelho_id=ctx.aparelho_id, nome_aparelho=ctx.nome, gerado_em=ctx.gerado_em}} } } }
+       corpo={aparelho_id=ctx.aparelho_id, segredo_espera=ctx.segredo_espera}} } } }
 end
 
 T.AGUARDANDO_CODIGO.http_resp = function(ctx, ev)
   local d = ev.dados
   if d.situacao == "pareado" then
-    if type(d.token) ~= "string" or d.token:sub(1,4) ~= "fkd_"
-       or type(d.conta_ref) ~= "string" then                                  -- valida entrada (8.6)
+    if type(d.token) ~= "string" or d.token:sub(1,4) ~= "fkd_" or type(d.conta_ref) ~= "string"
+       or type(d.segredo_chave) ~= "string" or #d.segredo_chave ~= 64 then   -- valida entrada (8.6)
       return nil, {}, { {k="log", ev="contrato_invalido", kv={rota="trocar"}} }
     end
     local outra = ctx.fila_conta_ref ~= nil and ctx.fila_conta_ref ~= d.conta_ref   -- dono da fila, lido do cabeçalho
-    return "PAREADO", { codigo = nil, conta_ref = d.conta_ref, conta_pendente = outra, desvio_s = ev.desvio_s },
-      { {k="gravar", arq="credencial", valor={ token = d.token }},       -- (1) token primeiro
+    return "PAREADO", { codigo = nil, segredo_espera = nil, conta_ref = d.conta_ref, conta_pendente = outra, desvio_s = ev.desvio_s },
+      { {k="gravar", arq="credencial", valor={ token = d.token, segredo_chave = d.segredo_chave }},   -- (1) credencial primeiro
         {k="gravar", arq="estado"},                                       -- (2) depois o estado
         outra and {k="pergunta", chave="conta.diferente", args={ctx.fila_n}}   -- (3) bloqueia o envio até a decisão
               or  {k="aviso", chave="pareamento.pareado"} }                   --     ou só a mensagem
   elseif d.situacao == "aguardando" then
     return nil, {}, { {k="aviso", chave="pareamento.ainda_nao_apareceu"} }
   elseif d.situacao == "expirado" or d.situacao == "usado" then
-    return "EXPIRADO", { codigo = nil }, { {k="gravar", arq="estado"} }
+    return "EXPIRADO", { codigo = nil, segredo_espera = nil }, { {k="gravar", arq="estado"} }
   elseif d.situacao == "bloqueado" then
-    return "BLOQUEADO", { codigo = nil, bloqueado_ate = ev.agora + 600 }, { {k="gravar", arq="estado"} }
+    return "BLOQUEADO", { codigo = nil, segredo_espera = nil, bloqueado_ate = ev.agora + (d.retry_em_s or 600) }, { {k="gravar", arq="estado"} }
   end
 end
 ```
 
 Regras:
 
-- O código nasce de bytes aleatórios mapeados ao alfabeto de **27** símbolos por **amostragem com rejeição**: descarta byte maior ou igual a 243 e usa `byte % 27` (protocolo 9; `byte % 32` estava errado e teria viés). O `abrir_pareamento` recebe 32 bytes **no evento** (colocados pelo executor via `deps.aleatorio.bytes(32)`), para a máquina continuar pura e testável com bytes fixos; se a rejeição deixar menos de 8 aceitos (chance desprezível), `gerar_codigo` devolve `nil` e o executor repete com bytes novos, nunca completa com valor fixo.
+- **O código vem do servidor** (contrato 4.1, D5): o aparelho não gera código de pareamento e abrir o pareamento exige Wi-Fi. A amostragem com rejeição (descarta byte maior ou igual a 243 e usa `byte % 27`; protocolo 9) continua valendo para o `aparelho_id`, gerado com bytes colocados **no evento** pelo executor (`deps.aleatorio`), para a máquina continuar pura e testável com bytes fixos; se a rejeição deixar menos aceitos que o necessário (chance desprezível), `gerar_codigo` devolve `nil` e o executor repete com bytes novos, nunca completa com valor fixo.
+- O `segredo_espera` fica em `estado.json` só até o pareamento terminar, expirar ou bloquear; nunca vai a log nem a tela.
+- O `segredo_chave` vai a `credencial.json` junto com o token e sobrevive à revogação do token (é da conta); a `chave_livro` é calculada no adaptador `reader` com ele (`hmac_hex` injetado).
 - O token **nunca** entra em ação de log nem de aviso (o `valor` da gravação é opaco para o log).
 - Se `credencial.json` gravou e `estado.json` não (queda), a carga promove (8, passo 4).
 - Se a resposta `pareado` se perder (rede cai antes de ler), o token não é recuperável: mensagem "gere um novo código" `[herdado: protocolo 2.2]`.
@@ -682,7 +693,7 @@ Não existe uma máquina "offline" separada do resto. O que o desenho faz:
 1. **Offline é o estado normal.** Gravação não depende de rede (P2). Toda ação de leitura e de anotação funciona igual com ou sem Wi-Fi.
 2. **A sessão de rede** (5.4) tem quatro estados internos do executor: DESLIGADA, LIGANDO, CONECTADA, ENCERRANDO. Só o executor os conhece. Entrar em CONECTADA gera o evento `wifi_ok`; falha gera `wifi_falhou{motivo}`.
 3. **Classe de falha** (puro, `resposta.classificar`, tabela de `protocolo-comunicacao.md` 5.1 e 5.2): rede, servidor temporário, autenticação, contrato, cota, pareamento. Cada classe devolve uma `ação_de_sessão`: `tentar_de_novo{espera}`, `parar_e_manter_fila`, `conexao_perdida`, `avisar_atualizar` ou `parar_ate{retry_em_s}`.
-4. **Resposta não-JSON nunca revoga token** nem apaga fila (portal cativo de Wi-Fi): só `401` com envelope válido e `codigo = token_invalido` leva a CONEXAO_PERDIDA `[herdado: protocolo 3]`.
+4. **Resposta não-JSON nunca revoga token** nem apaga fila (portal cativo de Wi-Fi): só `401` com resposta JSON válida e `erro = token_invalido` leva a CONEXAO_PERDIDA `[herdado: protocolo 3]`.
 5. **Backoff** (puro):
 
 ```lua
@@ -783,7 +794,7 @@ A função `carregar` é **idempotente**: chamá-la duas vezes seguidas dá o me
 | Antes de `estado.json` do fim da sessão | `ultimo_envio_ts` e `contador_dia` velhos | Vale o servidor (cota); pode enviar antes dos 15 min | Nenhuma |
 | Depois de gravar `credencial.json` no pareamento | Token válido, `estado` ainda AGUARDANDO_CODIGO | Passo 4: promove a PAREADO | Nenhuma (a pessoa só não viu "Pareado") |
 | Depois do pareamento, antes da decisão de conta | `conta_pendente` verdadeiro, fila intacta | Carga mantém `conta_pendente` e repete a pergunta; nenhum envio | Nenhuma |
-| Resposta `pareado` perdida | Código local ainda válido por tempo | Pessoa gera código novo; aparelho órfão no app | O pareamento (repete) |
+| Resposta `pareado` perdida | Código local ainda válido por tempo | Pessoa abre o pareamento de novo e recebe outro código do servidor; aparelho órfão no app | O pareamento (repete) |
 | Durante a troca do PNG | `atual.png.tmp` parcial | Descarta `.tmp`; mantém `atual.png` ou `anterior.png` | Atualização do pet |
 | Migração no meio | `estado.json` com versão antiga | Migra de novo (idempotente) | Nenhuma |
 | `estado.json` e `.bak` ruins | Quarentena | Parte vazio, NAO_PAREADO, fila preservada, `seq` do cabeçalho da fila | Pareamento (refaz) |
@@ -970,7 +981,7 @@ Marque cada item antes do PR. Itens com `(CI)` têm verificação automática (1
 - [ ] Lote de até 100 registros e 256 KB; citação acima de 280 caracteres nunca entra na fila
 - [ ] Registro com `tipo` desconhecido fica na fila e não é enviado
 - [ ] Uma resposta que não é JSON válido nunca revoga token nem apaga fila
-- [ ] Só `401` com envelope válido e `token_invalido` leva a CONEXAO_PERDIDA
+- [ ] Só `401` com resposta JSON válida e `erro = token_invalido` leva a CONEXAO_PERDIDA
 - [ ] Token gravado em `credencial.json` antes de mostrar "Pareado"; nunca em log, tela ou erro (CI)
 
 ### Máquinas e padrões

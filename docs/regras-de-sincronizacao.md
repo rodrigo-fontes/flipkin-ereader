@@ -36,7 +36,7 @@ Decidido em 12/12/2026:
 ## Livros e vínculos
 
 - Livro sem ficha: o app cria uma ficha privada com os dados do EPUB e adiciona o livro à estante da pessoa automaticamente.
-- Livro sem ficha e sem Wi-Fi (decidido em 12/12/2026): o livro fica com estado "aguardando ficha". Progresso e destaques ficam na fila, chaveados pelo hash do arquivo, e são enviados quando a ficha existir.
+- Livro sem ficha e sem Wi-Fi (decidido em 12/12/2026): o livro fica com estado "aguardando ficha". Progresso e destaques ficam na fila, chaveados pela `chave_livro` (`k1:`, HMAC da impressão parcial com o `segredo_chave` da conta), e são enviados quando a ficha existir.
 - O nome do arquivo não vai ao app. Vão só metadados: título, autor, ISBN e formato do EPUB, nome do aparelho, estado e data da última sincronização.
 - Envio dos vínculos: um resumo com hash em cada sincronização; a lista completa só quando o resumo muda. Esse envio fica fora do limite diário de 2 MB e 1000 registros.
 - Aviso ignorado: "Ignorar aviso" não apaga nada. O aviso fica escondido até o estado mudar. "Mudar" é voltar a ser vinculado, ou o arquivo reaparecer e depois sair de novo (decidido em 12/12/2026).

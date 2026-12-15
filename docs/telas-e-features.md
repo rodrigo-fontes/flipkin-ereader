@@ -53,14 +53,14 @@ Legenda: vazio, carregando, sem conexão, erro e o que a pessoa vê.
 
 Igual ao pareamento de TV e apps de streaming, sem digitar um código longo no aparelho:
 
-1. O aparelho gera o código de 8 caracteres e o mostra, com a instrução para digitá-lo no FlipKin.
+1. O aparelho pede o código ao servidor (com Wi-Fi) e o mostra, com a instrução para digitá-lo no FlipKin.
 2. A pessoa digita o código no app do FlipKin, na tela "Conectar aparelho".
 3. O servidor passa a conhecer o código no momento em que o app o envia; então associa o código ao aparelho e entrega um token, guardado no aparelho.
 4. O código expira depois de 10 minutos e não pode ser reutilizado.
 
 Valores decididos pelo Rodrigo (12/12/2026):
 
-- Código de 8 caracteres, em maiúsculas e números. Alfabeto: A C D E F G H J K M N P Q R T U W X Y e 2 3 4 5 6 7 8 9 (sem 0, O, 1, I, L, S, Z, B, V). Quem gera o código é o aparelho; o app só recebe o que foi digitado.
+- Código de 8 caracteres, em maiúsculas e números. Alfabeto: A C D E F G H J K M N P Q R T U W X Y e 2 3 4 5 6 7 8 9 (sem 0, O, 1, I, L, S, Z, B, V). Quem gera o código é o servidor (contrato 4.1); o aparelho só o mostra e o app recebe o que foi digitado.
 - Validade de 10 minutos.
 - Digitação no app do FlipKin, e não em página web, para não criar uma segunda superfície de produto.
 

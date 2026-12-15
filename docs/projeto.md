@@ -14,7 +14,7 @@ Um termo por conceito, usado igual em todos os documentos.
 - **Estante:** a lista de livros da pessoa.
 - **Aparelho:** o dispositivo Kindle com KOReader.
 - **Pareamento:** a conexão do aparelho à conta, por código de 8 caracteres mostrado no aparelho e digitado no app, na tela "Conectar aparelho". O resultado é um token do aparelho.
-- **Token:** o segredo do aparelho, guardado nele e revogável no app. "Chave" fica só para a chave do livro (o hash do arquivo que identifica o livro na fila).
+- **Token:** o segredo do aparelho, guardado nele e revogável no app. "Chave" fica só para a chave do livro (`chave_livro`: `k1:` e o HMAC-SHA256 da impressão parcial do KOReader com o `segredo_chave` da conta; identifica o livro na fila).
 - **Sincronizar:** o botão dos Ajustes do aparelho que envia e puxa o progresso do app.
 - **Tela de descanso:** a tela mostrada com o aparelho em repouso, com o pet.
 - **Lista de Apagados recentemente:** notas e citações apagadas nos últimos 30 dias. Fica no app, com restaurar; o aparelho mostra só a contagem.
@@ -53,7 +53,7 @@ Licenciamento do uso em runtime: pergunta 7 em `docs/parecer-advogado.md`, pende
 
 ## Pareamento e sincronização
 
-- Pareamento por código de 8 caracteres, como TV e apps de streaming: ordem: (a) o aparelho gera e mostra o código; (b) a pessoa o digita no app do FlipKin, na tela "Conectar aparelho"; (c) o servidor passa a conhecer o código no momento em que o app o envia. O código vira token do aparelho. Na primeira abertura, a tela de pareamento abre com a opção "Ler sem conectar". Detalhes em `docs/telas-e-features.md`.
+- Pareamento por código de 8 caracteres, como TV e apps de streaming: ordem: (a) o servidor gera o código e o aparelho o mostra (contrato da API do aparelho, D5); (b) a pessoa o digita no app do FlipKin, na tela "Conectar aparelho", que confere o nome e pede confirmação; (c) o aparelho troca o pedido (pelo segredo de espera) por token e segredo da chave. O código vira token do aparelho. Na primeira abertura, a tela de pareamento abre com a opção "Ler sem conectar". Detalhes em `docs/telas-e-features.md`.
 - Gatilho de envio (decidido em 12/12/2026; substitui a decisão de 11/12/2026): ao entrar na tela de descanso, espera 30 minutos e envia, com alarme RTC. No máximo um envio por período de descanso. Intervalo mínimo de 15 minutos entre envios. Não há outro gatilho automático: sem gatilho ao conectar. Mais o botão "Sincronizar".
 - Sentidos: aparelho para app é automático. App para aparelho (puxar progresso) só pelo botão "Sincronizar".
 - Progresso: sincronizado pela porcentagem. Vale a posição mais avançada (porcentagem). A página é só exibição, com o total de páginas de cada pessoa. Se uma sincronização levar para trás, o app pede confirmação e mostra os dois valores. O aparelho abre sempre na posição sincronizada, exceto com confirmação pendente: abre na última posição local.

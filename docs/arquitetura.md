@@ -161,7 +161,7 @@ Núcleo:
 |---|---|---|
 | estado | Ler e gravar `estado.json`, versão e migração | json, fs injetado |
 | posicao | Porcentagem do texto do EPUB; recuo para a última posição local se o EPUB for malformado | leitor de EPUB injetado, log |
-| hash | Chave do livro (hash do arquivo) | fs injetado |
+| hash | Chave do livro (`k1:`, HMAC-SHA256 da impressão parcial do KOReader com o `segredo_chave` da conta) | fs injetado, HMAC do KOReader |
 | fila | Acrescentar registros, cota diária, ack, teto | estado, json, fs, relógio |
 | sync | Máquina de sincronismo, gatilhos, plano B, conflito | fila, vinculos, pareamento, rede, relógio |
 | pareamento | Máquina de pareamento, código de 8 caracteres | estado, rede, relógio |
@@ -199,13 +199,13 @@ Regras de origem: `docs/regras-de-sincronizacao.md`. Cada linha é uma transiç�
 
 ### Pareamento
 
-- NAO_PAREADO -> AGUARDANDO_CODIGO: a pessoa abre o pareamento; o aparelho gera e mostra o código.
+- NAO_PAREADO -> AGUARDANDO_CODIGO: a pessoa abre o pareamento; o aparelho pede o código ao servidor (precisa de Wi-Fi) e o mostra.
 - NAO_PAREADO -> NAO_PAREADO: "Ler sem conectar"; a fila guarda tudo.
 - AGUARDANDO_CODIGO -> PAREADO: toque em "Já digitei" (D1), o servidor confirma e entrega o token.
 - AGUARDANDO_CODIGO -> AGUARDANDO_CODIGO: toque em "Já digitei" e o app ainda não confirmou; nada é consultado sozinho (D1).
 - AGUARDANDO_CODIGO -> SEM_WIFI: o toque ocorre sem Wi-Fi.
 - SEM_WIFI -> AGUARDANDO_CODIGO: Wi-Fi ligado e novo toque.
-- AGUARDANDO_CODIGO -> EXPIRADO: passaram 10 minutos.
+- AGUARDANDO_CODIGO -> EXPIRADO: passou a validade do código (contrato 4.1).
 - EXPIRADO -> AGUARDANDO_CODIGO: novo código só por toque, nunca automático.
 - AGUARDANDO_CODIGO -> BLOQUEADO: 5 tentativas erradas.
 - BLOQUEADO -> NAO_PAREADO: passaram 10 minutos.
@@ -244,13 +244,13 @@ Os estados NOVO a COM_FICHA são por livro; os demais, do aparelho.
 
 ## 6. Contrato com o flipkin
 
-Os nomes de endpoint não estão definidos; saem da Issue no `flipkin`. Não existe pareamento de aparelho nem token de aparelho.
+O contrato aprovado é o [`api_aparelho.md`](https://github.com/rodrigo-fontes/flipkin/blob/main/docs/especificacoes/api_aparelho.md) do `flipkin` (fonte única de caminhos, campos, erros e limites; o comportamento do aparelho fica em `protocolo-comunicacao.md`). Ainda não há implementação no servidor.
 
 | # | Chamada | Situação |
 |---|---|---|
 | 1 | Iniciar pareamento | Nova |
 | 2 | Confirmar o código no app | Nova |
-| 3 | Trocar código por token ("Já digitei") | Nova |
+| 3 | Trocar o pedido por token e `segredo_chave` ("Já digitei", com o `segredo_espera`) | Nova |
 | 4 | Revogar e verificar token | Nova |
 | 5 | Envio em lote, ack por id e cota | Nova por fora; por dentro reaproveita `app_registrar` e `bot_registrar` (página ou porcentagem), `app_anotar`, `app_nota_editar`, `app_nota_apagar`, `app_citacao_apagar` |
 | 6 | Resumo de vínculos e lista completa | Nova; usa `livros_da_pessoa` |

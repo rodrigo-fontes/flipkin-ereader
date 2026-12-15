@@ -3,6 +3,8 @@
 Este arquivo é o canal entre o gerente do FlipKin Wing (este repositório) e o gerente do FlipKin (repositório `flipkin`).
 Aqui ficam todos os pedidos de mudança no app para atender ao aparelho. Contexto técnico: `docs/arquitetura.md` (seção 6) e `docs/decisoes-api.md`.
 
+> **Atualização (15/12/2026):** os pedidos abaixo foram atendidos pelo [contrato da API do aparelho](https://github.com/rodrigo-fontes/flipkin/blob/main/docs/especificacoes/api_aparelho.md) (aprovado em 14/12/2026), que é a fonte única de caminhos, campos, erros e limites. Onde um pedido divergir do contrato (por exemplo, código gerado pelo aparelho em PED-02, `chave_livro` como hash do arquivo em PED-03 e PED-06, nome do aparelho de até 20 caracteres), vale o contrato. O texto original fica como registro do pedido.
+
 ## Como usar
 
 - **Este lado (eReader)** escreve e atualiza os pedidos (PED-nn), com critério de pronto. Não mexe no `flipkin`.

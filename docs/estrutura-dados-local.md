@@ -50,7 +50,7 @@ Caminhos descartados:
 ```
 <dataDir>/flipkin/
   estado.json            estado do aparelho, versão do schema      (+ estado.json.bak)
-  credencial.json        token do aparelho e conta_ref             (+ credencial.json.bak)
+  credencial.json        token do aparelho e segredo_chave da conta (+ credencial.json.bak)
   livros.json            estado por livro                           (+ livros.json.bak)
   fila.jsonl             fila de envio, só acrescenta; 1ª linha é o cabeçalho (conta_ref, seq_max)
   fila_ack.json          ids confirmados, ainda não compactados
@@ -115,7 +115,7 @@ Critérios: custo (dependência, memória, CPU, bateria), velocidade, escala, se
 - `auto_sync`, `avisos_ignorados`.
 - Não contém o token.
 
-`credencial.json`: `token` (`fkd_...`) e nada mais. Mudança em relação a `arquitetura.md` seção 4 e a `protocolo-comunicacao.md` seção 3 (que põem o token em `estado.json`); ver seção 11, item 1.
+`credencial.json`: `token` (`fkd_...`) e `segredo_chave` (64 hexadecimais, da conta; sobrevive à revogação do token e serve ao cálculo da `chave_livro`), e nada mais. Mudança em relação a `arquitetura.md` seção 4 e a `protocolo-comunicacao.md` seção 3 (que põem o token em `estado.json`); ver seção 11, item 1.
 
 `livros.json`: por `chave_livro`: título, autor, ISBN, formato, `total_paginas_estimado` e `total_estimado`, estado do livro, `ultima_sincronizacao`, `ficha_id`, `pos_bp_local`, `pos_bp_sincronizada`, `confirmacao_pendente`. Título, autor, ISBN, formato e total estimado são **gravados quando o livro é aberto** (leitura do EPUB), para que a ficha de um livro NOVO possa ser pedida numa sessão de envio automático sem reabrir o arquivo (protocolo 2.8, decisão B2). O caminho do arquivo do livro nunca entra (decidido; o plugin o conhece só em memória durante a leitura). `[herdado]`
 
@@ -222,7 +222,7 @@ Quem pode ter acesso ao conteúdo da pasta:
 | Rede | Wi-Fi hostil | Tratado por HTTPS com validação de certificado (nunca desligar), `protocolo-comunicacao.md` 1.1 e prova S1. |
 | Servidor | Vazamento do banco | O servidor guarda só o hash do token (protocolo 2.2). |
 
-O único segredo novo que o plugin cria é o **token**. As anotações e a lista de livros são o mesmo conteúdo que o KOReader já guarda em texto puro nas pastas `.sdr` e no histórico; o plugin não aumenta essa exposição, desde que não copie conteúdo além do que o contrato manda (título, autor, ISBN, formato, estado e data, `protocolo-comunicacao.md` seção 8).
+Os segredos do plugin são o **token** e o `segredo_chave` (ambos em `credencial.json`; o `segredo_espera` do pareamento vive em `estado.json` por no máximo a validade do código). As anotações e a lista de livros são o mesmo conteúdo que o KOReader já guarda em texto puro nas pastas `.sdr` e no histórico; o plugin não aumenta essa exposição, desde que não copie conteúdo além do que o contrato manda (título, autor, ISBN, formato, estado e data, `protocolo-comunicacao.md` seção 8).
 
 ### 8.2 Permissões
 
@@ -263,7 +263,7 @@ Problema: a fila e `livros.json` têm conteúdo de uma pessoa. Se a pessoa A des
 Regras:
 
 - O dono da fila é o `conta_ref` do **cabeçalho de `fila.jsonl`** (5.2), não só o de `estado.json`: se `estado.json` se perder, o dono continua conhecido. Fila sem dono (registros criados antes do primeiro pareamento) é adotada pela primeira conta que parear.
-- O servidor devolve `conta_ref` na resposta `pareado` de `/pareamento/trocar` (protocolo 2.2): texto opaco e estável, sem dado pessoal (hash com sal do identificador da conta).
+- O servidor devolve `conta_ref` na resposta `pareado` da troca do pareamento (contrato 4.3): texto opaco e estável, sem dado pessoal.
 - Ao concluir o pareamento (token e estado já gravados, na ordem de `framework-codigo.md` 6.1): se `conta_ref` for igual ao da fila, ou a fila não tiver dono, o envio segue. Se for **diferente**, o aparelho grava `conta_pendente = true` em `estado.json` e **não envia nada**: nem lote, nem vínculos, nem fichas, nem consulta, nem alarme (`Agenda` e `Politica` conferem o campo). Leitura e anotação seguem normais.
 - Pergunta (textos em pt, en e es a cargo do `ux`; proposta em pt): "Este aparelho tem N registros ainda não enviados de outra conta. Apagar esses registros e usar esta conta?" Botões: "Apagar e continuar" e "Agora não".
   - **Apagar e continuar**: confirmação explícita (um toque, sem padrão marcado). Descarta a fila, grava `conta_ref` novo no cabeçalho, limpa `ficha_id`, posição sincronizada e `confirmacao_pendente` de `livros.json` (pertencem à conta antiga; título, autor, ISBN e formato ficam), zera `conta_pendente` e registra `fila_descartada n=<n>` (só a contagem). Nada é descartado em silêncio (`arquitetura.md` seção 10).
@@ -281,7 +281,7 @@ Regras:
 
 ### 8.6 Entrada não confiável
 
-- Tudo que vem do servidor (envelope, `hora`, `resultados`, `cota`) é validado por tipo e tamanho antes de entrar em arquivo. Campo ausente obrigatório é falha de contrato e não apaga nada da fila (protocolo seção 9).
+- Tudo que vem do servidor (`hora_servidor`, `resultados`, `cota`; resposta sem envelope, contrato 2) é validado por tipo e tamanho antes de entrar em arquivo. Campo ausente obrigatório é falha de contrato e não apaga nada da fila (protocolo seção 9).
 - O PNG do pet é validado antes de virar `atual.png`: assinatura PNG, dimensões esperadas (1264 x 1680), tamanho até 400 KB e hash conferido com o `meta.json` do servidor. Escrito em `.tmp` e renomeado. Falhou: fica o atual (`arquitetura.md` seção 7).
 - O plugin nunca monta caminho de arquivo a partir de texto do servidor ou do livro (título, `chave_livro`, `ficha_id`). Nomes de arquivo na pasta são fixos (3.2); chaves de livro são usadas como chave de tabela, não como nome. Isso elimina a travessia de diretório (`../`).
 - O JSON próprio rejeita profundidade acima de 16 e corpo acima de 1 MB antes de decodificar.

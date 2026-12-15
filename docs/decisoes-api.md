@@ -8,7 +8,7 @@ Separação decidida pelo Rodrigo em 11/12/2026. Atualizada em 12/12/2026 com o 
 
 - Uso: só o FlipKin Wing e o plugin do KOReader (#1511) se conectam por ela.
 - Sem cobrança.
-- Autenticação (decidido pelo Rodrigo em 12/12/2026): pareamento por código de 8 caracteres (maiúsculas e números; alfabeto: A C D E F G H J K M N P Q R T U W X Y e 2 3 4 5 6 7 8 9 (sem 0, O, 1, I, L, S, Z, B, V)), validade de 10 minutos. O aparelho gera o código e o mostra; a pessoa o digita no app do FlipKin, na tela "Conectar aparelho". O servidor passa a conhecer o código no momento em que o app o envia. O aparelho troca o código por um token próprio, revogável no app.
+- Autenticação (decidido pelo Rodrigo em 12/12/2026): pareamento por código de 8 caracteres (maiúsculas e números; alfabeto: A C D E F G H J K M N P Q R T U W X Y e 2 3 4 5 6 7 8 9 (sem 0, O, 1, I, L, S, Z, B, V)), validade de 10 minutos. Atualizado em 14/12/2026 (contrato da API do aparelho, D5): o servidor gera o código e o devolve ao aparelho com um segredo de espera; o aparelho o mostra e a pessoa o digita no app do FlipKin, na tela "Conectar aparelho". O aparelho troca o pedido (pelo segredo de espera) por um token próprio, revogável no app.
 - Código expirado, tentativas e token revogado: ver `docs/regras-de-sincronizacao.md` (seção Pareamento e token).
 - Escopo: somente a própria pessoa. Nenhum dado de outra pessoa.
 - Limite técnico de envio: o mesmo de sincronização, 2 MB e 1000 registros por aparelho por dia. O envio dos vínculos (resumo com hash em cada sincronização, lista completa só quando o resumo muda) fica fora desse limite.
