@@ -37,7 +37,7 @@ var (
 	settingsBluetoothArea   = settingsRow(2)
 	settingsAutoSyncArea    = settingsRow(3)
 	settingsAboutArea       = settingsRow(4)
-	settingsRestart         = image.Rect(margin, 573, right, 697)
+	settingsRestart         = settingsRow(4)
 	settingsAutoSwitch      = image.Rect(margin, 299, right, 435)
 	settingsBluetoothSwitch = image.Rect(margin, 299, right, 435)
 )
@@ -49,7 +49,7 @@ func settingsRow(index int) image.Rectangle {
 
 type controlWords struct {
 	syncNow, syncTitle, connectionDesc, lightDesc, bluetoothDesc, syncDesc, about, aboutDesc                                                     string
-	bluetooth, battery, version, storage, autoSync, autoSyncDesc, manualHint, autoLightHint                                                      string
+	bluetooth, battery, batteryHealth, version, storage, autoSync, autoSyncDesc, manualHint, autoLightHint                                       string
 	wifiConnected, wifiDisconnected, wifiNeeded, connectNeeded, airplaneFirst, syncUnavailable, autoSaveFailed, networkSetupHint, wifiDisconnect string
 }
 
@@ -59,7 +59,7 @@ var controlTranslations = map[string]controlWords{
 		"Gerencie o Wi-Fi e o modo avião.", "Ajuste a luz frontal e o brilho automático.",
 		"Controle os acessórios sem fio.", "Controle o envio automático do progresso.",
 		"Sobre o aparelho", "Veja a bateria, a versão e as opções de reinício.",
-		"Bluetooth", "Bateria", "Versão do Wing", "Espaço livre", "Sincronização automática",
+		"Bluetooth", "Carga da bateria", "Saúde da bateria", "Versão do Wing", "Espaço livre", "Sincronização automática",
 		"Após 30 minutos em descanso, o Wing envia o progresso pendente ao FlipKin.",
 		"Com essa opção desligada, você ainda pode usar Sincronizar agora nos Ajustes rápidos.",
 		"O brilho automático continua ativo após o ajuste manual.",
@@ -73,7 +73,7 @@ var controlTranslations = map[string]controlWords{
 		"Manage Wi-Fi and airplane mode.", "Adjust frontlight and automatic brightness.",
 		"Control wireless accessories.", "Manage automatic progress uploads.",
 		"About this device", "View battery, version, and restart options.",
-		"Bluetooth", "Battery", "Wing version", "Free space", "Automatic sync",
+		"Bluetooth", "Battery charge", "Battery health", "Wing version", "Free space", "Automatic sync",
 		"After 30 minutes asleep, Wing sends pending progress to FlipKin.",
 		"You can still use Sync now in Quick settings when this option is off.",
 		"Automatic brightness remains active after a manual adjustment.",
@@ -87,7 +87,7 @@ var controlTranslations = map[string]controlWords{
 		"Gestiona el Wi-Fi y el modo avión.", "Ajusta la luz frontal y el brillo automático.",
 		"Controla accesorios inalámbricos.", "Controla el envío automático del progreso.",
 		"Acerca del dispositivo", "Consulta la batería, la versión y las opciones de reinicio.",
-		"Bluetooth", "Batería", "Versión de Wing", "Espacio libre", "Sincronización automática",
+		"Bluetooth", "Carga de la batería", "Salud de la batería", "Versión de Wing", "Espacio libre", "Sincronización automática",
 		"Tras 30 minutos en reposo, Wing envía el progreso pendiente a FlipKin.",
 		"Con esta opción desactivada, puedes usar Sincronizar ahora en Ajustes rápidos.",
 		"El brillo automático sigue activo después del ajuste manual.",
@@ -150,21 +150,25 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		footer(canvas, style, labels.lighting.back, pressed == footerArea)
 		noticeY = 922
 	case settingsAbout:
-		battery := labels.lighting.unavailable
+		charge, health, storage := labels.lighting.unavailable, labels.lighting.unavailable, labels.lighting.unavailable
 		if r.deviceBattery >= 0 && r.batteryLevel != nil {
-			battery = fmt.Sprintf("%d%%", r.deviceBattery)
+			charge = fmt.Sprintf("%d%%", r.deviceBattery)
 		}
-		paintSettingsInfo(canvas, style, settingsRow(0), labels.controls.battery, battery)
-		paintSettingsInfo(canvas, style, settingsRow(1), labels.controls.version, wingVersion())
-		paintSettingsEntry(canvas, style, settingsRestart, labels.restart, "", iconRestart, pressed)
-		footer(canvas, style, labels.lighting.back, pressed == footerArea)
+		if r.deviceBatteryHealth > 0 {
+			health = fmt.Sprintf("%d%%", r.deviceBatteryHealth)
+		}
 		if r.deviceStorage != nil {
-			label := labels.controls.storage
-			if value := r.deviceStorage(); value != "" && label != "" {
-				paintSettingsInfo(canvas, style, settingsRow(3), label, value)
+			if value := r.deviceStorage(); value != "" {
+				storage = value
 			}
 		}
-		noticeY = 964
+		paintSettingsInfo(canvas, style, settingsRow(0), labels.controls.battery, charge, iconBattery)
+		paintSettingsInfo(canvas, style, settingsRow(1), labels.controls.batteryHealth, health, iconBatteryHealth)
+		paintSettingsInfo(canvas, style, settingsRow(2), labels.controls.storage, storage, iconStorage)
+		paintSettingsInfo(canvas, style, settingsRow(3), labels.controls.version, wingVersion(), iconVersion)
+		paintSettingsEntry(canvas, style, settingsRestart, labels.restart, "", iconRestart, pressed)
+		footer(canvas, style, labels.lighting.back, pressed == footerArea)
+		noticeY = 1120
 	case settingsConfirm:
 		write(canvas, style.shelfHeading, margin, 555, labels.restartQuestion, ink)
 		centeredButton(canvas, style.action, settingsCancelButton, labels.cancel, 724, pressed == settingsCancelButton)
@@ -335,6 +339,9 @@ func (r *reader) selectSettings(ctx context.Context, next settingsState, area im
 	case settingsAbout:
 		if r.batteryLevel != nil {
 			r.deviceBattery = r.batteryLevel(ctx)
+		}
+		if r.batteryHealth != nil {
+			r.deviceBatteryHealth = r.batteryHealth()
 		}
 	}
 	return r.show(ctx, false)

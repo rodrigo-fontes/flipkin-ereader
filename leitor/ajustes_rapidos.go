@@ -19,6 +19,9 @@ const (
 	iconBluetooth
 	iconSync
 	iconBattery
+	iconBatteryHealth
+	iconVersion
+	iconStorage
 	iconRestart
 	iconAirplane
 	iconReading
@@ -67,9 +70,13 @@ func paintSettingsEntry(canvas *image.Gray, style *typography, area image.Rectan
 	rect(canvas, image.Rect(area.Min.X, area.Max.Y-2, area.Max.X, area.Max.Y), rule)
 }
 
-func paintSettingsInfo(canvas *image.Gray, style *typography, area image.Rectangle, title, value string) {
-	write(canvas, style.ui, area.Min.X, area.Min.Y+69, title, ink)
-	write(canvas, style.detail, area.Max.X-measure(style.detail, value), area.Min.Y+69, value, ink)
+func paintSettingsInfo(canvas *image.Gray, style *typography, area image.Rectangle, title, value string, icon settingsIcon) {
+	badge := image.Rect(area.Min.X+8, area.Min.Y+24, area.Min.X+98, area.Min.Y+114)
+	paintSettingsIcon(canvas, badge, icon, ink)
+	x, baseline := badge.Max.X+26, area.Min.Y+83
+	valueX := area.Max.X - measure(style.detail, value)
+	write(canvas, style.ui, x, baseline, ellipsis(style.ui, title, valueX-x-22), ink)
+	write(canvas, style.detail, valueX, baseline, value, ink)
 	rect(canvas, image.Rect(area.Min.X, area.Max.Y-2, area.Max.X, area.Max.Y), rule)
 }
 
@@ -134,6 +141,19 @@ func paintSettingsIcon(canvas *image.Gray, area image.Rectangle, icon settingsIc
 		stroke(p(-25, -15), p(18, -15), p(18, 15), p(-25, 15), p(-25, -15))
 		stroke(p(23, -7), p(23, 7))
 		stroke(p(-16, 0), p(5, 0))
+	case iconBatteryHealth:
+		stroke(p(-26, -15), p(19, -15), p(19, 15), p(-26, 15), p(-26, -15))
+		stroke(p(25, -6), p(25, 6))
+		stroke(p(-19, 0), p(-12, 0), p(-7, -8), p(0, 8), p(5, 0), p(12, 0))
+	case iconVersion:
+		stroke(p(-18, -26), p(7, -26), p(20, -13), p(20, 26), p(-18, 26), p(-18, -26))
+		stroke(p(7, -25), p(7, -13), p(19, -13))
+		stroke(p(-9, -3), p(11, -3))
+		stroke(p(-9, 8), p(11, 8))
+		stroke(p(-9, 18), p(6, 18))
+	case iconStorage:
+		stroke(p(-24, 0), p(-15, -22), p(15, -22), p(24, 0), p(24, 19), p(-24, 19), p(-24, 0), p(24, 0))
+		stroke(p(11, 9), p(15, 9))
 	case iconLanguage:
 		stroke(p(-25, 20), p(-12, -21), p(1, 20))
 		stroke(p(-21, 8), p(-3, 8))

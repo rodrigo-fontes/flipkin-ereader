@@ -218,6 +218,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	app.discoverBluetooth = oasisBluetooth
 	app.volume = oasisVolume()
 	app.deviceStorage = oasisFreeSpace
+	app.batteryHealth = func() int { return batteryHealthFromSupply("/sys/class/power_supply") }
 	app.batteryLevel = func(ctx context.Context) int {
 		value, err := readOasisSetting(ctx, "com.lab126.powerd", "battLevel")
 		if err != nil || value < 0 || value > 100 {

@@ -70,6 +70,8 @@ type reader struct {
 	volume              *deviceVolume
 	discoverBluetooth   func(context.Context) *deviceBluetooth
 	deviceStorage       func() string
+	batteryHealth       func() int
+	deviceBatteryHealth int
 	batteryLevel        func(context.Context) int
 	deviceBattery       int
 	lighting            *deviceLighting
