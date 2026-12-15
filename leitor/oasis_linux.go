@@ -351,6 +351,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	var transitionStart time.Time
 	var firstFrameElapsed time.Duration
 	var transitionSource string
+	var usbFinalRefresh bool
 	var libraryPress time.Time
 	var touchStart *image.Point
 	var settingsBackPress settingsState
@@ -448,6 +449,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			case available && usb:
 				usb = false
 				ticker.Reset(500 * time.Millisecond)
+				log.Print("partição de livros disponível após USB")
 				if earlyBoot {
 					usbResumeStarted = time.Now()
 					traceUSBFrame("volume disponível")
@@ -557,6 +559,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			firstFrameElapsed = time.Since(transitionStart)
 			// Um refresco nativo já enfileirado pode terminar depois da tomada da tela.
+			usbFinalRefresh = returningFromUSB
 			transitionRefresh = time.After(350 * time.Millisecond)
 			if returningFromUSB {
 				traceUSBFrame("primeiro quadro")
@@ -569,13 +572,30 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 		case <-transitionRefresh:
 			transitionRefresh = nil
+			if touchStart != nil || settingsBackPress != settingsClosed || !libraryPress.IsZero() {
+				transitionRefresh = time.After(150 * time.Millisecond)
+				continue
+			}
+			if !stock.stillOwnsScreen() {
+				log.Printf("gerenciador de janelas retomou a tela após %s", transitionSource)
+				if err := takeDisplay(); err != nil {
+					return err
+				}
+			}
 			if err := app.show(ctx, true); err != nil {
 				return err
 			}
-			app.recordProof("retorno após %s (%s, primeiro quadro em %d ms, segundo em %d ms): %s",
-				transitionSource, panel.orientation, firstFrameElapsed.Milliseconds(), time.Since(transitionStart).Milliseconds(), app.screenPosition())
+			elapsed := time.Since(transitionStart)
+			app.recordProof("retorno após %s (%s, primeiro quadro em %d ms, refresco em %d ms): %s",
+				transitionSource, panel.orientation, firstFrameElapsed.Milliseconds(), elapsed.Milliseconds(), app.screenPosition())
 			if transitionSource == "USB" {
-				traceUSBFrame("segundo quadro")
+				log.Printf("refresco completo após USB em %d ms (final=%t)", elapsed.Milliseconds(), !usbFinalRefresh)
+				traceUSBFrame("refresco completo após USB")
+			}
+			if usbFinalRefresh {
+				// A Biblioteca do Kindle pode concluir um refresco parcial tardio ao desmontar a tela USB.
+				usbFinalRefresh = false
+				transitionRefresh = time.After(1250 * time.Millisecond)
 			}
 		case event := <-out:
 			if event.err != nil {
