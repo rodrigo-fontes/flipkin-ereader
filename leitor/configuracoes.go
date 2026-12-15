@@ -26,6 +26,7 @@ const (
 	settingsTypography
 	settingsReading
 	settingsLanguage
+	settingsWiFiNetworks
 )
 
 var (
@@ -101,6 +102,9 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	if r.settings == settingsQuick || r.settings == settingsSyncing && r.syncFromQuick {
 		return r.quickCanvas(pressed)
 	}
+	if r.settings == settingsWiFiNetworks {
+		return r.wifiNetworksCanvas(pressed)
+	}
 	if r.settings == settingsTypography {
 		return r.typographyCanvas(pressed)
 	}
@@ -134,7 +138,7 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		noticeY = 842
 	case settingsNetwork:
 		r.paintNetwork(canvas, pressed)
-		noticeY = 842
+		noticeY = 1105
 	case settingsBluetooth:
 		r.paintBluetooth(canvas, pressed)
 		footer(canvas, style, labels.lighting.back, pressed == footerArea)
@@ -239,13 +243,15 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.touchLighting(ctx, point)
 	case settingsNetwork:
 		return r.touchNetwork(ctx, point)
+	case settingsWiFiNetworks:
+		return r.touchWiFiNetworks(ctx, point)
 	case settingsBluetooth:
 		if point.In(settingsBluetoothSwitch) {
 			return r.changeBluetooth(ctx, settingsBluetoothSwitch)
 		}
 	case settingsAutoSync:
 		if point.In(settingsAutoSwitch) {
-			if err := r.confirmButton(ctx, r.settingsCanvas(settingsAutoSwitch)); err != nil {
+			if err := r.confirmSetting(ctx, settingsAutoSwitch); err != nil {
 				return err
 			}
 			r.settingsNotice = ""
@@ -264,7 +270,7 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		case point.In(settingsCancelButton):
 			return r.selectSettings(ctx, settingsAbout, settingsCancelButton)
 		case point.In(settingsConfirmButton):
-			if err := r.confirmButton(ctx, r.settingsCanvas(settingsConfirmButton)); err != nil {
+			if err := r.confirmSetting(ctx, settingsConfirmButton); err != nil {
 				return err
 			}
 			return r.restartFromSettings(ctx)
@@ -299,8 +305,10 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 }
 
 func (r *reader) selectSettings(ctx context.Context, next settingsState, area image.Rectangle) error {
-	if err := r.confirmButton(ctx, r.settingsCanvas(area)); err != nil {
-		return err
+	if next == settingsLighting || next == settingsNetwork || next == settingsBluetooth || next == settingsAbout {
+		if err := r.confirmSetting(ctx, area); err != nil {
+			return err
+		}
 	}
 	r.settings, r.settingsNotice = next, ""
 	switch next {

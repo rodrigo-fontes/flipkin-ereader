@@ -20,6 +20,8 @@ type deviceNetwork struct {
 	connection func(context.Context) (bool, error)
 	disconnect func(context.Context) error
 	connected  int
+	scan       func(context.Context) ([]wifiNetwork, error)
+	connect    func(context.Context, string) error
 }
 
 func (d *deviceNetwork) refresh(ctx context.Context) {
@@ -48,7 +50,8 @@ type networkWords struct {
 var (
 	networkAirplane   = image.Rect(margin, 300, right, 422)
 	networkWiFi       = image.Rect(margin, 462, right, 584)
-	networkDisconnect = image.Rect(margin, 717, right, 821)
+	networkDisconnect = image.Rect(margin, 908, right, 1024)
+	networkBrowse     = image.Rect(margin, 717, right, 837)
 )
 
 func (r *reader) airplane() bool {
@@ -83,8 +86,12 @@ func (r *reader) paintNetwork(canvas *image.Gray, pressed image.Rectangle) {
 	if wifiKnown && r.network.connected == 1 && r.network.disconnect != nil {
 		centeredButton(canvas, style.ui, networkDisconnect, r.labels.controls.wifiDisconnect, 783, pressed == networkDisconnect)
 	}
-	if wifiKnown && r.network.state[wifiRadio] == 1 {
-		paintSettingsText(canvas, style, r.labels.controls.networkSetupHint, margin+12, 926, right-margin-24)
+	if r.network != nil && r.network.scan != nil {
+		if wifiKnown && r.network.state[wifiRadio] == 1 {
+			centeredButton(canvas, style.ui, networkBrowse, r.wifiWords().title, 790, pressed == networkBrowse)
+		} else {
+			paintSettingsText(canvas, style, r.wifiWords().enable, margin+12, 790, right-margin-24)
+		}
 	}
 	footer(canvas, style, r.labels.lighting.back, pressed == footerArea)
 }
@@ -97,8 +104,10 @@ func (r *reader) touchNetwork(ctx context.Context, point image.Point) error {
 		return r.changeRadio(ctx, networkAirplane, wirelessRadio)
 	case point.In(networkWiFi):
 		return r.changeRadio(ctx, networkWiFi, wifiRadio)
+	case point.In(networkBrowse) && r.network != nil && !r.airplane() && r.network.state[wifiRadio] == 1 && r.network.scan != nil:
+		return r.startWiFiScan(ctx)
 	case point.In(networkDisconnect) && r.network != nil && !r.airplane() && r.network.connected == 1 && r.network.disconnect != nil:
-		if err := r.confirmButton(ctx, r.settingsCanvas(networkDisconnect)); err != nil {
+		if err := r.confirmSetting(ctx, networkDisconnect); err != nil {
 			return err
 		}
 		err := r.network.disconnect(ctx)
@@ -117,20 +126,22 @@ func (r *reader) changeRadio(ctx context.Context, area image.Rectangle, radio ne
 	if d == nil || d.state[radio] < 0 || radio == wifiRadio && d.state[wirelessRadio] != 1 {
 		return nil
 	}
-	if err := r.confirmButton(ctx, r.settingsCanvas(area)); err != nil {
+	if err := r.confirmSetting(ctx, area); err != nil {
 		return err
 	}
 	r.settingsNotice = ""
 	value := 1 - d.state[radio]
 	err := d.write(ctx, radio, value)
 	d.refresh(ctx)
-	if r.bluetooth != nil {
+	if r.bluetooth != nil && radio == wirelessRadio {
 		r.bluetooth.refresh(ctx)
 	}
 	if err != nil || d.state[radio] != value {
 		log.Printf("ajustar rádio %d para %d: estado %d, erro %v", radio, value, d.state[radio], err)
 		r.settingsNotice = r.labels.network.failed
 	}
-	r.refreshVolume(ctx)
+	if radio == wirelessRadio {
+		r.refreshVolume(ctx)
+	}
 	return r.show(ctx, false)
 }

@@ -39,7 +39,7 @@ func (r *reader) touchDeviceControls(ctx context.Context, point image.Point) err
 		if !point.In(area) {
 			continue
 		}
-		if err := r.confirmButton(ctx, r.settingsCanvas(area)); err != nil {
+		if err := r.confirmSetting(ctx, area); err != nil {
 			return err
 		}
 		*value = !*value

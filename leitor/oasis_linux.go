@@ -378,6 +378,10 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 			}
 			return nil
+		case result := <-app.wifiWork:
+			if err := app.finishWiFiWork(ctx, result, !asleep && !usb && wake == nil); err != nil {
+				return err
+			}
 		case <-markerCheck:
 			available, enabled := readingVolumeStatus(bootMarker, volumeMarker)
 			if available && usbBootActionsLog != "" {

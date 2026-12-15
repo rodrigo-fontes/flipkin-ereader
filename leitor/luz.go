@@ -140,7 +140,7 @@ func (r *reader) changeLighting(ctx context.Context, area image.Rectangle, prope
 		return nil
 	}
 	if !area.Empty() {
-		if err := r.confirmButton(ctx, r.settingsCanvas(area)); err != nil {
+		if err := r.confirmSetting(ctx, area); err != nil {
 			return err
 		}
 	}

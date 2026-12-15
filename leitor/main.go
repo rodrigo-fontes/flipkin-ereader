@@ -57,6 +57,10 @@ type reader struct {
 	settings            settingsState
 	settingsNotice      string
 	syncFromQuick       bool
+	wifiWork            <-chan wifiResult
+	wifiCancel          context.CancelFunc
+	wifiNetworks        []wifiNetwork
+	wifiPage            int
 	quickHandleUntil    time.Time
 	autoSync            bool
 	lastSyncAt          time.Time
@@ -674,6 +678,21 @@ func (r *reader) confirmButton(ctx context.Context, canvas *image.Gray) error {
 		return err
 	}
 	return waitForButton(ctx, deadline)
+}
+
+// Confirm settings by updating the affected part of the display and start
+// the action as soon as that feedback is visible.
+func (r *reader) confirmSetting(ctx context.Context, area image.Rectangle) error {
+	frame := r.displayFrame(r.settingsCanvas(area))
+	if panel, ok := r.panel.(regionDisplay); ok && !area.Empty() {
+		if err := panel.showRegion(ctx, frame, area); err != nil {
+			return err
+		}
+	} else if err := r.panel.show(ctx, frame, false); err != nil {
+		return err
+	}
+	r.refreshes++
+	return nil
 }
 
 func (r *reader) openFromHome(ctx context.Context) error {

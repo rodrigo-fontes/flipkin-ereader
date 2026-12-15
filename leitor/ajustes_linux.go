@@ -27,8 +27,13 @@ func oasisNetwork() *deviceNetwork {
 		wifiRadio:     {"com.lab126.wifid", "enable"},
 	}
 	return &deviceNetwork{
+		scan:    scanOasisWiFi,
+		connect: connectSavedOasisWiFi,
 		disconnect: func(ctx context.Context) error {
-			return writeOasisProperty(ctx, "com.lab126.wifid", "cmd", "DISCONNECT")
+			if err := writeOasisProperty(ctx, oasisWiFiService, "cmDisconnect", ""); err == nil {
+				return nil
+			}
+			return writeOasisProperty(ctx, oasisWiFiService, "cmd", "DISCONNECT")
 		},
 		connection: func(ctx context.Context) (bool, error) {
 			state, err := readOasisProperty(ctx, "com.lab126.wifid", "cmState")

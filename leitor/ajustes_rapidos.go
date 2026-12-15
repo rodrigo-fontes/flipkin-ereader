@@ -243,6 +243,14 @@ func (r *reader) refreshQuickControls(ctx context.Context) {
 }
 
 func (r *reader) openQuick(ctx context.Context) error {
+	if panel, ok := r.panel.(regionDisplay); ok && !r.quickHandleUntil.IsZero() {
+		frame := r.baseCanvas()
+		r.paintQuickHandle(frame, true)
+		if err := panel.showRegion(ctx, r.displayFrame(frame), quickTab); err != nil {
+			return err
+		}
+		r.refreshes++
+	}
 	r.settings, r.settingsNotice = settingsQuick, ""
 	r.quickHandleUntil = time.Time{}
 	r.refreshQuickControls(ctx)
@@ -356,7 +364,7 @@ func (r *reader) touchQuick(ctx context.Context, point image.Point) error {
 	case point.In(settingsArea):
 		return r.selectSettings(ctx, settingsReady, settingsArea)
 	case point.In(syncArea):
-		if err := r.confirmButton(ctx, r.settingsCanvas(syncArea)); err != nil {
+		if err := r.confirmSetting(ctx, syncArea); err != nil {
 			return err
 		}
 		if notice := r.syncBlock(ctx); notice != "" {
@@ -434,7 +442,7 @@ func (r *reader) changeBluetooth(ctx context.Context, area image.Rectangle) erro
 	if r.bluetooth.value < 0 || r.airplane() {
 		return nil
 	}
-	if err := r.confirmButton(ctx, r.settingsCanvas(area)); err != nil {
+	if err := r.confirmSetting(ctx, area); err != nil {
 		return err
 	}
 	next := 1 - r.bluetooth.value
