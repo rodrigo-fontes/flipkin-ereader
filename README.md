@@ -36,7 +36,7 @@ Para inspecionar os dados que o Wing consegue ler de um EPUB, execute este coman
 (cd leitor && go run . -epub-info -epub /caminho/livro.epub -data /caminho/posicoes)
 ```
 
-A saída JSON inclui título, formato, total de páginas no Wing e `sha256_arquivo`, o SHA-256 dos bytes do EPUB em hexadecimal. Autor e ISBN aparecem quando disponíveis. Com uma posição salva válida, `progresso_local_bp` mostra a porcentagem do texto em centésimos de ponto percentual, calculada no ponto exato da âncora. Esse progresso independe da paginação. O comando lê as posições locais sem gravá-las nem enviar dados. O SHA-256 do arquivo serve para a prova de identificação da [ficha privada](https://github.com/rodrigo-fontes/flipkin/issues/1673). A chave usada para retomar a leitura continua derivada do conteúdo legível. O algoritmo de `chave_livro` da API segue em aberto.
+A saída JSON inclui título, formato, total de páginas no Wing, `impressao_parcial` (o MD5 parcial do KOReader, em hexadecimal) e `sha256_arquivo`, o SHA-256 dos bytes do EPUB em hexadecimal. Com `-segredo-chave` (64 dígitos hexadecimais, o `segredo_chave` da resposta "pareado"), informa também `chave_livro`. Autor e ISBN aparecem quando disponíveis. Com uma posição salva válida, `progresso_local_bp` mostra a porcentagem do texto em centésimos de ponto percentual, calculada no ponto exato da âncora. Esse progresso independe da paginação. O comando lê as posições locais sem gravá-las nem enviar dados. O SHA-256 do arquivo serve só à prova de identificação da [ficha privada](https://github.com/rodrigo-fontes/flipkin/issues/1673); não é `chave_livro`. A `chave_livro` é `k1:` mais os 32 primeiros dígitos hexadecimais do HMAC-SHA256 da impressão parcial (texto hexadecimal) com o `segredo_chave` da conta, como define o [contrato da API do aparelho](https://github.com/rodrigo-fontes/flipkin/blob/main/docs/especificacoes/api_aparelho.md) (1.1 e D2). A chave usada para retomar a leitura continua derivada do conteúdo legível.
 
 Acrescente `-pos-bp 4231` para conferir uma posição do app de 42,31% do texto. O argumento aceita inteiros de 0 a 10000. O Wing localiza um ponto válido no texto e informa `progresso_alvo_bp`, `pagina_alvo_wing` (contando a partir de 1) e `acao_progresso`. Quando a posição cai entre caracteres, a prévia pode indicar um progresso ligeiramente anterior ao solicitado. O valor 10000 aponta para o último caractere legível. Os campos de alvo descrevem a posição proposta, mesmo quando a ação mantém a leitura local.
 
@@ -47,37 +47,35 @@ Acrescente `-pos-bp 4231` para conferir uma posição do app de 42,31% do texto.
 
 A prévia consulta os arquivos locais e preserva a posição salva.
 
-Use `-epub-info -requisicao-progresso -epub /caminho/livro.epub` para obter o corpo de teste da requisição, com a chave do EPUB em `chaves`. Esse modo imprime apenas o JSON da requisição. Acrescente `-consulta-md5p` para simular a chave provisória do plugin.
+Use `-epub-info -requisicao-progresso -segredo-chave <64 hex> -epub /caminho/livro.epub` para obter o corpo de teste da requisição, com a `chave_livro` do EPUB em `chaves`. Esse modo imprime apenas o JSON da requisição.
 
-Para testar uma resposta completa da consulta do app, use `-epub-info -consulta-progresso resposta.json` com o EPUB correspondente. No JSON de teste, use `sha256:` seguido do valor de `sha256_arquivo` do EPUB no campo `chave_livro`. Essa chave vincula a resposta de teste ao arquivo analisado.
+Para testar uma resposta completa da consulta do app, use `-epub-info -consulta-progresso resposta.json` com o EPUB correspondente. Passe o mesmo `-segredo-chave`. No JSON de teste, use no campo `chave_livro` o valor que o diagnóstico informa. Essa chave vincula a resposta de teste ao arquivo analisado. A resposta não tem envelope: os campos ficam na raiz, com `hora_servidor`; um erro vem como `{ "erro": "...", "mensagem": "..." }`.
 
 ```json
 {
-  "ok": true,
-  "dados": {
-    "livros": [
-      {
-        "chave_livro": "sha256:<valor de sha256_arquivo>",
-        "conhecido": true,
-        "pos_bp": 4231,
-        "confirmacao_pendente": false
-      }
-    ]
-  }
+  "livros": [
+    {
+      "chave_livro": "k1:<valor de chave_livro do diagnóstico>",
+      "conhecido": true,
+      "pos_bp": 4231,
+      "confirmacao_pendente": false
+    }
+  ],
+  "hora_servidor": "2026-12-12T15:01:20Z"
 }
 ```
 
-A prévia seleciona a entrada correspondente. Se ela vier com `conhecido: false`, a ação é `livro_desconhecido` e o JSON fica sem página alvo. Uma chave ausente, uma chave duplicada ou uma resposta inválida retorna erro. A prévia aceita `pos_bp`, usado no protocolo, e `posicao_bp`, usado na issue da consulta. Se os dois campos vierem juntos, os valores devem coincidir. [Protocolo da consulta](docs/protocolo-comunicacao.md#27-puxar-do-app-post-progressoconsulta) · [Issue #1676](https://github.com/rodrigo-fontes/flipkin/issues/1676)
+A prévia seleciona a entrada correspondente. Se ela vier com `conhecido: false`, a ação é `livro_desconhecido` e o JSON fica sem página alvo. Uma chave ausente, uma chave duplicada ou uma resposta inválida retorna erro. A resposta com `erro` retorna erro. [Contrato da consulta](https://github.com/rodrigo-fontes/flipkin/blob/main/docs/especificacoes/api_aparelho.md) (4.7) · [Protocolo do Wing](docs/protocolo-comunicacao.md) · [Issue #1676](https://github.com/rodrigo-fontes/flipkin/issues/1676)
 
-O diagnóstico também informa `chave_koreader_md5p`, que corresponde ao MD5 parcial usado nos registros provisórios do plugin. Para inspecionar um JSON construído com essa chave, use `-consulta-md5p` junto de `-consulta-progresso`. Como o MD5 parcial lê apenas amostras do arquivo, duas versões podem compartilhar a chave. A opção serve à prova local de compatibilidade. A consulta simulada usa SHA-256 por padrão. [Cálculo no KOReader](https://github.com/koreader/koreader/blob/master/frontend/util.lua#L1017-L1043) · [Semântica dos deslocamentos no Lua BitOp](https://bitop.luajit.org/api.html#bit_lshift)
+O diagnóstico informa `impressao_parcial`, o MD5 parcial que o KOReader calcula lendo amostras do arquivo. Como ele lê apenas amostras, duas versões do mesmo livro podem compartilhar a impressão; a `chave_livro` herda essa propriedade. [Cálculo no KOReader](https://github.com/koreader/koreader/blob/master/frontend/util.lua#L1017-L1043) · [Semântica dos deslocamentos no Lua BitOp](https://bitop.luajit.org/api.html#bit_lshift)
 
-Use `-epub-info -lote-progresso contexto.json -epub /caminho/livro.epub -data /caminho/posicoes` para montar um lote de teste com um registro de progresso. Use valores fictícios de aparelho, sequência e data no contexto.
+Use `-epub-info -lote-progresso contexto.json -segredo-chave <64 hex> -epub /caminho/livro.epub -data /caminho/posicoes` para montar um lote de teste com um registro de progresso. Use valores fictícios de aparelho, sequência e data no contexto.
 
 ```json
 {"aparelho_id":"K7MQ3TW4XA","seq":120,"criado_em":"2026-12-12T14:20:00Z"}
 ```
 
-O lote usa o progresso da âncora salva e a chave experimental SHA-256. A mesma posição com o mesmo contexto gera o mesmo JSON, inclusive os IDs. O comando só imprime o lote. A sequência e o horário vêm do contexto de teste. [Protocolo do lote](docs/protocolo-comunicacao.md#25-envio-em-lote-post-lote)
+O lote usa o progresso da âncora salva e a `chave_livro` `k1:`. A mesma posição com o mesmo contexto gera o mesmo JSON, inclusive os IDs. O comando só imprime o lote. A sequência e o horário vêm do contexto de teste. [Contrato do lote](https://github.com/rodrigo-fontes/flipkin/blob/main/docs/especificacoes/api_aparelho.md) (4.5) · [Protocolo do Wing](docs/protocolo-comunicacao.md)
 
 Use `-conferir-lote lote.json -resposta-lote resposta.json` para conferir uma resposta de teste contra o JSON gerado originalmente. O resultado mostra a ação prevista para cada registro, na ordem do lote. Os arquivos do lote, da resposta e da fila são preservados.
 
@@ -101,13 +99,13 @@ leitor -fila-offline /tmp/wing-teste/fila.json -conta-fila teste -conferir-lote 
 
 Cada comando devolve o próximo lote pendente. Guarde o JSON exato que será conferido com a resposta. Importar o mesmo registro pendente é idempotente. O Wing verifica a conta, o aparelho e o conteúdo original de cada registro antes de aplicar uma confirmação. Um retorno parcial preserva itens sem confirmação e itens acrescentados após separar o lote. A fila de teste grava o estado de forma atômica e mantém o maior número de sequência mesmo após remover registros confirmados.
 
-Para experimentar a captura durante a leitura, inicie o Wing com `-capturar-progresso -fila-offline /tmp/wing-teste/fila.json -conta-fila teste -aparelho-fila K7MQ3TW4XA` e os argumentos habituais da leitura. Em uma prévia, use também `-preview /tmp/wing-teste/pagina.png`. Voltar à Biblioteca, entrar em descanso ou encerrar a leitura registra somente um progresso diferente da última captura do EPUB. A sequência é reservada na mesma gravação atômica do registro. A captura é opcional e opera offline com a fila selecionada.
+Para experimentar a captura durante a leitura, inicie o Wing com `-capturar-progresso -segredo-chave <64 hex> -fila-offline /tmp/wing-teste/fila.json -conta-fila teste -aparelho-fila K7MQ3TW4XA` e os argumentos habituais da leitura. Em uma prévia, use também `-preview /tmp/wing-teste/pagina.png`. Voltar à Biblioteca, entrar em descanso ou encerrar a leitura registra somente um progresso diferente da última captura do EPUB. A sequência é reservada na mesma gravação atômica do registro. A captura é opcional e opera offline com a fila selecionada.
 
 Para repetir as provas de consulta e lote pela linha de comando, execute `python3 leitor/teste/validar_consulta.py /caminho/leitor` com um executável do Wing compilado para a máquina local. A prova cria os EPUBs e as posições em um diretório temporário. Acrescente `--lua lua` para passar o lote que o Wing gerou à prova de recuperação da fila do plugin.
 
 ### Botão Sincronizar em teste local
 
-Inicie `python3 leitor/teste/servidor_progresso.py` no Mac e acrescente `-servidor-teste http://127.0.0.1:8765`, `-library /caminho/livros` e as opções de captura ao iniciar o Wing. Em **Biblioteca → Configurações → Sincronizar**, o Wing envia um lote de progresso, confere a resposta e atualiza a fila de teste. Se a resposta falhar, o registro fica disponível para outra tentativa com o mesmo ID.
+Inicie `python3 leitor/teste/servidor_progresso.py` no Mac (ele atende `/functions/v1/aparelho/v1/lote`, sem envelope `ok`/`dados`) e acrescente `-servidor-teste http://127.0.0.1:8765`, `-library /caminho/livros` e as opções de captura ao iniciar o Wing. Em **Biblioteca → Configurações → Sincronizar**, o Wing envia um lote de progresso, confere a resposta e atualiza a fila de teste. Se a resposta falhar, o registro fica disponível para outra tentativa com o mesmo ID.
 
 No simulador, `settings` abre Configurações e `sync` aciona o botão. Para repetir a prova completa, passe `--http` ao script `leitor/teste/validar_consulta.py`. Esse teste derruba a primeira resposta depois de aceitar o lote e verifica se o Wing usa o mesmo ID na tentativa seguinte.
 
