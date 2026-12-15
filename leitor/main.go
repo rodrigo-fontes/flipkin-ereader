@@ -62,6 +62,7 @@ type epubInfoOptions struct {
 	preview      progressPreview
 	consultation progressConsultation
 	batchContext string
+	secret       string // segredo_chave (hexadecimal)
 }
 
 type pngDisplay string
@@ -121,7 +122,7 @@ func run() error {
 	consultation := &diagnostic.consultation
 	flag.StringVar(&consultation.filename, "consulta-progresso", "", "lê um JSON de teste da consulta do app (use com -epub-info)")
 	flag.BoolVar(&consultation.requestOnly, "requisicao-progresso", false, "gera o JSON da requisição de consulta (use com -epub-info)")
-	flag.BoolVar(&consultation.useMD5Key, "consulta-md5p", false, "usa a chave provisória do plugin na requisição ou na prévia da resposta")
+	keySecret := flag.String("segredo-chave", "", "segredo_chave da conta, 64 dígitos hexadecimais (chave_livro k1:)")
 	flag.StringVar(&diagnostic.batchContext, "lote-progresso", "", "gera um lote de progresso com um contexto JSON de teste (use com -epub-info)")
 	proposed := &diagnostic.preview
 	flag.Func("pos-bp", "projeta a página no Wing para um progresso de 0 a 10000 (use com -epub-info)", func(value string) error {
@@ -151,9 +152,12 @@ func run() error {
 		if *offlineQueue == "" || strings.TrimSpace(*queueAccount) == "" || !validDeviceID(*queueDevice) {
 			return fmt.Errorf("-capturar-progresso requer -fila-offline, -conta-fila e -aparelho-fila válido")
 		}
+		if _, err := bookKey("", *keySecret); err != nil {
+			return fmt.Errorf("-capturar-progresso requer -segredo-chave: %w", err)
+		}
 		if *info || *addBatch != "" || *sentBatch != "" || *batchResponse != "" || *retryBatch ||
 			diagnostic.batchContext != "" || consultation.filename != "" || consultation.requestOnly ||
-			consultation.useMD5Key || proposed.target != nil || proposed.confirmationPending {
+			proposed.target != nil || proposed.confirmationPending {
 			return fmt.Errorf("use -capturar-progresso durante a leitura")
 		}
 		queue, _, err := loadOfflineQueue(*offlineQueue, *queueAccount)
@@ -163,13 +167,13 @@ func run() error {
 		if queue.Device != "" && queue.Device != *queueDevice {
 			return fmt.Errorf("a fila offline pertence a outro aparelho")
 		}
-		capture = &progressCapture{filename: *offlineQueue, account: *queueAccount, device: *queueDevice}
+		capture = &progressCapture{filename: *offlineQueue, account: *queueAccount, device: *queueDevice, secret: *keySecret}
 	} else if *queueDevice != "" {
 		return fmt.Errorf("-aparelho-fila requer -capturar-progresso")
 	} else if *offlineQueue != "" || *queueAccount != "" || *addBatch != "" {
 		if *info || *preview != "" || *library != "" || *automatic || *retryBatch ||
 			diagnostic.batchContext != "" || consultation.filename != "" || consultation.requestOnly ||
-			consultation.useMD5Key || proposed.target != nil || proposed.confirmationPending {
+			proposed.target != nil || proposed.confirmationPending {
 			return fmt.Errorf("execute a fila offline separadamente da leitura e das prévias")
 		}
 		return runOfflineQueue(os.Stdout, *offlineQueue, *queueAccount, *addBatch, *sentBatch, *batchResponse)
@@ -180,7 +184,7 @@ func run() error {
 		}
 		if *info || *preview != "" || *library != "" || *automatic ||
 			diagnostic.batchContext != "" || consultation.filename != "" || consultation.requestOnly ||
-			consultation.useMD5Key || proposed.target != nil || proposed.confirmationPending {
+			proposed.target != nil || proposed.confirmationPending {
 			return fmt.Errorf("execute a conferência do lote separadamente da leitura e da consulta de EPUB")
 		}
 		return writeBatchReview(os.Stdout, *sentBatch, *batchResponse, *retryBatch)
@@ -189,14 +193,12 @@ func run() error {
 		if !*info {
 			return fmt.Errorf("-lote-progresso requer -epub-info")
 		}
-		if consultation.filename != "" || consultation.requestOnly || consultation.useMD5Key ||
+		if consultation.filename != "" || consultation.requestOnly ||
 			proposed.target != nil || proposed.confirmationPending {
 			return fmt.Errorf("use -lote-progresso separadamente das opções de consulta")
 		}
 	}
-	if consultation.useMD5Key && consultation.filename == "" && !consultation.requestOnly {
-		return fmt.Errorf("-consulta-md5p requer -consulta-progresso ou -requisicao-progresso")
-	}
+	diagnostic.secret = *keySecret
 	if consultation.requestOnly {
 		if !*info {
 			return fmt.Errorf("-requisicao-progresso requer -epub-info")
@@ -282,15 +284,16 @@ func (r *reader) writeEPUBInfo(output io.Writer, filename string, options epubIn
 	if err != nil {
 		return err
 	}
-	legacyKey, err := legacyBookKey(file, stat.Size())
+	fingerprint, err := partialFingerprint(file, stat.Size())
 	if err != nil {
-		return fmt.Errorf("calcular chave do plugin: %w", err)
+		return fmt.Errorf("calcular impressão parcial: %w", err)
 	}
-	// O SHA-256 continua sendo a chave padrão da consulta de teste.
-	key := "sha256:" + fileHash
 	consultation, proposed := options.consultation, options.preview
-	if consultation.useMD5Key {
-		key = legacyKey
+	key := ""
+	if options.secret != "" || consultation.requestOnly || consultation.filename != "" || options.batchContext != "" {
+		if key, err = bookKey(fingerprint, options.secret); err != nil {
+			return fmt.Errorf("chave_livro: %w", err)
+		}
 	}
 	if consultation.requestOnly {
 		request := struct {
@@ -330,7 +333,8 @@ func (r *reader) writeEPUBInfo(output io.Writer, filename string, options epubIn
 		ISBN           string           `json:"isbn,omitempty"`
 		Format         string           `json:"formato"`
 		FileSHA256     string           `json:"sha256_arquivo"`
-		LegacyBookKey  string           `json:"chave_koreader_md5p"`
+		Fingerprint    string           `json:"impressao_parcial"`
+		BookKey        string           `json:"chave_livro,omitempty"`
 		Pages          int              `json:"paginas_wing"`
 		Progress       *readingProgress `json:"progresso_local_bp,omitempty"`
 		TargetPage     int              `json:"pagina_alvo_wing,omitempty"`
@@ -338,7 +342,7 @@ func (r *reader) writeEPUBInfo(output io.Writer, filename string, options epubIn
 		Action         string           `json:"acao_progresso,omitempty"`
 	}{
 		Title: volume.title, Author: volume.author, ISBN: volume.isbn, Format: "epub",
-		FileSHA256: fileHash, LegacyBookKey: legacyKey, Pages: len(pages),
+		FileSHA256: fileHash, Fingerprint: fingerprint, BookKey: key, Pages: len(pages),
 	}
 	if localValid {
 		info.Progress = &local

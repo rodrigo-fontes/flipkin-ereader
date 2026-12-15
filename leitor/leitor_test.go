@@ -131,7 +131,7 @@ func TestEPUBIdentificaISBN(t *testing.T) {
 	}
 }
 
-func TestChaveParcialDoPlugin(t *testing.T) {
+func TestImpressaoParcialEChaveLivro(t *testing.T) {
 	data := make([]byte, 17_000)
 	for i := range data {
 		data[i] = byte(i*19 + i/317)
@@ -146,13 +146,24 @@ func TestChaveParcialDoPlugin(t *testing.T) {
 		{4200, "910f99a3d5585a40ab84f79d6421e240"},
 		{17000, "cf0a68a5a82b488113092d96865791bd"},
 	} {
-		got, err := legacyBookKey(bytes.NewReader(data[:test.size]), int64(test.size))
-		if err != nil || got != "md5p:"+test.want {
+		got, err := partialFingerprint(bytes.NewReader(data[:test.size]), int64(test.size))
+		if err != nil || got != test.want {
 			t.Errorf("arquivo com %d bytes: chave %q, erro %v", test.size, got, err)
 		}
 	}
-	if _, err := legacyBookKey(bytes.NewReader(data[:40]), 41); err == nil {
+	if _, err := partialFingerprint(bytes.NewReader(data[:40]), 41); err == nil {
 		t.Fatal("o arquivo truncado deve falhar")
+	}
+	// Vetor de teste independente: HMAC-SHA256 calculado fora do Go (python hmac).
+	secret := strings.Repeat("0123456789abcdef", 4)
+	key, err := bookKey("02dcc651d0ffb2e1aa7974d8295cea39", secret)
+	if err != nil || key != "k1:4f8711610d00f499ae8cda6fb2b140a3" {
+		t.Fatalf("chave_livro = %q, erro %v", key, err)
+	}
+	for _, bad := range []string{"", "zz", strings.Repeat("0", 62)} {
+		if _, err := bookKey("02dcc651d0ffb2e1aa7974d8295cea39", bad); err == nil {
+			t.Fatalf("segredo %q deveria falhar", bad)
+		}
 	}
 }
 
@@ -354,27 +365,24 @@ func TestAncoraParaProgresso(t *testing.T) {
 }
 
 func TestConsultaDeProgressoSelecionaSomenteOEPUB(t *testing.T) {
-	const key = "sha256:alvo"
-	const other = `{"chave_livro":"sha256:outro","conhecido":true,"pos_bp":9999,"confirmacao_pendente":false}`
-	const match = `{"chave_livro":"sha256:alvo","conhecido":true,"pos_bp":0,"confirmacao_pendente":true}`
+	const key = "k1:00000000000000000000000000000001"
+	const other = `{"chave_livro":"k1:00000000000000000000000000000002","conhecido":true,"pos_bp":9999,"confirmacao_pendente":false}`
+	const match = `{"chave_livro":"k1:00000000000000000000000000000001","conhecido":true,"pos_bp":0,"confirmacao_pendente":true}`
 	for _, test := range []struct {
 		name, response       string
 		wantPending, unknown bool
 		wantError            string
 	}{
-		{name: "seleciona_pela_chave", response: `{"ok":true,"dados":{"livros":[` + other + `,` + match + `]}}`, wantPending: true},
-		{name: "nome_da_issue", response: `{"ok":true,"dados":{"livros":[{"chave_livro":"sha256:alvo","conhecido":true,"posicao_bp":0,"confirmacao_pendente":false}]}}`},
-		{name: "nomes_equivalentes", response: `{"ok":true,"dados":{"livros":[{"chave_livro":"sha256:alvo","conhecido":true,"pos_bp":0,"posicao_bp":0,"confirmacao_pendente":false}]}}`},
-		{name: "nomes_divergentes", response: `{"ok":true,"dados":{"livros":[{"chave_livro":"sha256:alvo","conhecido":true,"pos_bp":0,"posicao_bp":1,"confirmacao_pendente":false}]}}`, wantError: "valores diferentes"},
-		{name: "livro_desconhecido", response: `{"ok":true,"dados":{"livros":[{"chave_livro":"sha256:alvo","conhecido":false}]}}`, unknown: true},
-		{name: "livro_ausente", response: `{"ok":true,"dados":{"livros":[` + other + `]}}`, wantError: "não contém a chave"},
-		{name: "livro_duplicado", response: `{"ok":true,"dados":{"livros":[` + match + `,` + match + `]}}`, wantError: "mais de uma entrada"},
-		{name: "sem_estado", response: `{"ok":true,"dados":{"livros":[{"chave_livro":"sha256:alvo"}]}}`, wantError: "informar conhecido"},
-		{name: "sem_progresso", response: `{"ok":true,"dados":{"livros":[{"chave_livro":"sha256:alvo","conhecido":true}]}}`, wantError: "informar pos_bp"},
-		{name: "progresso_fora_da_faixa", response: `{"ok":true,"dados":{"livros":[{"chave_livro":"sha256:alvo","conhecido":true,"pos_bp":10001}]}}`, wantError: "informar pos_bp"},
-		{name: "sem_confirmacao", response: `{"ok":true,"dados":{"livros":[{"chave_livro":"sha256:alvo","conhecido":true,"pos_bp":0}]}}`, wantError: "informar confirmacao_pendente"},
-		{name: "erro_do_servidor", response: `{"ok":false,"erro":{"codigo":"token_invalido"}}`, wantError: "não retornou sucesso"},
-		{name: "json_invalido", response: `{"ok":`, wantError: "JSON inválido"},
+		{name: "seleciona_pela_chave", response: `{"livros":[` + other + `,` + match + `],"hora_servidor":"2026-12-12T15:01:20Z"}`, wantPending: true},
+		{name: "livro_desconhecido", response: `{"livros":[{"chave_livro":"k1:00000000000000000000000000000001","conhecido":false}],"hora_servidor":"2026-12-12T15:01:20Z"}`, unknown: true},
+		{name: "livro_ausente", response: `{"livros":[` + other + `],"hora_servidor":"2026-12-12T15:01:20Z"}`, wantError: "não contém a chave"},
+		{name: "livro_duplicado", response: `{"livros":[` + match + `,` + match + `],"hora_servidor":"2026-12-12T15:01:20Z"}`, wantError: "mais de uma entrada"},
+		{name: "sem_estado", response: `{"livros":[{"chave_livro":"k1:00000000000000000000000000000001"}],"hora_servidor":"2026-12-12T15:01:20Z"}`, wantError: "informar conhecido"},
+		{name: "sem_progresso", response: `{"livros":[{"chave_livro":"k1:00000000000000000000000000000001","conhecido":true}],"hora_servidor":"2026-12-12T15:01:20Z"}`, wantError: "informar pos_bp"},
+		{name: "progresso_fora_da_faixa", response: `{"livros":[{"chave_livro":"k1:00000000000000000000000000000001","conhecido":true,"pos_bp":10001}],"hora_servidor":"2026-12-12T15:01:20Z"}`, wantError: "informar pos_bp"},
+		{name: "sem_confirmacao", response: `{"livros":[{"chave_livro":"k1:00000000000000000000000000000001","conhecido":true,"pos_bp":0}],"hora_servidor":"2026-12-12T15:01:20Z"}`, wantError: "informar confirmacao_pendente"},
+		{name: "erro_do_servidor", response: `{"erro":"token_invalido","mensagem":"Token revogado.","hora_servidor":"2026-12-12T15:01:20Z"}`, wantError: "não retornou sucesso"},
+		{name: "json_invalido", response: `{"livros":`, wantError: "JSON inválido"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got, err := progressPreviewFromJSON([]byte(test.response), key)

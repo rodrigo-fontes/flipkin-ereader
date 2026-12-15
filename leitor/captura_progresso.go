@@ -18,6 +18,7 @@ type progressCapture struct {
 	filename string
 	account  string
 	device   string
+	secret   string // segredo_chave da conta (hexadecimal), recebido no pareamento
 }
 
 func hashEPUB(file io.Reader) (string, error) {
@@ -28,7 +29,7 @@ func hashEPUB(file io.Reader) (string, error) {
 	return hex.EncodeToString(digest.Sum(nil)), nil
 }
 
-func captureBookKey(filename, expectedContent string) (string, error) {
+func captureBookKey(filename, expectedContent, secret string) (string, error) {
 	file, err := os.Open(filename)
 	if err != nil {
 		return "", err
@@ -49,11 +50,11 @@ func captureBookKey(filename, expectedContent string) (string, error) {
 	if volume.key != expectedContent {
 		return "", fmt.Errorf("o conteúdo do EPUB mudou durante a leitura")
 	}
-	hash, err := hashEPUB(file)
+	fingerprint, err := partialFingerprint(file, stat.Size())
 	if err != nil {
 		return "", err
 	}
-	return "sha256:" + hash, nil
+	return bookKey(fingerprint, secret)
 }
 
 func (r *reader) captureReading() {
@@ -79,7 +80,7 @@ func (r *reader) captureSavedProgress() error {
 		return fmt.Errorf("a posição salva não corresponde ao texto do EPUB")
 	}
 	if r.captureKey == "" {
-		key, err := captureBookKey(r.bookPath, r.book.key)
+		key, err := captureBookKey(r.bookPath, r.book.key, r.progressCapture.secret)
 		if err != nil {
 			return err
 		}

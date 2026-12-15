@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/hmac"
 	"crypto/md5"
 	"crypto/sha256"
 	"encoding/hex"
@@ -18,8 +19,9 @@ import (
 
 var errEmptyChapter = errors.New("capítulo sem texto legível")
 
-// legacyBookKey calcula a chave parcial usada nos registros do plugin.
-func legacyBookKey(file io.ReaderAt, size int64) (string, error) {
+// partialFingerprint calcula a impressão parcial do KOReader: MD5 de até
+// 1 KiB lidos em offsets fixos, em hexadecimal minúsculo, sem prefixo.
+func partialFingerprint(file io.ReaderAt, size int64) (string, error) {
 	offsets := [...]int64{0, 1 << 10, 1 << 12, 1 << 14, 1 << 16, 1 << 18, 1 << 20, 1 << 22, 1 << 24, 1 << 26, 1 << 28, 1 << 30}
 	var sample [1024]byte
 	digest := md5.New()
@@ -33,7 +35,20 @@ func legacyBookKey(file io.ReaderAt, size int64) (string, error) {
 		}
 		digest.Write(sample[:length])
 	}
-	return "md5p:" + hex.EncodeToString(digest.Sum(nil)), nil
+	return hex.EncodeToString(digest.Sum(nil)), nil
+}
+
+// bookKey calcula a chave_livro do contrato (api_aparelho.md 1.1): "k1:" e os
+// 32 primeiros dígitos hexadecimais do HMAC-SHA256 da impressão parcial (texto
+// hexadecimal), com o segredo_chave da conta (64 dígitos hexadecimais).
+func bookKey(fingerprint, secretHex string) (string, error) {
+	secret, err := hex.DecodeString(secretHex)
+	if err != nil || len(secret) != 32 {
+		return "", errors.New("o segredo_chave deve ter 64 dígitos hexadecimais")
+	}
+	mac := hmac.New(sha256.New, secret)
+	mac.Write([]byte(fingerprint))
+	return "k1:" + hex.EncodeToString(mac.Sum(nil))[:32], nil
 }
 
 type book struct {

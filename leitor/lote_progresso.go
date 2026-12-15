@@ -104,24 +104,25 @@ func reviewBatch(request batchPayload, responseFile string) (batchReview, error)
 
 func parseBatchReview(request batchPayload, responseData []byte) (batchReview, error) {
 	var review batchReview
+	// Contrato api_aparelho.md 2: sem envelope; erro vem como { erro, mensagem }.
+	// Resposta sem erro e sem hora_servidor é falha de rede, não sucesso.
 	var response struct {
-		OK   *bool `json:"ok"`
-		Data struct {
-			Results []struct {
-				ID     string `json:"id"`
-				Status string `json:"situacao"`
-				Reason string `json:"motivo"`
-			} `json:"resultados"`
-		} `json:"dados"`
+		Error      string `json:"erro"`
+		ServerTime string `json:"hora_servidor"`
+		Results    []struct {
+			ID     string `json:"id"`
+			Status string `json:"situacao"`
+			Reason string `json:"motivo"`
+		} `json:"resultados"`
 	}
 	if err := json.Unmarshal(responseData, &response); err != nil {
 		return review, fmt.Errorf("resposta do lote de teste inválida: %w", err)
 	}
-	if response.OK == nil {
-		return review, fmt.Errorf("a resposta do lote precisa informar ok")
+	if response.Error == "" && response.ServerTime == "" {
+		return review, fmt.Errorf("a resposta do lote precisa informar hora_servidor ou erro")
 	}
 
-	review = batchReview{ID: request.ID, OK: *response.OK, Records: make([]recordReview, len(request.Records))}
+	review = batchReview{ID: request.ID, OK: response.Error == "", Records: make([]recordReview, len(request.Records))}
 	index := make(map[string]int, len(request.Records))
 	for i, raw := range request.Records {
 		var record struct {
@@ -137,7 +138,7 @@ func parseBatchReview(request batchPayload, responseData []byte) (batchReview, e
 		review.Records[i] = recordReview{ID: record.ID, Action: "manter_na_fila"}
 	}
 	if review.OK {
-		for _, result := range response.Data.Results {
+		for _, result := range response.Results {
 			i, exists := index[result.ID]
 			if !exists {
 				return review, fmt.Errorf("a resposta contém um id alheio ao lote ou repetido")
