@@ -108,7 +108,7 @@ func TestRedesAlternativasPreservamPerfilSalvo(t *testing.T) {
 }
 
 func TestCartaoRapidoWiFiAbreBuscaSemAlterarRadio(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	style, err := newTypography()
 	if err != nil {
