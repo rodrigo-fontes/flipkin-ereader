@@ -268,11 +268,10 @@ func writeReadingLine(canvas *image.Gray, face font.Face, row line, options read
 	}
 	var stretch fixed.Int26_6
 	if options.Align == alignJustified && gaps > 0 {
-		natural, _ := face.GlyphAdvance(' ')
-		totalSpacing := fixed.Int26_6(gaps) * (natural + spacing)
 		if leftover < 0 {
+			natural, _ := face.GlyphAdvance(' ')
 			stretch = max(leftover, -fixed.Int26_6(gaps)*((natural+spacing)*15/100))
-		} else if !row.lastInParagraph && leftover <= totalSpacing*2/3 {
+		} else if !row.lastInParagraph {
 			stretch = leftover
 		}
 	}
