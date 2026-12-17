@@ -182,6 +182,7 @@ func run() error {
 	addBatch := flag.String("adicionar-lote", "", "acrescenta um lote de progresso à fila offline")
 	captureProgress := flag.Bool("capturar-progresso", false, "registra a posição salva nos encerramentos da leitura")
 	queueDevice := flag.String("aparelho-fila", "", "identificador de teste do aparelho para a captura de progresso")
+	oasisIntegration := flag.Bool("integracao-oasis", false, "usa a integração privada e a API oficial no Oasis")
 	deviceEndpoint := flag.String("api-aparelho", "", "URL HTTPS base da API do aparelho, incluindo a versão")
 	pairingState := flag.String("estado-pareamento", "", "arquivo privado do estado de pareamento")
 	pairingName := flag.String("nome-aparelho", "FlipKin Wing", "nome mostrado no app ao parear")
@@ -212,18 +213,31 @@ func run() error {
 	volumeMarker := flag.String("volume-marker", "", "arquivo que indica que o volume de livros está disponível")
 	orientationState := flag.String("orientation-state", "", "posição física verificada do Oasis")
 	flag.Parse()
-	// A abertura pelo aparelho também aceita o endereço ao lado do marcador do volume.
-	if *deviceEndpoint == "" && *library != "" && (*volumeMarker != "" || *bootMarker != "") {
-		marker := *volumeMarker
-		if marker == "" {
-			marker = *bootMarker
-		}
-		if contents, err := os.ReadFile(filepath.Join(filepath.Dir(marker), "api-aparelho.txt")); err == nil {
-			*deviceEndpoint = strings.TrimSpace(string(contents))
-		}
+	if *oasisIntegration && (*library == "" || *deviceEndpoint != "" || *pairingState != "" || *info ||
+		*captureProgress || *testServer != "" || *offlineQueue != "" || *queueAccount != "" ||
+		*queueDevice != "" || *sentBatch != "" || *batchResponse != "") {
+		return errors.New("use -integracao-oasis somente na leitura, sem substituir o endereço ou o estado")
 	}
 	var integration *integrationSync
 	var capture *progressCapture
+	if *oasisIntegration {
+		legacy := filepath.Join(*data, "integracao")
+		if err := migrateOasisIntegration(legacy, oasisIntegrationDir); err != nil {
+			// A leitura continua disponível e não volta a gravar estado no USB.
+			log.Printf("integração do aparelho indisponível: %v", err)
+		} else {
+			api, err := newDeviceAPI(oasisDeviceAPI)
+			if err != nil {
+				return err
+			}
+			configured, err := newIntegrationSync(api, filepath.Join(oasisIntegrationDir, integrationState))
+			if err != nil {
+				log.Printf("integração do aparelho indisponível: %v", err)
+			} else {
+				integration, capture = configured, &configured.queue
+			}
+		}
+	}
 	if *deviceEndpoint != "" || *pairingState != "" {
 		if *info || *captureProgress || *testServer != "" || *offlineQueue != "" ||
 			*queueAccount != "" || *queueDevice != "" || *sentBatch != "" || *batchResponse != "" {
@@ -331,7 +345,7 @@ func run() error {
 		return fmt.Errorf("-pos-bp requer -epub-info")
 	}
 
-	if *library != "" && !*info && capture == nil {
+	if *library != "" && !*info && capture == nil && !*oasisIntegration {
 		local, err := newIntegrationSync(nil, filepath.Join(*data, "integracao", "estado.json"))
 		if err != nil {
 			log.Print("fila local do aparelho indisponível")

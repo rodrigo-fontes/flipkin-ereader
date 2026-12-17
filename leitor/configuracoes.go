@@ -543,7 +543,7 @@ func syncReadingNotice(labels words, result syncResult) string {
 		return labels.syncEmpty
 	}
 	if result.pending > 0 && result.waitingForCard == result.pending {
-		details = append(details, shelfText(labels, "Falta vincular a ficha do livro no FlipKin.", "Link the book in FlipKin to continue.", "Vincula el libro en FlipKin para continuar."))
+		details = append(details, shelfText(labels, "Há registros à espera de uma ficha no FlipKin.", "Some records are waiting for a book entry in FlipKin.", "Hay registros pendientes de una ficha en FlipKin."))
 	} else if result.pending > 0 && result.confirmed == 0 && result.rejected == 0 {
 		details = append(details, shelfText(labels, "Seu progresso está salvo no Wing.", "Your progress is saved on Wing.", "Tu progreso está guardado en el Wing."))
 	}

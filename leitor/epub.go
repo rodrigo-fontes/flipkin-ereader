@@ -19,6 +19,10 @@ import (
 	"unicode"
 )
 
+const maxBookTextBytes = 50 << 20
+
+var errBookTextTooLarge = errors.New("o texto acumulado do EPUB excede 50 MiB")
+
 var errEmptyChapter = errors.New("capítulo sem texto legível")
 
 // legacyBookKey calcula a chave parcial usada nos registros do plugin.
@@ -250,7 +254,11 @@ func readBookText(ctx context.Context, result *book, files map[string]*zip.File,
 		}
 		section.offset = result.length
 		for _, paragraph := range section.paragraphs {
-			result.length += len(paragraph) + 1
+			length := len(paragraph) + 1
+			if length > maxBookTextBytes-result.length {
+				return errBookTextTooLarge
+			}
+			result.length += length
 		}
 		fmt.Fprintf(digest, "%q\n%x\n", href, sha256.Sum256(data))
 		result.chapters = append(result.chapters, section)

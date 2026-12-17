@@ -26,6 +26,7 @@ fi
 exec > "$log" 2>&1
 
 pid=
+vigia=
 voltar_interface=0
 gravar_orientacao() {
     temporario=$(mktemp "$orientacao_local/.wing-orientacao.XXXXXX") || return 1
@@ -43,8 +44,10 @@ atualizar_orientacao() {
     nova_rotina=$arte_boot/wing/ori.sh
     rotina=$orientacao_local/orientacao-boot.sh
 
+    # Jobs do Wing copiados de flipkin-tela e validados no Oasis 5.16.2.1.1.
     [ "$(cksum < /etc/upstart/flipkin-orientacao-guardar.conf)" = '2263462141 316' ] || return 1
     [ "$(cksum < /etc/upstart/flipkin-orientacao-aplicar.conf)" = '3763137926 402' ] || return 1
+    # wing/ori.sh no pacote; o outro checksum aceita a revisão instalada anterior.
     [ "$(cksum < "$nova_rotina")" = '2869798751 3092' ] || return 1
     case "$(cat "$confirmado")" in U|D) ;; *) return 1 ;; esac
     case "$(cksum < "$rotina")" in
@@ -65,6 +68,7 @@ preparar_imagem_inicial() {
     local_boot=$1
     [ -f "$local_boot/orientacao-ativa" ] || return 0
     [ -r "$local_boot/orientacao-leitor" ] || return 0
+    # cksum de wing/intermediaria-direita.raw.gz (U) e intermediaria-esquerda.raw.gz (D).
     case "$(cat "$local_boot/orientacao-leitor")" in
         U) quadro='765318347 32224 /mnt/wfm/images/splash.raw.gz' ;;
         D) quadro='104861565 32300 /mnt/wfm/images/splash.raw.gz' ;;
@@ -77,6 +81,7 @@ preparar_imagem_inicial() {
 
     rotina_boot=$local_boot/orientacao-boot.sh
     [ -r "$rotina_boot" ] && [ -r "$local_boot/tela-intermediaria.sh" ] || return 1
+    # Cópias locais de wing/ori.sh e wing/wfm.sh para o Oasis 5.16.2.1.1.
     [ "$(cksum < "$rotina_boot")" = '2869798751 3092' ] || return 1
     [ "$(cksum < "$local_boot/tela-intermediaria.sh")" = '3737029007 2539' ] || return 1
     # Reinícios que pulam o job de desligamento deixam o quadro anterior no firmware.
@@ -115,9 +120,56 @@ restaurar_interface() {
         timeout 5 lipc-set-prop com.lab126.pillow disableEnablePillow enable || :
     fi
 }
+parar_leitor() {
+    alvo=$1
+    [ "$(readlink "/proc/$alvo/exe" 2>/dev/null)" = "$trava/leitor" ] || return 0
+    kill -TERM "$alvo" 2>/dev/null || return 0
+    for tentativa in 1 2 3 4 5; do
+        [ "$(readlink "/proc/$alvo/exe" 2>/dev/null)" = "$trava/leitor" ] || return 0
+        sleep 1
+    done
+    if [ "$(readlink "/proc/$alvo/exe" 2>/dev/null)" = "$trava/leitor" ]; then
+        kill -KILL "$alvo" 2>/dev/null || :
+    fi
+}
+
+vigiar_leitor() {
+    trap - EXIT HUP INT TERM
+    alvo=$1
+    ultimo=
+    inalterado=0
+    # Conta amostras sem avanço, em vez de impor uma duração à sessão.
+    # Durante a suspensão, o vigia também para de amostrar.
+    while kill -0 "$alvo" 2>/dev/null; do
+        sleep 30
+        [ "$(readlink "/proc/$alvo/exe" 2>/dev/null)" = "$trava/leitor" ] || return 0
+        pulso=$(stat -c '%Y' "$trava/pulso-leitor" 2>/dev/null) || pulso=
+        if [ "$pulso" != "$ultimo" ]; then
+            ultimo=$pulso
+            inalterado=0
+        else
+            inalterado=$((inalterado + 1))
+        fi
+        if [ "$inalterado" -ge 20 ]; then
+            printf '%s\n' 'O leitor parou de responder. Restaurando a interface.' >> "$log"
+            parar_leitor "$alvo"
+            return 0
+        fi
+    done
+}
+
+parar_vigia() {
+    if [ -n "$vigia" ]; then
+        kill -TERM "$vigia" 2>/dev/null || :
+        wait "$vigia" || :
+        vigia=
+    fi
+}
+
 limpar() {
+    parar_vigia
     if [ -n "$pid" ]; then
-        kill -TERM "$pid" 2>/dev/null || :
+        parar_leitor "$pid"
         wait "$pid" || :
     fi
     restaurar_interface
@@ -130,7 +182,7 @@ limpar() {
         cat "$marcos" >> "$destino_log" || :
     fi
     cat "$log" >> "$destino_log" || :
-    rm -f "$trava/leitor" "$trava/awesome-pid" "$trava/pillow-oculto" "$log" "$marcos"
+    rm -f "$trava/leitor" "$trava/awesome-pid" "$trava/pillow-oculto" "$trava/pulso-leitor" "$log" "$marcos"
     rmdir "$trava"
 }
 trap limpar EXIT
@@ -141,13 +193,7 @@ trap 'exit 1' HUP INT TERM
 cd /tmp
 cp "$pasta/leitor" "$trava/leitor"
 chmod 700 "$trava/leitor"
-set -- -epub "$pasta/o-mapa-das-mares.epub" -library "$pasta/livros" -data "$pasta/posicoes" -display-lease "$trava"
-if [ -r "$pasta/api-aparelho.txt" ]; then
-    IFS= read -r api_aparelho < "$pasta/api-aparelho.txt" || :
-    if [ -n "${api_aparelho:-}" ]; then
-        set -- "$@" -api-aparelho "$api_aparelho"
-    fi
-fi
+set -- -epub "$pasta/o-mapa-das-mares.epub" -library "$pasta/livros" -data "$pasta/posicoes" -display-lease "$trava" -integracao-oasis
 for registro in orientacao-desligamento.txt tela-intermediaria-aplicacao.txt orientacao-carregamento.txt; do
     arquivo=/var/local/flipkin-boot/$registro
     if [ -s "$arquivo" ]; then
@@ -195,9 +241,14 @@ if command -v lipc-get-prop >/dev/null 2>&1; then
 fi
 "$trava/leitor" "$@" &
 pid=$!
+if [ "$modo" = manual ]; then
+    vigiar_leitor "$pid" &
+    vigia=$!
+fi
 status=0
 wait "$pid" || status=$?
 pid=
+parar_vigia
 if [ "$modo" = automatico ] && [ "$status" -eq 0 ] &&
    [ -f "$pasta/iniciar.sh" ] && [ ! -f "$pasta/automatico" ]; then
     # Ao desativar pelo USB, restaura também o quadro visível do Kindle.
