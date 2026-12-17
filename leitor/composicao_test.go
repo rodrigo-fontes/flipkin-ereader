@@ -1,12 +1,49 @@
 package main
 
 import (
+	"image"
+	"image/color"
 	"slices"
 	"strings"
 	"testing"
 
 	"golang.org/x/image/font/basicfont"
 )
+
+func TestJustificacaoAlinhaLinhaComSobraGrande(t *testing.T) {
+	options := defaultReadingOptions
+	options.Align = alignJustified
+	face := basicfont.Face7x13
+	shade := color.Gray{Y: 255}
+	const baseline = 20
+	end := width - options.margin()
+
+	for _, last := range []bool{false, true} {
+		canvas := image.NewGray(image.Rect(0, 0, width, 30))
+		expected := image.NewGray(canvas.Bounds())
+		row := line{text: "Uma frase curta", y: baseline, lastInParagraph: last}
+		writeReadingLine(canvas, face, row, options, 0, shade)
+		if last {
+			optionsLeft := options
+			optionsLeft.Align = alignLeft
+			writeReadingLine(expected, face, row, optionsLeft, 0, shade)
+			if !slices.Equal(canvas.Pix, expected.Pix) {
+				t.Fatal("a última linha deve manter o alinhamento à esquerda")
+			}
+			continue
+		}
+		word := "curta"
+		writeReadingRun(expected, face, end-len(word)*face.Advance, baseline, word, 0, shade)
+		wordRegion := image.Rect(end-len(word)*face.Advance, 0, end, canvas.Bounds().Max.Y)
+		for y := wordRegion.Min.Y; y < wordRegion.Max.Y; y++ {
+			for x := wordRegion.Min.X; x < wordRegion.Max.X; x++ {
+				if canvas.GrayAt(x, y) != expected.GrayAt(x, y) {
+					t.Fatal("a linha justificada deve encostar na margem direita")
+				}
+			}
+		}
+	}
+}
 
 func TestComposicaoPreservaQuebrasEAncora(t *testing.T) {
 	section, err := readChapter("versos.xhtml", []byte(`<html xml:lang="pt-BR"><body><p>Lua clara<br/>No céu há 10&nbsp;estrelas hoje.</p></body></html>`), false)
