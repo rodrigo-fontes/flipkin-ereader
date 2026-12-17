@@ -406,6 +406,14 @@ func (r *reader) syncFromSettings(ctx context.Context) error {
 			log.Printf("sincronizar com a API do aparelho: %v", err)
 		}
 		r.settingsNotice = r.labels.syncFailed
+	case result.waitingForCard:
+		r.settingsNotice = "Há registros à espera de uma ficha no FlipKin. Seu progresso continua salvo no Wing."
+		switch r.language {
+		case "en":
+			r.settingsNotice = "Some records are waiting for a book entry in FlipKin. Your progress is still saved on Wing."
+		case "es":
+			r.settingsNotice = "Hay registros pendientes de una ficha en FlipKin. Tu progreso sigue guardado en el Wing."
+		}
 	case result.quotaNear:
 		r.settingsNotice = r.labels.syncQuotaNear
 	case result == (syncResult{}):
