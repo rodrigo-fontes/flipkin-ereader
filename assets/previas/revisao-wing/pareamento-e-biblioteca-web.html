@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prévia do FlipKin Wing na web</title>
+<style>
+  :root { color-scheme: dark; font: 17px/1.5 system-ui, sans-serif; color: #faf8ff; background: #201c43; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; }
+  main { width: min(840px, calc(100% - 40px)); margin: 36px auto; }
+  h1 { margin: 0 0 20px; line-height: 1.15; }
+  h2 { font-size: 1.25rem; margin: 0 0 10px; }
+  p { margin: 8px 0 18px; color: #dad6f6; }
+  nav { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 24px; }
+  section { padding: clamp(18px, 4vw, 32px); border: 1px solid #565174; border-radius: 20px; background: #302b50; }
+  section + section { margin-top: 18px; }
+  button { cursor: pointer; font: inherit; font-weight: 700; border: 1px solid #797398; border-radius: 12px; background: #423a65; color: inherit; padding: 8px 14px; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #ffd64a; outline-offset: 4px; }
+  button[aria-pressed="true"], .primary { background: #ffd64a; color: #26203e; border-color: transparent; }
+  .primary { box-shadow: 3px 4px #d3573b; }
+  .book { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .book p { margin: 2px 0; }
+  .badge { display: inline-flex; align-items: center; gap: 8px; color: #e1d9ff; }
+  .device { display: inline-block; width: 16px; height: 22px; border: 2px solid currentColor; border-radius: 3px; position: relative; }
+  .device::after { content: ""; position: absolute; inset: auto 4px 3px; height: 2px; background: currentColor; }
+  label { display: flex; align-items: baseline; gap: 10px; padding: 12px; margin: 0 0 14px; border: 1px solid #797398; border-radius: 12px; }
+</style>
+<main>
+  <p>Prévia de interação do FlipKin Wing</p>
+  <nav aria-label="Telas da prévia">
+    <button type="button" aria-pressed="true" id="settings">Ajustes</button>
+    <button type="button" aria-pressed="false" id="library">Biblioteca</button>
+  </nav>
+  <div id="settings-view">
+    <h1>Parear FlipKin Wing (eReader)</h1>
+    <section>
+      <div id="review">
+        <h2>Conectar FlipKin Wing?</h2>
+        <p>Confira se este é o seu aparelho. Depois de tocar em <b>Conectar</b>, volte ao Wing e toque em <b>Já confirmei no app</b>.</p>
+        <button type="button" class="primary" id="connect">Conectar</button>
+      </div>
+      <div id="waiting" hidden>
+        <h2>Confirmação enviada</h2>
+        <p>Agora, no FlipKin Wing, toque em <b>Já confirmei no app</b>. Esta tela se atualiza quando o Wing se conectar.</p>
+        <button type="button" id="simulate">Simular confirmação no Wing</button>
+      </div>
+      <div id="connected" hidden>
+        <h2>FlipKin Wing conectado</h2>
+        <p>Sincronize a biblioteca no Wing para ver seus e-books no FlipKin.</p>
+        <button type="button" id="go-library">Abrir biblioteca</button>
+      </div>
+    </section>
+  </div>
+  <div id="library-view" hidden>
+    <h1>Biblioteca</h1>
+    <section class="book">
+      <div>
+        <h2>Noites Brancas</h2>
+        <p>Fiódor Dostoiévski</p>
+        <p id="progress" hidden>Página 14 de 143 · total estimado</p>
+      </div>
+      <button type="button" id="link-book">Vincular e-book do Wing</button>
+      <span class="badge" id="sync-badge" hidden><span class="device" aria-hidden="true"></span> Sincronizado com o FlipKin Wing</span>
+    </section>
+    <section id="choose" hidden>
+      <h2>Vincular e-book do Wing</h2>
+      <p>Confira a edição antes de vincular seu progresso.</p>
+      <form id="book-form">
+        <label><input type="radio" name="edition" checked> Noites Brancas · Fiódor Dostoiévski · Editora 34 · EPUB</label>
+        <button type="submit" class="primary">Vincular e-book</button>
+        <button type="button" id="cancel-link">Cancelar</button>
+      </form>
+    </section>
+    <p id="library-notice" role="status"></p>
+  </div>
+</main>
+<script>
+  const element = (id) => document.getElementById(id)
+  const show = (id, visible) => { element(id).hidden = !visible }
+  const select = (view) => {
+    for (const name of ['settings', 'library']) {
+      show(name + '-view', name === view)
+      element(name).setAttribute('aria-pressed', String(name === view))
+    }
+  }
+  element('settings').onclick = () => select('settings')
+  element('library').onclick = () => select('library')
+  element('go-library').onclick = () => select('library')
+  element('connect').onclick = () => { show('review', false); show('waiting', true); element('simulate').focus() }
+  element('simulate').onclick = () => { show('waiting', false); show('connected', true); element('go-library').focus() }
+  element('link-book').onclick = () => { show('choose', true); element('book-form').elements.edition.focus() }
+  element('cancel-link').onclick = () => { show('choose', false); element('link-book').focus() }
+  element('book-form').onsubmit = (event) => {
+    event.preventDefault()
+    show('choose', false)
+    show('link-book', false)
+    show('sync-badge', true)
+    show('progress', true)
+    element('library-notice').textContent = 'Noites Brancas foi vinculado ao e-book do FlipKin Wing.'
+  }
+</script>
+</html>

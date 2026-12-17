@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"log"
 	"time"
@@ -159,7 +160,7 @@ func (r *reader) touchNetwork(ctx context.Context, point image.Point) error {
 	switch {
 	case point.In(footerArea):
 		return r.selectSettings(ctx, settingsReady, footerArea)
-	case r.wifiDisconnecting:
+	case r.wifiDisconnecting || r.wifiRadioBusy:
 		return nil
 	case point.In(networkAirplane):
 		return r.changeRadio(ctx, networkAirplane, wirelessRadio)
@@ -188,25 +189,27 @@ func (r *reader) touchNetwork(ctx context.Context, point image.Point) error {
 
 func (r *reader) changeRadio(ctx context.Context, area image.Rectangle, radio networkRadio) error {
 	d := r.network
-	if d == nil || d.state[radio] < 0 || radio == wifiRadio && d.state[wirelessRadio] != 1 {
+	if d == nil || r.wifiRadioBusy || d.state[radio] < 0 || radio == wifiRadio && d.state[wirelessRadio] != 1 {
 		return nil
 	}
 	r.cancelQuickProbe()
 	r.cancelWiFiWork()
+	if _, native := r.panel.(regionDisplay); native && r.bluetooth == nil && r.volume == nil {
+		copy := *d
+		value := 1 - copy.state[radio]
+		err := r.runWiFiWork(ctx, "", func(ctx context.Context) wifiResult {
+			err := copy.setRadio(ctx, radio, value)
+			return wifiResult{radioUpdate: &copy, err: err}
+		})
+		r.wifiRadioBusy = err == nil
+		return err
+	}
 	if err := r.confirmSetting(ctx, area); err != nil {
 		return err
 	}
 	r.settingsNotice = ""
 	value := 1 - d.state[radio]
-	err := d.write(ctx, radio, value)
-	// Firmware can acknowledge the write asynchronously. The observed radio state confirms the change.
-	d.state[radio] = waitForSettingState(ctx, value, func(ctx context.Context) int { return d.readRadio(ctx, radio) })
-	other := wirelessRadio
-	if radio == wirelessRadio {
-		other = wifiRadio
-	}
-	d.state[other] = d.readRadio(ctx, other)
-	d.refreshConnection(ctx)
+	err := d.setRadio(ctx, radio, value)
 	if r.bluetooth != nil && radio == wirelessRadio {
 		r.bluetooth.refresh(ctx)
 	}
@@ -221,4 +224,20 @@ func (r *reader) changeRadio(ctx context.Context, area image.Rectangle, radio ne
 		return r.showNetwork(ctx)
 	}
 	return r.show(ctx, false)
+}
+
+func (d *deviceNetwork) setRadio(ctx context.Context, radio networkRadio, value int) error {
+	err := d.write(ctx, radio, value)
+	// Firmware can acknowledge the write asynchronously. The observed radio state confirms the change.
+	d.state[radio] = waitForSettingState(ctx, value, func(ctx context.Context) int { return d.readRadio(ctx, radio) })
+	other := wirelessRadio
+	if radio == wirelessRadio {
+		other = wifiRadio
+	}
+	d.state[other] = d.readRadio(ctx, other)
+	d.refreshConnection(ctx)
+	if d.state[radio] != value {
+		return fmt.Errorf("ajustar rádio %d para %d: estado %d, erro %v", radio, value, d.state[radio], err)
+	}
+	return nil
 }

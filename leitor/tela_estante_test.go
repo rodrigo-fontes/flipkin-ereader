@@ -1,8 +1,12 @@
 package main
 
 import (
+	"context"
+	"fmt"
 	"image"
 	"image/color"
+	"image/png"
+	"os"
 	"testing"
 )
 
@@ -88,5 +92,72 @@ func TestEngrenagemAlinhadaAoCabecalho(t *testing.T) {
 	}
 	if button.Min.Y+button.Max.Y != 2*deviceHeaderCenterY {
 		t.Fatal("a área pressionável precisa compartilhar o centro do cabeçalho")
+	}
+}
+
+func TestBibliotecaUsaMiniaturaGravadaNoPrimeiroQuadro(t *testing.T) {
+	library := &shelf{data: t.TempDir(), books: []shelfBook{{path: "/mnt/us/livros/A.epub", coverPath: "capa.jpg", coverTag: "capa-v2"}}}
+	item := shelfCoverJob{book: library.books[0], cacheDir: library.coverCacheDir()}
+	if err := os.MkdirAll(item.cacheDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	size := image.Pt(shelfSlotCoverWidth, shelfSlotCoverHeight)
+	file, _ := item.cachePaths(size)
+	art := image.NewGray(image.Rect(0, 0, 120, 160))
+	art.SetGray(70, 70, color.Gray{Y: 90})
+	if err := writeAtomic(item.cacheDir, file, func(out *os.File) error { return png.Encode(out, art) }); err != nil {
+		t.Fatal(err)
+	}
+	// A different mounted path represents the same EPUB. It can be unavailable
+	// while the cached thumbnail remains readable.
+	library.books[0].path = "/Volumes/Kindle/livros/A.epub"
+	library.loadVisibleCachedCovers()
+	cover := library.books[0].slotCover
+	if cover == nil || cover.GrayAt(70, 70).Y != 90 || len(library.pendingCovers()) != 0 {
+		t.Fatal("uma miniatura persistida deve entrar na primeira composição sem abrir o EPUB")
+	}
+}
+
+func TestBibliotecaAdiantamentoCedePrioridadeANavegacao(t *testing.T) {
+	library := &shelf{books: make([]shelfBook, 13)}
+	for i := range library.books {
+		library.books[i] = shelfBook{path: fmt.Sprintf("%02d.epub", i), coverPath: "capa.jpg", coverPrepared: i < shelfPageSize, coverLoaded: i < shelfPageSize}
+	}
+	jobs := library.prefetchCovers()
+	if len(jobs) != 1 || !jobs[0].prefetch || jobs[0].book.path != "06.epub" {
+		t.Fatalf("prioridade na próxima tela: %+v", jobs)
+	}
+	var loader shelfCoverLoader
+	loader.schedule(jobs)
+	loader.pausePrefetch()
+	if loader.delay != nil {
+		t.Fatal("a entrada deve interromper o adiantamento")
+	}
+	library.page++
+	visible := library.pendingCovers()
+	if len(visible) != 3 || visible[0].prefetch || visible[0].book.path != "06.epub" {
+		t.Fatalf("fila da tela aberta: %+v", visible)
+	}
+}
+
+func TestVoltarAoInicioConfirmaToqueAntesDeAbrir(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &shelf{books: []shelfBook{{title: "Dom Casmurro", pages: 20, savedPage: 2}}}
+	ready := paintShelf(style, translations["pt"], s, "", false, shelfReady)
+	pressed := paintShelf(style, translations["pt"], s, "", false, shelfHomePressed)
+	probe := shelfHome.Min.Add(image.Pt(20, 20))
+	if ready.GrayAt(probe.X, probe.Y) == pressed.GrayAt(probe.X, probe.Y) {
+		t.Fatal("o botão deve mostrar um estado pressionado distinto")
+	}
+	panel := &testDisplay{}
+	r := reader{shelf: s, style: style, labels: translations["pt"], panel: panel}
+	if err := r.touchShelf(context.Background(), probe); err != nil {
+		t.Fatal(err)
+	}
+	if !s.continueView || len(panel.renders) != 2 {
+		t.Fatalf("esperava confirmação e Início: estado %t, quadros %d", s.continueView, len(panel.renders))
 	}
 }

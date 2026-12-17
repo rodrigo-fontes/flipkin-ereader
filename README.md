@@ -30,6 +30,8 @@ O pacote contém o executável ARM, o EPUB de prova e a extensão KUAL `flipkin-
 
 Para adicionar livros à Biblioteca do Wing, copie os EPUBs sem DRM para a pasta `extensions/flipkin-reader/livros/` do aparelho enquanto ele estiver conectado por USB. Crie a pasta se ela ainda não existir.
 
+A contagem no painel da Biblioteca usa a mesma fonte, tamanho, margem e entrelinha da tela de leitura. Se esses ajustes mudarem, o Wing recalcula o total ao selecionar o livro. A posição salva continua ligada a um trecho do texto, e o total de uma edição impressa continua separado.
+
 Para inspecionar os dados que o Wing consegue ler de um EPUB, execute este comando a partir da raiz do repositório.
 
 ```sh
@@ -37,6 +39,8 @@ Para inspecionar os dados que o Wing consegue ler de um EPUB, execute este coman
 ```
 
 A saída JSON inclui título, formato, total de páginas no Wing e `sha256_arquivo`, o SHA-256 dos bytes do EPUB em hexadecimal. Autor e ISBN aparecem quando disponíveis. Com uma posição salva válida, `progresso_local_bp` mostra a porcentagem do texto em centésimos de ponto percentual, calculada no ponto exato da âncora. Esse progresso independe da paginação. O comando lê as posições locais sem gravá-las nem enviar dados. O SHA-256 do arquivo serve para a prova de identificação da [ficha privada](https://github.com/rodrigo-fontes/flipkin/issues/1673). A chave usada para retomar a leitura continua derivada do conteúdo legível. A integração HTTPS deriva a `chave_livro` com HMAC-SHA256 sobre os 32 caracteres hexadecimais minúsculos da impressão parcial. A chave do HMAC são os 32 bytes do segredo da conta, decodificados do hexadecimal.
+
+O objeto `paginacao_epub` informa o total estimado pelo texto e os dados editoriais disponíveis no arquivo. O ISBN da fonte da paginação pode ser diferente do ISBN do e-book. As marcações editoriais contam os destinos únicos da lista de páginas e servem como indício para identificar a edição. [EPUB Accessibility Techniques 1.1](https://www.w3.org/TR/epub-a11y-tech-11/#pageSource)
 
 Acrescente `-pos-bp 4231` para conferir uma posição do app de 42,31% do texto. O argumento aceita inteiros de 0 a 10000. O Wing localiza um ponto válido no texto e informa `progresso_alvo_bp`, `pagina_alvo_wing` (contando a partir de 1) e `acao_progresso`. Quando a posição cai entre caracteres, a prévia pode indicar um progresso ligeiramente anterior ao solicitado. O valor 10000 aponta para o último caractere legível. Os campos de alvo descrevem a posição proposta, mesmo quando a ação mantém a leitura local.
 

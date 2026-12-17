@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"log"
+	"strings"
 	"time"
 )
 
@@ -28,6 +29,9 @@ const (
 	settingsLanguage
 	settingsWiFiNetworks
 	settingsWiFiJoin
+	settingsJump
+	settingsPairing
+	settingsDisconnectAccount
 )
 
 var (
@@ -38,7 +42,6 @@ var (
 	settingsBluetoothArea   = settingsRow(2)
 	settingsAutoSyncArea    = settingsRow(3)
 	settingsAboutArea       = settingsRow(4)
-	settingsAutoSwitch      = settingsRow(0)
 	settingsBluetoothSwitch = settingsRow(0)
 )
 
@@ -49,19 +52,17 @@ func settingsRow(index int) image.Rectangle {
 
 type controlWords struct {
 	syncNow, syncTitle, connectionDesc, lightDesc, bluetoothDesc, syncDesc, about, aboutDesc                                   string
-	bluetooth, battery, batteryHealth, version, storage, autoSync, autoSyncDesc, manualHint, autoLightHint                     string
+	bluetooth, battery, batteryHealth, version, storage, autoLightHint                                                         string
 	wifiConnected, wifiDisconnected, wifiNeeded, connectNeeded, airplaneFirst, syncUnavailable, autoSaveFailed, wifiDisconnect string
 }
 
 var controlTranslations = map[string]controlWords{
 	"pt": {
-		"Sincronizar agora", "Sincronização",
+		"Sincronizar agora", "Conta e sincronização",
 		"Gerencie o Wi-Fi e o modo avião.", "Ajuste a luz frontal e o brilho automático.",
-		"Ligue ou desligue o Bluetooth.", "Controle o envio automático do progresso.",
+		"Ligue ou desligue o Bluetooth.", "Veja a conta vinculada e a última sincronização.",
 		"Sobre o aparelho", "Veja a bateria, a versão e as opções de reinício.",
-		"Bluetooth", "Carga da bateria", "Saúde da bateria", "Versão do Wing", "Espaço livre", "Sincronização automática",
-		"Após 30 minutos em descanso, o Wing envia o progresso pendente ao FlipKin.",
-		"Com essa opção desligada, você ainda pode usar Sincronizar agora nos Ajustes rápidos.",
+		"Bluetooth", "Carga da bateria", "Saúde da bateria", "Versão do Wing", "Espaço livre",
 		"O brilho automático continua ativo após o ajuste manual.",
 		"Conectado", "Ligado, sem conexão", "Ligue o Wi-Fi para sincronizar.",
 		"Abra Conectividade nas Configurações e conecte-se a uma rede.", "Desative o modo avião e ligue o Wi-Fi para sincronizar.",
@@ -69,13 +70,11 @@ var controlTranslations = map[string]controlWords{
 		"Desconectar da rede atual",
 	},
 	"en": {
-		"Sync now", "Sync",
+		"Sync now", "Account and sync",
 		"Manage Wi-Fi and airplane mode.", "Adjust frontlight and automatic brightness.",
-		"Turn Bluetooth on or off.", "Manage automatic progress uploads.",
+		"Turn Bluetooth on or off.", "View your linked account and last sync.",
 		"About this device", "View battery, version, and restart options.",
-		"Bluetooth", "Battery charge", "Battery health", "Wing version", "Free space", "Automatic sync",
-		"After 30 minutes asleep, Wing sends pending progress to FlipKin.",
-		"You can still use Sync now in Quick settings when this option is off.",
+		"Bluetooth", "Battery charge", "Battery health", "Wing version", "Free space",
 		"Automatic brightness remains active after a manual adjustment.",
 		"Connected", "On, not connected", "Turn on Wi-Fi to sync.",
 		"Open Connectivity in Settings and connect to a network.", "Turn off airplane mode and turn on Wi-Fi to sync.",
@@ -83,13 +82,11 @@ var controlTranslations = map[string]controlWords{
 		"Disconnect from current network",
 	},
 	"es": {
-		"Sincronizar ahora", "Sincronización",
+		"Sincronizar ahora", "Cuenta y sincronización",
 		"Gestiona el Wi-Fi y el modo avión.", "Ajusta la luz frontal y el brillo automático.",
-		"Activa o desactiva el Bluetooth.", "Controla el envío automático del progreso.",
+		"Activa o desactiva el Bluetooth.", "Consulta la cuenta vinculada y la última sincronización.",
 		"Acerca del dispositivo", "Consulta la batería, la versión y las opciones de reinicio.",
-		"Bluetooth", "Carga de la batería", "Salud de la batería", "Versión de Wing", "Espacio libre", "Sincronización automática",
-		"Tras 30 minutos en reposo, Wing envía el progreso pendiente a FlipKin.",
-		"Con esta opción desactivada, puedes usar Sincronizar ahora en Ajustes rápidos.",
+		"Bluetooth", "Carga de la batería", "Salud de la batería", "Versión de Wing", "Espacio libre",
 		"El brillo automático sigue activo después del ajuste manual.",
 		"Conectado", "Activado, sin conexión", "Activa el Wi-Fi para sincronizar.",
 		"Abre Conectividad en Configuración y conéctate a una red.", "Desactiva el modo avión y activa el Wi-Fi para sincronizar.",
@@ -120,6 +117,16 @@ func paintSettingsHeader(canvas *image.Gray, style *typography, title string) {
 }
 
 func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
+	if r.settings == settingsPairing {
+		return r.pairCanvas(pressed)
+	}
+	if r.settings == settingsAutoSync || r.settings == settingsDisconnectAccount ||
+		r.settings == settingsSyncing && r.manualSyncBack == settingsAutoSync {
+		return r.accountCanvas(pressed)
+	}
+	if r.settings == settingsJump {
+		return r.jumpCanvas()
+	}
 	if r.settings == settingsQuick || r.settings == settingsSyncing && r.syncFromQuick {
 		return r.quickCanvas(pressed)
 	}
@@ -142,8 +149,6 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		title = labels.network.title
 	case settingsBluetooth:
 		title = labels.controls.bluetooth
-	case settingsAutoSync:
-		title = labels.controls.autoSync
 	case settingsLanguage:
 		title = r.languageWords()[0]
 	case settingsReading:
@@ -165,21 +170,13 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		r.paintBluetooth(canvas, pressed)
 		footer(canvas, style, labels.lighting.back, pressed == footerArea)
 		noticeY = 640
-	case settingsAutoSync:
-		paintSettingsSwitch(canvas, style, settingsAutoSwitch, labels.controls.autoSync, iconSync, r.autoSync, true, pressed)
-		paintSettingsText(canvas, style, labels.controls.autoSyncDesc, margin, 506, right-margin)
-		paintSettingsText(canvas, style, labels.controls.manualHint, margin, 694, right-margin)
-		footer(canvas, style, labels.lighting.back, pressed == footerArea)
-		noticeY = 922
 	case settingsAbout:
 		charge, storage := labels.lighting.unavailable, labels.lighting.unavailable
 		if r.deviceBattery >= 0 && r.batteryLevel != nil {
 			charge = fmt.Sprintf("%d%%", r.deviceBattery)
 		}
-		if r.deviceStorage != nil {
-			if value := r.deviceStorage(); value != "" {
-				storage = value
-			}
+		if r.deviceStorageLabel != "" {
+			storage = r.deviceStorageLabel
 		}
 		paintSettingsInfo(canvas, style, settingsRow(0), labels.controls.battery, charge, iconBattery)
 		if r.hasBatteryHealth() {
@@ -209,6 +206,7 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		return canvas
 	case settingsSyncing:
 		write(canvas, style.shelfHeading, margin, 284, labels.syncing, ink)
+		footer(canvas, style, labels.cancel, pressed == footerArea)
 		return canvas
 	default:
 		paintSettingsEntry(canvas, style, settingsNetworkArea, labels.network.title, labels.controls.connectionDesc, iconWiFi, pressed)
@@ -216,7 +214,7 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		if r.bluetooth != nil {
 			paintSettingsEntry(canvas, style, settingsBluetoothArea, labels.controls.bluetooth, labels.controls.bluetoothDesc, iconBluetooth, pressed)
 		}
-		paintSettingsEntry(canvas, style, r.autoSyncArea(), labels.controls.syncTitle, labels.controls.syncDesc, iconSync, pressed)
+		paintSettingsEntry(canvas, style, r.autoSyncArea(), labels.controls.syncTitle, labels.controls.syncDesc, iconAccount, pressed)
 		paintSettingsEntry(canvas, style, r.aboutArea(), labels.controls.about, labels.controls.aboutDesc, iconBattery, pressed)
 		paintSettingsEntry(canvas, style, r.readingSettingsArea(), labels.readingControls.device, labels.readingControls.deviceDesc, iconReading, pressed)
 		language := r.languageWords()
@@ -259,6 +257,12 @@ func (r *reader) syncAvailable() bool {
 
 func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 	switch r.settings {
+	case settingsJump:
+		return r.touchJump(ctx, point)
+	case settingsPairing:
+		return r.touchWingPairing(ctx, point)
+	case settingsDisconnectAccount:
+		return r.touchAccountDisconnect(ctx, point)
 	case settingsQuick:
 		return r.touchQuick(ctx, point)
 	case settingsTypography:
@@ -280,17 +284,7 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 			return r.changeBluetooth(ctx, settingsBluetoothSwitch)
 		}
 	case settingsAutoSync:
-		if point.In(settingsAutoSwitch) {
-			if err := r.confirmSetting(ctx, settingsAutoSwitch); err != nil {
-				return err
-			}
-			r.settingsNotice = ""
-			if err := r.setAutoSync(!r.autoSync); err != nil {
-				log.Printf("salvar sincronização automática: %v", err)
-				r.settingsNotice = r.labels.controls.autoSaveFailed
-			}
-			return r.show(ctx, false)
-		}
+		return r.touchAccount(ctx, point)
 	case settingsAbout:
 		if restart := r.restartArea(); point.In(restart) {
 			return r.selectSettings(ctx, settingsConfirm, restart)
@@ -306,7 +300,14 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 			return r.restartFromSettings(ctx)
 		}
 		return nil
-	case settingsRestarting, settingsSyncing:
+	case settingsSyncing:
+		_, syncArea, _, _ := r.quickActions()
+		if r.syncFromQuick && point.In(syncArea) || !r.syncFromQuick && point.In(footerArea) {
+			r.cancelManualSync()
+			return r.show(ctx, false)
+		}
+		return nil
+	case settingsRestarting:
 		return nil
 	case settingsReady:
 		switch {
@@ -353,51 +354,141 @@ func (r *reader) selectSettings(ctx context.Context, next settingsState, area im
 	}
 	r.settings, r.settingsNotice = next, ""
 	switch next {
-	case settingsLighting:
-		if r.lighting != nil {
-			r.lighting.refresh(ctx)
-		}
-	case settingsNetwork:
-		if r.network != nil {
-			r.network.refresh(ctx)
-		}
-		return r.showNetwork(ctx)
+	case settingsLighting, settingsNetwork, settingsAbout:
+		return r.startSettingsProbe(ctx, next)
 	case settingsBluetooth:
 		r.bluetooth.refresh(ctx)
-	case settingsAbout:
-		if r.batteryLevel != nil {
-			r.deviceBattery = r.batteryLevel(ctx)
-		}
-		if r.batteryHealth != nil {
-			r.deviceBatteryHealth = r.batteryHealth()
-		}
+	case settingsAutoSync:
+		r.refreshAccount()
+		r.startAccountProfile(ctx)
 	}
 	return r.show(ctx, false)
 }
+
+type manualSyncResult struct {
+	result  syncResult
+	err     error
+	blocked string
+	client  *integrationSync
+	moves   []remoteMove
+}
+
 func (r *reader) syncFromSettings(ctx context.Context) error {
-	back := r.settings
-	r.syncFromQuick = back == settingsQuick
-	r.settings = settingsSyncing
+	if r.manualSync != nil || !r.syncAvailable() {
+		return nil
+	}
+	_, native := r.panel.(regionDisplay)
+	r.manualSyncBack = r.settings
 	r.lastSyncAt = time.Now()
+	r.manualSyncCancelled, r.manualSyncNotice = false, ""
+	if !native {
+		r.syncFromQuick = r.settings == settingsQuick
+		r.settings = settingsSyncing
+		if err := r.show(ctx, false); err != nil {
+			return err
+		}
+	}
+	var library shelf
+	if r.shelf != nil {
+		library = *r.shelf
+		library.books = append([]shelfBook(nil), r.shelf.books...)
+	}
+	var client *integrationSync
+	if r.integrationSync != nil {
+		worker := *r.integrationSync
+		client = &worker
+	}
+	testClient := r.testSync
+	labels := r.labels
+	checkNetwork := r.quickSnapshot().network
+	work := func(ctx context.Context) manualSyncResult {
+		result := manualSyncResult{client: client}
+		if client != nil {
+			if native && checkNetwork != nil {
+				checkNetwork.refresh(ctx)
+				switch {
+				case checkNetwork.state[wirelessRadio] == 0:
+					result.blocked = labels.controls.airplaneFirst
+				case checkNetwork.state[wifiRadio] == 0:
+					result.blocked = labels.controls.wifiNeeded
+				case checkNetwork.connected == 0:
+					result.blocked = labels.controls.connectNeeded
+				}
+			}
+			if err := ctx.Err(); err != nil {
+				result.err = err
+			} else if result.blocked == "" {
+				result.result, result.moves, result.err = client.sendManual(ctx, &library)
+			}
+		} else {
+			result.result, result.err = testClient.send(ctx)
+		}
+		return result
+	}
+	if !native {
+		return r.finishManualSync(ctx, work(ctx), true)
+	}
+	background, cancel := context.WithCancel(ctx)
+	results := make(chan manualSyncResult, 1)
+	r.manualSync, r.manualSyncCancel = results, cancel
 	if err := r.show(ctx, false); err != nil {
+		cancel()
+		r.manualSync, r.manualSyncCancel = nil, nil
 		return err
 	}
-	var result syncResult
-	var err error
-	if r.integrationSync != nil {
-		result, err = r.integrationSync.send(ctx, r.shelf)
-	} else {
-		result, err = r.testSync.send(ctx)
+	go func() { results <- work(background) }()
+	return nil
+}
+
+func (r *reader) cancelManualSync() {
+	if r.manualSyncCancel != nil {
+		r.manualSyncCancel()
+		r.manualSyncCancelled = true
 	}
-	r.settings = back
-	r.syncFromQuick = false
+	if r.settings == settingsSyncing {
+		r.settings, r.syncFromQuick = r.manualSyncBack, false
+		r.settingsNotice = ""
+	}
+}
+
+func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResult, redraw bool) error {
+	if r.manualSyncCancel != nil {
+		r.manualSyncCancel()
+	}
+	r.manualSync, r.manualSyncCancel = nil, nil
+	if completed.client != nil {
+		r.integrationSync.device = completed.client.device
+		r.integrationSync.quotaUntil = completed.client.quotaUntil
+		r.refreshAccount()
+	}
+	if r.manualSyncCancelled {
+		r.manualSyncCancelled = false
+		if redraw && r.settings == settingsQuick {
+			return r.show(ctx, false)
+		}
+		return nil
+	}
+	advanced, pending, applyErr := r.applyRemoteMoves(completed.moves)
+	completed.err = errors.Join(completed.err, applyErr)
+	if completed.client != nil && completed.err == nil && completed.blocked == "" {
+		if err := r.integrationSync.saveAccountSync(completed.result.serverTime, completed.result.bookCount); err != nil {
+			log.Printf("salvar histórico de sincronização: %v", err)
+		}
+	}
+	if r.settings == settingsSyncing {
+		r.settings, r.syncFromQuick = r.manualSyncBack, false
+	}
+	result, err, blocked := completed.result, completed.err, completed.blocked
+	notice := ""
 	var quota *deviceQuotaError
 	switch {
+	case blocked != "":
+		notice = blocked
 	case errors.As(err, &quota):
-		r.settingsNotice = r.labels.syncQuotaFull
+		notice = r.labels.syncQuotaFull
 		if quota.Delay > 0 {
 			minutes := int((quota.Delay + time.Minute - 1) / time.Minute)
-			r.settingsNotice = fmt.Sprintf(r.labels.syncQuotaRetry, minutes)
+			notice = fmt.Sprintf(r.labels.syncQuotaRetry, minutes)
 		}
 	case err != nil:
 		if r.integrationSync == nil {
@@ -405,23 +496,58 @@ func (r *reader) syncFromSettings(ctx context.Context) error {
 		} else {
 			log.Printf("sincronizar com a API do aparelho: %v", err)
 		}
-		r.settingsNotice = r.labels.syncFailed
-	case result.waitingForCard:
-		r.settingsNotice = "Há registros à espera de uma ficha no FlipKin. Seu progresso continua salvo no Wing."
-		switch r.language {
-		case "en":
-			r.settingsNotice = "Some records are waiting for a book entry in FlipKin. Your progress is still saved on Wing."
-		case "es":
-			r.settingsNotice = "Hay registros pendientes de una ficha en FlipKin. Tu progreso sigue guardado en el Wing."
-		}
+		notice = r.labels.syncFailed
 	case result.quotaNear:
-		r.settingsNotice = r.labels.syncQuotaNear
-	case result == (syncResult{}):
-		r.settingsNotice = r.labels.syncEmpty
+		notice = r.labels.syncQuotaNear
 	default:
-		r.settingsNotice = fmt.Sprintf(r.labels.syncResult, result.confirmed, result.pending, result.rejected)
+		notice = syncReadingNotice(r.labels, result)
 	}
-	return r.show(ctx, false)
+	if advanced > 0 {
+		notice += " " + fmt.Sprintf(shelfText(r.labels, "Posições recebidas do app: %d.", "Positions received from the app: %d.", "Posiciones recibidas de la aplicación: %d."), advanced)
+	}
+	if pending > 0 {
+		notice += " " + fmt.Sprintf(shelfText(r.labels, "Aguardando escolha no app: %d.", "Waiting for a choice in the app: %d.", "Pendientes de decisión en la aplicación: %d."), pending)
+	}
+	if r.settings == r.manualSyncBack {
+		r.settingsNotice = notice
+		if redraw {
+			return r.show(ctx, false)
+		}
+	} else {
+		r.manualSyncNotice = notice
+	}
+	return nil
+}
+
+func syncReadingNotice(labels words, result syncResult) string {
+	var details []string
+	if result.confirmed > 0 {
+		message := shelfText(labels, "%d registros sincronizados.", "%d records synced.", "%d registros sincronizados.")
+		if result.confirmed == 1 {
+			message = shelfText(labels, "%d registro sincronizado.", "%d record synced.", "%d registro sincronizado.")
+		}
+		details = append(details, fmt.Sprintf(message, result.confirmed))
+	}
+	if result.pending > 0 {
+		message := shelfText(labels, "%d registros de leitura aguardam sincronização.", "%d reading records are waiting to sync.", "%d registros de lectura esperan sincronización.")
+		if result.pending == 1 {
+			message = shelfText(labels, "%d registro de leitura aguarda sincronização.", "%d reading record is waiting to sync.", "%d registro de lectura espera sincronización.")
+		}
+		details = append(details, fmt.Sprintf(message, result.pending))
+	}
+	if result.rejected > 0 {
+		message := shelfText(labels, "Registros recusados pelo FlipKin: %d.", "Records rejected by FlipKin: %d.", "Registros rechazados por FlipKin: %d.")
+		details = append(details, fmt.Sprintf(message, result.rejected))
+	}
+	if len(details) == 0 {
+		return labels.syncEmpty
+	}
+	if result.pending > 0 && result.waitingForCard == result.pending {
+		details = append(details, shelfText(labels, "Há registros à espera de uma ficha no FlipKin.", "Some records are waiting for a book entry in FlipKin.", "Hay registros pendientes de una ficha en FlipKin."))
+	} else if result.pending > 0 && result.confirmed == 0 && result.rejected == 0 {
+		details = append(details, shelfText(labels, "Seu progresso está salvo no Wing.", "Your progress is saved on Wing.", "Tu progreso está guardado en el Wing."))
+	}
+	return strings.Join(details, " ")
 }
 
 func (r *reader) restartFromSettings(ctx context.Context) error {

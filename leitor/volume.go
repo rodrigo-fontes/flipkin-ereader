@@ -29,9 +29,9 @@ func (v *deviceVolume) refresh(ctx context.Context, airplane bool) {
 }
 
 var (
-	quickVolume = image.Rect(margin, 753, right, 929)
-	volumeDown  = image.Rect(margin, 842, margin+88, 922)
-	volumeUp    = image.Rect(right-88, 842, right, 922)
+	quickVolume = image.Rect(margin, 559, right, 735)
+	volumeDown  = image.Rect(margin, 648, margin+88, 728)
+	volumeUp    = image.Rect(right-88, 648, right, 728)
 )
 
 func volumeTrack() image.Rectangle {

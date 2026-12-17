@@ -41,7 +41,7 @@ func TestPetSyncKeepsLastValidArtAndClearsOnConfirmation(t *testing.T) {
 		}
 		reply := map[string]any{"hora_servidor": time.Now()}
 		version, raw := first, initial
-		if mode != "" {
+		if mode != "" && mode != "metadados" {
 			version, raw = second, changed
 		}
 		switch r.URL.Path {
@@ -53,6 +53,9 @@ func TestPetSyncKeepsLastValidArtAndClearsOnConfirmation(t *testing.T) {
 			if r.Method != http.MethodGet || r.ContentLength != 0 {
 				t.Error("GET /pet deve ser sem corpo")
 			}
+			if r.Header.Get("X-FK-Descanso") != "1" {
+				t.Error("GET /pet deve solicitar as estatísticas da tela de descanso")
+			}
 			switch mode {
 			case "erro":
 				w.WriteHeader(http.StatusServiceUnavailable)
@@ -63,6 +66,12 @@ func TestPetSyncKeepsLastValidArtAndClearsOnConfirmation(t *testing.T) {
 				reply["versao"], reply["sem_pet"] = "sem_pet", true
 			default:
 				reply["versao"], reply["png_bytes"] = version, len(raw)
+				if mode == "metadados" {
+					reply["descanso"] = map[string]any{
+						"nome": "Pet de teste", "data": "2026-12-16", "saude": "bem",
+						"total": map[string]int{"minutos": 45, "dias": 3},
+					}
+				}
 			}
 		case "/pet/png":
 			downloads++
@@ -118,6 +127,17 @@ func TestPetSyncKeepsLastValidArtAndClearsOnConfirmation(t *testing.T) {
 		if canvas == nil || canvas.GrayAt(0, 0).Y != want {
 			t.Fatalf("arte esperada: pixel %d", want)
 		}
+	}
+	if err := run(""); err != nil {
+		t.Fatal(err)
+	}
+	if err := run("metadados"); err != nil {
+		t.Fatal(err)
+	}
+	cached, _ := loadPetCache(petCachePath(state, device))
+	if cached.Presentation == nil || cached.Presentation.Total.Minutes == nil ||
+		*cached.Presentation.Total.Minutes != 45 || downloads != 1 {
+		t.Fatal("mudança de estatísticas deve atualizar o cache sem baixar o mesmo PNG")
 	}
 	for _, step := range []struct {
 		mode  string
