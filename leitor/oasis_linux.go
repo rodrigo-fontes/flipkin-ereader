@@ -269,7 +269,23 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			log.Printf("restaurar interface nativa: %v", err)
 		}
 	}()
+	applyOrientation := func(orientation string) bool {
+		if !portraitChanged(panel.orientation, orientation, app.deviceOptions.PortraitLock) {
+			return false
+		}
+		panel.orientation = orientation
+		if err := savePortrait(orientationState, orientation); err != nil {
+			log.Printf("salvar orientação do leitor: %v", err)
+		}
+		return true
+	}
 	readOrientation := func() (string, error) {
+		if app.deviceOptions.PortraitLock {
+			if saved := savedPortrait(orientationState); saved != "" {
+				panel.orientation = saved
+				return "trava de retrato", nil
+			}
+		}
 		if orientation := physicalPortrait(devices); orientation != "" {
 			panel.orientation = orientation
 			if orientationState != "" && savedPortrait(orientationState) != orientation {
@@ -319,7 +335,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		return err
 	}
 	firstDisplayAcquired := time.Now()
-	if orientation := physicalPortrait(devices); orientation != "" && orientation != panel.orientation {
+	if orientation := physicalPortrait(devices); portraitChanged(panel.orientation, orientation, app.deviceOptions.PortraitLock) {
 		origin, _ = readOrientation()
 	}
 	log.Printf("orientação inicial: %s", panel.orientation)
@@ -344,6 +360,15 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	var wake, transitionRefresh <-chan time.Time
 	var asleep, usb, returningFromUSB, wingSleepScreenShown, usbDisplayHeld bool
 	var sleepFrame *image.Gray
+	redrawTransition := func() {
+		frame := orientationTransitionFrame(asleep, usb, usbDisplayHeld, sleepFrame, usbCanvas)
+		if frame == nil || !stock.stillOwnsScreen() {
+			return
+		}
+		if err := panel.show(ctx, frame, true); err != nil {
+			log.Printf("atualizar orientação da tela de transição: %v", err)
+		}
+	}
 	var retryUSBCatalog bool
 	var usbBootActionsLog string
 	var usbResumeStarted time.Time
@@ -516,6 +541,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				usbResumeStarted = time.Time{}
 				usb, returningFromUSB, wake, transitionRefresh = true, true, nil, nil
 				wingSleepScreenShown, usbDisplayHeld, retryUSBCatalog = false, false, false
+				sleepFrame = nil
 				libraryPress = time.Time{}
 				settingsBackPress = settingsClosed
 				touchStart = nil
@@ -536,6 +562,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 				if showWingScreen {
 					// O firmware monta a unidade enquanto o Wing mantém o controle da tela.
+					applyOrientation(physicalPortrait(devices))
 					if err := panel.show(ctx, usbCanvas, true); err == nil {
 						usbDisplayHeld = true
 						continue
@@ -585,9 +612,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				wifiKeyPress = image.Rectangle{}
 				if (useWingSleepScreen || app.deviceOptions.CoverSleep && app.reading) && !usb && stock.stillOwnsScreen() {
 					began := time.Now()
-					if orientation := physicalPortrait(devices); !app.deviceOptions.PortraitLock && orientation != "" {
-						panel.orientation = orientation
-					}
+					applyOrientation(physicalPortrait(devices))
 					frame := app.displayFrame(app.sleepCanvas())
 					composed := time.Since(began)
 					if err := panel.show(ctx, frame, true); err == nil {
@@ -619,16 +644,16 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 			case "readyToSuspend":
 				if asleep && !usb {
-					// A rotação nativa pode concluir um desenho parcial depois do primeiro quadro.
-					if sleepFrame != nil && stock.stillOwnsScreen() {
-						if err := panel.show(ctx, sleepFrame, true); err != nil {
-							log.Printf("refresco antes de suspender: %v", err)
-						}
-					}
-					sleepFrame = nil
+					// Pode haver um quadro nativo já enfileirado ao bloquear.
+					// Mantém a composição para redesenhar quando o sensor voltar a emitir.
+					applyOrientation(physicalPortrait(devices))
+					redrawTransition()
 					sleepSync.arm(ctx, time.Now())
 				}
 			case "wakeupFromSuspend":
+				if (asleep || usb) && applyOrientation(physicalPortrait(devices)) {
+					redrawTransition()
+				}
 				if asleep && !usb {
 					sleepSync.wake(ctx, app, time.Now())
 				}
@@ -651,12 +676,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			var displayErr error
 			if (wingSleepScreenShown || usbDisplayHeld) && stock.stillOwnsScreen() {
-				if orientation := physicalPortrait(devices); !app.deviceOptions.PortraitLock && orientation != "" && orientation != panel.orientation {
-					panel.orientation = orientation
-					if err := savePortrait(orientationState, orientation); err != nil {
-						log.Printf("salvar orientação do leitor: %v", err)
-					}
-				}
+				applyOrientation(physicalPortrait(devices))
 			} else {
 				usbDisplayHeld = false
 				if !app.deviceOptions.PortraitLock {
@@ -744,17 +764,18 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				usbDisplayHeld = false
 				continue
 			}
-			if !asleep && !app.deviceOptions.PortraitLock && event.orientation != "" && event.orientation != panel.orientation {
-				traceUSBResume("evento de orientação %s → %s", panel.orientation, event.orientation)
+			previousOrientation := panel.orientation
+			if applyOrientation(event.orientation) {
+				traceUSBResume("evento de orientação %s → %s", previousOrientation, panel.orientation)
 				libraryPress = time.Time{}
 				settingsBackPress = settingsClosed
 				touchStart = nil
 				wifiKeyPress = image.Rectangle{}
-				panel.orientation = event.orientation
-				if err := savePortrait(orientationState, panel.orientation); err != nil {
-					log.Printf("salvar orientação do leitor: %v", err)
+				if asleep || usb {
+					redrawTransition()
+					continue
 				}
-				if asleep || usb || wake != nil {
+				if wake != nil {
 					continue
 				}
 				log.Printf("orientação: %s", panel.orientation)
