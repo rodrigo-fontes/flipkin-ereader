@@ -365,6 +365,17 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	}
 	var quickHide <-chan time.Time
 	var scheduledQuickHide time.Time
+	var heartbeat <-chan time.Time
+	var heartbeatPath string
+	if bootMarker == "" && volumeMarker != "" {
+		heartbeatPath = filepath.Join(lease, "pulso-leitor")
+		if err := os.WriteFile(heartbeatPath, nil, 0600); err != nil {
+			return fmt.Errorf("iniciar o pulso do leitor: %w", err)
+		}
+		pulse := time.NewTicker(15 * time.Second)
+		defer pulse.Stop()
+		heartbeat = pulse.C
+	}
 	var sleepSync restSync
 	defer sleepSync.stop()
 	for {
@@ -380,6 +391,10 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 		}
 		select {
+		case now := <-heartbeat:
+			if err := os.Chtimes(heartbeatPath, now, now); err != nil {
+				return fmt.Errorf("atualizar o pulso do leitor: %w", err)
+			}
 		case <-quickHide:
 			quickHide = nil
 			if err := app.expireQuickHandle(ctx, time.Now(), !asleep && !usb && wake == nil); err != nil {

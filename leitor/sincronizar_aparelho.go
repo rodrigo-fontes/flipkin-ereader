@@ -233,6 +233,7 @@ func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quo
 			result.rejected++
 		default:
 			result.pending++
+			result.waitingForCard = result.waitingForCard || item.Reason == "livro_sem_ficha"
 			quotaFull = quotaFull || item.Status == "retido" && (item.Reason == "cota_cheia" || item.Reason == "cota_diaria")
 		}
 	}
