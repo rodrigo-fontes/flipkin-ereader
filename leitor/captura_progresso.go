@@ -60,6 +60,23 @@ func persistedCaptureKey(filename, expectedContent string, partial bool) (string
 	return "sha256:" + hash, nil
 }
 
+func (r *reader) currentCaptureKey() (string, error) {
+	if r.progressCapture.statePath != "" && r.book.source != nil {
+		file, err := os.Open(r.bookPath)
+		if err != nil {
+			return "", err
+		}
+		stat, err := file.Stat()
+		if err == nil && sameEPUBFile(r.book.source, stat) {
+			key, err := legacyBookKey(file, stat.Size())
+			file.Close()
+			return key, err
+		}
+		file.Close()
+	}
+	return persistedCaptureKey(r.bookPath, r.book.key, r.progressCapture.statePath != "")
+}
+
 func (r *reader) captureReading() {
 	if r.progressCapture == nil || !r.reading {
 		return
@@ -83,7 +100,7 @@ func (r *reader) captureSavedProgress() error {
 		return fmt.Errorf("a posição salva não corresponde ao texto do EPUB")
 	}
 	if r.captureKey == "" {
-		key, err := persistedCaptureKey(r.bookPath, r.book.key, r.progressCapture.statePath != "")
+		key, err := r.currentCaptureKey()
 		if err != nil {
 			return err
 		}

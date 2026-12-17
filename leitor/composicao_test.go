@@ -1,0 +1,82 @@
+package main
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"golang.org/x/image/font/basicfont"
+)
+
+func TestComposicaoPreservaQuebrasEAncora(t *testing.T) {
+	section, err := readChapter("versos.xhtml", []byte(`<html xml:lang="pt-BR"><body><p>Lua clara<br/>No céu há 10&nbsp;estrelas hoje.</p></body></html>`), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	paragraph := section.paragraphs[0]
+	if paragraph != "Lua clara No céu há 10 estrelas hoje." {
+		t.Fatalf("texto da âncora alterado: %q", paragraph)
+	}
+	format := paragraphFormat{breaks: section.layout[0]}
+	rows := wrapParagraph(basicfont.Face7x13, paragraph, 112, 0, 0, format)
+	if len(rows) != 4 || rows[0].text != "Lua clara" || !rows[0].lastInParagraph || rows[1].text != "No céu há" || !strings.HasPrefix(rows[2].text, "10 estrelas") {
+		t.Fatalf("quebras do EPUB não preservadas: %+v", rows)
+	}
+	for _, row := range rows {
+		if !strings.HasPrefix(paragraph[row.at.Byte:], row.text) {
+			t.Fatalf("âncora não corresponde à linha: %+v", row)
+		}
+	}
+}
+
+func TestHifenizacaoConformeIdioma(t *testing.T) {
+	text := "Uma composição cuidadosa."
+	section := chapter{language: "pt-BR"}
+	volume := book{language: "en"}
+	format := paragraphFormat{portuguese: volume.hyphenate(section)}
+	rows := wrapParagraph(basicfont.Face7x13, text, 70, 0, 0, format)
+	if rows[0].text != "Uma compo-" || text[rows[1].at.Byte:] != "sição cuidadosa." {
+		t.Fatalf("hifenização ou offset inesperado: %+v", rows)
+	}
+	if english := wrapStyled(basicfont.Face7x13, text, 70, 0, 0); english[0].text != "Uma" {
+		t.Fatalf("a quebra automática vazou para o layout genérico: %+v", english)
+	}
+	if got := portugueseBreaks("transparência"); !slices.Equal(got, []int{5, 7, 11}) {
+		t.Fatalf("padrões para palavra acentuada: %v", got)
+	}
+}
+
+func TestPaginacaoComposicaoMantemParagrafoNaVirada(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	single := "Uma linha."
+	// Leave one baseline on the first page and begin a paragraph of two lines.
+	options := defaultReadingOptions
+	available := 1 + (bodyArea.Max.Y-275)/options.lineSpacing()
+	text := strings.TrimSpace(strings.Repeat(single+" ", available-1))
+	lastParagraph := "Primeira linha Segunda linha"
+	var baselines paragraphBreaks
+	for i := len(single); i < len(text); i += len(single) + 1 {
+		baselines.forced = append(baselines.forced, i)
+	}
+	section := chapter{
+		href: "livro.xhtml", paragraphs: []string{text, lastParagraph},
+		layout: map[int]paragraphBreaks{
+			0: baselines,
+			1: {forced: []int{len("Primeira linha")}},
+		},
+	}
+	volume := &book{length: len(text) + len(lastParagraph) + 2, chapters: []chapter{section}}
+	full := buildPageMap(volume, style, style.book, options, true)
+	light := buildPageMap(volume, style, style.book, options, false)
+	if len(full) != 2 || len(full[1].lines) != 2 || full[1].start.Paragraph != 1 || full[1].start.Byte != 0 {
+		t.Fatalf("parágrafo dividido antes de uma linha isolada: %+v", full)
+	}
+	for i := range full {
+		if full[i].start != light[i].start || full[i].progress != light[i].progress {
+			t.Fatalf("mapas divergentes na página %d", i+1)
+		}
+	}
+}

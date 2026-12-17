@@ -13,6 +13,7 @@ const (
 	textFonts typographyTab = iota
 	textWeight
 	textPage
+	textComposition
 )
 
 type readingWords struct {
@@ -45,13 +46,14 @@ var readingTranslations = map[string]readingWords{
 
 var (
 	textPanel  = image.Rect(0, 690, width, height)
-	textDone   = image.Rect(right-249, 725, right, 827)
-	textReset  = image.Rect(margin, 1533, margin+458, 1634)
-	textCancel = image.Rect(right-273, 1533, right, 1634)
+	textDone   = image.Rect(right-312, 1533, right, 1634)
+	textReset  = image.Rect(right-385, 725, right, 827)
+	textCancel = image.Rect(margin, 1533, margin+273, 1634)
+	textFooter = image.Rect(margin, 1533, right, height)
 )
 
 func textTabArea(index int) image.Rectangle {
-	w := (right - margin - 32) / 3
+	w := (right - margin - 48) / 4
 	left := margin + index*(w+16)
 	return image.Rect(left, 849, left+w, 940)
 }
@@ -70,17 +72,17 @@ func textOptionArea(row, col, count int) image.Rectangle {
 }
 
 func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
-	canvas := r.readingCanvas(false)
+	canvas := r.typographyPreview()
 	style, words := r.style, r.labels.readingControls
 	rect(canvas, textPanel, white)
 	rect(canvas, image.Rect(0, textPanel.Min.Y, width, textPanel.Min.Y+5), ink)
 	write(canvas, style.shelfHeading, margin, 792, words.title, ink)
-	centeredButton(canvas, style.ui, textDone, words.done, pressed == textDone)
-	for i, label := range []string{words.fonts, words.sizeWeight, words.page} {
+	centeredText(canvas, style.settingsDetail, textReset, words.reset, 786, muted)
+	for i, label := range []string{words.fonts, words.sizeWeight, words.page, shelfText(r.labels, "Composição", "Typesetting", "Composición")} {
 		area := textTabArea(i)
 		paintTextChoice(canvas, style, area, label, typographyTab(i) == r.textTab, pressed)
 	}
-	p := r.readingOptions.normalized()
+	p := r.typographyOptions()
 	switch r.textTab {
 	case textFonts:
 		for i, entry := range bookFaces {
@@ -127,12 +129,40 @@ func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
 				paintTextChoice(canvas, style, textOptionArea(i, j, 3), label, j == row.selected, pressed)
 			}
 		}
+	case textComposition:
+		label := func(pt, en, es string) string { return shelfText(r.labels, pt, en, es) }
+		spacing := [3]string{label("Compacto", "Compact", "Compacto"), words.normal, label("Amplo", "Wide", "Amplio")}
+		rows := []struct {
+			title    string
+			labels   [3]string
+			selected int
+		}{
+			{label("Espaço entre palavras", "Word spacing", "Espacio entre palabras"), spacing, spacingChoice(p.WordSpacing)},
+			{label("Espaço entre parágrafos", "Paragraph spacing", "Espacio entre párrafos"), spacing, spacingChoice(p.ParagraphGap)},
+			{label("Recuo da 1ª linha", "First-line indent", "Sangría inicial"), [3]string{label("Sem recuo", "None", "Sin sangría"), label("Curto", "Short", "Corta"), label("Longo", "Long", "Larga")}, p.ParagraphIndent},
+		}
+		for i, row := range rows {
+			lines := clippedLines(style.settingsDetail, row.title, 260)
+			center := textOptionArea(i, 0, 3).Min.Y + 67 - (len(lines)-1)*17
+			for line, text := range lines {
+				write(canvas, style.settingsDetail, margin, center+line*34, text, ink)
+			}
+			for j, name := range row.labels {
+				paintTextChoice(canvas, style, textOptionArea(i, j, 3), name, j == row.selected, pressed)
+			}
+		}
 	}
-	centeredButton(canvas, style.ui, textReset, words.reset, pressed == textReset)
+	if r.typographyWork != nil {
+		centeredButton(canvas, style.action, textDone, shelfText(r.labels, "Aplicando…", "Applying…", "Aplicando…"), false)
+	} else {
+		centeredButton(canvas, style.action, textDone, words.done, pressed == textDone)
+	}
 	centeredButton(canvas, style.ui, textCancel, words.cancel, pressed == textCancel)
 	paintSettingsText(canvas, style, r.settingsNotice, margin, 1662, right-margin)
 	return canvas
 }
+
+func spacingChoice(value int) int { return [...]int{1, 0, 2}[value] }
 
 func paintTextChoice(canvas *image.Gray, style *typography, area image.Rectangle, label string, selected bool, pressed image.Rectangle) {
 	shade, fill := ink, white
@@ -149,21 +179,27 @@ func paintTextChoice(canvas *image.Gray, style *typography, area image.Rectangle
 }
 
 func (r *reader) touchTypography(ctx context.Context, point image.Point) error {
+	if r.typographyWork != nil && !point.In(textCancel) {
+		return nil
+	}
 	switch {
 	case point.In(textDone):
+		if err := r.confirmSetting(ctx, textDone); err != nil {
+			return err
+		}
 		return r.finishTypography(ctx, true)
 	case point.In(textCancel):
 		return r.finishTypography(ctx, false)
 	case point.In(textReset):
 		return r.changeReadingOptions(ctx, defaultReadingOptions)
 	}
-	for i := range 3 {
+	for i := range 4 {
 		if point.In(textTabArea(i)) {
 			r.textTab = typographyTab(i)
 			return r.show(ctx, false)
 		}
 	}
-	p := r.readingOptions.normalized()
+	p := r.typographyOptions()
 	switch r.textTab {
 	case textFonts:
 		for i := range bookFaces {
@@ -200,6 +236,23 @@ func (r *reader) touchTypography(ctx context.Context, point image.Point) error {
 					p.Spacing = index
 				case 2:
 					p.Margins = index
+				}
+				return r.changeReadingOptions(ctx, p)
+			}
+		}
+	case textComposition:
+		for row := range 3 {
+			for index := range 3 {
+				if !point.In(textOptionArea(row, index, 3)) {
+					continue
+				}
+				switch row {
+				case 0:
+					p.WordSpacing = spacingChoice(index)
+				case 1:
+					p.ParagraphGap = spacingChoice(index)
+				case 2:
+					p.ParagraphIndent = index
 				}
 				return r.changeReadingOptions(ctx, p)
 			}

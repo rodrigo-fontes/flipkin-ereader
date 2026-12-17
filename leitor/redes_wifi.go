@@ -15,6 +15,7 @@ type wifiNetwork struct {
 }
 
 type wifiResult struct {
+	radioUpdate         *deviceNetwork
 	networks            []wifiNetwork
 	connecting          bool
 	disconnecting       bool
@@ -103,7 +104,7 @@ func (r *reader) cancelWiFiWork() {
 		r.wifiCancel()
 	}
 	r.wifiCancel, r.wifiWork = nil, nil
-	r.wifiDisconnecting = false
+	r.wifiDisconnecting, r.wifiRadioBusy = false, false
 }
 
 func (r *reader) startWiFiScan(ctx context.Context) error {
@@ -118,6 +119,21 @@ func (r *reader) startWiFiScan(ctx context.Context) error {
 
 func (r *reader) finishWiFiWork(ctx context.Context, result wifiResult, redraw bool) error {
 	r.cancelWiFiWork()
+	if result.radioUpdate != nil {
+		r.network = result.radioUpdate
+		if result.err != nil {
+			r.settingsNotice = r.labels.network.failed
+		}
+		if redraw {
+			if r.settings == settingsNetwork {
+				return r.showNetwork(ctx)
+			}
+			if r.settings == settingsQuick {
+				return r.show(ctx, false)
+			}
+		}
+		return nil
+	}
 	if result.disconnecting && r.settings == settingsNetwork {
 		r.settingsNotice = ""
 		if result.err == nil {

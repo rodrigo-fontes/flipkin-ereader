@@ -1,0 +1,243 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+)
+
+type consultedBook struct {
+	Key      string           `json:"chave_livro"`
+	Known    *bool            `json:"conhecido"`
+	Card     string           `json:"ficha_id"`
+	OnShelf  *bool            `json:"na_estante"`
+	Progress *readingProgress `json:"pos_bp"`
+	Pending  *bool            `json:"confirmacao_pendente"`
+}
+
+type remoteMove struct {
+	path, key               string
+	source                  fs.FileInfo
+	pending                 bool
+	target, previouslySaved anchor
+	advance                 readingProgress
+}
+
+func (sync *integrationSync) sendManual(ctx context.Context, library *shelf) (syncResult, []remoteMove, error) {
+	release, err := sync.acquireSend(ctx)
+	if err != nil {
+		return syncResult{}, nil, err
+	}
+	defer release()
+	result, sendErr := sync.sendLocked(ctx, library)
+	var quota *deviceQuotaError
+	if sendErr != nil && !errors.As(sendErr, &quota) {
+		return result, nil, sendErr
+	}
+	moves, count, err := sync.readProgress(ctx, library)
+	result.bookCount = count
+	if errors.Is(err, errDeviceToken) {
+		err = errors.Join(err, sync.clearRevokedDevice())
+	}
+	return result, moves, errors.Join(sendErr, err)
+}
+
+func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) ([]remoteMove, *int, error) {
+	keys := make([]string, 0, len(library.books))
+	byKey := make(map[string][]shelfBook)
+	for _, entry := range library.books {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		key, _, err := sync.bookMetadata(entry, nil)
+		if err != nil || key == "" {
+			continue
+		}
+		if _, exists := byKey[key]; !exists {
+			keys = append(keys, key)
+		}
+		byKey[key] = append(byKey[key], entry)
+	}
+	var moves []remoteMove
+	cards := make(map[string]struct{})
+	completeCount := true
+	for group := range slices.Chunk(keys, 200) {
+		var response struct {
+			Books []consultedBook `json:"livros"`
+		}
+		if err := sync.api.post(ctx, "progresso/consulta", sync.device.Token, struct {
+			Keys []string `json:"chaves"`
+		}{group}, &response); err != nil {
+			return nil, nil, err
+		}
+		if len(response.Books) != len(group) {
+			return nil, nil, errors.New("consulta de progresso incompleta")
+		}
+		for i, remote := range response.Books {
+			if remote.Key != group[i] || remote.Known == nil {
+				return nil, nil, errors.New("chave inesperada na consulta de progresso")
+			}
+			if !*remote.Known {
+				continue
+			}
+			if remote.OnShelf == nil || remote.Card == "" {
+				completeCount = false
+			} else if *remote.OnShelf {
+				cards[remote.Card] = struct{}{}
+			}
+			if remote.Pending == nil {
+				return nil, nil, errors.New("posição inválida na consulta de progresso")
+			}
+			progress := readingProgress(0)
+			if remote.Progress != nil {
+				progress = *remote.Progress
+			}
+			if progress < 0 || progress > fullReadingProgress || remote.Progress == nil && *remote.Pending {
+				return nil, nil, errors.New("posição inválida na consulta de progresso")
+			}
+			for _, entry := range byKey[remote.Key] {
+				// Zero never advances a saved position. Only open it when a pending
+				// marker might need to be cleared after resolving a conflict in the app.
+				if progress == 0 && !*remote.Pending && !hasPendingRemote(library.metadata[entry.key]) && entry.key != "" {
+					continue
+				}
+				if progress == 0 && !*remote.Pending && entry.key == "" && !shelfHasPendingRemote(library) {
+					continue
+				}
+				volume, err := openBookContext(ctx, entry.path)
+				if err != nil || !sameEPUBFile(entry.info, volume.source) {
+					continue
+				}
+				move := remoteMove{path: entry.path, key: volume.key, source: volume.source, pending: *remote.Pending}
+				if !move.pending && progress > 0 {
+					position := filepath.Join(library.data, volume.key+".json")
+					old, err := loadAnchor(position)
+					if err != nil && !errors.Is(err, os.ErrNotExist) {
+						continue
+					}
+					local, valid := volume.progressForAnchor(old)
+					if err == nil && !valid {
+						continue
+					}
+					_, target, effective := volume.anchorForProgress(progress)
+					if effective > local {
+						move.previouslySaved, move.target, move.advance = old, target, effective
+					}
+				}
+				moves = append(moves, move)
+			}
+		}
+	}
+	if !completeCount {
+		return moves, nil, nil
+	}
+	count := len(cards)
+	return moves, &count, nil
+}
+
+func hasPendingRemote(value json.RawMessage) bool {
+	var stored struct {
+		Pending bool `json:"confirmacao_pendente"`
+	}
+	return json.Unmarshal(value, &stored) == nil && stored.Pending
+}
+
+func shelfHasPendingRemote(library *shelf) bool {
+	for _, value := range library.metadata {
+		if hasPendingRemote(value) {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *reader) applyRemoteMoves(moves []remoteMove) (advanced, pending int, err error) {
+	if len(moves) == 0 || r.shelf == nil {
+		return 0, 0, nil
+	}
+	metadataPath := filepath.Join(r.shelf.data, "livros.json")
+	metadata := make(map[string]json.RawMessage)
+	if contents, readErr := os.ReadFile(metadataPath); readErr == nil {
+		if json.Unmarshal(contents, &metadata) != nil {
+			return 0, 0, errors.New("metadados locais inválidos")
+		}
+		if metadata == nil {
+			metadata = make(map[string]json.RawMessage)
+		}
+	} else if !errors.Is(readErr, os.ErrNotExist) {
+		return 0, 0, readErr
+	}
+	changed := false
+	seen := make(map[string]bool)
+	for _, move := range moves {
+		stat, statErr := os.Stat(move.path)
+		if statErr != nil || !sameEPUBFile(move.source, stat) || seen[move.key] {
+			continue
+		}
+		seen[move.key] = true
+		if move.pending != hasPendingRemote(metadata[move.key]) {
+			fields := make(map[string]json.RawMessage)
+			if previous := metadata[move.key]; len(previous) > 0 && (json.Unmarshal(previous, &fields) != nil || fields == nil) {
+				continue
+			}
+			if move.pending {
+				fields["confirmacao_pendente"] = json.RawMessage("true")
+			} else {
+				delete(fields, "confirmacao_pendente")
+			}
+			updated, encodeErr := json.Marshal(fields)
+			if encodeErr != nil {
+				return advanced, pending, encodeErr
+			}
+			metadata[move.key] = updated
+			changed = true
+		}
+		if move.pending {
+			pending++
+			continue
+		}
+		if move.target.Chapter == "" {
+			continue
+		}
+		position := filepath.Join(r.shelf.data, move.key+".json")
+		existing, readErr := loadAnchor(position)
+		if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+			continue
+		}
+		active := r.book != nil && r.book.key == move.key && r.bookPath == move.path
+		nextPage := -1
+		if active {
+			current, ok := r.book.progressForAnchor(r.activeAnchor())
+			if ok && current >= move.advance {
+				continue
+			}
+			nextPage = findPage(r.pages, r.book.chapters, move.target)
+			if nextPage < 0 {
+				continue
+			}
+		} else if existing != move.previouslySaved {
+			continue
+		}
+		if err := storeAnchor(position, move.target); err != nil {
+			return advanced, pending, fmt.Errorf("salvar progresso recebido: %w", err)
+		}
+		if active {
+			r.current, r.saved, r.viewAnchor = nextPage, nextPage, move.target
+			r.readingAnchorPending = false
+			r.updateShelfProgress()
+		}
+		advanced++
+	}
+	if changed {
+		if err := writeAtomic(r.shelf.data, metadataPath, func(file *os.File) error { return json.NewEncoder(file).Encode(metadata) }); err != nil {
+			return advanced, pending, err
+		}
+		r.shelf.metadata = metadata
+	}
+	return advanced, pending, nil
+}

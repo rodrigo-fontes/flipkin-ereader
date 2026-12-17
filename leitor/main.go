@@ -24,65 +24,93 @@ import (
 )
 
 type reader struct {
-	book                *book
-	bookFace            font.Face
-	bookStroke          int
-	closeBookFace       func()
-	readingOptions      readingOptions
-	savedReadingOptions readingOptions
-	language            string
-	viewAnchor          anchor
-	textTab             typographyTab
-	fontSamples         []font.Face
-	closeSamples        []func()
-	deviceOptions       deviceOptions
-	touchLocked         bool
-	shelf               *shelf
-	bookPath            string
-	data                string
-	style               *typography
-	labels              words
-	pages               []page
-	position            string
-	current             int
-	saved               int
-	reading             bool
-	readingPending      bool
-	automatic           bool
-	notice              string
-	proofLog            string
-	started             bool
-	refreshes           int
-	panel               display
-	settings            settingsState
-	settingsNotice      string
-	syncFromQuick       bool
-	quickProbe          <-chan quickDeviceSnapshot
-	quickProbeCancel    context.CancelFunc
-	wifiWork            <-chan wifiResult
-	wifiCancel          context.CancelFunc
-	wifiDisconnecting   bool
-	wifiNetworks        []wifiNetwork
-	wifiPage            int
-	wifiJoin            *wifiJoinForm
-	quickHandleUntil    time.Time
-	autoSync            bool
-	lastSyncAt          time.Time
-	bluetooth           *deviceBluetooth
-	volume              *deviceVolume
-	discoverBluetooth   func(context.Context) *deviceBluetooth
-	deviceStorage       func() string
-	batteryHealth       func() int
-	deviceBatteryHealth int
-	batteryLevel        func(context.Context) int
-	deviceBattery       int
-	lighting            *deviceLighting
-	network             *deviceNetwork
-	restartDevice       func(context.Context) error
-	progressCapture     *progressCapture
-	captureKey          string
-	testSync            *testSync
-	integrationSync     *integrationSync
+	book                 *book
+	bookFace             font.Face
+	bookStroke           int
+	closeBookFace        func()
+	readingOptions       readingOptions
+	typographyWork       <-chan typographyResult
+	typographyCancel     context.CancelFunc
+	typographyDraft      *typographyDraft
+	language             string
+	viewAnchor           anchor
+	textTab              typographyTab
+	fontSamples          []font.Face
+	closeSamples         []func()
+	deviceOptions        deviceOptions
+	touchLocked          bool
+	shelf                *shelf
+	deferManualResume    bool
+	pendingResume        *lastBook
+	bookOpen             <-chan bookOpenResult
+	idleSleepCover       sleepCoverCache
+	launchedAt           time.Time
+	bookOpenCancel       context.CancelFunc
+	shelfSearch          *string
+	shelfOpeningIndex    int
+	bookPath             string
+	data                 string
+	style                *typography
+	labels               words
+	pages                []page
+	position             string
+	current              int
+	saved                int
+	reading              bool
+	readingPending       bool
+	readingAnchorPending bool
+	readingJump          jumpForm
+	automatic            bool
+	notice               string
+	proofLog             string
+	started              bool
+	refreshes            int
+	panel                display
+	settings             settingsState
+	settingsNotice       string
+	syncFromQuick        bool
+	pairing              pairingForm
+	pairingWork          <-chan wingPairResult
+	pairingCancel        context.CancelFunc
+	pairingBack          settingsState
+	accountProfileWork   <-chan accountProfileResult
+	accountProfileCancel context.CancelFunc
+	disconnectWork       <-chan accountDisconnectResult
+	disconnectCancel     context.CancelFunc
+	manualSync           <-chan manualSyncResult
+	manualSyncCancel     context.CancelFunc
+	manualSyncCancelled  bool
+	manualSyncNotice     string
+	wifiRadioBusy        bool
+	manualSyncBack       settingsState
+	quickProbe           <-chan quickDeviceSnapshot
+	quickProbeCancel     context.CancelFunc
+	wifiWork             <-chan wifiResult
+	wifiCancel           context.CancelFunc
+	wifiDisconnecting    bool
+	wifiNetworks         []wifiNetwork
+	wifiPage             int
+	wifiJoin             *wifiJoinForm
+	quickHandleUntil     time.Time
+	autoSync             bool
+	lastSyncAt           time.Time
+	bluetooth            *deviceBluetooth
+	volume               *deviceVolume
+	discoverBluetooth    func(context.Context) *deviceBluetooth
+	deviceStorage        func() string
+	batteryHealth        func() int
+	deviceBatteryHealth  int
+	batteryLevel         func(context.Context) int
+	deviceStorageLabel   string
+	lightWrites          lightUpdates
+	deviceBattery        int
+	lighting             *deviceLighting
+	network              *deviceNetwork
+	restartDevice        func(context.Context) error
+	progressCapture      *progressCapture
+	captureKey           string
+	testSync             *testSync
+	integrationSync      *integrationSync
 }
 
 type display interface {
@@ -141,6 +169,7 @@ func readingVolumeStatus(bootMarker, volumeMarker string) (available, enabled bo
 }
 
 func run() error {
+	launchedAt := time.Now()
 	epub := flag.String("epub", "o-mapa-das-mares.epub", "EPUB local")
 	library := flag.String("library", "", "diretório de EPUBs da estante")
 	data := flag.String("data", "posicoes", "diretório de posições")
@@ -183,6 +212,16 @@ func run() error {
 	volumeMarker := flag.String("volume-marker", "", "arquivo que indica que o volume de livros está disponível")
 	orientationState := flag.String("orientation-state", "", "posição física verificada do Oasis")
 	flag.Parse()
+	// A abertura pelo aparelho também aceita o endereço ao lado do marcador do volume.
+	if *deviceEndpoint == "" && *library != "" && (*volumeMarker != "" || *bootMarker != "") {
+		marker := *volumeMarker
+		if marker == "" {
+			marker = *bootMarker
+		}
+		if contents, err := os.ReadFile(filepath.Join(filepath.Dir(marker), "api-aparelho.txt")); err == nil {
+			*deviceEndpoint = strings.TrimSpace(string(contents))
+		}
+	}
 	var integration *integrationSync
 	var capture *progressCapture
 	if *deviceEndpoint != "" || *pairingState != "" {
@@ -316,7 +355,7 @@ func run() error {
 	if savedLabels, valid := translations[prefs.Language]; valid && !explicitLanguage && !*info {
 		language, labels = prefs.Language, savedLabels
 	}
-	app := reader{style: style, language: language, labels: labels, data: *data, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device}
+	app := reader{style: style, launchedAt: launchedAt, language: language, labels: labels, data: *data, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device}
 	if !*info {
 		if err := app.applyReadingOptions(prefs.Reading); err != nil {
 			log.Printf("tipografia salva: %v", err)
@@ -324,6 +363,9 @@ func run() error {
 		defer func() {
 			if app.closeBookFace != nil {
 				app.closeBookFace()
+			}
+			if app.typographyDraft != nil && app.typographyDraft.closeFace != nil {
+				app.typographyDraft.closeFace()
 			}
 			for _, release := range app.closeSamples {
 				release()
@@ -343,6 +385,7 @@ func run() error {
 	if *library != "" {
 		app.shelf = &shelf{dir: filepath.Clean(*library), sample: filepath.Clean(*epub), data: *data}
 		app.labels.home = labels.library
+		app.deferManualResume = *preview == ""
 		app.restoreLibrary()
 	} else {
 		if err := app.chooseBook(*epub); err != nil {
@@ -425,22 +468,27 @@ func (r *reader) writeEPUBInfo(output io.Writer, filename string, options epubIn
 		}
 		return writeProgressBatch(output, options.batchContext, key, local)
 	}
-	pages := paginate(volume, r.style)
+	pages := buildPageMap(volume, r.style, r.style.book, defaultReadingOptions, false)
+	evidence, err := readEPUBPaginationEvidence(archive, volume)
+	if err != nil {
+		return err
+	}
 	info := struct {
-		Title          string           `json:"titulo"`
-		Author         string           `json:"autor,omitempty"`
-		ISBN           string           `json:"isbn,omitempty"`
-		Format         string           `json:"formato"`
-		FileSHA256     string           `json:"sha256_arquivo"`
-		LegacyBookKey  string           `json:"chave_koreader_md5p"`
-		Pages          int              `json:"paginas_wing"`
-		Progress       *readingProgress `json:"progresso_local_bp,omitempty"`
-		TargetPage     int              `json:"pagina_alvo_wing,omitempty"`
-		TargetProgress *readingProgress `json:"progresso_alvo_bp,omitempty"`
-		Action         string           `json:"acao_progresso,omitempty"`
+		Title          string                 `json:"titulo"`
+		Author         string                 `json:"autor,omitempty"`
+		ISBN           string                 `json:"isbn,omitempty"`
+		Format         string                 `json:"formato"`
+		FileSHA256     string                 `json:"sha256_arquivo"`
+		LegacyBookKey  string                 `json:"chave_koreader_md5p"`
+		Pages          int                    `json:"paginas_wing"`
+		Pagination     epubPaginationEvidence `json:"paginacao_epub"`
+		Progress       *readingProgress       `json:"progresso_local_bp,omitempty"`
+		TargetPage     int                    `json:"pagina_alvo_wing,omitempty"`
+		TargetProgress *readingProgress       `json:"progresso_alvo_bp,omitempty"`
+		Action         string                 `json:"acao_progresso,omitempty"`
 	}{
 		Title: volume.title, Author: volume.author, ISBN: volume.isbn, Format: "epub",
-		FileSHA256: fileHash, LegacyBookKey: legacyKey, Pages: len(pages),
+		FileSHA256: fileHash, LegacyBookKey: legacyKey, Pages: len(pages), Pagination: evidence,
 	}
 	if localValid {
 		info.Progress = &local
@@ -463,6 +511,14 @@ func (r *reader) show(ctx context.Context, flash bool) error {
 	return r.present(ctx, r.screenCanvas(), flash)
 }
 
+func (r *reader) redrawArea(ctx context.Context, area image.Rectangle) error {
+	if panel, ok := r.panel.(regionDisplay); ok {
+		canvas := r.screenCanvas().SubImage(area).(*image.Gray)
+		return panel.showRegion(ctx, r.displayFrame(canvas), area)
+	}
+	return r.show(ctx, false)
+}
+
 func (r *reader) screenCanvas() *image.Gray {
 	if r.settings != settingsClosed {
 		return r.settingsCanvas(image.Rectangle{})
@@ -475,7 +531,9 @@ func (r *reader) baseCanvas() *image.Gray {
 		return r.readingCanvas(false)
 	}
 	if r.shelf != nil {
-		r.shelf.loadVisibleDetails(r.style)
+		if r.bookOpen != nil {
+			return r.shelfCanvas(shelfOpening)
+		}
 		return r.shelfCanvas(shelfReady)
 	}
 	return r.homeCanvas(homeReady)
@@ -509,7 +567,11 @@ func (r *reader) showShelf(ctx context.Context, feedback shelfFeedback, flash bo
 }
 
 func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
-	canvas := paintShelf(r.style, r.labels, r.shelf, r.notice, !r.automatic, feedback)
+	if r.shelfSearch != nil {
+		return r.shelfSearchCanvas()
+	}
+	r.shelf.loadVisibleCachedCovers()
+	canvas := paintShelf(r.style, r.labels, r.shelf, r.notice, !r.automatic, feedback, r.shelfOpeningIndex)
 	r.paintQuickHandle(canvas, false)
 	return canvas
 }
@@ -585,11 +647,16 @@ func (r *reader) saveReading() error {
 		return nil
 	}
 	// A âncora salva pode indicar um ponto dentro da página atual.
-	if r.current != r.saved {
+	if r.current != r.saved || r.readingAnchorPending {
+		started := time.Now()
 		if err := storeAnchor(r.position, r.activeAnchor()); err != nil {
 			return err
 		}
+		if !r.launchedAt.IsZero() {
+			log.Printf("gravar posição: %d ms", time.Since(started).Milliseconds())
+		}
 		r.saved = r.current
+		r.readingAnchorPending = false
 		r.updateShelfProgress()
 	}
 	if err := r.rememberBook(); err != nil {
@@ -642,9 +709,14 @@ func (r *reader) home(ctx context.Context) error {
 
 func (r *reader) openHome(ctx context.Context, deadline time.Time) error {
 	r.captureReading()
+	wasReading := r.reading
 	r.reading = false
 	r.refreshShelf()
 	r.flushReading()
+	if wasReading && r.shelf != nil {
+		r.updateShelfProgress()
+		r.shelf.continueView = r.shelf.activeBook() >= 0
+	}
 	canvas := r.screenCanvas()
 	if err := waitForButton(ctx, deadline); err != nil {
 		return err
@@ -714,10 +786,16 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 		return false, r.touchSettings(ctx, point)
 	case r.reading && r.touchLocked:
 		return false, nil
+	case !r.reading && r.shelfSearch != nil:
+		return false, r.touchShelfSearch(ctx, point)
 	case point.In(quickHandle):
 		return false, r.touchQuickHandle(ctx)
 	case !r.quickHandleUntil.IsZero():
 		return false, r.hideQuickHandle(ctx)
+	case r.reading && point.In(readingJumpButton):
+		r.settings = settingsJump
+		r.readingJump = jumpForm{}
+		return false, r.show(ctx, false)
 	case r.reading && point.In(footerArea):
 		return false, r.home(ctx)
 	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < footerTop && point.X < width/5:
@@ -762,7 +840,8 @@ func (r *reader) simulate(ctx context.Context) error {
 			err = r.home(ctx)
 		case "settings":
 			if r.settings == settingsQuick {
-				err = r.touchSettings(ctx, quickSettings.Min)
+				_, _, settings, _ := r.quickActions()
+				err = r.touchSettings(ctx, settings.Min)
 			} else {
 				r.openSettings(ctx)
 				err = r.show(ctx, false)
@@ -779,7 +858,8 @@ func (r *reader) simulate(ctx context.Context) error {
 				return fmt.Errorf("Sincronizar requer um servidor e os Ajustes rápidos ou Configurações")
 			}
 			if r.settings == settingsQuick {
-				err = r.touchQuick(ctx, quickSync.Min)
+				_, sync, _, _ := r.quickActions()
+				err = r.touchQuick(ctx, sync.Min)
 			} else {
 				err = r.syncFromSettings(ctx)
 			}

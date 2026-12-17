@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"log"
+	"time"
 )
 
 const frontlightMax = 24
@@ -139,6 +140,9 @@ func (r *reader) changeLighting(ctx context.Context, area image.Rectangle, prope
 		return nil
 	}
 	r.cancelQuickProbe()
+	if _, native := r.panel.(regionDisplay); native {
+		return r.queueLightUpdate(ctx, property, value)
+	}
 	if !area.Empty() {
 		if err := r.confirmSetting(ctx, area); err != nil {
 			return err
@@ -154,4 +158,104 @@ func (r *reader) changeLighting(ctx context.Context, area image.Rectangle, prope
 		r.settingsNotice = r.labels.controls.autoLightHint
 	}
 	return r.show(ctx, false)
+}
+
+type lightUpdates struct {
+	pending map[lightProperty]int
+	delay   <-chan time.Time
+	timer   *time.Timer
+	running <-chan lightUpdateResult
+	cancel  context.CancelFunc
+}
+
+type lightUpdateResult struct {
+	state  deviceLighting
+	failed bool
+}
+
+func (d *deviceLighting) cache(property lightProperty, value int) {
+	if property == frontlightLevel {
+		d.level = value
+	} else {
+		d.auto = value
+	}
+}
+
+func (r *reader) queueLightUpdate(ctx context.Context, property lightProperty, value int) error {
+	work := &r.lightWrites
+	if work.pending == nil {
+		work.pending = make(map[lightProperty]int)
+	}
+	work.pending[property] = value
+	r.lighting.cache(property, value)
+	if work.timer != nil {
+		work.timer.Stop()
+	}
+	work.timer = time.NewTimer(140 * time.Millisecond)
+	work.delay = work.timer.C
+	r.settingsNotice = ""
+	return r.redrawLight(ctx)
+}
+
+func (r *reader) startLightUpdate(parent context.Context) {
+	work := &r.lightWrites
+	work.delay = nil
+	if work.running != nil || len(work.pending) == 0 {
+		return
+	}
+	pending := work.pending
+	work.pending = nil
+	state := *r.lighting
+	ctx, cancel := context.WithCancel(parent)
+	complete := make(chan lightUpdateResult, 1)
+	work.running, work.cancel = complete, cancel
+	go func() {
+		failed := false
+		for _, property := range []lightProperty{frontlightAuto, frontlightLevel} {
+			if value, ok := pending[property]; ok && ctx.Err() == nil {
+				if err := state.write(ctx, property, value); err != nil {
+					failed = true
+				}
+			}
+		}
+		state.refresh(ctx)
+		for property, value := range pending {
+			if property == frontlightAuto && state.auto != value || property == frontlightLevel && state.level != value {
+				failed = true
+			}
+		}
+		complete <- lightUpdateResult{state, failed}
+	}()
+}
+
+func (r *reader) endLightUpdate(ctx context.Context, result lightUpdateResult, redraw bool) error {
+	work := &r.lightWrites
+	work.cancel()
+	work.running, work.cancel = nil, nil
+	r.lighting = &result.state
+	for property, value := range work.pending {
+		r.lighting.cache(property, value)
+	}
+	if len(work.pending) > 0 && work.delay == nil {
+		r.startLightUpdate(ctx)
+	}
+	if !redraw || r.settings != settingsLighting && r.settings != settingsQuick {
+		return nil
+	}
+	r.settingsNotice = ""
+	if result.failed && work.running == nil && len(work.pending) == 0 {
+		r.settingsNotice = r.labels.lighting.failed
+	}
+	if !result.failed && r.lighting.auto == 1 && r.settings == settingsQuick {
+		r.settingsNotice = r.labels.controls.autoLightHint
+	}
+	return r.redrawLight(ctx)
+}
+
+func (r *reader) redrawLight(ctx context.Context) error {
+	if r.settings == settingsQuick {
+		panel, _, _, _ := r.quickActions()
+		return r.redrawArea(ctx, image.Rect(margin, quickLight.Min.Y, right, panel.Max.Y-7))
+	}
+	return r.redrawArea(ctx, image.Rect(margin, lightLevelArea.Min.Y, right, 900))
 }
