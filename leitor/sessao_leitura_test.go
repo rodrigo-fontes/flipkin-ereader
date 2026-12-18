@@ -18,9 +18,12 @@ func TestSessionClockAndDiscreetSleep(t *testing.T) {
 	r.trackReadingSession(now.Add(time.Minute))
 	r.trackReadingSession(now.Add(3 * time.Minute))
 	r.finishReadingSession(now.Add(4 * time.Minute))
-	last := readSessionSummary(r.data)
+	last := r.session.last
 	if last.Book != "teste" || last.Minutes != 3 || last.Account != "" || last.TodaySecs != 0 {
 		t.Fatalf("sessão local inesperada: %+v", last)
+	}
+	if !readSessionSummary(r.data).Ended.IsZero() {
+		t.Fatal("sessão sem vínculo foi persistida")
 	}
 	style, err := newTypography()
 	if err != nil {
@@ -62,7 +65,7 @@ func TestSessionTimeoutPersistsAndCapsAfterInactivity(t *testing.T) {
 		t.Fatal("a sessão ainda deve estar ativa com nove minutos")
 	}
 	r.finishReadingSession(start.Add(25 * time.Minute))
-	last := readSessionSummary(r.data)
+	last := r.session.last
 	if last.Minutes != 10 || !last.Ended.Equal(start.Add(10*time.Minute)) {
 		t.Fatalf("o término depois de uma suspensão deve respeitar o limite: %+v", last)
 	}

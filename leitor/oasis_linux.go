@@ -530,7 +530,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			switch {
 			case !available && !usb:
-				app.session = localReadingSession{last: app.session.last}
+				app.session = localReadingSession{last: app.session.last, lastLocalPath: app.session.lastLocalPath, lastLocalSource: app.session.lastLocalSource}
 				sleepSync.stop()
 				app.cancelManualSync()
 				app.cancelReaderPairing()

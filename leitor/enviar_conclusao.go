@@ -29,7 +29,7 @@ type completionResponse struct {
 	State        string `json:"estado"`
 }
 
-func newCompletionID() (string, error) {
+func newReadingEventID() (string, error) {
 	var value [16]byte
 	if _, err := rand.Read(value[:]); err != nil {
 		return "", err
@@ -88,7 +88,7 @@ func (sync *integrationSync) completionBatchSnapshot(path string) (map[string]pe
 		if entry.ID != "" {
 			continue
 		}
-		entry.ID, err = newCompletionID()
+		entry.ID, err = newReadingEventID()
 		if err != nil {
 			return nil, err
 		}
