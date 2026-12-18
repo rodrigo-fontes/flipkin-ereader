@@ -13,7 +13,7 @@ import (
 
 const foldFile = "dobras.json"
 
-var foldTouchArea = image.Rect(1144, 144, width, 264)
+var foldTouchArea = image.Rect(1110, 144, 1228, 264)
 
 func loadFolds(data string) map[string][]anchor {
 	all := make(map[string][]anchor)
@@ -44,7 +44,7 @@ func (r *reader) paintFold(canvas *image.Gray) {
 	}
 	// O desenho fica na margem externa. O alvo se estende para dentro da tela.
 	for step := 0; step < 8; step++ {
-		rect(canvas, image.Rect(width-8-(step+1)*6, 152+step*6, width-8, 158+step*6), shade)
+		rect(canvas, image.Rect(1226-(step+1)*3, 152+step*6, 1226, 158+step*6), shade)
 	}
 }
 
@@ -75,7 +75,7 @@ func (r *reader) toggleFold(ctx context.Context) error {
 		return r.show(ctx, false)
 	}
 	r.folds = next
-	return r.redrawArea(ctx, image.Rect(width-56, 148, width, 204))
+	return r.redrawArea(ctx, image.Rect(1198, 148, 1230, 204))
 }
 
 type visibleFold struct {
