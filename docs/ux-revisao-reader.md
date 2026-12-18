@@ -2,9 +2,15 @@
 
 Versão de 18 de dezembro de 2026 para a tela de 1264 × 1680 px do Kindle Oasis. Substitui a proposta de 17/12 (no worktree `codex/1885-reader-oasis`). Parte da auditoria de 18/12 ([revisao-atual.md](revisao-atual.md)) e traz o novo desenho das telas.
 
-**Nada aqui foi verificado no aparelho.** Os desenhos são HTML renderizado no computador. As afirmações sobre o comportamento atual vêm do código e da auditoria. Os critérios de aceitação continuam exigindo conferência em e-ink.
+Os desenhos são prévias HTML renderizadas no computador. As descrições vêm do código e da auditoria. As provas físicas realizadas estão registradas junto às mudanças correspondentes. Os demais critérios de aceitação ainda exigem conferência em e-ink.
 
 A assinatura e os textos usam FlipKin Reader. Os formatos de dados, o contrato da API e os caminhos de manutenção usados por versões instaladas preservam a compatibilidade.
+
+## Ajuste aprovado após a revisão v2
+
+Na leitura, o rodapé de uma linha começa em y 1560, 72 px abaixo da referência v2. O destino permanece à esquerda. Tocar no progresso alterna entre tempo restante no capítulo, progresso no livro e páginas do capítulo. Os três pontos abrem **Ir para**. As áreas de toque do rodapé têm 120 px de altura.
+
+Na prova física de 18/12/2026, o Kindle Oasis abriu o Reader por **Abrir FlipKin Reader**, na primeira tela do KUAL. Na página de leitura, o indicador alternou entre tempo no capítulo, progresso no livro e páginas do capítulo sem virar a página. Tocar nos três pontos abriu **Ir para**.
 
 ## Prévias
 

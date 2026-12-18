@@ -24,6 +24,7 @@ import (
 )
 
 type reader struct {
+	readingFooterView    readingFooterView
 	book                 *book
 	bookFace             font.Face
 	bookStroke           int
@@ -582,7 +583,7 @@ func (r *reader) readingCanvas(pressed bool) *image.Gray {
 func (r *reader) readingCanvasBelow(pressed bool, y int) *image.Gray {
 	labels := r.labels
 	labels.home = r.readingDestination()
-	canvas := paintPage(r.style, labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), y, r.touchLocked)
+	canvas := paintPage(r.style, labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), y, r.touchLocked, r.readingFooter())
 	r.paintQuickHandle(canvas)
 	if y == 0 {
 		r.paintReaderBattery(canvas, readingBatteryArea)
@@ -763,6 +764,11 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 		return nil
 	}
 	r.nightHint = false
+	now := time.Now()
+	r.expireReadingSession(now)
+	if delta == 1 {
+		r.recordReadingPace(now)
+	}
 	crossedChapter := r.pages[next].chapter != r.pages[r.current].chapter
 	r.current, r.viewAnchor = next, r.pages[next].start
 	if err := r.showAndSave(ctx, crossedChapter); err != nil {
@@ -883,11 +889,13 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 		r.settings = settingsJump
 		r.readingJump = jumpForm{}
 		return false, r.show(ctx, false)
-	case r.reading && point.In(footerArea):
+	case r.reading && point.In(readingFooterArea):
+		return false, r.cycleReadingFooter(ctx)
+	case r.reading && point.In(readingHomeArea):
 		return false, r.home(ctx)
-	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < footerTop && point.X < width/3:
+	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < readingFooterTop && point.X < width/3:
 		return false, r.turn(ctx, -1)
-	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < footerTop:
+	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < readingFooterTop:
 		return false, r.turn(ctx, 1)
 	case !r.reading && r.shelf == nil && !r.automatic && point.In(exitFooterArea):
 		return true, r.confirmButton(ctx, r.homeCanvas(homeExiting))
