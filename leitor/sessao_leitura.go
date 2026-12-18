@@ -28,6 +28,8 @@ type localReadingSession struct {
 	book              string
 	started, activity time.Time
 	pages             int
+	pageReadingTime   time.Duration
+	timedPages        int
 	last              sessionSummary
 }
 
@@ -85,6 +87,7 @@ func (r *reader) finishReadingSession(end time.Time) {
 	}
 	start, book, pages := session.started, session.book, session.pages
 	session.started, session.activity, session.book, session.pages = time.Time{}, time.Time{}, "", 0
+	session.pageReadingTime, session.timedPages = 0, 0
 	duration := end.Sub(start)
 	if duration < time.Minute {
 		return
