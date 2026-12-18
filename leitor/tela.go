@@ -26,25 +26,30 @@ import (
 const (
 	width      = 1264
 	height     = 1680
-	margin     = 94
+	margin     = 64
 	right      = width - margin
-	footerTop  = 1519
+	footerTop  = 1488
 	lineHeight = 63
 
-	deviceHeaderCenterY = 124
+	deviceHeaderCenterY = 116
 	deviceHeaderLabelY  = deviceHeaderCenterY + 14
+	deviceHeaderRuleY   = 184
+	actionHeight        = 120
+	footerActionY       = 1504
+	navigationY         = footerTop - actionHeight
 )
 
 var (
-	pageBack   = image.Rect(margin, 1394, margin+295, 1497)
-	pageNext   = image.Rect(right-295, 1394, right, 1497)
-	bodyArea   = image.Rect(margin, 109, right, 1480)
-	resumeArea = image.Rect(margin, 1000, right, 1132)
-	footerArea = image.Rect(margin, footerTop+2, margin+380, footerTop+118)
-	ink        = color.Gray{Y: 17}
-	muted      = color.Gray{Y: 68}
-	rule       = color.Gray{Y: 153}
-	white      = color.Gray{Y: 255}
+	pageBack       = image.Rect(margin, navigationY, margin+320, footerTop)
+	pageNext       = image.Rect(right-320, navigationY, right, footerTop)
+	bodyArea       = image.Rect(margin, 109, right, 1480)
+	resumeArea     = image.Rect(margin, 1000, right, 1000+actionHeight)
+	footerArea     = image.Rect(margin, footerActionY, margin+424, footerActionY+actionHeight)
+	exitFooterArea = image.Rect(margin, footerActionY, margin+488, footerActionY+actionHeight)
+	ink            = color.Gray{Y: 17}
+	muted          = color.Gray{Y: 68}
+	rule           = color.Gray{Y: 153}
+	white          = color.Gray{Y: 255}
 )
 
 //go:embed recursos/*.ttf recursos/marca.png recursos/descanso.png
@@ -77,16 +82,16 @@ type settingsWords struct {
 }
 
 var translations = map[string]words{
-	"pt": {"Continuar leitura", "Começar leitura", "Progresso local", "Retomar leitura", "Ler do início", "Sair do leitor", "Início", "Capítulo %d", "Capítulo %d de %d", "Nenhuma posição salva", "Posição anterior indisponível. Leia do início.", "Não foi possível salvar a posição.", "Biblioteca", "Nenhum livro no aparelho", "Não foi possível abrir a biblioteca.", "Não foi possível abrir este EPUB.", "Anterior", "Próximo", "%d páginas", "1 página", "Páginas indisponíveis", "Página %d de %d no FlipKin Reader", "Ler livro", "%s no FlipKin Reader", "No roteiro: %s", "Abrindo livro…", "Primeiro livro", "Último livro", "Leitura atual", "Página %d de %d", settingsWords{"Configurações", "Reiniciar aparelho", "Reiniciar agora?", "Confirmar reinício", "Cancelar", "Reiniciando…", "Não foi possível reiniciar. Tente de novo.", "Reinício disponível no aparelho.", "Sincronizar", "Sincronizando…", "Nenhum progresso pendente.", "A sincronização falhou. A fila foi preservada.", "Cota diária atingida. A fila foi preservada.", "Cota diária atingida. Tente de novo em %d min.", "Cota diária perto do limite.", lightingWords{"Iluminação", "Luz frontal", "Brilho automático", "Ligado", "Desligado", "Indisponível", "Não foi possível confirmar o ajuste.", "Voltar"}, networkWords{"Conectividade", "Wi-Fi", "Modo avião", "Modo avião ligado", "Não foi possível confirmar o ajuste de rede."}, controlTranslations["pt"]}, audioWords["pt"], readingTranslations["pt"]},
-	"en": {"Continue reading", "Start reading", "Local progress", "Resume reading", "Read from the beginning", "Exit reader", "Home", "Chapter %d", "Chapter %d of %d", "No saved position", "Previous position unavailable. Start from the beginning.", "Could not save your position.", "Library", "No books on this device", "Could not open the library.", "Could not open this EPUB.", "Previous", "Next", "%d pages", "1 page", "Page count unavailable", "Page %d of %d on FlipKin Reader", "Read book", "%s on FlipKin Reader", "Reading plan: %s", "Opening book…", "First book", "Last book", "Current reading", "Page %d of %d", settingsWords{"Settings", "Restart device", "Restart now?", "Confirm restart", "Cancel", "Restarting…", "Could not restart. Try again.", "Restart is available on the device.", "Sync", "Syncing…", "No pending progress.", "Sync failed. The queue was preserved.", "Daily quota reached. The queue was preserved.", "Daily quota reached. Try again in %d min.", "Daily quota nearly reached.", lightingWords{"Lighting", "Frontlight", "Automatic brightness", "On", "Off", "Unavailable", "Could not confirm the setting.", "Back"}, networkWords{"Connectivity", "Wi-Fi", "Airplane mode", "Airplane mode on", "Could not confirm the network setting."}, controlTranslations["en"]}, audioWords["en"], readingTranslations["en"]},
-	"es": {"Continuar la lectura", "Empezar a leer", "Progreso local", "Retomar la lectura", "Leer desde el principio", "Salir del lector", "Inicio", "Capítulo %d", "Capítulo %d de %d", "Sin posición guardada", "Posición anterior no disponible. Empieza desde el principio.", "No se pudo guardar la posición.", "Biblioteca", "No hay libros en el dispositivo", "No se pudo abrir la biblioteca.", "No se pudo abrir este EPUB.", "Anterior", "Siguiente", "%d páginas", "1 página", "Páginas no disponibles", "Página %d de %d en FlipKin Reader", "Leer libro", "%s en FlipKin Reader", "En el plan de lectura: %s", "Abriendo libro…", "Primer libro", "Último libro", "Lectura actual", "Página %d de %d", settingsWords{"Configuración", "Reiniciar dispositivo", "¿Reiniciar ahora?", "Confirmar reinicio", "Cancelar", "Reiniciando…", "No se pudo reiniciar. Inténtalo de nuevo.", "El reinicio está disponible en el dispositivo.", "Sincronizar", "Sincronizando…", "No hay progreso pendiente.", "Falló la sincronización. Se conservó la cola.", "Se alcanzó la cuota diaria. Se conservó la cola.", "Cuota diaria alcanzada. Reintenta en %d min.", "La cuota diaria está cerca del límite.", lightingWords{"Iluminación", "Luz frontal", "Brillo automático", "Activado", "Desactivado", "No disponible", "No se pudo confirmar el ajuste.", "Volver"}, networkWords{"Conectividad", "Wi-Fi", "Modo avión", "Modo avión activado", "No se pudo confirmar el ajuste de red."}, controlTranslations["es"]}, audioWords["es"], readingTranslations["es"]},
+	"pt": {"Continuar leitura", "Começar leitura", "Progresso local", "Retomar leitura", "Ler do início", "Sair do FlipKin Reader", "Início", "Capítulo %d", "Capítulo %d de %d", "Nenhuma posição salva", "Posição anterior indisponível. Leia do início.", "Não foi possível salvar a posição.", "Biblioteca", "Nenhum livro no aparelho", "Não foi possível abrir a biblioteca.", "Não foi possível abrir este EPUB.", "Anterior", "Próximo", "%d páginas", "1 página", "Páginas indisponíveis", "Página %d de %d no FlipKin Reader", "Ler livro", "%s no FlipKin Reader", "No roteiro: %s", "Abrindo livro…", "Primeiro livro", "Último livro", "Leitura atual", "Página %d de %d", settingsWords{"Ajustes", "Reiniciar aparelho", "Reiniciar agora?", "Confirmar reinício", "Cancelar", "Reiniciando…", "Não foi possível reiniciar. Tente de novo.", "Reinício disponível no aparelho.", "Sincronizar", "Sincronizando…", "Nenhum progresso pendente.", "A sincronização falhou. A fila foi preservada.", "Cota diária atingida. A fila foi preservada.", "Cota diária atingida. Tente de novo em %d min.", "Cota diária perto do limite.", lightingWords{"Iluminação", "Luz frontal", "Brilho automático", "Ligado", "Desligado", "Indisponível", "Não foi possível confirmar o ajuste.", "Voltar"}, networkWords{"Conexão", "Wi-Fi", "Modo avião", "Modo avião ligado", "Não foi possível confirmar o ajuste de rede."}, controlTranslations["pt"]}, audioWords["pt"], readingTranslations["pt"]},
+	"en": {"Continue reading", "Start reading", "Local progress", "Resume reading", "Read from the beginning", "Exit FlipKin Reader", "Home", "Chapter %d", "Chapter %d of %d", "No saved position", "Previous position unavailable. Start from the beginning.", "Could not save your position.", "Library", "No books on this device", "Could not open the library.", "Could not open this EPUB.", "Previous", "Next", "%d pages", "1 page", "Page count unavailable", "Page %d of %d on FlipKin Reader", "Read book", "%s on FlipKin Reader", "Reading plan: %s", "Opening book…", "First book", "Last book", "Current reading", "Page %d of %d", settingsWords{"Settings", "Restart device", "Restart now?", "Confirm restart", "Cancel", "Restarting…", "Could not restart. Try again.", "Restart is available on the device.", "Sync", "Syncing…", "No pending progress.", "Sync failed. The queue was preserved.", "Daily quota reached. The queue was preserved.", "Daily quota reached. Try again in %d min.", "Daily quota nearly reached.", lightingWords{"Lighting", "Frontlight", "Automatic brightness", "On", "Off", "Unavailable", "Could not confirm the setting.", "Back"}, networkWords{"Connection", "Wi-Fi", "Airplane mode", "Airplane mode on", "Could not confirm the network setting."}, controlTranslations["en"]}, audioWords["en"], readingTranslations["en"]},
+	"es": {"Continuar la lectura", "Empezar a leer", "Progreso local", "Retomar la lectura", "Leer desde el principio", "Salir de FlipKin Reader", "Inicio", "Capítulo %d", "Capítulo %d de %d", "Sin posición guardada", "Posición anterior no disponible. Empieza desde el principio.", "No se pudo guardar la posición.", "Biblioteca", "No hay libros en el dispositivo", "No se pudo abrir la biblioteca.", "No se pudo abrir este EPUB.", "Anterior", "Siguiente", "%d páginas", "1 página", "Páginas no disponibles", "Página %d de %d en FlipKin Reader", "Leer libro", "%s en FlipKin Reader", "En el plan de lectura: %s", "Abriendo libro…", "Primer libro", "Último libro", "Lectura actual", "Página %d de %d", settingsWords{"Ajustes", "Reiniciar dispositivo", "¿Reiniciar ahora?", "Confirmar reinicio", "Cancelar", "Reiniciando…", "No se pudo reiniciar. Inténtalo de nuevo.", "El reinicio está disponible en el dispositivo.", "Sincronizar", "Sincronizando…", "No hay progreso pendiente.", "Falló la sincronización. Se conservó la cola.", "Se alcanzó la cuota diaria. Se conservó la cola.", "Cuota diaria alcanzada. Reintenta en %d min.", "La cuota diaria está cerca del límite.", lightingWords{"Iluminación", "Luz frontal", "Brillo automático", "Activado", "Desactivado", "No disponible", "No se pudo confirmar el ajuste.", "Volver"}, networkWords{"Conexión", "Wi-Fi", "Modo avión", "Modo avión activado", "No se pudo confirmar el ajuste de red."}, controlTranslations["es"]}, audioWords["es"], readingTranslations["es"]},
 }
 
 type typography struct {
-	book, title, chapter, detail, ui, action, label, shelfTitle, shelfHeading, settingsDetail font.Face
-	mark, sleepArt                                                                            image.Image
-	bookFont                                                                                  *opentype.Font
-	marks                                                                                     map[int]*image.Gray
+	book, title, chapter, detail, ui, action, label, groupLabel, shelfTitle, shelfHeading, settingsDetail font.Face
+	mark, sleepArt                                                                                        image.Image
+	bookFont                                                                                              *opentype.Font
+	marks                                                                                                 map[int]*image.Gray
 }
 
 func newTypography() (*typography, error) {
@@ -106,6 +111,7 @@ func newTypography() (*typography, error) {
 		{&result.shelfTitle, "Inter-SemiBold", 36},
 		{&result.shelfHeading, "Inter-Bold", 52},
 		{&result.label, "Silkscreen-Regular", 35},
+		{&result.groupLabel, "Silkscreen-Regular", 28},
 	} {
 		data, err := resources.ReadFile("recursos/" + setting.file + ".ttf")
 		if err != nil {
@@ -141,7 +147,7 @@ func newTypography() (*typography, error) {
 		return nil, err
 	}
 	result.marks = make(map[int]*image.Gray, 3)
-	for _, size := range []int{428, 448, 838} {
+	for _, size := range []int{428, 449, 838} {
 		bounds := result.mark.Bounds()
 		scaled := image.NewGray(image.Rect(0, 0, size, size*bounds.Dy()/bounds.Dx()))
 		rect(scaled, scaled.Bounds(), white)
@@ -420,7 +426,7 @@ func findPageInChapter(pages []page, chapterIndex int, position anchor) int {
 }
 
 func paintMark(canvas *image.Gray, style *typography) {
-	const markWidth = 448
+	const markWidth = 449
 	paintMarkAt(canvas, style, image.Pt(margin+markWidth/2, deviceHeaderCenterY), markWidth)
 }
 
@@ -564,7 +570,7 @@ func paintHome(style *typography, labels words, book *book, progress *page, noti
 	if feedback == homeOpening {
 		state = buttonPressed
 	}
-	shade := lightButtons.paint(canvas, resumeArea, state)
+	shade := lightButtons.paintPrimary(canvas, resumeArea, state)
 	write(canvas, style.action, margin+43, 1082, action, shade)
 	arrow(canvas, right-84, 1045, false, shade, 4)
 	if notice != "" {
@@ -572,7 +578,7 @@ func paintHome(style *typography, labels words, book *book, progress *page, noti
 	}
 
 	if manual {
-		footer(canvas, style, labels.exit, feedback == homeExiting)
+		paintFooter(canvas, style, exitFooterArea, labels.exit, feedback == homeExiting)
 	}
 	return canvas
 }
@@ -598,8 +604,8 @@ func paintPage(style *typography, labels words, book *book, pages []page, index 
 	footer(canvas, style, labels.home, pressed)
 	pageText := fmt.Sprintf("%d/%d", index+1, len(pages))
 	shade := lightButtons.paint(canvas, readingJumpButton, buttonReady)
-	centeredText(canvas, style.ui, readingJumpButton, pageText, 1574, shade)
-	centeredText(canvas, style.settingsDetail, readingJumpButton, jumpLabel(labels), 1614, shade)
+	centeredText(canvas, style.ui, readingJumpButton, pageText, 1554, shade)
+	centeredText(canvas, style.settingsDetail, readingJumpButton, jumpLabel(labels), 1594, shade)
 	progress := current.progress
 	if at != current.start && at.Chapter != "" {
 		if exact, ok := book.progressForAnchor(at); ok {
@@ -610,7 +616,7 @@ func paintPage(style *typography, labels words, book *book, pages []page, index 
 	position := fmt.Sprintf(labels.chapterCount, current.chapter+1, len(book.chapters))
 	position = ellipsis(style.ui, position, right-readingJumpButton.Max.X-25-measure(style.ui, " · "+percent))
 	position += " · " + percent
-	write(canvas, style.ui, right-measure(style.ui, position), 1591, position, muted)
+	write(canvas, style.ui, right-measure(style.ui, position), centeredBaseline(style.ui, footerArea), position, muted)
 	return canvas
 }
 
@@ -638,7 +644,21 @@ func (p buttonPalette) paint(canvas *image.Gray, area image.Rectangle, state but
 		return p.background
 	}
 	roundedAction(canvas, area.Inset(3), 5, p.background)
+	if state == buttonDisabled {
+		return muted
+	}
 	return foreground
+}
+
+func (p buttonPalette) paintPrimary(canvas *image.Gray, area image.Rectangle, state buttonState) color.Gray {
+	if state == buttonReady {
+		roundedAction(canvas, area, 8, p.foreground)
+		return p.background
+	}
+	if state == buttonPressed {
+		return p.paint(canvas, area, buttonReady)
+	}
+	return p.paint(canvas, area, state)
 }
 
 func roundedAction(canvas *image.Gray, area image.Rectangle, radius int, shade color.Gray) {
@@ -662,16 +682,20 @@ func plainAction(canvas *image.Gray, area image.Rectangle, pressed bool) color.G
 }
 
 func footer(canvas *image.Gray, style *typography, label string, pressed bool) {
-	rect(canvas, image.Rect(margin, footerTop, right, footerTop+2), rule)
-	paintFooterButton(canvas, style, label, pressed)
+	paintFooter(canvas, style, footerArea, label, pressed)
 }
 
-func paintFooterButton(canvas *image.Gray, style *typography, label string, pressed bool) {
-	area := footerArea.Inset(8)
+func paintFooter(canvas *image.Gray, style *typography, area image.Rectangle, label string, pressed bool) {
+	rect(canvas, image.Rect(margin, footerTop, right, footerTop+2), rule)
+	paintFooterButton(canvas, style, area, label, pressed)
+}
+
+func paintFooterButton(canvas *image.Gray, style *typography, area image.Rectangle, label string, pressed bool) {
+	area = area.Inset(8)
 	shade := plainAction(canvas, area, pressed)
-	arrow(canvas, area.Min.X+18, 1564, true, shade, 3)
-	x := area.Min.X + 65
-	write(canvas, style.ui, x, 1591, ellipsis(style.ui, label, area.Max.X-x-16), shade)
+	arrow(canvas, area.Min.X+5, area.Min.Y+(area.Dy()-21)/2, true, shade, 3)
+	x := area.Min.X + 50
+	write(canvas, style.ui, x, centeredBaseline(style.ui, area), ellipsis(style.ui, label, area.Max.X-x-8), shade)
 }
 
 func footerButtonRegion() image.Rectangle {
@@ -684,7 +708,7 @@ func footerButtonFrame(style *typography, label string, pressed bool) *image.Gra
 	area := footerButtonRegion()
 	canvas := image.NewGray(area)
 	rect(canvas, area, white)
-	paintFooterButton(canvas, style, label, pressed)
+	paintFooterButton(canvas, style, footerArea, label, pressed)
 	return canvas
 }
 
@@ -697,9 +721,12 @@ func buttonPressState(pressed bool) buttonState {
 
 func centeredButton(canvas *image.Gray, face font.Face, area image.Rectangle, label string, pressed bool) {
 	shade := lightButtons.paint(canvas, area, buttonPressState(pressed))
-	label = ellipsis(face, label, area.Dx()-32)
-	x := area.Min.X + (area.Dx()-measure(face, label))/2
-	write(canvas, face, x, centeredBaseline(face, area), label, shade)
+	centeredText(canvas, face, area, ellipsis(face, label, area.Dx()-32), centeredBaseline(face, area), shade)
+}
+
+func primaryButton(canvas *image.Gray, face font.Face, area image.Rectangle, label string, pressed bool) {
+	shade := lightButtons.paintPrimary(canvas, area, buttonPressState(pressed))
+	centeredText(canvas, face, area, ellipsis(face, label, area.Dx()-32), centeredBaseline(face, area), shade)
 }
 
 func centeredBaseline(face font.Face, area image.Rectangle) int {
@@ -707,27 +734,25 @@ func centeredBaseline(face font.Face, area image.Rectangle) int {
 }
 
 func paintPageStatus(canvas *image.Gray, style *typography, status string, shade color.Gray) {
-	write(canvas, style.ui, (width-measure(style.ui, status))/2, 1458, status, shade)
+	write(canvas, style.ui, (width-measure(style.ui, status))/2, centeredBaseline(style.ui, pageBack), status, shade)
 }
 
 func paintNavigationButton(canvas *image.Gray, style *typography, area image.Rectangle, label string, backward, enabled, pressed bool) {
-	shade := ink
-	switch {
-	case pressed:
-		roundedAction(canvas, area, 8, ink)
-		shade = white
-	case !enabled:
-		shade = muted
-	default:
-		roundedAction(canvas, area, 8, muted)
-		roundedAction(canvas, area.Inset(2), 6, white)
+	state := buttonPressState(pressed)
+	if !enabled {
+		state = buttonDisabled
+	}
+	shade := lightButtons.paint(canvas, area, state)
+	arrowShade := shade
+	if !enabled {
+		arrowShade = rule
 	}
 	textX, arrowX := area.Min.X+24, area.Max.X-54
 	if backward {
 		textX, arrowX = area.Min.X+71, area.Min.X+24
 	}
-	write(canvas, style.ui, textX, 1458, label, shade)
-	arrow(canvas, arrowX, 1435, backward, shade, 3)
+	write(canvas, style.ui, textX, centeredBaseline(style.ui, area), label, shade)
+	arrow(canvas, arrowX, area.Min.Y+(area.Dy()-21)/2, backward, arrowShade, 3)
 }
 
 func arrow(canvas *image.Gray, x, y int, backward bool, shade color.Gray, size int) {

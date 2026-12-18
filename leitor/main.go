@@ -816,7 +816,7 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 		return false, r.turn(ctx, -1)
 	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < footerTop && point.X > 4*width/5:
 		return false, r.turn(ctx, 1)
-	case !r.reading && !r.automatic && point.In(footerArea):
+	case !r.reading && !r.automatic && point.In(exitFooterArea):
 		if r.shelf != nil {
 			return true, r.confirmButton(ctx, r.shelfCanvas(shelfExit))
 		}
