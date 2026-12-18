@@ -642,7 +642,7 @@ func paintHome(style *typography, labels words, book *book, progress *page, noti
 	return canvas
 }
 
-func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool, face font.Face, options readingOptions, stroke int, at anchor, minY int, locked bool) *image.Gray {
+func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool, face font.Face, options readingOptions, stroke int, at anchor, minY int, locked bool, status readingFooterStatus) *image.Gray {
 	canvas := blank()
 	current := pages[index]
 	if current.heading && minY == 0 {
@@ -690,9 +690,19 @@ func paintPage(style *typography, labels words, book *book, pages []page, index 
 	if locked {
 		percent = fmt.Sprintf("%s · %d%%", pageText, progress.percent())
 	}
-	position := fmt.Sprintf(labels.chapterCount, current.chapter+1, len(book.chapters))
-	write(canvas, style.settingsDetail, right-measure(style.settingsDetail, position), 1548, position, muted)
-	write(canvas, style.ui, right-measure(style.ui, percent), 1594, percent, ink)
+	if !locked {
+		if status.title == "" {
+			status.title = fmt.Sprintf(labels.chapterCount, current.chapter+1, len(book.chapters))
+			status.value = percent
+		}
+		shade := lightButtons.paint(canvas, readingFooterArea, buttonReady)
+		centeredText(canvas, style.settingsDetail, readingFooterArea, status.title, 1548, shade)
+		centeredText(canvas, style.ui, readingFooterArea, status.value, 1594, shade)
+	} else {
+		position := fmt.Sprintf(labels.chapterCount, current.chapter+1, len(book.chapters))
+		write(canvas, style.settingsDetail, right-measure(style.settingsDetail, position), 1548, position, muted)
+		write(canvas, style.ui, right-measure(style.ui, percent), 1594, percent, ink)
+	}
 
 	return canvas
 }
