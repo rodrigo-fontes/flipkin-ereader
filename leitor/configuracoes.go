@@ -98,6 +98,13 @@ var controlTranslations = map[string]controlWords{
 	},
 }
 
+func (r *reader) storageText() string {
+	if r.language == "en" {
+		return r.deviceStorageLabel
+	}
+	return strings.Replace(r.deviceStorageLabel, ".", ",", 1)
+}
+
 func (r *reader) hasBatteryHealth() bool {
 	return r.batteryHealth != nil && r.deviceBatteryHealth > 0 && r.deviceBatteryHealth <= 100
 }
@@ -193,7 +200,7 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 			charge = fmt.Sprintf("%d%%", r.deviceBattery)
 		}
 		if r.deviceStorageLabel != "" {
-			storage = r.deviceStorageLabel
+			storage = r.storageText()
 		}
 		paintSettingsInfo(canvas, style, settingsRow(0), labels.controls.battery, charge, iconBattery)
 		if r.hasBatteryHealth() {
@@ -292,7 +299,7 @@ func (r *reader) paintSettingsMenu(canvas *image.Gray, pressed image.Rectangle) 
 		about = append(about, fmt.Sprintf("%s %d%%", labels.controls.battery, r.deviceBattery))
 	}
 	if r.deviceStorageLabel != "" {
-		about = append(about, r.deviceStorageLabel)
+		about = append(about, r.storageText())
 	}
 	about = append(about, labels.controls.version+" "+wingVersion())
 	row(r.aboutArea(), labels.controls.about, strings.Join(about, " · "), iconBattery)

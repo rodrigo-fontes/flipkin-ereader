@@ -18,7 +18,7 @@ func (r *reader) deviceControlsCanvas(canvas *image.Gray, pressed image.Rectangl
 		icon    settingsIcon
 	}{
 		{words.dark, p.Dark, iconDark}, {words.pageRefresh, p.FullRefresh, iconSync}, {words.reverse, p.ReverseButtons, iconReading},
-		{words.orientation, p.PortraitLock, iconOrientation}, {words.clock, p.ShowClock, iconClock}, {words.cover, p.CoverSleep, iconVersion},
+		{words.orientation, p.PortraitLock, iconOrientation}, {words.clock, p.ShowClock, iconClock}, {words.cover, p.CoverSleep, iconCover},
 	} {
 		paintSettingsSwitch(canvas, r.style, deviceControlArea(i), option.label, option.icon, option.enabled, true, pressed)
 	}
