@@ -330,6 +330,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	var wake, transitionRefresh <-chan time.Time
 	var asleep, usb, returningFromUSB, wingSleepScreenShown, usbDisplayHeld bool
 	var sleepFrame *image.Gray
+	batterySamples := make(chan int, 1)
+	var nextBatterySample time.Time
+	batterySampling := false
 	redrawTransition := func() {
 		frame := orientationTransitionFrame(asleep, usb, usbDisplayHeld, sleepFrame, usbCanvas)
 		if frame == nil || !stock.stillOwnsScreen() {
@@ -477,7 +480,36 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			if err := app.finishWiFiWork(ctx, result, !asleep && !usb && wake == nil); err != nil {
 				return err
 			}
+		case level := <-batterySamples:
+			batterySampling = false
+			if level == app.deviceBattery {
+				continue
+			}
+			app.deviceBattery = level
+			if !asleep && !usb && wake == nil && touchStart == nil && app.settings == settingsClosed && stock.stillOwnsScreen() {
+				area := image.Rectangle{}
+				if app.reading {
+					area = readingBatteryArea
+				} else if app.shelf != nil && app.shelf.continueView {
+					area = homeBatteryArea
+				}
+				if !area.Empty() {
+					if err := app.redrawArea(ctx, area); err != nil {
+						return err
+					}
+				}
+			}
 		case <-ticker.C:
+			now := time.Now()
+			if !asleep && !usb && !batterySampling && !now.Before(nextBatterySample) {
+				batterySampling = true
+				nextBatterySample = now.Add(time.Minute)
+				go func() {
+					sample, stop := context.WithTimeout(ctx, time.Second)
+					defer stop()
+					batterySamples <- app.batteryLevel(sample)
+				}()
+			}
 			available, enabled := readingVolumeStatus(bootMarker, volumeMarker)
 			if available && usbBootActionsLog != "" {
 				app.recordProof("BootActions na entrada USB")

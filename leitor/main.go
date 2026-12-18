@@ -577,6 +577,9 @@ func (r *reader) readingCanvasBelow(pressed bool, y int) *image.Gray {
 	labels.home = r.readingDestination()
 	canvas := paintPage(r.style, labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), y, r.touchLocked)
 	r.paintQuickHandle(canvas)
+	if y == 0 {
+		r.paintReaderBattery(canvas, readingBatteryArea)
+	}
 	if r.deviceOptions.ShowClock && y == 0 {
 		clock := time.Now().Format("15:04")
 		write(canvas, r.style.settingsDetail, right-measure(r.style.settingsDetail, clock), 76, clock, muted)
@@ -608,6 +611,9 @@ func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
 		for line, text := range r.editionLinkLines() {
 			centeredText(canvas, r.style.settingsDetail, canvas.Bounds(), text, 1532+line*44, muted)
 		}
+	}
+	if r.shelf.continueView {
+		r.paintReaderBattery(canvas, homeBatteryArea)
 	}
 	r.paintQuickHandle(canvas)
 	return canvas
