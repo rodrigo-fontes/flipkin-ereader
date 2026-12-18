@@ -12,14 +12,15 @@ import (
 )
 
 type consultedBook struct {
-	Key      string           `json:"chave_livro"`
-	Known    *bool            `json:"conhecido"`
-	Linked   *bool            `json:"vinculado"`
-	LinkRef  string           `json:"vinculo_ref"`
-	Card     string           `json:"ficha_id"`
-	OnShelf  *bool            `json:"na_estante"`
-	Progress *readingProgress `json:"pos_bp"`
-	Pending  *bool            `json:"confirmacao_pendente"`
+	Key        string               `json:"chave_livro"`
+	Known      *bool                `json:"conhecido"`
+	Linked     *bool                `json:"vinculado"`
+	LinkRef    string               `json:"vinculo_ref"`
+	Card       string               `json:"ficha_id"`
+	OnShelf    *bool                `json:"na_estante"`
+	Progress   *readingProgress     `json:"pos_bp"`
+	Pending    *bool                `json:"confirmacao_pendente"`
+	Completion *consultedCompletion `json:"conclusao_reader"`
 }
 
 type remoteMove struct {
@@ -66,6 +67,7 @@ func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) (
 		byKey[key] = append(byKey[key], entry)
 	}
 	var moves []remoteMove
+	var reversals []completionReversal
 	cards := make(map[string]struct{})
 	links := make(map[string]bool, len(keys))
 	refs := make(map[string]string)
@@ -113,17 +115,22 @@ func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) (
 				return nil, nil, errors.New("posição inválida na consulta de progresso")
 			}
 			for _, entry := range byKey[remote.Key] {
+				reversed := refs[remote.Key] != "" && remote.Completion != nil &&
+					remote.Completion.State == "desfeito" && remote.Completion.ID != ""
 				// Zero never advances a saved position. Only open it when a pending
 				// marker might need to be cleared after resolving a conflict in the app.
-				if progress == 0 && !*remote.Pending && !hasPendingRemote(library.metadata[entry.key]) && entry.key != "" {
+				if progress == 0 && !*remote.Pending && !hasPendingRemote(library.metadata[entry.key]) && entry.key != "" && !reversed {
 					continue
 				}
-				if progress == 0 && !*remote.Pending && entry.key == "" && !shelfHasPendingRemote(library) {
+				if progress == 0 && !*remote.Pending && entry.key == "" && !reversed && !shelfHasPendingRemote(library) {
 					continue
 				}
 				volume, err := openBookContext(ctx, entry.path)
 				if err != nil || !sameEPUBFile(entry.info, volume.source) {
 					continue
+				}
+				if reversed {
+					reversals = append(reversals, completionReversal{volume.key, remote.LinkRef, remote.Completion.ID})
 				}
 				move := remoteMove{path: entry.path, key: volume.key, source: volume.source, pending: *remote.Pending}
 				if !move.pending && progress > 0 {
@@ -149,6 +156,13 @@ func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) (
 		return nil, nil, err
 	}
 	sync.replaceEditionLinks(links, refs)
+	if len(reversals) > 0 {
+		reopened, err := sync.applyCompletionReversals(library.data, reversals)
+		if err != nil {
+			return nil, nil, err
+		}
+		moves = slices.DeleteFunc(moves, func(move remoteMove) bool { return reopened[move.key] })
+	}
 	if !completeCount {
 		return moves, nil, nil
 	}
