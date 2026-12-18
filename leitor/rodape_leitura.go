@@ -17,21 +17,22 @@ const (
 	readingFooterViews
 )
 
-var readingFooterArea = image.Rect(792, footerActionY, right, footerActionY+actionHeight)
+const readingFooterTop = height - actionHeight
 
-type readingFooterStatus struct {
-	title string
-	value string
-}
+var (
+	readingHomeArea   = image.Rect(margin, readingFooterTop, 416, height)
+	readingFooterArea = image.Rect(432, readingFooterTop, right-actionHeight-16, height)
+	readingJumpButton = image.Rect(right-actionHeight, readingFooterTop, right, height)
+)
 
 func (r *reader) cycleReadingFooter(ctx context.Context) error {
 	r.readingFooterView = (r.readingFooterView + 1) % readingFooterViews
 	return r.redrawArea(ctx, readingFooterArea)
 }
 
-func (r *reader) readingFooter() readingFooterStatus {
+func (r *reader) readingFooter() string {
 	if r.readingFooterView == footerBookProgress {
-		return readingFooterStatus{}
+		return ""
 	}
 
 	chapter := r.pages[r.current].chapter
@@ -39,28 +40,46 @@ func (r *reader) readingFooter() readingFooterStatus {
 	remaining := end - r.current
 	if r.readingFooterView == footerChapterPages {
 		start := sort.Search(end, func(i int) bool { return r.pages[i].chapter >= chapter })
-		return readingFooterStatus{
-			r.pairingText("Páginas do capítulo", "Chapter pages", "Páginas del capítulo"),
-			fmt.Sprintf("%d / %d", r.current-start+1, end-start),
-		}
+		return fmt.Sprintf(r.pairingText("Capítulo · %d / %d", "Chapter · %d / %d", "Capítulo · %d / %d"),
+			r.current-start+1, end-start)
 	}
 
-	status := readingFooterStatus{title: r.pairingText("Tempo no capítulo", "Chapter time", "Tiempo del capítulo")}
 	if remaining == 1 {
-		status.value = r.pairingText("Fim do capítulo", "End of chapter", "Fin del capítulo")
-		return status
+		return r.pairingText("Fim do capítulo", "End of chapter", "Fin del capítulo")
 	}
 
 	pace := r.session
 	if r.book == nil || r.book.key != pace.book || pace.timedPages < 2 {
-		status.value = r.pairingText("Medindo ritmo…", "Measuring pace…", "Midiendo ritmo…")
-		return status
+		return r.pairingText("Medindo ritmo…", "Measuring pace…", "Midiendo ritmo…")
 	}
 
 	duration := pace.pageReadingTime / time.Duration(pace.timedPages) * time.Duration(remaining)
 	minutes := (duration + time.Minute - 1) / time.Minute
-	status.value = fmt.Sprintf(r.pairingText("~ %d min restantes", "~ %d min left", "~ Quedan %d min"), minutes)
-	return status
+	return fmt.Sprintf(r.pairingText("~%d min no capítulo", "~%d min in chapter", "~%d min del capítulo"), minutes)
+}
+
+func paintReadingFooter(canvas *image.Gray, style *typography, labels words, status string, pressed, locked bool) {
+	if locked {
+		paintSettingsIcon(canvas, image.Rect(margin, 1584, margin+72, 1656), iconTouchLock, ink)
+		write(canvas, style.settingsDetail, margin+88, 1606, shelfText(labels, "Toque bloqueado", "Touch locked", "Toque bloqueado"), ink)
+		write(canvas, style.settingsDetail, margin+88, 1650, shelfText(labels,
+			"Bloqueie e acorde o aparelho para liberar.",
+			"Sleep and wake the device to unlock.",
+			"Bloquea y despierta el dispositivo para liberarlo."), muted)
+		write(canvas, style.settingsDetail, right-measure(style.settingsDetail, status), 1606, status, ink)
+		return
+	}
+
+	paintFooterButton(canvas, style, readingHomeArea, labels.home, pressed)
+	face := style.settingsDetail
+	status = ellipsis(face, status, readingFooterArea.Dx()-32)
+	write(canvas, face, readingFooterArea.Max.X-16-measure(face, status), centeredBaseline(face, readingFooterArea), status, ink)
+
+	center := image.Pt(readingJumpButton.Min.X+readingJumpButton.Dx()/2, readingJumpButton.Min.Y+readingJumpButton.Dy()/2)
+	for _, dx := range []int{-24, 0, 24} {
+		dot := image.Rect(center.X+dx-6, center.Y-6, center.X+dx+6, center.Y+6)
+		roundedAction(canvas, dot, 6, ink)
+	}
 }
 
 func (r *reader) recordReadingPace(now time.Time) {

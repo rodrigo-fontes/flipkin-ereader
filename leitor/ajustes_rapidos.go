@@ -867,7 +867,7 @@ func (r *reader) settingsGesture(ctx context.Context, start, end image.Point) (b
 			return true, r.collapseQuick(ctx)
 		}
 	}
-	if r.reading && r.settings == settingsClosed && start.Y >= bodyArea.Min.Y && start.Y < footerArea.Min.Y && !vertical && absSetting(shift.X) > 120 {
+	if r.reading && r.settings == settingsClosed && start.Y >= bodyArea.Min.Y && start.Y < readingFooterTop && !vertical && absSetting(shift.X) > 120 {
 		direction := 1
 		if shift.X > 0 {
 			direction = -1

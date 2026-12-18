@@ -891,11 +891,11 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 		return false, r.show(ctx, false)
 	case r.reading && point.In(readingFooterArea):
 		return false, r.cycleReadingFooter(ctx)
-	case r.reading && point.In(footerArea):
+	case r.reading && point.In(readingHomeArea):
 		return false, r.home(ctx)
-	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < footerTop && point.X < width/3:
+	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < readingFooterTop && point.X < width/3:
 		return false, r.turn(ctx, -1)
-	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < footerTop:
+	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < readingFooterTop:
 		return false, r.turn(ctx, 1)
 	case !r.reading && r.shelf == nil && !r.automatic && point.In(exitFooterArea):
 		return true, r.confirmButton(ctx, r.homeCanvas(homeExiting))

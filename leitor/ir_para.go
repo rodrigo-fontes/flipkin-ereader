@@ -9,15 +9,14 @@ import (
 )
 
 var (
-	readingJumpButton = image.Rect(488, footerActionY, 776, footerActionY+actionHeight)
-	jumpPageMode      = image.Rect(margin, 245, 336, 354)
-	jumpPercentMode   = image.Rect(352, 245, 616, 354)
-	jumpChapters      = image.Rect(632, 245, 896, 354)
-	jumpFolds         = image.Rect(912, 245, right, 354)
-	jumpInput         = image.Rect(margin, 435, right, 566)
-	jumpInputRegion   = image.Rect(margin, 435, right, 672)
-	jumpCancel        = image.Rect(margin, 1378, width/2-12, 1492)
-	jumpConfirm       = image.Rect(width/2+12, 1378, right, 1492)
+	jumpPageMode    = image.Rect(margin, 245, 336, 354)
+	jumpPercentMode = image.Rect(352, 245, 616, 354)
+	jumpChapters    = image.Rect(632, 245, 896, 354)
+	jumpFolds       = image.Rect(912, 245, right, 354)
+	jumpInput       = image.Rect(margin, 435, right, 566)
+	jumpInputRegion = image.Rect(margin, 435, right, 672)
+	jumpCancel      = image.Rect(margin, 1378, width/2-12, 1492)
+	jumpConfirm     = image.Rect(width/2+12, 1378, right, 1492)
 )
 
 type jumpForm struct {
