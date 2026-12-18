@@ -192,9 +192,10 @@ func (sync *integrationSync) sendAutomatic(ctx context.Context, shelf *shelf) (e
 	if err := shelf.refresh(); err != nil {
 		return err
 	}
-	_, err = sync.sendProgress(ctx, shelf, status.Quota.Warning == "cota_proxima")
+	result, err := sync.sendProgress(ctx, shelf, status.Quota.Warning == "cota_proxima")
 	if err == nil {
-		err = sync.saveAccountSync(status.ServerTime, nil)
+		report := captureSyncReport(result, 0, 0)
+		err = sync.saveAccountSync(status.ServerTime, nil, &report)
 	}
 	return err
 }

@@ -74,6 +74,9 @@ type reader struct {
 	pairingCancel        context.CancelFunc
 	pairingBack          settingsState
 	accountProfileWork   <-chan accountProfileResult
+	accountPending       int
+	accountPendingKnown  bool
+	accountDetailsBack   settingsState
 	accountProfileCancel context.CancelFunc
 	disconnectWork       <-chan accountDisconnectResult
 	disconnectCancel     context.CancelFunc

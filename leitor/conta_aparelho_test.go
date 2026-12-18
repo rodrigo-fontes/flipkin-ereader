@@ -21,11 +21,11 @@ func TestContaGuardaDataEZeroDeLivrosConfirmados(t *testing.T) {
 	client := integrationSync{device: device, statePath: state}
 	first := time.Date(2026, 12, 17, 20, 5, 0, 0, time.UTC)
 	zero := 0
-	if err := client.saveAccountSync(first, &zero); err != nil {
+	if err := client.saveAccountSync(first, &zero, nil); err != nil {
 		t.Fatal(err)
 	}
 	worker := integrationSync{device: device, statePath: state}
-	if err := worker.saveAccountSync(first.Add(time.Minute), nil); err != nil {
+	if err := worker.saveAccountSync(first.Add(time.Minute), nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	restored, err := loadPairedDevice(state)
@@ -41,7 +41,7 @@ func TestContaGuardaDataEZeroDeLivrosConfirmados(t *testing.T) {
 	if err := storePairedDevice(state, pairedDevice{DeviceID: device.DeviceID}); err != nil {
 		t.Fatal(err)
 	}
-	if err := worker.saveAccountSync(first.Add(2*time.Minute), &zero); err != errDeviceStateChanged {
+	if err := worker.saveAccountSync(first.Add(2*time.Minute), &zero, nil); err != errDeviceStateChanged {
 		t.Fatalf("uma sessão de outro pareamento não deve restaurar a conta: %v", err)
 	}
 }

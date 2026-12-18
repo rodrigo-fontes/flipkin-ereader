@@ -394,6 +394,8 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		}
 		return panel.showRegion(ctx, app.displayFrame(app.settingsCanvas(area)), footerButtonRegion())
 	}
+	var pairingExpiry <-chan time.Time
+	var scheduledPairingExpiry time.Time
 	var heartbeat <-chan time.Time
 	var heartbeatPath string
 	if bootMarker == "" && volumeMarker != "" {
@@ -411,6 +413,12 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	defer libraryCovers.schedule(nil)
 	defer app.idleSleepCover.schedule(sleepCoverSource{})
 	for {
+		if deadline := app.pairingDeadline(); deadline != scheduledPairingExpiry {
+			scheduledPairingExpiry, pairingExpiry = deadline, nil
+			if !deadline.IsZero() {
+				pairingExpiry = time.After(time.Until(deadline))
+			}
+		}
 		if !asleep && !usb && wake == nil && app.reading && app.deviceOptions.CoverSleep && app.book != nil {
 			app.idleSleepCover.schedule(sleepCoverSource{app.bookPath, app.book.coverPath})
 		}
@@ -461,6 +469,11 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 		case result := <-app.bookOpen:
 			if err := app.finishBookOpen(ctx, result, !asleep && !usb && wake == nil); err != nil {
+				return err
+			}
+		case now := <-pairingExpiry:
+			pairingExpiry = nil
+			if err := app.expirePairing(ctx, now, !asleep && !usb && wake == nil); err != nil {
 				return err
 			}
 		case result := <-app.pairingWork:
