@@ -40,7 +40,7 @@ Continua valendo do documento base, sem mudança: brilho com "12 / 24", − e +,
 | O programa no aparelho | FlipKin Reader | FlipKin Reader | FlipKin Reader | Único nome de produto nas telas. "Wing" e "leitor" não aparecem. |
 | O app do celular e a conta | app FlipKin, conta FlipKin | FlipKin app, FlipKin account | app FlipKin, cuenta FlipKin | "FlipKin" sozinho nunca designa o aparelho. |
 | O equipamento | aparelho | device | dispositivo | Substantivo genérico. Não usar "Kindle". |
-| Ligar aparelho e app | Parear, Pareado com, Não pareado, Desparear | Pair, Paired with, Not paired, Unpair | Vincular, Vinculado con, Sin vincular, Desvincular | Um verbo por idioma em botão, título, estado e instrução. |
+| Ligar aparelho e app | Parear, Pareado com, Não pareado, Desparear | Pair, Paired with, Not paired, Unpair | Emparejar, Emparejado con, Sin emparejar, Desemparejar | Um verbo por idioma em botão, título, estado e instrução. Em espanhol, "Vincular" fica reservado para ligar o livro à edição do app (`app.vinculos_wing.vincular`). Decidido em 18/12. |
 | Rede | Conectar, Conectada, Desconectar | Connect, Connected, Disconnect | Conectar, Conectada, Desconectar | "Conectar" fica reservado a Wi-Fi e USB. |
 | Troca de dados | Sincronizar | Sync | Sincronizar | Nunca como sinônimo de parear. |
 | Tela de preferências | Ajustes | Settings | Ajustes | Substitui "Todos os ajustes" e "Configurações". |
@@ -170,7 +170,7 @@ Cada item diz o que muda e por quê. As mudanças de código estão na tabela da
 - **Fechar.** Três caminhos visíveis: o botão **Fechar**, o puxador preto pendurado na borda de baixo do painel, ou um toque fora. A zona do topo deixa de fechar o painel (N25). Depois de fechar por qualquer caminho, a alça volta ao repouso e o toque seguinte já age no livro.
 - [05 · Sincronizando](desenho/05-controles-leitura-sincronizando.html). O botão vira **Cancelar** no mesmo lugar. O andamento aparece na área de resultado.
 - [06 · Resultado longo, em inglês](desenho/06-controles-leitura-resultado-en.html). O resultado ocupa até três linhas. Quando o texto original tem mais de duas frases, aparece **Detalhes**, que abre a Conta FlipKin com o texto inteiro. O nome longo de rede é cortado com reticências.
-- [07 · Na Biblioteca, em espanhol](desenho/07-controles-biblioteca-es.html). Duas ações largas. Sem pareamento, a primeira é **Parear** (Vincular), com seta. Com o modo avião ligado, o Wi-Fi diz o que fazer: "Desative o modo avião". Na Biblioteca o painel cobre parte da segunda fileira; uma faixa branca de 56 px separa o puxador das capas.
+- [07 · Na Biblioteca, em espanhol](desenho/07-controles-biblioteca-es.html). Duas ações largas. Sem pareamento, a primeira é **Parear** (Emparejar), com seta. Com o modo avião ligado, o Wi-Fi diz o que fazer: "Desative o modo avião". Na Biblioteca o painel cobre parte da segunda fileira; uma faixa branca de 56 px separa o puxador das capas.
 
 ### Biblioteca e Início
 
@@ -264,7 +264,7 @@ A versão mais longa de cada um aparece em pelo menos uma tela desenhada.
 
 | Onde | Português | English | Español |
 | --- | --- | --- | --- |
-| Ações do painel | Sincronizar · Texto · Ajustes · Parear · Cancelar | Sync · Text · Settings · Pair · Cancel | Sincronizar · Texto · Ajustes · Vincular · Cancelar |
+| Ações do painel | Sincronizar · Texto · Ajustes · Parear · Cancelar | Sync · Text · Settings · Pair · Cancel | Sincronizar · Texto · Ajustes · Emparejar · Cancelar |
 | Wi-Fi no modo avião | Desative o modo avião | Turn off airplane mode | Desactiva el modo avión |
 | Toque bloqueado | Toque bloqueado. Bloqueie e acorde o aparelho para liberar. | Touch locked. Sleep and wake the device to unlock. | Toque bloqueado. Bloquea y despierta el dispositivo para liberarlo. |
 | Rodapé da leitura | Capítulo 1 de 2 / 26% do livro | Chapter 1 of 2 / 26% of book | Capítulo 1 de 2 / 26% del libro |
@@ -278,15 +278,15 @@ A versão mais longa de cada um aparece em pelo menos uma tela desenhada.
 | Busca sem resultado | Nenhum livro com esse termo | No books match this search | Ningún libro con ese término |
 | Livro removido por USB | O arquivo deste livro não está mais no aparelho. | This book's file is no longer on the device. | El archivo de este libro ya no está en el dispositivo. |
 | Início | Página 2 de 4 · 26% | Page 2 of 4 · 26% | Página 2 de 4 · 26% |
-| Pareamento, título | Parear com o app | Pair with app | Vincular con la app |
-| Pareamento, passo 1 | No celular, abra o app FlipKin e vá em Ajustes → Parear FlipKin Reader. | On your phone, open the FlipKin app and go to Settings → Pair FlipKin Reader. | En el móvil, abre la app FlipKin y ve a Ajustes → Vincular FlipKin Reader. |
+| Pareamento, título | Parear com o app | Pair with app | Emparejar con la app |
+| Pareamento, passo 1 | No celular, abra o app FlipKin e vá em Ajustes → Parear FlipKin Reader. | On your phone, open the FlipKin app and go to Settings → Pair FlipKin Reader. | En el móvil, abre la app FlipKin y ve a Ajustes → Emparejar FlipKin Reader. |
 | Pareamento, passo 2 | Digite este código no app: | Enter this code in the app: | Introduce este código en la app: |
 | Validade | Válido até 14:35 | Valid until 14:35 | Válido hasta las 14:35 |
 | Nome do aparelho | Este aparelho aparece no app como | This device shows up in the app as | Este dispositivo aparece en la app como |
-| Pareamento, passo 3 | Confirme no app e toque em Verificar pareamento. | Confirm in the app, then tap Check pairing. | Confirma en la app y toca Comprobar vinculación. |
+| Pareamento, passo 3 | Confirme no app e toque em Verificar pareamento. | Confirm in the app, then tap Check pairing. | Confirma en la app y toca Comprobar emparejamiento. |
 | Expirado | Este código expirou às 14:35. Gere um novo código e digite-o no app. | This code expired at 14:35. Generate a new code and enter it in the app. | Este código caducó a las 14:35. Genera un código nuevo e introdúcelo en la app. |
-| Botões do pareamento | Verificar pareamento · Gerar novo código | Check pairing · Generate new code | Comprobar vinculación · Generar código nuevo |
-| Conta | Pareado com · Não pareado · Desparear · Aguardando envio | Paired with · Not paired · Unpair · Waiting to send | Vinculado con · Sin vincular · Desvincular · Pendiente de envío |
+| Botões do pareamento | Verificar pareamento · Gerar novo código | Check pairing · Generate new code | Comprobar emparejamiento · Generar código nuevo |
+| Conta | Pareado com · Não pareado · Desparear · Aguardando envio | Paired with · Not paired · Unpair · Waiting to send | Emparejado con · Sin emparejar · Desemparejar · Pendiente de envío |
 | Ajuda do Sincronizar | Envia sua leitura e busca o progresso salvo no app. | Sends your reading and fetches the progress saved in the app. | Envía tu lectura y trae el progreso guardado en la app. |
 | Teclado | Espaço · Entrar na rede · De 8 a 63 caracteres. | Space · Join network · 8 to 63 characters. | Espacio · Unirse a la red · De 8 a 63 caracteres. |
 | Redes | Conectada · Salvas · Outras redes · Protegida · Aberta · Tipo de segurança não suportado | Connected · Saved · Other networks · Secured · Open · Security type not supported | Conectada · Guardadas · Otras redes · Protegida · Abierta · Tipo de seguridad no compatible |
@@ -367,7 +367,7 @@ Critérios que valem para qualquer tela:
 ## Fora do alcance desta revisão
 
 - **Aparelho.** Nada foi visto em e-ink. Contraste dos níveis 4 e 9, fantasmas depois de botões preenchidos, tempo de refresco do painel de 960 px e legibilidade do Silkscreen 28 só se confirmam no Oasis.
-- **Largura de texto.** Os HTML usam os mesmos arquivos de fonte do repositório, mas renderizados pelo Chrome. O rasterizador do Go pode medir alguns pixels de diferença. Os rótulos com menos folga são "Sincronizar" no botão de 368 px e "Comprobar vinculación".
+- **Largura de texto.** Os HTML usam os mesmos arquivos de fonte do repositório, mas renderizados pelo Chrome. O rasterizador do Go pode medir alguns pixels de diferença. O rótulo com menos folga é "Sincronizar" no botão de 368 px. "Comprobar emparejamiento" é o mais longo, mas o botão tem 1136 px.
 - **Idiomas.** Desenhei em inglês ou espanhol só as telas com risco de estouro (06, 07, 09, 13, 15, 23). As demais têm os três textos na tabela, mas não foram renderizadas em cada idioma.
 - **App do celular.** Não conferi o rótulo do menu de pareamento nem o do botão final no app. O glossário depende disso.
 - **Dados que o código talvez não tenha.** Força do sinal Wi-Fi, registros aguardando envio e o texto completo do último resultado estão marcados como N. Não verifiquei se a varredura do aparelho devolve sinal.

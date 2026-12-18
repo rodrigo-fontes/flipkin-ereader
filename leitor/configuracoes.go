@@ -87,7 +87,7 @@ var controlTranslations = map[string]controlWords{
 	"es": {
 		"Sincronizar ahora", "Cuenta y sincronización",
 		"Gestiona el Wi-Fi y el modo avión.", "Ajusta la luz frontal y el brillo automático.",
-		"Activa o desactiva el Bluetooth.", "Consulta la cuenta vinculada y la última sincronización.",
+		"Activa o desactiva el Bluetooth.", "Consulta la cuenta del dispositivo emparejado y la última sincronización.",
 		"Acerca del dispositivo", "Consulta la batería, la versión y las opciones de reinicio.",
 		"Bluetooth", "Carga de la batería", "Salud de la batería", "Versión de FlipKin Reader", "Espacio libre",
 		"El brillo automático sigue activo después del ajuste manual.",
@@ -276,9 +276,9 @@ func (r *reader) paintSettingsMenu(canvas *image.Gray, pressed image.Rectangle) 
 	}
 	row(settingsLight, labels.lighting.title, light, iconLight)
 	row(settingsNetworkArea, labels.network.title, "Wi-Fi: "+r.wifiLabel(), iconWiFi)
-	account := word("Não pareado", "Not paired", "Sin vincular")
+	account := word("Não pareado", "Not paired", "Sin emparejar")
 	if device := r.accountDevice(); device.Token != "" {
-		account = word("Pareado", "Paired", "Vinculado")
+		account = word("Pareado", "Paired", "Emparejado")
 		if device.DisplayName != "" {
 			account += word(" com ", " with ", " con ") + device.DisplayName
 		}

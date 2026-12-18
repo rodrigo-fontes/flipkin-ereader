@@ -57,8 +57,8 @@ func (r *reader) editionLinkLines() []string {
 	unlinked := r.pairingText("Livro sem vínculo: não entra nas estatísticas", "Unlinked book: excluded from statistics", "Libro sin vínculo: no cuenta en las estadísticas")
 	if device.Token == "" {
 		return []string{
-			r.pairingText("Reader sem pareamento", "Reader not paired", "Reader sin vincular"),
-			r.pairingText("Pareie o Reader e vincule o livro para ter estatísticas.", "Pair the Reader and link the book for statistics.", "Vincula el Reader y el libro para ver estadísticas."),
+			r.pairingText("Reader sem pareamento", "Reader not paired", "Reader sin emparejar"),
+			r.pairingText("Pareie o Reader e vincule o livro para ter estatísticas.", "Pair the Reader and link the book for statistics.", "Empareja el Reader y vincula el libro para ver estadísticas."),
 		}
 	}
 	key, err := integrationBookKey(r.book.partialKey, device.BookSecret)

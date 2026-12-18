@@ -113,7 +113,7 @@ func (sync *integrationSync) saveAccountSync(stamp time.Time, count *int, report
 }
 
 func (r *reader) revokedMessage() string {
-	return r.pairingText("Pareamento revogado. Pareie com a mesma conta para enviar o progresso salvo.", "Pairing revoked. Pair again with the same account to sync saved progress.", "Vinculación revocada. Vincula la misma cuenta para enviar el progreso guardado.")
+	return r.pairingText("Pareamento revogado. Pareie com a mesma conta para enviar o progresso salvo.", "Pairing revoked. Pair again with the same account to sync saved progress.", "Emparejamiento revocado. Empareja el dispositivo con la misma cuenta para enviar el progreso guardado.")
 }
 
 func (r *reader) refreshAccount() {
@@ -247,28 +247,28 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 	device := r.accountDevice()
 
 	if r.settings == settingsDisconnectAccount {
-		write(canvas, style.shelfHeading, margin, 342, word("Desparear este FlipKin Reader?", "Unpair this FlipKin Reader?", "¿Desvincular este FlipKin Reader?"), ink)
+		write(canvas, style.shelfHeading, margin, 342, word("Desparear este FlipKin Reader?", "Unpair this FlipKin Reader?", "¿Desemparejar este FlipKin Reader?"), ink)
 		paintSettingsText(canvas, style, word(
 			"Seus livros e seu ponto de leitura ficam no FlipKin Reader. Para retomar a sincronização, pareie com a mesma conta.",
 			"Your books and reading position stay on the FlipKin Reader. To resume syncing, pair with the same account.",
-			"Tus libros y tu posición de lectura se quedan en el FlipKin Reader. Para volver a sincronizar, vincula el dispositivo con la misma cuenta."), margin, 448, right-margin)
+			"Tus libros y tu posición de lectura se quedan en el FlipKin Reader. Para volver a sincronizar, empareja el dispositivo con la misma cuenta."), margin, 448, right-margin)
 		if r.network != nil && r.network.connected == 0 {
 			paintSettingsText(canvas, style, word(
 				"Conecte-se ao Wi-Fi para desparear.",
 				"Connect to Wi-Fi to unpair.",
-				"Conéctate a la red Wi-Fi para desvincular."), margin, 609, right-margin)
+				"Conéctate a la red Wi-Fi para desemparejar."), margin, 609, right-margin)
 		}
 		if r.disconnectWork != nil {
-			paintSettingsText(canvas, style, word("Despareando…", "Unpairing…", "Desvinculando…"), margin, 766, right-margin)
+			paintSettingsText(canvas, style, word("Despareando…", "Unpairing…", "Desemparejando…"), margin, 766, right-margin)
 		} else {
 			centeredButton(canvas, style.ui, accountCancel, labels.cancel, pressed == accountCancel)
-			primaryButton(canvas, style.action, accountConfirm, word("Desparear", "Unpair", "Desvincular"), pressed == accountConfirm)
+			primaryButton(canvas, style.action, accountConfirm, word("Desparear", "Unpair", "Desemparejar"), pressed == accountConfirm)
 		}
 	} else if device.Token != "" {
 		badge := image.Rect(margin, 204, margin+112, 316)
 		rect(canvas, badge, ink)
 		paintControlIcon(canvas, badge.Inset(20), iconLink, white)
-		write(canvas, style.settingsDetail, 204, 236, word("Pareado com", "Paired with", "Vinculado con"), muted)
+		write(canvas, style.settingsDetail, 204, 236, word("Pareado com", "Paired with", "Emparejado con"), muted)
 		account := device.DisplayName
 		if account == "" && deviceAccount.MatchString(device.Account) {
 			account = word("Final ", "Ending in ", "Termina en ") + strings.ToUpper(device.Account[len(device.Account)-4:])
@@ -326,28 +326,28 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 		hint := word("Envia sua leitura e busca o progresso salvo no app.", "Uploads your reading and checks the progress saved in the app.", "Envía tu lectura y busca el progreso guardado en la app.")
 		if date, err := time.Parse(time.RFC3339, device.PairedAt); err == nil {
 			format := word("02/01/2006", "01/02/2006", "02/01/2006")
-			hint += " " + fmt.Sprintf(word("Pareado desde %s.", "Paired since %s.", "Vinculado desde %s."), date.Local().Format(format))
+			hint += " " + fmt.Sprintf(word("Pareado desde %s.", "Paired since %s.", "Emparejado desde %s."), date.Local().Format(format))
 		}
 		for i, row := range wrap(style.settingsDetail, hint, right-margin) {
 			write(canvas, style.settingsDetail, margin, 1216+i*42, row.text, muted)
 		}
-		centeredButton(canvas, style.ui, accountDisconnect, word("Desparear", "Unpair", "Desvincular"), pressed == accountDisconnect)
+		centeredButton(canvas, style.ui, accountDisconnect, word("Desparear", "Unpair", "Desemparejar"), pressed == accountDisconnect)
 	} else {
 		badge := image.Rect(margin, 204, margin+112, 316)
 		rect(canvas, badge, ink)
 		rect(canvas, badge.Inset(3), white)
 		paintControlIcon(canvas, badge.Inset(20), iconLink, ink)
 		write(canvas, style.settingsDetail, 204, 236, word("Este aparelho", "This device", "Este dispositivo"), muted)
-		write(canvas, style.shelfHeading, 204, 295, word("Não pareado", "Not paired", "Sin vincular"), ink)
+		write(canvas, style.shelfHeading, 204, 295, word("Não pareado", "Not paired", "Sin emparejar"), ink)
 		rect(canvas, image.Rect(margin, 340, right, 342), rule)
-		detail := word("Pareie o aparelho com o app FlipKin para sincronizar a leitura e atualizar seu pet. Você pode continuar lendo sem parear.", "Pair this device with the FlipKin app to sync your reading progress and keep your pet up to date. You can keep reading without pairing.", "Vincula el dispositivo con la app FlipKin para sincronizar tu lectura y actualizar a tu mascota. Puedes seguir leyendo sin vincular.")
+		detail := word("Pareie o aparelho com o app FlipKin para sincronizar a leitura e atualizar seu pet. Você pode continuar lendo sem parear.", "Pair this device with the FlipKin app to sync your reading progress and keep your pet up to date. You can keep reading without pairing.", "Empareja el dispositivo con la app FlipKin para sincronizar tu lectura y actualizar a tu mascota. Puedes seguir leyendo sin emparejar.")
 		if r.integrationSync == nil {
 			detail = labels.controls.syncUnavailable
 		} else {
 			if device.Revoked {
 				detail = r.revokedMessage()
 			}
-			primaryButton(canvas, style.action, accountPairButton, word("Parear com o app", "Pair with app", "Vincular con la app"), pressed == accountPairButton)
+			primaryButton(canvas, style.action, accountPairButton, word("Parear com o app", "Pair with app", "Emparejar con la app"), pressed == accountPairButton)
 		}
 		paintSettingsText(canvas, style, detail, margin, 411, right-margin)
 		if r.settingsNotice != detail {
@@ -498,11 +498,11 @@ func (r *reader) finishAccountDisconnect(ctx context.Context, result accountDisc
 	case errors.Is(result.remoteErr, errUpdateReader):
 		return r.showUpdate(ctx, redraw)
 	case result.remoteErr != nil:
-		r.settingsNotice = shelfText(labels, "Pareamento mantido. Confira o Wi-Fi e tente desparear de novo.", "Still paired. Check Wi-Fi and try unpairing again.", "Sigue vinculado. Comprueba la red Wi-Fi e intenta desvincular de nuevo.")
+		r.settingsNotice = shelfText(labels, "Pareamento mantido. Confira o Wi-Fi e tente desparear de novo.", "Still paired. Check Wi-Fi and try unpairing again.", "Sigue emparejado. Comprueba la red Wi-Fi e intenta desemparejar de nuevo.")
 	case result.after.Token != "":
 		r.settingsNotice = shelfText(labels, "Não foi possível apagar a credencial. Tente novamente.", "Could not remove the credential. Try again.", "No se pudo borrar la credencial. Inténtalo de nuevo.")
 	default:
-		r.settingsNotice = shelfText(labels, "FlipKin Reader desconectado da conta FlipKin.", "FlipKin Reader disconnected from your FlipKin account.", "FlipKin Reader desconectado de la cuenta FlipKin.")
+		r.settingsNotice = shelfText(labels, "FlipKin Reader despareado da conta FlipKin.", "FlipKin Reader unpaired from your FlipKin account.", "FlipKin Reader desemparejado de la cuenta FlipKin.")
 	}
 	if result.localErr != nil && !errors.Is(result.localErr, context.Canceled) {
 		log.Printf("desconectar conta do FlipKin Reader: %v", result.localErr)
