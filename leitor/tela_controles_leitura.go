@@ -18,8 +18,13 @@ func (r *reader) deviceControlsCanvas(canvas *image.Gray, pressed image.Rectangl
 		icon    settingsIcon
 	}{
 		{words.dark, p.Dark, iconDark}, {words.clearScreen, false, iconSync}, {words.reverse, p.ReverseButtons, iconReading},
-		{words.orientation, p.PortraitLock, iconOrientation}, {words.clock, p.ShowClock, iconClock}, {words.cover, p.CoverSleep, iconCover},
+		{words.orientation, p.PortraitLock, iconOrientation}, {words.clock, p.ShowClock, iconClock}, {r.pairingText("Tela de descanso", "Sleep screen", "Pantalla de reposo"), false, iconCover},
 	} {
+		if i == 5 {
+			label := option.label + " · " + r.restModeLabel()
+			paintSettingsEntry(canvas, r.style, deviceControlArea(i), label, "", option.icon, pressed)
+			continue
+		}
 		if i == 1 {
 			paintSettingsEntry(canvas, r.style, deviceControlArea(i), option.label, "", option.icon, pressed)
 			continue
@@ -43,8 +48,26 @@ func (r *reader) touchDeviceControls(ctx context.Context, point image.Point) err
 		}
 		return r.show(ctx, true)
 	}
+	if area := deviceControlArea(5); point.In(area) {
+		if err := r.confirmSetting(ctx, area); err != nil {
+			return err
+		}
+		p := r.deviceOptions
+		previous := p.restMode()
+		p.CoverSleep = false
+		switch previous {
+		case restCover:
+			p.RestMode = restPet
+		default:
+			p.RestMode = restCover
+		}
+		if err := r.setDeviceOptions(p); err != nil {
+			r.settingsNotice = r.labels.readingControls.failed
+		}
+		return r.show(ctx, false)
+	}
 	p := r.deviceOptions
-	values := []*bool{&p.Dark, nil, &p.ReverseButtons, &p.PortraitLock, &p.ShowClock, &p.CoverSleep}
+	values := []*bool{&p.Dark, nil, &p.ReverseButtons, &p.PortraitLock, &p.ShowClock}
 	for i, value := range values {
 		area := deviceControlArea(i)
 		if value == nil || !point.In(area) {
@@ -79,4 +102,27 @@ func (r *reader) displayFrame(frame *image.Gray) *image.Gray {
 		}
 	}
 	return inverted
+}
+
+const (
+	restPet   = "pet"
+	restCover = "capa"
+)
+
+func (p deviceOptions) restMode() string {
+	switch p.RestMode {
+	case restPet, restCover:
+		return p.RestMode
+	}
+	if p.CoverSleep {
+		return restCover
+	}
+	return restPet
+}
+
+func (r *reader) restModeLabel() string {
+	if r.deviceOptions.restMode() == restCover {
+		return r.pairingText("Capa", "Cover", "Portada")
+	}
+	return "Pet"
 }
