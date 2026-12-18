@@ -34,6 +34,12 @@ const (
 	iconAccount
 	iconLink
 	iconClose
+	iconLock
+	iconShift
+	iconErase
+	iconCheck
+	iconAlert
+	iconSearch
 )
 
 var (
@@ -140,6 +146,25 @@ func paintControlIcon(canvas *image.Gray, area image.Rectangle, icon settingsIco
 	}
 	p := image.Pt
 	switch icon {
+	case iconSearch:
+		stroke(p(-23, -8), p(-20, -17), p(-10, -23), p(1, -23), p(10, -16), p(13, -5), p(10, 5), p(0, 12), p(-11, 11), p(-20, 5), p(-23, -8))
+		stroke(p(8, 7), p(25, 25))
+	case iconAlert:
+		stroke(p(-28, 24), p(0, -26), p(28, 24), p(-28, 24))
+		stroke(p(0, -8), p(0, 6))
+		stroke(p(0, 14), p(0, 15))
+	case iconLock:
+		stroke(p(-22, -4), p(22, -4), p(22, 27), p(-22, 27), p(-22, -4))
+		stroke(p(-14, -4), p(-14, -19), p(-7, -27), p(7, -27), p(14, -19), p(14, -4))
+		stroke(p(0, 8), p(0, 15))
+	case iconCheck:
+		stroke(p(-23, 0), p(-7, 17), p(24, -17))
+	case iconShift:
+		stroke(p(-26, 2), p(0, -25), p(26, 2), p(13, 2), p(13, 23), p(-13, 23), p(-13, 2), p(-26, 2))
+	case iconErase:
+		stroke(p(-30, 0), p(-12, -21), p(29, -21), p(29, 21), p(-12, 21), p(-30, 0))
+		stroke(p(0, -9), p(17, 9))
+		stroke(p(0, 9), p(17, -9))
 	case iconClose:
 		stroke(p(-22, -22), p(22, 22))
 		stroke(p(-22, 22), p(22, -22))
@@ -304,7 +329,7 @@ func (s *quickDeviceSnapshot) refresh(ctx context.Context) {
 
 func (r *reader) nowQuickSnapshot(snapshot quickDeviceSnapshot) bool {
 	changed := r.lighting != nil && snapshot.lighting != nil && (r.lighting.level != snapshot.lighting.level || r.lighting.auto != snapshot.lighting.auto) ||
-		r.network != nil && snapshot.network != nil && (r.network.state != snapshot.network.state || r.network.connected != snapshot.network.connected) ||
+		r.network != nil && snapshot.network != nil && (r.network.state != snapshot.network.state || r.network.connected != snapshot.network.connected || r.network.connectedName != snapshot.network.connectedName) ||
 		(r.bluetooth == nil) != (snapshot.bluetooth == nil) ||
 		r.bluetooth != nil && snapshot.bluetooth != nil && r.bluetooth.value != snapshot.bluetooth.value ||
 		r.volume != nil && snapshot.volume != nil && r.volume.level != snapshot.volume.level
@@ -325,14 +350,19 @@ func (r *reader) finishQuickProbe(ctx context.Context, snapshot quickDeviceSnaps
 		return nil
 	}
 	switch snapshot.target {
-	case settingsQuick:
+	case settingsReady, settingsQuick:
+		aboutChanged := false
+		if snapshot.target == settingsReady {
+			aboutChanged = r.deviceBattery != snapshot.batteryLevel || r.deviceStorageLabel != snapshot.storage
+			r.deviceBattery, r.deviceStorageLabel = snapshot.batteryLevel, snapshot.storage
+		}
 		if r.lightWrites.pending != nil || r.lightWrites.running != nil {
 			snapshot.lighting = r.lighting
 		}
 		if r.wifiRadioBusy {
 			snapshot.network = r.network
 		}
-		if r.nowQuickSnapshot(snapshot) && redraw {
+		if (r.nowQuickSnapshot(snapshot) || aboutChanged) && redraw {
 			return r.show(ctx, false)
 		}
 	case settingsLighting:
@@ -374,11 +404,19 @@ func (r *reader) startSettingsProbe(ctx context.Context, target settingsState) e
 			if snapshot.network != nil {
 				snapshot.network.refresh(ctx)
 			}
-		case settingsAbout:
+		case settingsReady, settingsAbout:
+			if target == settingsReady {
+				if snapshot.network != nil && snapshot.network.read != nil {
+					snapshot.network.refresh(ctx)
+				}
+				if snapshot.lighting != nil && snapshot.lighting.read != nil {
+					snapshot.lighting.refresh(ctx)
+				}
+			}
 			if battery != nil {
 				snapshot.batteryLevel = battery(ctx)
 			}
-			if health != nil && ctx.Err() == nil {
+			if target == settingsAbout && health != nil && ctx.Err() == nil {
 				snapshot.batteryHealth = health()
 			}
 			if storage != nil && ctx.Err() == nil {
@@ -492,7 +530,8 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	shade := lightButtons.paint(canvas, quickAuto, buttonPressState(quickAuto == pressed))
 	paintControlIcon(canvas, image.Rect(804, 232, 852, 280), iconLight, shade)
-	write(canvas, style.ui, 868, 265, labels.lighting.auto, shade)
+	autoLabel := r.pairingText(labels.lighting.auto, "Auto brightness", labels.lighting.auto)
+	write(canvas, style.ui, 868, 265, autoLabel, shade)
 	paintQuickSwitch(canvas, image.Rect(804, 320, 908, 376), auto == 1, auto >= 0, shade)
 	write(canvas, style.settingsDetail, 928, 354, r.settingState(auto >= 0, auto == 1), shade)
 
