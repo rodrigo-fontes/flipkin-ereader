@@ -50,6 +50,11 @@ func newIntegrationSync(api *deviceAPI, statePath string) (*integrationSync, err
 			return nil, err
 		}
 	}
+	if api != nil {
+		local := *api
+		local.clockStatePath = statePath
+		api = &local
+	}
 	return &integrationSync{api: api, device: device, links: loadEditionLinks(statePath, device), statePath: statePath, workGate: make(chan struct{}, 1), bookCache: make(map[string]cachedSyncBook), queue: progressCapture{
 		filename: filename, device: device.DeviceID, statePath: statePath,
 	}}, nil
@@ -99,7 +104,7 @@ func (sync *integrationSync) send(ctx context.Context, shelf *shelf) (syncResult
 func (sync *integrationSync) sendLocked(ctx context.Context, shelf *shelf) (result syncResult, err error) {
 	defer func() {
 		if errors.Is(err, errDeviceToken) {
-			err = errors.Join(err, sync.clearRevokedDevice())
+			err = errors.Join(err, sync.clearPairing(true))
 		}
 	}()
 	status, err := sync.prepareSend(ctx)
@@ -186,7 +191,7 @@ func (sync *integrationSync) sendAutomatic(ctx context.Context, shelf *shelf) (e
 	defer release()
 	defer func() {
 		if errors.Is(err, errDeviceToken) {
-			err = errors.Join(err, sync.clearRevokedDevice())
+			err = errors.Join(err, sync.clearPairing(true))
 		}
 	}()
 	if !sync.pendingAutoProgress() {
@@ -291,7 +296,7 @@ func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quo
 	return result, nil
 }
 
-func (sync *integrationSync) clearRevokedDevice() error {
+func (sync *integrationSync) clearPairing(revoked bool) error {
 	unlock, err := lockOfflineQueue(filepath.Dir(sync.statePath))
 	if err != nil {
 		return err
@@ -304,7 +309,7 @@ func (sync *integrationSync) clearRevokedDevice() error {
 	if !current.samePairing(sync.device) {
 		return errDeviceStateChanged
 	}
-	cleared := pairedDevice{DeviceID: current.DeviceID, Name: current.Name}
+	cleared := pairedDevice{DeviceID: current.DeviceID, Name: current.Name, Revoked: revoked, deviceClock: current.deviceClock}
 	if err := storePairedDevice(sync.statePath, cleared); err != nil {
 		return err
 	}

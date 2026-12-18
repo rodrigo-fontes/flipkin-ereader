@@ -407,6 +407,7 @@ func (r *reader) startSettingsProbe(ctx context.Context, target settingsState) e
 }
 
 func (r *reader) openQuick(ctx context.Context) error {
+	r.refreshAccount()
 	r.settings, r.settingsNotice = settingsQuick, r.manualSyncNotice
 	r.manualSyncNotice = ""
 	return r.startSettingsProbe(ctx, settingsQuick)
@@ -439,6 +440,9 @@ func quickGripArea(panel image.Rectangle) image.Rectangle {
 func (r *reader) quickNotice() string {
 	if r.settings == settingsSyncing || r.manualSync != nil {
 		return r.labels.syncing
+	}
+	if r.accountDevice().Revoked {
+		return r.revokedMessage()
 	}
 	if r.settingsNotice == "" {
 		if r.reading {

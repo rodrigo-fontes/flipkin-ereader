@@ -152,6 +152,12 @@ func TestPetSyncKeepsLastValidArtAndClearsOnConfirmation(t *testing.T) {
 			t.Fatalf("%q: %d downloads, esperava %d", step.mode, downloads, step.count)
 		}
 	}
+	withReport := device
+	withReport.LastSyncReport = &accountSyncReport{Confirmed: 1}
+	if err := storePairedDevice(state, withReport); err != nil {
+		t.Fatal(err)
+	}
+	check(180)
 	other := device
 	other.Token = "fkd_outro_pareamento"
 	if err := storePairedDevice(state, other); err != nil {

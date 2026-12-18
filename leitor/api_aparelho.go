@@ -24,8 +24,9 @@ var readerVersion = "0.0.0"
 var errUpdateReader = errors.New("atualize o FlipKin Reader")
 
 type deviceAPI struct {
-	base   *url.URL
-	client *http.Client
+	clockStatePath string
+	base           *url.URL
+	client         *http.Client
 }
 
 type pairingRequest struct {
@@ -171,11 +172,20 @@ func (api *deviceAPI) readResponse(ctx context.Context, method, route, token str
 		return 0, nil, nil, errors.New("falha de comunicação com a API do aparelho")
 	}
 	defer response.Body.Close()
+	received := time.Now()
+
+	raw, err := io.ReadAll(io.LimitReader(response.Body, int64(limit)+1))
+	if err == nil && len(raw) <= limit && route != "pet/png" && api.clockStatePath != "" {
+		var sample struct {
+			Server time.Time `json:"hora_servidor"`
+		}
+		if json.Unmarshal(raw, &sample) == nil && !sample.Server.IsZero() {
+			saveClockSample(api.clockStatePath, sample.Server, received, currentBootID())
+		}
+	}
 	if response.StatusCode == http.StatusUpgradeRequired {
 		return 0, nil, nil, errUpdateReader
 	}
-
-	raw, err := io.ReadAll(io.LimitReader(response.Body, int64(limit)+1))
 	if err != nil || len(raw) > limit {
 		return 0, nil, nil, errors.New("resposta da API do aparelho indisponível")
 	}
