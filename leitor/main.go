@@ -61,6 +61,7 @@ type reader struct {
 	readingPending       bool
 	readingAnchorPending bool
 	readingJump          jumpForm
+	chaptersScreen       int
 	automatic            bool
 	notice               string
 	proofLog             string
@@ -725,6 +726,9 @@ func (r *reader) activate(ctx context.Context, flash bool) error {
 }
 
 func (r *reader) turn(ctx context.Context, delta int) error {
+	if r.settings == settingsChapters {
+		return r.moveChapters(ctx, delta)
+	}
 	if r.settings != settingsClosed {
 		return nil
 	}
