@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 )
 
@@ -21,6 +22,41 @@ const poseCatalogLimit = 4 << 10
 var petPoseNames = map[string]bool{
 	"comer": true, "dormindo": true, "evoluir": true, "feliz": true,
 	"ler": true, "parado": true, "triste": true,
+}
+
+type poseRetryState struct {
+	mu    sync.Mutex
+	key   poseRetryKey
+	delay time.Duration
+	until time.Time
+}
+
+type poseRetryKey struct {
+	pairing, species string
+	phase            int
+}
+
+func (retry *poseRetryState) wait(key poseRetryKey, now time.Time) bool {
+	retry.mu.Lock()
+	defer retry.mu.Unlock()
+	return retry.key == key && now.Before(retry.until)
+}
+
+func (retry *poseRetryState) update(key poseRetryKey, now time.Time, failed bool) {
+	retry.mu.Lock()
+	defer retry.mu.Unlock()
+	if !failed || retry.key != key {
+		retry.key, retry.delay, retry.until = key, 0, time.Time{}
+	}
+	if failed {
+		retry.delay = min(15*time.Minute, max(30*time.Second, 2*retry.delay))
+		retry.until = now.Add(retry.delay)
+	}
+}
+
+func poseNetworkFailure(ctx context.Context, status int, err error) bool {
+	return ctx.Err() == nil && (status >= 500 || status == http.StatusTooManyRequests ||
+		err != nil && !errors.Is(err, errDeviceToken) && !errors.Is(err, errUpdateReader))
 }
 
 type poseInfo struct {
@@ -89,7 +125,7 @@ func loadPoseCache(path string) poseCache {
 	return cache
 }
 
-func (sync *integrationSync) refreshPetPoses(ctx context.Context, pet devicePet) error {
+func (sync *integrationSync) refreshPetPoses(ctx context.Context, pet devicePet) (result error) {
 	if pet.Species == "" || pet.Phase == nil || *pet.Phase < 0 || *pet.Phase > 4 {
 		return nil
 	}
@@ -97,6 +133,17 @@ func (sync *integrationSync) refreshPetPoses(ctx context.Context, pet devicePet)
 	cache := loadPoseCache(path)
 	samePet := cache.Species == pet.Species && cache.Phase == *pet.Phase
 	now := time.Now()
+	retry := sync.poseRetry
+	key := poseRetryKey{path, pet.Species, *pet.Phase}
+	if retry != nil && retry.wait(key, now) {
+		return nil
+	}
+	networkFailure := false
+	defer func() {
+		if retry != nil && (networkFailure || result == nil) {
+			retry.update(key, time.Now(), networkFailure)
+		}
+	}()
 	headers := make(http.Header)
 	if samePet && cache.Version != "" {
 		if elapsed := now.Sub(cache.Checked); elapsed >= 0 && elapsed < time.Hour {
@@ -106,6 +153,7 @@ func (sync *integrationSync) refreshPetPoses(ctx context.Context, pet devicePet)
 	}
 	token := sync.device.Token
 	status, response, raw, err := sync.api.readResponse(ctx, http.MethodGet, "pet/poses", token, nil, headers, poseCatalogLimit)
+	networkFailure = poseNetworkFailure(ctx, status, err)
 	if err != nil {
 		return err
 	}
@@ -144,6 +192,7 @@ func (sync *integrationSync) refreshPetPoses(ctx context.Context, pet devicePet)
 		}
 		route := "pet/poses/" + pose.Name + "/png"
 		status, response, raw, err := sync.api.readResponse(ctx, http.MethodGet, route, token, nil, nil, poseMaxBytes)
+		networkFailure = poseNetworkFailure(ctx, status, err)
 		if err != nil {
 			return err
 		}

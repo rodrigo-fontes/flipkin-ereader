@@ -23,6 +23,7 @@ type integrationSync struct {
 	workGate   chan struct{}
 	bookCache  map[string]cachedSyncBook
 	links      editionLinks
+	poseRetry  *poseRetryState
 }
 
 func newIntegrationSync(api *deviceAPI, statePath string) (*integrationSync, error) {
@@ -55,7 +56,7 @@ func newIntegrationSync(api *deviceAPI, statePath string) (*integrationSync, err
 		local.clockStatePath = statePath
 		api = &local
 	}
-	return &integrationSync{api: api, device: device, links: loadEditionLinks(statePath, device), statePath: statePath, workGate: make(chan struct{}, 1), bookCache: make(map[string]cachedSyncBook), queue: progressCapture{
+	return &integrationSync{api: api, device: device, links: loadEditionLinks(statePath, device), poseRetry: &poseRetryState{}, statePath: statePath, workGate: make(chan struct{}, 1), bookCache: make(map[string]cachedSyncBook), queue: progressCapture{
 		filename: filename, device: device.DeviceID, statePath: statePath,
 	}}, nil
 }
