@@ -49,18 +49,26 @@ if [ "${2-}" = mensagem ]; then
         exit 1
     fi
 fi
+arte_anterior() {
+    case "${2-}:$(cksum < "$alvo")" in
+        'mensagem:3084507169 16719'|'localizado:432955602 18177'|\
+        'reboot:4061581371 11405'|'preparar:1628806932 16844'|'carregar:1628806932 16844') return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 temporario=$alvo.flipkin-tmp
 case "${1-}" in
     instalar)
         imagem=$arte
         cmp -s "$alvo" "$original" || cmp -s "$alvo" "$imagem" ||
-            { [ "${2-}" = mensagem ] && [ "$(cksum < "$alvo")" = '3084507169 16719' ]; } ||
+            arte_anterior "$@" ||
             cmp "$alvo" "$imagem"
         ;;
     restaurar)
         imagem=$original
         cmp -s "$alvo" "$imagem" || cmp -s "$alvo" "$arte" ||
-            { [ "${2-}" = mensagem ] && [ "$(cksum < "$alvo")" = '3084507169 16719' ]; } ||
+            arte_anterior "$@" ||
             cmp "$alvo" "$arte"
         ;;
     *) exit 2 ;;

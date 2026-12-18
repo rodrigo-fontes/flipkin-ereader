@@ -146,7 +146,7 @@ func TestListaWiFiMostraEsperaEConectaRedeSalva(t *testing.T) {
 		t.Fatal(err)
 	}
 	if r.settingsNotice != r.wifiWords().setup || connected != "" {
-		t.Fatal("uma rede de tipo desconhecido deveria explicar o limite sem sair do Wing")
+		t.Fatal("uma rede de tipo desconhecido deveria explicar o limite sem sair do FlipKin Reader")
 	}
 	if err := r.touchWiFiNetworks(ctx, wifiRow(0).Min); err != nil {
 		t.Fatal(err)
@@ -210,7 +210,7 @@ func TestWingCadastraRedeNovaEConfirmaConexao(t *testing.T) {
 	}
 	tap(wifiRow(0).Min)
 	if r.settings != settingsWiFiJoin {
-		t.Fatal("rede nova não abriu o formulário do Wing")
+		t.Fatal("rede nova não abriu o formulário do FlipKin Reader")
 	}
 	tap(wifiJoinSubmit.Min)
 	if r.wifiWork != nil || r.settingsNotice != r.wifiJoinWords().invalid {

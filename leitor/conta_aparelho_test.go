@@ -109,7 +109,7 @@ func TestDesconectarWingPreservaFilaEPosicao(t *testing.T) {
 func TestAvisoDeSincronizacaoExplicaRegistrosPendentes(t *testing.T) {
 	labels := translations["pt"]
 	got := syncReadingNotice(labels, syncResult{pending: 2})
-	want := "2 registros de leitura aguardam sincronização. Seu progresso está salvo no Wing."
+	want := "2 registros de leitura aguardam sincronização. Seu progresso está salvo no FlipKin Reader."
 	if got != want {
 		t.Errorf("aviso dos registros pendentes = %q, esperado %q", got, want)
 	}

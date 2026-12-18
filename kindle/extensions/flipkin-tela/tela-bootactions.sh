@@ -24,7 +24,7 @@ raiz_em_modo() {
 [ "$(cksum < "$backup/$logo")" = '3957993443 9607' ] &&
     [ "$(cksum < "$backup/$arvore")" = '498085067 480668' ] ||
     falhar 'Os SVGs originais divergem dos backups verificados.'
-[ "$(cksum < "$marca")" = '1872130295 3960' ] &&
+[ "$(cksum < "$marca")" = '3082091225 5721' ] &&
     [ "$(cksum < "$ilustracao")" = '231532908 70226' ] ||
     falhar 'Os SVGs FlipKin divergem das artes verificadas.'
 
@@ -39,7 +39,7 @@ for nome in "$logo" "$arvore"; do
 done
 cmp -s "$pasta/$logo" "$backup/$logo" || cmp -s "$pasta/$logo" "$marca" ||
     case "$(cksum < "$pasta/$logo")" in
-        '2036247427 3029'|'3580151663 3960'|'1013604764 3981') : ;;
+        '2036247427 3029'|'3580151663 3960'|'1013604764 3981'|'1872130295 3960') : ;;
         *) falhar 'O logo instalado tem conteúdo desconhecido.' ;;
     esac
 cmp -s "$pasta/$arvore" "$backup/$arvore" || cmp -s "$pasta/$arvore" "$ilustracao" ||

@@ -55,9 +55,9 @@ type wifiJoinWords struct {
 }
 
 var wifiJoinTranslations = map[string]wifiJoinWords{
-	"pt": {"Adicionar rede", "Senha do Wi-Fi", "Rede aberta", "Conectar", "Use de 8 a 63 caracteres ou uma chave de 64 dígitos hexadecimais.", "Espaço", "Apagar", "Conectado à rede %s", "Não foi possível conectar. Confira a senha e tente novamente.", "Conectado. O Wing não conseguiu salvar a rede."},
-	"en": {"Add network", "Wi-Fi password", "Open network", "Connect", "Use 8–63 characters or a 64-digit hexadecimal key.", "Space", "Delete", "Connected to %s", "Could not connect. Check the password and try again.", "Connected. Wing could not save the network."},
-	"es": {"Agregar red", "Contraseña de Wi-Fi", "Red abierta", "Conectar", "Usa de 8 a 63 caracteres o una clave hexadecimal de 64 dígitos.", "Espacio", "Borrar", "Conectado a %s", "No se pudo conectar. Revisa la contraseña e inténtalo de nuevo.", "Conectado. Wing no pudo guardar la red."},
+	"pt": {"Adicionar rede", "Senha do Wi-Fi", "Rede aberta", "Conectar", "Use de 8 a 63 caracteres ou uma chave de 64 dígitos hexadecimais.", "Espaço", "Apagar", "Conectado à rede %s", "Não foi possível conectar. Confira a senha e tente novamente.", "Conectado. O FlipKin Reader não conseguiu salvar a rede."},
+	"en": {"Add network", "Wi-Fi password", "Open network", "Connect", "Use 8–63 characters or a 64-digit hexadecimal key.", "Space", "Delete", "Connected to %s", "Could not connect. Check the password and try again.", "Connected. FlipKin Reader could not save the network."},
+	"es": {"Agregar red", "Contraseña de Wi-Fi", "Red abierta", "Conectar", "Usa de 8 a 63 caracteres o una clave hexadecimal de 64 dígitos.", "Espacio", "Borrar", "Conectado a %s", "No se pudo conectar. Revisa la contraseña e inténtalo de nuevo.", "Conectado. FlipKin Reader no pudo guardar la red."},
 }
 
 func (r *reader) wifiJoinWords() wifiJoinWords {

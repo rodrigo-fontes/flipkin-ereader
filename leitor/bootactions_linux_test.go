@@ -32,7 +32,7 @@ func TestStopBootProgressBar(t *testing.T) {
 			name: "espera pelo encerramento", marker: true,
 			status:        `if [ -f "$REQUEST" ]; then echo 'bootactions stop/waiting'; else echo 'bootactions start/running, process 5'; fi`,
 			stop:          ":",
-			wantRequested: true, wantResult: "serviço observado encerrado após o pedido do Wing",
+			wantRequested: true, wantResult: "serviço observado encerrado após o pedido do FlipKin Reader",
 		},
 		{
 			name: "erro do serviço", marker: true,

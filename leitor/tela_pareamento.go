@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const wingPairName = "FlipKin Wing"
+const readerProductName = "FlipKin Reader"
 
 var (
 	pairVerify = image.Rect(margin, 910, right, 1020)
@@ -35,7 +35,7 @@ func (r *reader) pairCanvas(pressed image.Rectangle) *image.Gray {
 	canvas := blank()
 	words := r.pairingText
 	paintSettingsHeader(canvas, r.style, words("Conectar app", "Connect app", "Conectar aplicación"))
-	paintSettingsText(canvas, r.style, words("No FlipKin, abra Ajustes e escolha Parear FlipKin Wing (eReader). Digite o código abaixo.", "In FlipKin, open Settings and choose Pair FlipKin Wing (eReader). Enter the code below.", "En FlipKin, abre Ajustes y elige Emparejar FlipKin Wing (eReader). Introduce el código."), margin, 310, right-margin)
+	paintSettingsText(canvas, r.style, words("No FlipKin, abra Ajustes e escolha Parear eReader. Digite o código abaixo.", "In FlipKin, open Settings and choose Pair eReader. Enter the code below.", "En FlipKin, abre Ajustes y elige Vincular eReader. Introduce el código."), margin, 310, right-margin)
 	form := r.pairing
 	hasCode := len(form.request.Code) == 8
 	if hasCode {
@@ -99,7 +99,7 @@ func (r *reader) requestWingPairing(ctx context.Context, verify bool) error {
 			result.exchange, result.err = api.exchangePairing(background, id, form.request.WaitSecret)
 		} else {
 			started := time.Now()
-			result.request, result.err = api.startPairing(background, id, wingPairName)
+			result.request, result.err = api.startPairing(background, id, readerProductName)
 			if result.err == nil {
 				result.expires = started.Add(result.request.Expires.Sub(result.request.ServerTime))
 			}
@@ -148,7 +148,7 @@ func (r *reader) completeWingPairing(ctx context.Context, result wingPairResult,
 		if r.pairing.request.Code != "" {
 			stage = "verificar conexão"
 		}
-		r.recordProof("pareamento do Wing (%s): %v", stage, result.err)
+		r.recordProof("pareamento do FlipKin Reader (%s): %v", stage, result.err)
 		var status deviceHTTPError
 		if errors.As(result.err, &status) {
 			r.settingsNotice = fmt.Sprintf(words("O servidor do FlipKin respondeu com erro %d. Tente de novo.", "The FlipKin server returned error %d. Try again.", "El servidor de FlipKin devolvió el error %d. Inténtalo de nuevo."), status)
@@ -156,7 +156,7 @@ func (r *reader) completeWingPairing(ctx context.Context, result wingPairResult,
 			r.settingsNotice = words("Não foi possível concluir a comunicação com o FlipKin. Verifique o Wi-Fi e tente de novo.", "Could not complete the connection to FlipKin. Check Wi-Fi and try again.", "No se pudo completar la conexión con FlipKin. Comprueba el Wi-Fi e inténtalo de nuevo.")
 		}
 	case result.request.Code != "":
-		r.recordProof("pareamento do Wing: pedido recebido, validade %s", result.request.Expires.UTC().Format(time.RFC3339))
+		r.recordProof("pareamento do FlipKin Reader: pedido recebido, validade %s", result.request.Expires.UTC().Format(time.RFC3339))
 		r.pairing = pairingForm{request: result.request, expires: result.expires}
 	case result.exchange.Status == "pareado":
 		if err := r.installWingPairing(result.exchange); err != nil {
@@ -171,13 +171,13 @@ func (r *reader) completeWingPairing(ctx context.Context, result wingPairResult,
 			r.settingsNotice = words("Aparelho conectado. Toque em Sincronizar.", "Device connected. Tap Sync.", "Dispositivo conectado. Toca Sincronizar.")
 		}
 	case result.exchange.Status == "aguardando":
-		r.recordProof("pareamento do Wing: API confirmou pedido aguardando o app")
-		r.settingsNotice = words("Falta tocar em Conectar na tela com o nome do Wing. Seu código continua válido.", "Select Connect on the screen that shows the Wing name. Your code is still valid.", "Toca Conectar en la pantalla que muestra el nombre del Wing. Tu código sigue activo.")
+		r.recordProof("pareamento do FlipKin Reader: API confirmou pedido aguardando o app")
+		r.settingsNotice = words("Falta tocar em Conectar na tela com o nome do FlipKin Reader. Seu código continua válido.", "Select Connect on the screen that shows the FlipKin Reader name. Your code is still valid.", "Toca Conectar en la pantalla que muestra el nombre del FlipKin Reader. Tu código sigue activo.")
 	case result.exchange.Status == "bloqueado":
 		r.pairing = pairingForm{}
 		r.settingsNotice = fmt.Sprintf(words("Tente novamente em %d segundos.", "Try again in %d seconds.", "Vuelve a intentarlo en %d segundos."), result.exchange.RetryAfter)
 	default:
-		r.recordProof("pareamento do Wing: API não confirmou um pedido ativo")
+		r.recordProof("pareamento do FlipKin Reader: API não confirmou um pedido ativo")
 		r.pairing = pairingForm{}
 		r.settingsNotice = words("O código expirou ou já foi usado. Gere outro.", "The code expired or was used. Generate a new one.", "El código expiró o ya se usó. Genera uno nuevo.")
 	}
@@ -201,7 +201,7 @@ func (r *reader) installWingPairing(result pairingExchange) error {
 	if current.DeviceID != client.device.DeviceID || strings.TrimSpace(current.Token) != "" {
 		return errors.New("pareamento local mudou")
 	}
-	current = result.pairedDevice(current.DeviceID, wingPairName)
+	current = result.pairedDevice(current.DeviceID, readerProductName)
 	if err := storePairedDevice(client.statePath, current); err != nil {
 		return err
 	}

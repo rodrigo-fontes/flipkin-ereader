@@ -58,7 +58,7 @@ func TestRotulosDoRodapeCabemNoBotao(t *testing.T) {
 			}
 		}
 	}
-	long := "Voltar às configurações anteriores da Biblioteca do FlipKin Wing"
+	long := "Voltar às configurações anteriores da Biblioteca do FlipKin Reader"
 	for _, pressed := range []bool{false, true} {
 		canvas := blank()
 		paintFooterButton(canvas, style, long, pressed)

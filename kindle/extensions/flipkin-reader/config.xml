@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <extension>
   <information>
-    <name>FlipKin Wing</name>
+    <name>FlipKin Reader</name>
     <version>0.1</version>
     <author>FlipKin</author>
     <id>flipkin-reader</id>

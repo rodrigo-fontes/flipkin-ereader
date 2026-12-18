@@ -10,9 +10,9 @@ var wingLanguages = [...]struct{ code, title string }{
 }
 
 var deviceLanguageWords = map[string][3]string{
-	"pt": {"Idioma", "Escolha o idioma da interface do Wing.", "Não foi possível salvar o idioma."},
-	"en": {"Language", "Choose the language for the Wing interface.", "Could not save the language."},
-	"es": {"Idioma", "Elige el idioma de la interfaz de Wing.", "No se pudo guardar el idioma."},
+	"pt": {"Idioma", "Escolha o idioma da interface do FlipKin Reader.", "Não foi possível salvar o idioma."},
+	"en": {"Language", "Choose the language for the FlipKin Reader interface.", "Could not save the language."},
+	"es": {"Idioma", "Elige el idioma de la interfaz de FlipKin Reader.", "No se pudo guardar el idioma."},
 }
 
 func (r *reader) languageWords() [3]string {

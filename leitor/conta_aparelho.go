@@ -105,7 +105,7 @@ func (r *reader) finishAccountProfile(ctx context.Context, result accountProfile
 	}
 	if err := client.saveAccountProfile(result); err != nil {
 		if !errors.Is(err, errDeviceStateChanged) {
-			log.Printf("salvar metadados da conta do Wing: %v", err)
+			log.Printf("salvar metadados da conta do FlipKin Reader: %v", err)
 		}
 		return nil
 	}
@@ -167,16 +167,16 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 	device := r.accountDevice()
 
 	if r.settings == settingsDisconnectAccount {
-		write(canvas, style.shelfHeading, margin, 342, word("Desconectar este Wing?", "Disconnect this Wing?", "¿Desconectar este Wing?"), ink)
+		write(canvas, style.shelfHeading, margin, 342, word("Desconectar este FlipKin Reader?", "Disconnect this FlipKin Reader?", "¿Desconectar este FlipKin Reader?"), ink)
 		paintSettingsText(canvas, style, word(
-			"Seus livros e seu ponto de leitura ficam no Wing. Para retomar a sincronização, conecte a mesma conta.",
-			"Your books and reading position stay on the Wing. To resume syncing, connect the same account.",
-			"Tus libros y tu posición de lectura se quedan en el Wing. Para volver a sincronizar, conecta la misma cuenta."), margin, 448, right-margin)
+			"Seus livros e seu ponto de leitura ficam no FlipKin Reader. Para retomar a sincronização, conecte a mesma conta.",
+			"Your books and reading position stay on the FlipKin Reader. To resume syncing, connect the same account.",
+			"Tus libros y tu posición de lectura se quedan en el FlipKin Reader. Para volver a sincronizar, conecta la misma cuenta."), margin, 448, right-margin)
 		if r.network != nil && r.network.connected == 0 {
 			paintSettingsText(canvas, style, word(
 				"Sem Wi-Fi, conclua a remoção nos Ajustes do FlipKin.",
-				"Without Wi-Fi, finish removing the Wing in FlipKin settings.",
-				"Sin Wi-Fi, termina de eliminar el Wing en los ajustes de FlipKin."), margin, 609, right-margin)
+				"Without Wi-Fi, finish removing the FlipKin Reader in FlipKin settings.",
+				"Sin Wi-Fi, termina de eliminar el FlipKin Reader en los ajustes de FlipKin."), margin, 609, right-margin)
 		}
 		if r.disconnectWork != nil {
 			paintSettingsText(canvas, style, word("Desconectando…", "Disconnecting…", "Desconectando…"), margin, 766, right-margin)
@@ -359,14 +359,14 @@ func (r *reader) finishAccountDisconnect(ctx context.Context, result accountDisc
 	labels := r.labels
 	switch {
 	case result.after.Token != "":
-		r.settingsNotice = shelfText(labels, "Não foi possível desconectar no Wing. Tente novamente.", "Wing could not disconnect. Try again.", "No se pudo desconectar el Wing. Inténtalo de nuevo.")
+		r.settingsNotice = shelfText(labels, "Não foi possível desconectar no FlipKin Reader. Tente novamente.", "FlipKin Reader could not disconnect. Try again.", "No se pudo desconectar el FlipKin Reader. Inténtalo de nuevo.")
 	case result.remoteErr != nil:
-		r.settingsNotice = shelfText(labels, "Wing desconectado. Para concluir, remova o aparelho nos Ajustes do FlipKin.", "Wing disconnected. To finish, remove the device in FlipKin settings.", "Wing desconectado. Para finalizar, elimina el dispositivo en los ajustes de FlipKin.")
+		r.settingsNotice = shelfText(labels, "FlipKin Reader desconectado. Para concluir, remova o aparelho nos Ajustes do FlipKin.", "FlipKin Reader disconnected. To finish, remove the device in FlipKin settings.", "FlipKin Reader desconectado. Para finalizar, elimina el dispositivo en los ajustes de FlipKin.")
 	default:
-		r.settingsNotice = shelfText(labels, "Wing desconectado da conta FlipKin.", "Wing disconnected from your FlipKin account.", "Wing desconectado de la cuenta FlipKin.")
+		r.settingsNotice = shelfText(labels, "FlipKin Reader desconectado da conta FlipKin.", "FlipKin Reader disconnected from your FlipKin account.", "FlipKin Reader desconectado de la cuenta FlipKin.")
 	}
 	if result.localErr != nil && !errors.Is(result.localErr, context.Canceled) {
-		log.Printf("desconectar conta do Wing: %v", result.localErr)
+		log.Printf("desconectar conta do FlipKin Reader: %v", result.localErr)
 	}
 	if redraw {
 		return r.show(ctx, false)

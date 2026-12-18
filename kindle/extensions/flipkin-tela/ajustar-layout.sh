@@ -21,13 +21,7 @@ if [ "${1-}" = restaurar ]; then
 fi
 if [ "${1-}" = logo ]; then
     exec > ajustar-layout.txt 2>&1
-    if [ -s wing/ativo ]; then
-        exec /bin/sh ./arte-boot-wing.sh instalar
-    fi
-    /bin/sh ./tela-blanket.sh instalar
-    /bin/sh ./tela-bootactions.sh instalar
-    printf '%s\n' 'Logo da tela intermediária aplicado às telas de reinício e carregamento.'
-    exit 0
+    exec /bin/sh ./arte-boot-wing.sh instalar
 fi
 if [ "${1-}" = pagina-em-voo ]; then
     exec > ajustar-pagina-em-voo.txt 2>&1

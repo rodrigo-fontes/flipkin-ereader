@@ -34,11 +34,14 @@ estado() {
         printf '%s\n' flipkin
     elif [ "$modo" = reinicio ]; then
         case "$(cksum < "$alvo")" in
-            '1221758359 8568'|'4256019975 7184'|'158339899 9575'|'3200310260 9571') printf '%s\n' flipkin-anterior ;;
+            '1221758359 8568'|'1347861142 7507'|'4256019975 7184'|'158339899 9575'|'3200310260 9571') printf '%s\n' flipkin-anterior ;;
             *) printf '%s\n' desconhecido ;;
         esac
     else
-        printf '%s\n' desconhecido
+        case "$(cksum < "$alvo")" in
+            '4114673346 19876') printf '%s\n' flipkin-anterior ;;
+            *) printf '%s\n' desconhecido ;;
+        esac
     fi
 }
 

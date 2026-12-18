@@ -397,7 +397,7 @@ def validar(leitor, diretorio, lua, http):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("leitor", type=Path, help="executável do Wing compilado para a máquina local")
+    parser.add_argument("leitor", type=Path, help="executável do FlipKin Reader compilado para a máquina local")
     parser.add_argument("--lua", help="executável Lua para repetir a prova na fila do plugin")
     parser.add_argument("--http", action="store_true", help="testa o botão Sincronizar com um servidor HTTP local")
     args = parser.parse_args()

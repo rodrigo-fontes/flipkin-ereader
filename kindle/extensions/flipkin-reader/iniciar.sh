@@ -19,7 +19,7 @@ if ! mkdir "$trava" 2>> "$destino_log"; then
     printf 'Outra execução está ativa ou deixou uma trava temporária.\n' >> "$destino_log"
     exit 1
 fi
-if ! printf 'FlipKin Wing (%s): %s\n' "$modo" "$(date)" > "$destino_log"; then
+if ! printf 'FlipKin Reader (%s): %s\n' "$modo" "$(date)" > "$destino_log"; then
     rmdir "$trava"
     exit 1
 fi
@@ -44,7 +44,7 @@ atualizar_orientacao() {
     nova_rotina=$arte_boot/wing/ori.sh
     rotina=$orientacao_local/orientacao-boot.sh
 
-    # Jobs do Wing copiados de flipkin-tela e validados no Oasis 5.16.2.1.1.
+    # Jobs do FlipKin Reader copiados de flipkin-tela e validados no Oasis 5.16.2.1.1.
     [ "$(cksum < /etc/upstart/flipkin-orientacao-guardar.conf)" = '2263462141 316' ] || return 1
     [ "$(cksum < /etc/upstart/flipkin-orientacao-aplicar.conf)" = '3763137926 402' ] || return 1
     # wing/ori.sh no pacote; o outro checksum aceita a revisão instalada anterior.
@@ -229,7 +229,7 @@ if [ "$modo" = automatico ]; then
     atualizar_carregamento
 fi
 
-printf 'FlipKin Wing (%s): %s\n' "$modo" "$(date)"
+printf 'FlipKin Reader (%s): %s\n' "$modo" "$(date)"
 uname -smr
 if command -v lipc-get-prop >/dev/null 2>&1; then
     wifi=$(timeout 2 lipc-get-prop com.lab126.wifid enable) || wifi=indisponivel

@@ -176,7 +176,7 @@ func run() error {
 	info := flag.Bool("epub-info", false, "exibe metadados e progresso local do EPUB em JSON")
 	sentBatch := flag.String("conferir-lote", "", "lê o JSON do lote de teste gerado anteriormente")
 	batchResponse := flag.String("resposta-lote", "", "lê o JSON da resposta de teste correspondente")
-	retryBatch := flag.Bool("prever-reenvio", false, "exibe os registros que o Wing reenviaria após a conferência do lote")
+	retryBatch := flag.Bool("prever-reenvio", false, "exibe os registros que o FlipKin Reader reenviaria após a conferência do lote")
 	offlineQueue := flag.String("fila-offline", "", "arquivo separado da fila de progresso offline")
 	queueAccount := flag.String("conta-fila", "", "conta de teste vinculada à fila offline")
 	addBatch := flag.String("adicionar-lote", "", "acrescenta um lote de progresso à fila offline")
@@ -185,7 +185,7 @@ func run() error {
 	oasisIntegration := flag.Bool("integracao-oasis", false, "usa a integração privada e a API oficial no Oasis")
 	deviceEndpoint := flag.String("api-aparelho", "", "URL HTTPS base da API do aparelho, incluindo a versão")
 	pairingState := flag.String("estado-pareamento", "", "arquivo privado do estado de pareamento")
-	pairingName := flag.String("nome-aparelho", "FlipKin Wing", "nome mostrado no app ao parear")
+	pairingName := flag.String("nome-aparelho", readerProductName, "nome mostrado no app ao parear")
 	testServer := flag.String("servidor-teste", "", "endereço HTTP local para habilitar Sincronizar")
 	var diagnostic epubInfoOptions
 	consultation := &diagnostic.consultation
@@ -194,7 +194,7 @@ func run() error {
 	flag.BoolVar(&consultation.useMD5Key, "consulta-md5p", false, "usa a chave provisória do plugin na requisição ou na prévia da resposta")
 	flag.StringVar(&diagnostic.batchContext, "lote-progresso", "", "gera um lote de progresso com um contexto JSON de teste (use com -epub-info)")
 	proposed := &diagnostic.preview
-	flag.Func("pos-bp", "projeta a página no Wing para um progresso de 0 a 10000 (use com -epub-info)", func(value string) error {
+	flag.Func("pos-bp", "projeta a página no FlipKin Reader para um progresso de 0 a 10000 (use com -epub-info)", func(value string) error {
 		bp, err := strconv.Atoi(value)
 		if err != nil || bp < 0 || bp > fullReadingProgress {
 			return fmt.Errorf("informe um inteiro de 0 a %d", fullReadingProgress)

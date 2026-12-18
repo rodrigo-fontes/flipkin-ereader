@@ -62,11 +62,11 @@ var controlTranslations = map[string]controlWords{
 		"Gerencie o Wi-Fi e o modo avião.", "Ajuste a luz frontal e o brilho automático.",
 		"Ligue ou desligue o Bluetooth.", "Veja a conta vinculada e a última sincronização.",
 		"Sobre o aparelho", "Veja a bateria, a versão e as opções de reinício.",
-		"Bluetooth", "Carga da bateria", "Saúde da bateria", "Versão do Wing", "Espaço livre",
+		"Bluetooth", "Carga da bateria", "Saúde da bateria", "Versão do FlipKin Reader", "Espaço livre",
 		"O brilho automático continua ativo após o ajuste manual.",
 		"Conectado", "Ligado, sem conexão", "Ligue o Wi-Fi para sincronizar.",
 		"Abra Conectividade nas Configurações e conecte-se a uma rede.", "Desative o modo avião e ligue o Wi-Fi para sincronizar.",
-		"Conecte o Wing ao FlipKin para sincronizar.", "Não foi possível salvar a sincronização automática.",
+		"Conecte o FlipKin Reader ao FlipKin para sincronizar.", "Não foi possível salvar a sincronização automática.",
 		"Desconectar da rede atual",
 	},
 	"en": {
@@ -74,11 +74,11 @@ var controlTranslations = map[string]controlWords{
 		"Manage Wi-Fi and airplane mode.", "Adjust frontlight and automatic brightness.",
 		"Turn Bluetooth on or off.", "View your linked account and last sync.",
 		"About this device", "View battery, version, and restart options.",
-		"Bluetooth", "Battery charge", "Battery health", "Wing version", "Free space",
+		"Bluetooth", "Battery charge", "Battery health", "FlipKin Reader version", "Free space",
 		"Automatic brightness remains active after a manual adjustment.",
 		"Connected", "On, not connected", "Turn on Wi-Fi to sync.",
 		"Open Connectivity in Settings and connect to a network.", "Turn off airplane mode and turn on Wi-Fi to sync.",
-		"Connect Wing to FlipKin to sync.", "Could not save automatic sync.",
+		"Connect FlipKin Reader to FlipKin to sync.", "Could not save automatic sync.",
 		"Disconnect from current network",
 	},
 	"es": {
@@ -86,11 +86,11 @@ var controlTranslations = map[string]controlWords{
 		"Gestiona el Wi-Fi y el modo avión.", "Ajusta la luz frontal y el brillo automático.",
 		"Activa o desactiva el Bluetooth.", "Consulta la cuenta vinculada y la última sincronización.",
 		"Acerca del dispositivo", "Consulta la batería, la versión y las opciones de reinicio.",
-		"Bluetooth", "Carga de la batería", "Salud de la batería", "Versión de Wing", "Espacio libre",
+		"Bluetooth", "Carga de la batería", "Salud de la batería", "Versión de FlipKin Reader", "Espacio libre",
 		"El brillo automático sigue activo después del ajuste manual.",
 		"Conectado", "Activado, sin conexión", "Activa el Wi-Fi para sincronizar.",
 		"Abre Conectividad en Configuración y conéctate a una red.", "Desactiva el modo avión y activa el Wi-Fi para sincronizar.",
-		"Conecta Wing a FlipKin para sincronizar.", "No se pudo guardar la sincronización automática.",
+		"Conecta FlipKin Reader a FlipKin para sincronizar.", "No se pudo guardar la sincronización automática.",
 		"Desconectar de la red actual",
 	},
 }
@@ -545,7 +545,7 @@ func syncReadingNotice(labels words, result syncResult) string {
 	if result.pending > 0 && result.waitingForCard == result.pending {
 		details = append(details, shelfText(labels, "Há registros à espera de uma ficha no FlipKin.", "Some records are waiting for a book entry in FlipKin.", "Hay registros pendientes de una ficha en FlipKin."))
 	} else if result.pending > 0 && result.confirmed == 0 && result.rejected == 0 {
-		details = append(details, shelfText(labels, "Seu progresso está salvo no Wing.", "Your progress is saved on Wing.", "Tu progreso está guardado en el Wing."))
+		details = append(details, shelfText(labels, "Seu progresso está salvo no FlipKin Reader.", "Your progress is saved on FlipKin Reader.", "Tu progreso está guardado en el FlipKin Reader."))
 	}
 	return strings.Join(details, " ")
 }

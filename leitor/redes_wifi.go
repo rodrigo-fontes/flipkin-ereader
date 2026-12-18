@@ -30,9 +30,9 @@ type wifiWords struct {
 }
 
 var wifiTranslations = map[string]wifiWords{
-	"pt": {"Redes Wi-Fi", "Ligue o Wi-Fi para buscar redes.", "Buscar novamente", "Buscando redes…", "Conectando…", "Conectada", "Salva", "Nova rede", "O Wing ainda não oferece cadastro para este tipo de rede.", "Nenhuma rede encontrada.", "Não foi possível buscar redes. Tente novamente.", "Não foi possível conectar a esta rede. Tente novamente.", "Desconectando…", "Não foi possível desconectar da rede atual."},
-	"en": {"Wi-Fi networks", "Turn on Wi-Fi to find networks.", "Scan again", "Scanning for networks…", "Connecting…", "Connected", "Saved", "New network", "Wing does not yet support adding this type of network.", "No networks found.", "Could not scan for networks. Try again.", "Could not connect to this network. Try again.", "Disconnecting…", "Could not disconnect from the current network."},
-	"es": {"Redes Wi-Fi", "Activa el Wi-Fi para buscar redes.", "Buscar de nuevo", "Buscando redes…", "Conectando…", "Conectada", "Guardada", "Nueva red", "Wing todavía no admite agregar este tipo de red.", "No se encontraron redes.", "No se pudo buscar redes. Inténtalo de nuevo.", "No se pudo conectar a esta red. Inténtalo de nuevo.", "Desconectando…", "No se pudo desconectar de la red actual."},
+	"pt": {"Redes Wi-Fi", "Ligue o Wi-Fi para buscar redes.", "Buscar novamente", "Buscando redes…", "Conectando…", "Conectada", "Salva", "Nova rede", "O FlipKin Reader ainda não oferece cadastro para este tipo de rede.", "Nenhuma rede encontrada.", "Não foi possível buscar redes. Tente novamente.", "Não foi possível conectar a esta rede. Tente novamente.", "Desconectando…", "Não foi possível desconectar da rede atual."},
+	"en": {"Wi-Fi networks", "Turn on Wi-Fi to find networks.", "Scan again", "Scanning for networks…", "Connecting…", "Connected", "Saved", "New network", "FlipKin Reader does not yet support adding this type of network.", "No networks found.", "Could not scan for networks. Try again.", "Could not connect to this network. Try again.", "Disconnecting…", "Could not disconnect from the current network."},
+	"es": {"Redes Wi-Fi", "Activa el Wi-Fi para buscar redes.", "Buscar de nuevo", "Buscando redes…", "Conectando…", "Conectada", "Guardada", "Nueva red", "FlipKin Reader todavía no admite agregar este tipo de red.", "No se encontraron redes.", "No se pudo buscar redes. Inténtalo de nuevo.", "No se pudo conectar a esta red. Inténtalo de nuevo.", "Desconectando…", "No se pudo desconectar de la red actual."},
 }
 
 func (r *reader) wifiWords() wifiWords {

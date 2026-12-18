@@ -35,7 +35,7 @@ func stopBootProgressBar(parent context.Context, marker string) (string, error) 
 		}
 		if status == "bootactions stop/waiting" {
 			if requested {
-				return "serviço observado encerrado após o pedido do Wing", nil
+				return "serviço observado encerrado após o pedido do FlipKin Reader", nil
 			}
 			return "serviço já encerrado", nil
 		}

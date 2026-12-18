@@ -195,7 +195,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		var err error
 		usbCanvas, err = loadUSBScreen()
 		if err != nil {
-			log.Printf("carregar tela USB do Wing: %v", err)
+			log.Printf("carregar tela USB do FlipKin Reader: %v", err)
 		}
 	}
 	earlyBoot := false
@@ -344,7 +344,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	}
 	app.recordProof("primeira atualização: controle em %d ms, quadro desenhado em %d ms desde a tentativa de assumir a tela",
 		firstDisplayAcquired.Sub(firstDisplayStart).Milliseconds(), time.Since(firstDisplayStart).Milliseconds())
-	app.recordProof("Wing iniciado até o primeiro quadro: %d ms", time.Since(app.launchedAt).Milliseconds())
+	app.recordProof("FlipKin Reader iniciado até o primeiro quadro: %d ms", time.Since(app.launchedAt).Milliseconds())
 	app.recordProof("API do aparelho configurada: %t", app.integrationSync != nil)
 	app.recordProof("orientação inicial: %s (%s), nativa=%s, framebuffer=%d",
 		panel.orientation, origin, panel.nativeOrientation, panel.nativeRotation)
@@ -549,7 +549,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				app.quickHandleUntil = time.Time{}
 				ticker.Reset(100 * time.Millisecond)
 				if earlyBoot {
-					result := "Wing sem controle da tela para desenhar o quadro USB"
+					result := "FlipKin Reader sem controle da tela para desenhar o quadro USB"
 					if showWingScreen {
 						var err error
 						result, err = stopBootProgressBar(ctx, "/var/local/decanter/KPP_SPLASH_STARTED")
@@ -561,13 +561,13 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					log.Print(usbBootActionsLog)
 				}
 				if showWingScreen {
-					// O firmware monta a unidade enquanto o Wing mantém o controle da tela.
+					// O firmware monta a unidade enquanto o FlipKin Reader mantém o controle da tela.
 					applyOrientation(physicalPortrait(devices))
 					if err := panel.show(ctx, usbCanvas, true); err == nil {
 						usbDisplayHeld = true
 						continue
 					} else {
-						log.Printf("tela USB do Wing: %v", err)
+						log.Printf("tela USB do FlipKin Reader: %v", err)
 					}
 				}
 				log.Print("partição de livros indisponível: cedendo a tela ao firmware")
@@ -619,9 +619,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						log.Printf("descanso: compor %d ms, exibir %d ms", composed.Milliseconds(), (time.Since(began) - composed).Milliseconds())
 						wingSleepScreenShown = true
 						sleepFrame = frame
-						app.recordProof("tela de descanso do Wing exibida: %s", app.screenPosition())
+						app.recordProof("tela de descanso do FlipKin Reader exibida: %s", app.screenPosition())
 					} else {
-						log.Printf("tela de descanso do Wing: %v", err)
+						log.Printf("tela de descanso do FlipKin Reader: %v", err)
 					}
 				}
 				if !wingSleepScreenShown {
@@ -706,9 +706,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			transitionRefresh = time.After(350 * time.Millisecond)
 			if returningFromUSB {
 				traceUSBFrame("primeiro quadro")
-				// A leitura do volume pode esperar até o Wing estar visível.
+				// A leitura do volume pode esperar até o FlipKin Reader estar visível.
 				if usbDisplayHeld {
-					app.recordProof("tela USB direta do Wing exibida com controle de tela mantido até a ejeção")
+					app.recordProof("tela USB direta do FlipKin Reader exibida com controle de tela mantido até a ejeção")
 				}
 				start := time.Now()
 				app.refreshAfterUSB()

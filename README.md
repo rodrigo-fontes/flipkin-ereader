@@ -1,6 +1,6 @@
-# FlipKin Wing
+# FlipKin Reader
 
-O FlipKin Wing é um eReader com a identidade do FlipKin, feito sobre um Kindle com jailbreak, integrado ao app do FlipKin, com modo online e offline.
+O FlipKin Reader é um eReader com a identidade do FlipKin, feito sobre um Kindle com jailbreak, integrado ao app do FlipKin, com modo online e offline.
 
 Este repositório reúne a arquitetura, os protótipos e o código do eReader. Não mistura com o `flipkin` (sistema multiusuário, banco, bot e app), que continua sendo a fonte da verdade para o que já existe. Quando este produto precisar de algo do `flipkin` (sincronização, API, contas), a mudança entra como Issue no `flipkin`, com referência aqui.
 
@@ -13,6 +13,12 @@ Este repositório reúne a arquitetura, os protótipos e o código do eReader. N
 - O leitor independente abre automaticamente ao ligar o aparelho pelo Power, tem interface própria do FlipKin e reaproveita componentes selecionados. O plugin KOReader é a implementação de referência. Multi-aparelho fica para R2 em diante.
 - Pareamento por código de 8 caracteres, digitado na tela "Conectar aparelho" do app. Decisões de sincronização e de tela: `docs/regras-de-sincronizacao.md` e `docs/telas-e-features.md`. Glossário em `docs/projeto.md`.
 
+## Identidade visual
+
+A assinatura horizontal Editorial do **FlipKin Reader** foi aprovada nas prévias. Ela usa o livro em pixel art, o desenho de FlipKin sem as quatro barras e Reader em Source Serif 4. A instalação e a conferência física no Oasis aguardam a atualização por USB.
+
+[Assinatura em SVG](assets/marca/flipkin-reader-horizontal.svg) · [Prévia do Kindle](assets/previas/flipkin-reader/kindle.png) · [Prévia do app](assets/previas/flipkin-reader/app.png)
+
 ## Publicação das validações
 
 A cada validação aprovada pelo Rodrigo, atualize a `main` deste repositório no GitHub. Registre o resultado na documentação existente e versione o código, as telas, as imagens e os demais arquivos do projeto incluídos na aprovação. Se houver trabalho local em andamento, publique por uma worktree separada.
@@ -23,31 +29,31 @@ Com Go 1.24 ou superior e Python 3 instalados, execute a partir da raiz do repos
 
 ```sh
 (cd leitor && go test ./...)
-sh leitor/empacotar.sh /tmp/flipkin-wing-pacote
+sh leitor/empacotar.sh /tmp/flipkin-reader-pacote
 ```
 
-O pacote contém o executável ARM, o EPUB de prova e a extensão KUAL `flipkin-reader`. As artes e os scripts de instalação do boot ficam em `kindle/extensions/flipkin-tela`. Os backups das imagens originais do firmware são obtidos no aparelho e ficam fora do controle de versão.
+O pacote contém o executável ARM, o EPUB de prova e a extensão KUAL `flipkin-reader`. As artes e os scripts de instalação do boot ficam em `kindle/extensions/flipkin-tela`. Os backups das imagens originais do firmware são obtidos no aparelho e ficam fora do controle de versão. Na atualização por USB, mescle as pastas das extensões com as já instaladas, preservando livros, posições e backups. No KUAL, use **Atualizar telas do FlipKin Reader** para aplicar as artes de boot no Oasis com firmware 5.16.2.1.1.
 
-Para adicionar livros à Biblioteca do Wing, copie os EPUBs sem DRM para a pasta `extensions/flipkin-reader/livros/` do aparelho enquanto ele estiver conectado por USB. Crie a pasta se ela ainda não existir.
+Para adicionar livros à Biblioteca do FlipKin Reader, copie os EPUBs sem DRM para a pasta `extensions/flipkin-reader/livros/` do aparelho enquanto ele estiver conectado por USB. Crie a pasta se ela ainda não existir.
 
-A contagem no painel da Biblioteca usa a mesma fonte, tamanho, margem e entrelinha da tela de leitura. Se esses ajustes mudarem, o Wing recalcula o total ao selecionar o livro. A posição salva continua ligada a um trecho do texto, e o total de uma edição impressa continua separado.
+A contagem no painel da Biblioteca usa a mesma fonte, tamanho, margem e entrelinha da tela de leitura. Se esses ajustes mudarem, o FlipKin Reader recalcula o total ao selecionar o livro. A posição salva continua ligada a um trecho do texto, e o total de uma edição impressa continua separado.
 
-Para inspecionar os dados que o Wing consegue ler de um EPUB, execute este comando a partir da raiz do repositório.
+Para inspecionar os dados que o FlipKin Reader consegue ler de um EPUB, execute este comando a partir da raiz do repositório.
 
 ```sh
 (cd leitor && go run . -epub-info -epub /caminho/livro.epub -data /caminho/posicoes)
 ```
 
-A saída JSON inclui título, formato, total de páginas no Wing e `sha256_arquivo`, o SHA-256 dos bytes do EPUB em hexadecimal. Autor e ISBN aparecem quando disponíveis. Com uma posição salva válida, `progresso_local_bp` mostra a porcentagem do texto em centésimos de ponto percentual, calculada no ponto exato da âncora. Esse progresso independe da paginação. O comando lê as posições locais sem gravá-las nem enviar dados. O SHA-256 do arquivo serve para a prova de identificação da [ficha privada](https://github.com/rodrigo-fontes/flipkin/issues/1673). A chave usada para retomar a leitura continua derivada do conteúdo legível. A integração HTTPS deriva a `chave_livro` com HMAC-SHA256 sobre os 32 caracteres hexadecimais minúsculos da impressão parcial. A chave do HMAC são os 32 bytes do segredo da conta, decodificados do hexadecimal.
+A saída JSON inclui título, formato, total de páginas no FlipKin Reader e `sha256_arquivo`, o SHA-256 dos bytes do EPUB em hexadecimal. Autor e ISBN aparecem quando disponíveis. Com uma posição salva válida, `progresso_local_bp` mostra a porcentagem do texto em centésimos de ponto percentual, calculada no ponto exato da âncora. Esse progresso independe da paginação. O comando lê as posições locais sem gravá-las nem enviar dados. O SHA-256 do arquivo serve para a prova de identificação da [ficha privada](https://github.com/rodrigo-fontes/flipkin/issues/1673). A chave usada para retomar a leitura continua derivada do conteúdo legível. A integração HTTPS deriva a `chave_livro` com HMAC-SHA256 sobre os 32 caracteres hexadecimais minúsculos da impressão parcial. A chave do HMAC são os 32 bytes do segredo da conta, decodificados do hexadecimal.
 
 O objeto `paginacao_epub` informa o total estimado pelo texto e os dados editoriais disponíveis no arquivo. O ISBN da fonte da paginação pode ser diferente do ISBN do e-book. As marcações editoriais contam os destinos únicos da lista de páginas e servem como indício para identificar a edição. [EPUB Accessibility Techniques 1.1](https://www.w3.org/TR/epub-a11y-tech-11/#pageSource)
 
-Acrescente `-pos-bp 4231` para conferir uma posição do app de 42,31% do texto. O argumento aceita inteiros de 0 a 10000. O Wing localiza um ponto válido no texto e informa `progresso_alvo_bp`, `pagina_alvo_wing` (contando a partir de 1) e `acao_progresso`. Quando a posição cai entre caracteres, a prévia pode indicar um progresso ligeiramente anterior ao solicitado. O valor 10000 aponta para o último caractere legível. Os campos de alvo descrevem a posição proposta, mesmo quando a ação mantém a leitura local.
+Acrescente `-pos-bp 4231` para conferir uma posição do app de 42,31% do texto. O argumento aceita inteiros de 0 a 10000. O FlipKin Reader localiza um ponto válido no texto e informa `progresso_alvo_bp`, `pagina_alvo_wing` (contando a partir de 1) e `acao_progresso`. Quando a posição cai entre caracteres, a prévia pode indicar um progresso ligeiramente anterior ao solicitado. O valor 10000 aponta para o último caractere legível. Os campos de alvo descrevem a posição proposta, mesmo quando a ação mantém a leitura local.
 
-- `avancar_para_remoto` indica que o ponto do texto que o Wing consegue abrir está mais adiante. Um EPUB sem posição salva começa em 0.
+- `avancar_para_remoto` indica que o ponto do texto que o FlipKin Reader consegue abrir está mais adiante. Um EPUB sem posição salva começa em 0.
 - `manter_local` indica que o ponto calculado é igual ou anterior ao salvo. Uma segunda consulta com 10000 também mantém a posição quando a leitura já chegou ao último caractere.
 - `aguardar_confirmacao` simula a pendência com `-confirmacao-pendente` e dá prioridade à confirmação no app.
-- `verificar_posicao_local` indica que o Wing encontrou uma posição que não conseguiu ler ou localizar no texto.
+- `verificar_posicao_local` indica que o FlipKin Reader encontrou uma posição que não conseguiu ler ou localizar no texto.
 
 A prévia consulta os arquivos locais e preserva a posição salva.
 
@@ -103,17 +109,17 @@ leitor -fila-offline /tmp/wing-teste/fila.json -conta-fila teste
 leitor -fila-offline /tmp/wing-teste/fila.json -conta-fila teste -conferir-lote lote.json -resposta-lote resposta.json
 ```
 
-Cada comando devolve o próximo lote pendente. Guarde o JSON exato que será conferido com a resposta. Importar o mesmo registro pendente é idempotente. O Wing verifica a conta, o aparelho e o conteúdo original de cada registro antes de aplicar uma confirmação. Um retorno parcial preserva itens sem confirmação e itens acrescentados após separar o lote. A fila de teste grava o estado de forma atômica e mantém o maior número de sequência mesmo após remover registros confirmados.
+Cada comando devolve o próximo lote pendente. Guarde o JSON exato que será conferido com a resposta. Importar o mesmo registro pendente é idempotente. O FlipKin Reader verifica a conta, o aparelho e o conteúdo original de cada registro antes de aplicar uma confirmação. Um retorno parcial preserva itens sem confirmação e itens acrescentados após separar o lote. A fila de teste grava o estado de forma atômica e mantém o maior número de sequência mesmo após remover registros confirmados.
 
-Para experimentar a captura durante a leitura, inicie o Wing com `-capturar-progresso -fila-offline /tmp/wing-teste/fila.json -conta-fila teste -aparelho-fila K7MQ3TW4XA` e os argumentos habituais da leitura. Em uma prévia, use também `-preview /tmp/wing-teste/pagina.png`. Voltar à Biblioteca, entrar em descanso ou encerrar a leitura registra somente um progresso diferente da última captura do EPUB. A sequência é reservada na mesma gravação atômica do registro. A captura é opcional e opera offline com a fila selecionada.
+Para experimentar a captura durante a leitura, inicie o FlipKin Reader com `-capturar-progresso -fila-offline /tmp/wing-teste/fila.json -conta-fila teste -aparelho-fila K7MQ3TW4XA` e os argumentos habituais da leitura. Em uma prévia, use também `-preview /tmp/wing-teste/pagina.png`. Voltar à Biblioteca, entrar em descanso ou encerrar a leitura registra somente um progresso diferente da última captura do EPUB. A sequência é reservada na mesma gravação atômica do registro. A captura é opcional e opera offline com a fila selecionada.
 
-Para repetir as provas de consulta e lote pela linha de comando, execute `python3 leitor/teste/validar_consulta.py /caminho/leitor` com um executável do Wing compilado para a máquina local. A prova cria os EPUBs e as posições em um diretório temporário. Acrescente `--lua lua` para passar o lote que o Wing gerou à prova de recuperação da fila do plugin.
+Para repetir as provas de consulta e lote pela linha de comando, execute `python3 leitor/teste/validar_consulta.py /caminho/leitor` com um executável do FlipKin Reader compilado para a máquina local. A prova cria os EPUBs e as posições em um diretório temporário. Acrescente `--lua lua` para passar o lote que o FlipKin Reader gerou à prova de recuperação da fila do plugin.
 
 ### Botão Sincronizar em teste local
 
-Inicie `python3 leitor/teste/servidor_progresso.py` no Mac e acrescente `-servidor-teste http://127.0.0.1:8765`, `-library /caminho/livros` e as opções de captura ao iniciar o Wing. Em **Biblioteca → Configurações → Sincronizar**, o Wing envia um lote de progresso, confere a resposta e atualiza a fila de teste. Se a resposta falhar, o registro fica disponível para outra tentativa com o mesmo ID.
+Inicie `python3 leitor/teste/servidor_progresso.py` no Mac e acrescente `-servidor-teste http://127.0.0.1:8765`, `-library /caminho/livros` e as opções de captura ao iniciar o FlipKin Reader. Em **Biblioteca → Configurações → Sincronizar**, o FlipKin Reader envia um lote de progresso, confere a resposta e atualiza a fila de teste. Se a resposta falhar, o registro fica disponível para outra tentativa com o mesmo ID.
 
-No simulador, `settings` abre Configurações e `sync` aciona o botão. Para repetir a prova completa, passe `--http` ao script `leitor/teste/validar_consulta.py`. Esse teste derruba a primeira resposta depois de aceitar o lote e verifica se o Wing usa o mesmo ID na tentativa seguinte.
+No simulador, `settings` abre Configurações e `sync` aciona o botão. Para repetir a prova completa, passe `--http` ao script `leitor/teste/validar_consulta.py`. Esse teste derruba a primeira resposta depois de aceitar o lote e verifica se o FlipKin Reader usa o mesmo ID na tentativa seguinte.
 
 ### Integração HTTPS em ambiente de teste
 
@@ -129,21 +135,21 @@ Digite o código no app de teste e pressione Enter no terminal para solicitar a 
 leitor -api-aparelho "$FLIPKIN_WING_API_TESTE" -estado-pareamento /caminho/privado/estado.json -library /caminho/dos/epubs
 ```
 
-O Wing guarda a posição e a impressão parcial na fila do aparelho, inclusive antes de parear. Na Biblioteca, a fila padrão fica em `<data>/integracao/`. Use a mesma opção `-data` ao parear para aproveitar essa fila, ou configure `-estado-pareamento` nas duas chamadas para usar outra pasta. Em **Biblioteca → Configurações → Sincronizar**, o Wing verifica a credencial, associa a fila à conta, deriva cada `chave_livro`, solicita as fichas dos EPUBs encontrados na Biblioteca e envia o lote. Falhas preservam os itens sem confirmação e a próxima tentativa usa os mesmos IDs. Se o aparelho for pareado a outra conta, os registros pendentes continuam associados à conta anterior.
+O FlipKin Reader guarda a posição e a impressão parcial na fila do aparelho, inclusive antes de parear. Na Biblioteca, a fila padrão fica em `<data>/integracao/`. Use a mesma opção `-data` ao parear para aproveitar essa fila, ou configure `-estado-pareamento` nas duas chamadas para usar outra pasta. Em **Biblioteca → Configurações → Sincronizar**, o FlipKin Reader verifica a credencial, associa a fila à conta, deriva cada `chave_livro`, solicita as fichas dos EPUBs encontrados na Biblioteca e envia o lote. Falhas preservam os itens sem confirmação e a próxima tentativa usa os mesmos IDs. Se o aparelho for pareado a outra conta, os registros pendentes continuam associados à conta anterior.
 
-Ao abrir pelo KUAL ou pela entrada automática, o Wing usa somente o endereço oficial da API. O pareamento, a fila e o cache do vínculo ficam em `/var/local/flipkin-wing/integracao/`. Na primeira abertura após atualizar, o Wing compara a cópia interna com os arquivos anteriores antes de remover os originais do USB. Se a migração falhar, a leitura continua disponível, com a integração pausada até a próxima tentativa. A remoção do arquivo antigo não revoga credenciais que já tenham sido copiadas.
+Ao abrir pelo KUAL ou pela entrada automática, o FlipKin Reader usa somente o endereço oficial da API. O pareamento, a fila e o cache do vínculo ficam em `/var/local/flipkin-wing/integracao/`. Na primeira abertura após atualizar, o FlipKin Reader compara a cópia interna com os arquivos anteriores antes de remover os originais do USB. Se a migração falhar, a leitura continua disponível, com a integração pausada até a próxima tentativa. A remoção do arquivo antigo não revoga credenciais que já tenham sido copiadas.
 
 O KUAL permite sessões de leitura sem prazo fixo. Se o processo deixar de atualizar seu sinal de atividade por cerca de dez minutos de amostragem, o lançador encerra o leitor e tenta devolver a tela à interface nativa.
 
-Cada sincronização envia também o resumo dos EPUBs presentes na Biblioteca. O Wing ordena os vínculos pela chave do livro e calcula o SHA-256 sobre os metadados e o estado, sem a data da sincronização. A lista completa vai apenas quando o servidor pede e pode ser vazia. O Wing usa o título do EPUB e mantém nomes e caminhos dos arquivos no aparelho. O envio de vínculos funciona mesmo com a fila de progresso vazia e fica fora da cota diária.
+Cada sincronização envia também o resumo dos EPUBs presentes na Biblioteca. O FlipKin Reader ordena os vínculos pela chave do livro e calcula o SHA-256 sobre os metadados e o estado, sem a data da sincronização. A lista completa vai apenas quando o servidor pede e pode ser vazia. O FlipKin Reader usa o título do EPUB e mantém nomes e caminhos dos arquivos no aparelho. O envio de vínculos funciona mesmo com a fila de progresso vazia e fica fora da cota diária.
 
-Quando o servidor devolve `429 cota_diaria` ou retém parte do lote por cota, o Wing preserva os itens pendentes e continua enviando os vínculos. O aviso usa o tempo de espera ou a próxima virada informados pela API. Enquanto o Wing está aberto, novas tentativas respeitam essa espera. O servidor também pode avisar quando a cota está perto do limite.
+Quando o servidor devolve `429 cota_diaria` ou retém parte do lote por cota, o FlipKin Reader preserva os itens pendentes e continua enviando os vínculos. O aviso usa o tempo de espera ou a próxima virada informados pela API. Enquanto o FlipKin Reader está aberto, novas tentativas respeitam essa espera. O servidor também pode avisar quando a cota está perto do limite.
 
 ## Índice
 
 - [Código do leitor independente](leitor/)
 - [Prévia da Biblioteca](assets/previas/biblioteca-wing.png)
-- [Identidade visual do Wing](assets/marca/) e [prévias aprovadas](assets/previas/)
+- [Assinatura Editorial do FlipKin Reader](assets/marca/flipkin-reader-horizontal.svg) e [prévias aprovadas](assets/previas/)
 
 - [Escopo](docs/escopo.md): o que o produto faz e o que não faz
 - [Parecer do advogado](docs/parecer-advogado.md): perguntas ao advogado, decisões do Rodrigo e o que o parecer humano cobre

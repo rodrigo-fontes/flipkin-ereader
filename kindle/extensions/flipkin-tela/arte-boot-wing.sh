@@ -61,14 +61,14 @@ fonte() {
 
 aceita_arquivo() {
     case "$1:$2" in
-        'marca:3957993443 9607'|'marca:1872130295 3960'|'marca:2036247427 3029'|'marca:3580151663 3960'|'marca:1013604764 3981'|'marca:3929909195 4309'|'marca:2815437473 4314'|'marca:621940594 4436') ;;
+        'marca:3957993443 9607'|'marca:1872130295 3960'|'marca:3082091225 5721'|'marca:2036247427 3029'|'marca:3580151663 3960'|'marca:1013604764 3981'|'marca:3929909195 4309'|'marca:2815437473 4314'|'marca:621940594 4436'|'marca:2848908701 5737') ;;
         'ave:498085067 480668'|'ave:231532908 70226'|'ave:2581526643 136034') ;;
-        'reinicio:1347861142 7507'|'reinicio:1221758359 8568'|'reinicio:4256019975 7184'|'reinicio:158339899 9575'|'reinicio:3200310260 9571'|'reinicio:1605093114 16441') ;;
-        'carregamento:4114673346 19876'|'carregamento:3347813843 27538'|'carregamento:2841658928 29908'|'carregamento:1527943574 25827') ;;
-        'intermediaria:3126030626 32446'|'intermediaria:2280790960 24565'|'intermediaria:2524216984 24664'|'intermediaria:127774286 18362'|'intermediaria:52640958 18352'|'intermediaria:104861565 32300'|'intermediaria:765318347 32224') ;;
-        'local-esquerda:127774286 18362'|'local-esquerda:104861565 32300') ;;
-        'local-direita:52640958 18352'|'local-direita:765318347 32224') ;;
-        'local-script:3824293741 2393') ;;
+        'reinicio:1347861142 7507'|'reinicio:310848686 15398'|'reinicio:1221758359 8568'|'reinicio:4256019975 7184'|'reinicio:158339899 9575'|'reinicio:3200310260 9571'|'reinicio:1605093114 16441'|'reinicio:3199350647 15398') ;;
+        'carregamento:4114673346 19876'|'carregamento:2926097627 28738'|'carregamento:3347813843 27538'|'carregamento:2841658928 29908'|'carregamento:1527943574 25827'|'carregamento:341380921 34252') ;;
+        'intermediaria:3126030626 32446'|'intermediaria:2280790960 24565'|'intermediaria:2524216984 24664'|'intermediaria:127774286 18362'|'intermediaria:2464867470 25914'|'intermediaria:52640958 18352'|'intermediaria:1988713613 25675'|'intermediaria:104861565 32300'|'intermediaria:1299772278 34247'|'intermediaria:765318347 32224'|'intermediaria:2145574981 33965') ;;
+        'local-esquerda:127774286 18362'|'local-esquerda:2464867470 25914'|'local-esquerda:104861565 32300'|'local-esquerda:1299772278 34247') ;;
+        'local-direita:52640958 18352'|'local-direita:1988713613 25675'|'local-direita:765318347 32224'|'local-direita:2145574981 33965') ;;
+        'local-script:3824293741 2393'|'local-script:3737029007 2539') ;;
         local-script:*) [ "$2" = "$(cksum < tela-intermediaria.sh)" ] ;;
         *) return 1 ;;
     esac
@@ -191,13 +191,13 @@ for lock in "$trava_wfm" "$trava_boot" "$trava_blanket"; do
     travas="$lock $travas"
 done
 
-[ "$(cksum < "$arte/bootactions-marca.svg")" = '621940594 4436' ] &&
+[ "$(cksum < "$arte/bootactions-marca.svg")" = '2848908701 5737' ] &&
     [ "$(cksum < "$arte/bootactions-ave.svg")" = '2581526643 136034' ] &&
-    [ "$(cksum < "$arte/reinicio.png")" = '1605093114 16441' ] &&
-    [ "$(cksum < "$arte/carregamento.png")" = '1527943574 25827' ] &&
-    [ "$(cksum < "$arte/intermediaria-esquerda.raw.gz")" = '104861565 32300' ] &&
-    [ "$(cksum < "$arte/intermediaria-direita.raw.gz")" = '765318347 32224' ] ||
-    falhar 'Os arquivos Wing divergem das versões verificadas.'
+    [ "$(cksum < "$arte/reinicio.png")" = '3199350647 15398' ] &&
+    [ "$(cksum < "$arte/carregamento.png")" = '341380921 34252' ] &&
+    [ "$(cksum < "$arte/intermediaria-esquerda.raw.gz")" = '1299772278 34247' ] &&
+    [ "$(cksum < "$arte/intermediaria-direita.raw.gz")" = '2145574981 33965' ] ||
+    falhar 'Os arquivos FlipKin Reader divergem das versões verificadas.'
 for nome in reinicio carregamento; do
     [ "$(od -An -tx1 -N29 "$arte/$nome.png")" = "$(od -An -tx1 -N29 "$compartilhado")" ] ||
         falhar "PNG incompatível: $nome."
@@ -233,9 +233,9 @@ if [ -s "$arte/ativo" ] || [ -s "$arte/pendente" ]; then
 fi
 
 if [ "$acao" = atualizar-carregamento ]; then
-    [ -n "$backup" ] || falhar 'Instale as artes Wing antes de atualizar o carregamento.'
+    [ -n "$backup" ] || falhar 'Instale as artes FlipKin Reader antes de atualizar o carregamento.'
 elif [ "$acao" = restaurar ]; then
-    [ -n "$backup" ] || falhar 'Nenhuma instalação Wing registrada para restaurar.'
+    [ -n "$backup" ] || falhar 'Nenhuma instalação FlipKin Reader registrada para restaurar.'
     [ ! -f "$backup/persistente" ] || lista="$lista local-esquerda local-direita local-script"
 else
     if [ -d "$persistente" ]; then
@@ -307,7 +307,7 @@ case "$acao" in
     instalar)
         if [ "$pendente_novo" -eq 1 ]; then mv -f "$arte/pendente" "$arte/ativo"; fi
         rm -f "$arte/carregamento-pendente"
-        printf 'Artes FlipKin Wing instaladas e verificadas.\n'
+        printf 'Artes FlipKin Reader instaladas e verificadas.\n'
         ;;
     atualizar-carregamento)
         rm -f "$arte/carregamento-pendente"

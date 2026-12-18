@@ -12,7 +12,7 @@ func TestRotacaoDoDescansoEUSBUsaOQuadroDaTransicao(t *testing.T) {
 		t.Fatal("o quadro do descanso deve poder ser reapresentado com outra orientação")
 	}
 	if got := orientationTransitionFrame(false, true, true, sleep, usb); got != usb {
-		t.Fatal("a rotação USB deve redesenhar o quadro USB do Wing")
+		t.Fatal("a rotação USB deve redesenhar o quadro USB do FlipKin Reader")
 	}
 	if got := orientationTransitionFrame(true, true, false, sleep, usb); got != nil {
 		t.Fatal("a tela de descanso não deve cobrir a tela USB quando o sistema assume")
