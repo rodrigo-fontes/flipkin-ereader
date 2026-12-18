@@ -54,7 +54,7 @@ fonte() {
         intermediaria) printf '%s/intermediaria-%s.raw.gz\n' "$arte" "$lado" ;;
         local-esquerda) printf '%s\n' "$arte/intermediaria-esquerda.raw.gz" ;;
         local-direita) printf '%s\n' "$arte/intermediaria-direita.raw.gz" ;;
-        local-script) printf '%s\n' tela-intermediaria.sh ;;
+        local-script) printf '%s\n' "$arte/wfm.sh" ;;
         *) return 1 ;;
     esac
 }
@@ -69,7 +69,7 @@ aceita_arquivo() {
         'local-esquerda:127774286 18362'|'local-esquerda:2464867470 25914'|'local-esquerda:104861565 32300'|'local-esquerda:1299772278 34247') ;;
         'local-direita:52640958 18352'|'local-direita:1988713613 25675'|'local-direita:765318347 32224'|'local-direita:2145574981 33965') ;;
         'local-script:3824293741 2393'|'local-script:3737029007 2539') ;;
-        local-script:*) [ "$2" = "$(cksum < tela-intermediaria.sh)" ] ;;
+        local-script:*) [ "$2" = "$(cksum < "$arte/wfm.sh")" ] || [ "$2" = "$(cksum < tela-intermediaria.sh)" ] ;;
         *) return 1 ;;
     esac
 }

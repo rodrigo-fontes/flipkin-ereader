@@ -35,7 +35,7 @@ func (r *reader) pairCanvas(pressed image.Rectangle) *image.Gray {
 	canvas := blank()
 	words := r.pairingText
 	paintSettingsHeader(canvas, r.style, words("Conectar app", "Connect app", "Conectar aplicación"))
-	paintSettingsText(canvas, r.style, words("No FlipKin, abra Ajustes e escolha Parear eReader. Digite o código abaixo.", "In FlipKin, open Settings and choose Pair eReader. Enter the code below.", "En FlipKin, abre Ajustes y elige Vincular eReader. Introduce el código."), margin, 310, right-margin)
+	paintSettingsText(canvas, r.style, words("No FlipKin, abra Ajustes e escolha Parear FlipKin Reader. Digite o código abaixo.", "In FlipKin, open Settings and choose Pair FlipKin Reader. Enter the code below.", "En FlipKin, abre Ajustes y elige Vincular FlipKin Reader. Introduce el código."), margin, 310, right-margin)
 	form := r.pairing
 	hasCode := len(form.request.Code) == 8
 	if hasCode {

@@ -68,12 +68,19 @@ preparar_imagem_inicial() {
     local_boot=$1
     [ -f "$local_boot/orientacao-ativa" ] || return 0
     [ -r "$local_boot/orientacao-leitor" ] || return 0
-    # cksum de wing/intermediaria-direita.raw.gz (U) e intermediaria-esquerda.raw.gz (D).
+    # O quadro local pode ser de uma instalação anterior ou do pacote Editorial.
     case "$(cat "$local_boot/orientacao-leitor")" in
-        U) quadro='765318347 32224 /mnt/wfm/images/splash.raw.gz' ;;
-        D) quadro='104861565 32300 /mnt/wfm/images/splash.raw.gz' ;;
+        U) arte_local=$local_boot/intermediaria-botoes-direita.raw.gz ;;
+        D) arte_local=$local_boot/intermediaria-pagina-em-voo.raw.gz ;;
         *) return 0 ;;
     esac
+    [ -r "$arte_local" ] || return 1
+    soma_quadro=$(cksum < "$arte_local") || return 1
+    case "$soma_quadro" in
+        '765318347 32224'|'104861565 32300'|'2145574981 33965'|'1299772278 34247') ;;
+        *) return 1 ;;
+    esac
+    quadro="$soma_quadro /mnt/wfm/images/splash.raw.gz"
     aplicacao=$local_boot/tela-intermediaria-aplicacao.txt
     if [ -r "$aplicacao" ] && grep -Fxq "$quadro" "$aplicacao"; then
         return 0
@@ -83,7 +90,10 @@ preparar_imagem_inicial() {
     [ -r "$rotina_boot" ] && [ -r "$local_boot/tela-intermediaria.sh" ] || return 1
     # Cópias locais de wing/ori.sh e wing/wfm.sh para o Oasis 5.16.2.1.1.
     [ "$(cksum < "$rotina_boot")" = '2869798751 3092' ] || return 1
-    [ "$(cksum < "$local_boot/tela-intermediaria.sh")" = '3737029007 2539' ] || return 1
+    case "$(cksum < "$local_boot/tela-intermediaria.sh")" in
+        '3737029007 2539'|'786039924 2653'|'2364185376 2691') ;;
+        *) return 1 ;;
+    esac
     # Reinícios que pulam o job de desligamento deixam o quadro anterior no firmware.
     timeout 10 /bin/sh "$rotina_boot" guardar > "$local_boot/orientacao-desligamento.txt" 2>&1 || return 1
     grep -Fxq "$quadro" "$aplicacao" || return 1
