@@ -326,7 +326,7 @@ func (r *reader) typographyPreview() *image.Gray {
 		if draft == nil || draft.options.Align == r.readingOptions.Align {
 			return canvas
 		}
-		return paintPage(r.style, r.labels, r.book, r.pages, r.current, false, r.layoutFace(), draft.options, r.bookStroke, r.activeAnchor())
+		return paintPage(r.style, r.labels, r.book, r.pages, r.current, false, r.layoutFace(), draft.options, r.bookStroke, r.activeAnchor(), r.readingReturnLabel())
 	}
 	canvas := blank()
 	at := r.activeAnchor()
