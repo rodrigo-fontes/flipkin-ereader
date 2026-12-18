@@ -39,11 +39,11 @@ var (
 	aboutExitArea           = image.Rect(right-512, footerActionY, right, footerActionY+actionHeight)
 	settingsCancelButton    = image.Rect(margin, 605, 510, 727)
 	settingsConfirmButton   = image.Rect(542, 605, right, 727)
-	settingsNetworkArea     = settingsRow(0)
-	settingsLight           = settingsRow(1)
-	settingsBluetoothArea   = settingsRow(2)
-	settingsAutoSyncArea    = settingsRow(3)
-	settingsAboutArea       = settingsRow(4)
+	settingsNetworkArea     = settingsMenuRow(2)
+	settingsLight           = settingsMenuRow(1)
+	settingsBluetoothArea   = settingsMenuRow(6)
+	settingsAutoSyncArea    = settingsMenuRow(3)
+	settingsAboutArea       = settingsMenuRow(5)
 	settingsBluetoothSwitch = settingsRow(0)
 )
 
@@ -222,16 +222,7 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		footer(canvas, style, labels.cancel, pressed == footerArea)
 		return canvas
 	default:
-		paintSettingsEntry(canvas, style, settingsNetworkArea, labels.network.title, labels.controls.connectionDesc, iconWiFi, pressed)
-		paintSettingsEntry(canvas, style, settingsLight, labels.lighting.title, labels.controls.lightDesc, iconLight, pressed)
-		if r.bluetooth != nil {
-			paintSettingsEntry(canvas, style, settingsBluetoothArea, labels.controls.bluetooth, labels.controls.bluetoothDesc, iconBluetooth, pressed)
-		}
-		paintSettingsEntry(canvas, style, r.autoSyncArea(), labels.controls.syncTitle, labels.controls.syncDesc, iconAccount, pressed)
-		paintSettingsEntry(canvas, style, r.aboutArea(), labels.controls.about, labels.controls.aboutDesc, iconBattery, pressed)
-		paintSettingsEntry(canvas, style, r.readingSettingsArea(), labels.readingControls.device, labels.readingControls.deviceDesc, iconReading, pressed)
-		language := r.languageWords()
-		paintSettingsEntry(canvas, style, r.languageArea(), language[0], language[1], iconLanguage, pressed)
+		r.paintSettingsMenu(canvas, pressed)
 		back := labels.library
 		if r.reading {
 			back = labels.sleepReading
@@ -242,26 +233,63 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	return canvas
 }
 
-func (r *reader) autoSyncArea() image.Rectangle {
-	if r.bluetooth == nil {
-		return settingsBluetoothArea
+func settingsMenuRow(index int) image.Rectangle {
+	top := 196 + 152*index
+	return image.Rect(margin, top, right, top+152)
+}
+
+func (r *reader) autoSyncArea() image.Rectangle        { return settingsAutoSyncArea }
+func (r *reader) aboutArea() image.Rectangle           { return settingsAboutArea }
+func (r *reader) readingSettingsArea() image.Rectangle { return settingsMenuRow(0) }
+func (r *reader) languageArea() image.Rectangle        { return settingsMenuRow(4) }
+
+func (r *reader) paintSettingsMenu(canvas *image.Gray, pressed image.Rectangle) {
+	labels, word := r.labels, r.pairingText
+	row := func(area image.Rectangle, title, detail string, icon settingsIcon) {
+		paintSettingsEntry(canvas, r.style, area, title, ellipsis(r.style.settingsDetail, detail, area.Dx()-205), icon, pressed)
 	}
-	return settingsAutoSyncArea
-}
-
-func (r *reader) aboutArea() image.Rectangle {
-	if r.bluetooth == nil {
-		return settingsAutoSyncArea
+	state := func(value bool) string { return strings.ToLower(r.settingState(true, value)) }
+	reading := labels.readingControls.dark + " " + state(r.deviceOptions.Dark) + " · " + labels.readingControls.clock + " " + state(r.deviceOptions.ShowClock)
+	row(r.readingSettingsArea(), word("Leitura e tela", "Reading and display", "Lectura y pantalla"), reading, iconReading)
+	light := labels.lighting.unavailable
+	if l := r.lighting; l != nil && l.level >= 0 {
+		light = fmt.Sprintf("%s %d / %d", labels.lighting.intensity, l.level, frontlightMax)
+		if l.auto >= 0 {
+			light += " · " + labels.lighting.auto + " " + state(l.auto == 1)
+		}
 	}
-	return settingsAboutArea
-}
-
-func (r *reader) readingSettingsArea() image.Rectangle {
-	return r.aboutArea().Add(image.Pt(0, 161))
-}
-
-func (r *reader) languageArea() image.Rectangle {
-	return r.readingSettingsArea().Add(image.Pt(0, 161))
+	row(settingsLight, labels.lighting.title, light, iconLight)
+	row(settingsNetworkArea, labels.network.title, "Wi-Fi: "+r.wifiLabel(), iconWiFi)
+	account := word("Não pareado", "Not paired", "Sin vincular")
+	if device := r.accountDevice(); device.Token != "" {
+		account = word("Pareado", "Paired", "Vinculado")
+		if device.DisplayName != "" {
+			account += word(" com ", " with ", " con ") + device.DisplayName
+		}
+		if device.LastSyncAt != "" {
+			account += word(" · Sincronizado ", " · Synced ", " · Sincronizado ") + accountDate(labels, device.LastSyncAt)
+		}
+	}
+	row(r.autoSyncArea(), word("Conta FlipKin", "FlipKin account", "Cuenta FlipKin"), account, iconLink)
+	name := wingLanguages[0].title
+	for _, language := range wingLanguages {
+		if r.language == language.code {
+			name = language.title
+		}
+	}
+	row(r.languageArea(), r.languageWords()[0], name, iconLanguage)
+	var about []string
+	if r.batteryLevel != nil && r.deviceBattery >= 0 {
+		about = append(about, fmt.Sprintf("%s %d%%", labels.controls.battery, r.deviceBattery))
+	}
+	if r.deviceStorageLabel != "" {
+		about = append(about, r.deviceStorageLabel)
+	}
+	about = append(about, labels.controls.version+" "+wingVersion())
+	row(r.aboutArea(), labels.controls.about, strings.Join(about, " · "), iconBattery)
+	if r.bluetooth != nil {
+		row(settingsBluetoothArea, labels.controls.bluetooth, labels.controls.bluetoothDesc, iconBluetooth)
+	}
 }
 
 func (r *reader) syncAvailable() bool {
@@ -376,7 +404,7 @@ func (r *reader) selectSettings(ctx context.Context, next settingsState, area im
 	}
 	r.settings, r.settingsNotice = next, ""
 	switch next {
-	case settingsLighting, settingsNetwork, settingsAbout:
+	case settingsReady, settingsLighting, settingsNetwork, settingsAbout:
 		return r.startSettingsProbe(ctx, next)
 	case settingsBluetooth:
 		r.bluetooth.refresh(ctx)
@@ -597,9 +625,10 @@ func (r *reader) restartFromSettings(ctx context.Context) error {
 	return nil
 }
 
-func (r *reader) openSettings(ctx context.Context) {
+func (r *reader) openSettings(ctx context.Context) error {
 	r.settings, r.settingsNotice = settingsReady, ""
 	if r.bluetooth == nil && r.discoverBluetooth != nil {
 		r.bluetooth = r.discoverBluetooth(ctx)
 	}
+	return r.startSettingsProbe(ctx, settingsReady)
 }

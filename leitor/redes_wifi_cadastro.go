@@ -45,9 +45,8 @@ func validWiFiPassword(password string) bool {
 type wifiJoinForm struct {
 	network  wifiNetwork
 	password []byte
-	upper    bool
-	symbols  bool
-	visible  bool
+	keyboard
+	visible bool
 }
 
 type wifiJoinWords struct {
@@ -55,9 +54,9 @@ type wifiJoinWords struct {
 }
 
 var wifiJoinTranslations = map[string]wifiJoinWords{
-	"pt": {"Adicionar rede", "Senha do Wi-Fi", "Rede aberta", "Conectar", "Use de 8 a 63 caracteres ou uma chave de 64 dígitos hexadecimais.", "Espaço", "Apagar", "Conectado à rede %s", "Não foi possível conectar. Confira a senha e tente novamente.", "Conectado. O FlipKin Reader não conseguiu salvar a rede."},
-	"en": {"Add network", "Wi-Fi password", "Open network", "Connect", "Use 8–63 characters or a 64-digit hexadecimal key.", "Space", "Delete", "Connected to %s", "Could not connect. Check the password and try again.", "Connected. FlipKin Reader could not save the network."},
-	"es": {"Agregar red", "Contraseña de Wi-Fi", "Red abierta", "Conectar", "Usa de 8 a 63 caracteres o una clave hexadecimal de 64 dígitos.", "Espacio", "Borrar", "Conectado a %s", "No se pudo conectar. Revisa la contraseña e inténtalo de nuevo.", "Conectado. FlipKin Reader no pudo guardar la red."},
+	"pt": {"Entrar na rede", "Senha do Wi-Fi", "Rede aberta", "Conectar", "Use de 8 a 63 caracteres ou uma chave de 64 dígitos hexadecimais.", "Espaço", "Apagar", "Conectado à rede %s", "Não foi possível conectar. Confira a senha e tente novamente.", "Conectado. O FlipKin Reader não conseguiu salvar a rede."},
+	"en": {"Join network", "Wi-Fi password", "Open network", "Connect", "Use 8–63 characters or a 64-digit hexadecimal key.", "Space", "Delete", "Connected to %s", "Could not connect. Check the password and try again.", "Connected. FlipKin Reader could not save the network."},
+	"es": {"Unirse a la red", "Contraseña de Wi-Fi", "Red abierta", "Conectar", "Usa de 8 a 63 caracteres o una clave hexadecimal de 64 dígitos.", "Espacio", "Borrar", "Conectado a %s", "No se pudo conectar. Revisa la contraseña e inténtalo de nuevo.", "Conectado. FlipKin Reader no pudo guardar la red."},
 }
 
 func (r *reader) wifiJoinWords() wifiJoinWords {
@@ -68,69 +67,32 @@ func (r *reader) wifiJoinWords() wifiJoinWords {
 }
 
 var (
-	wifiPasswordField = image.Rect(margin, 454, right, 558)
-	wifiPasswordEye   = image.Rect(right-106, 462, right-8, 550)
-	wifiJoinKeyboard  = image.Rect(margin, 650, right, 1202)
-	wifiJoinNotice    = image.Rect(margin, 1392, right, footerTop)
-	wifiJoinSubmit    = image.Rect(margin, 1286, right, 1392)
-	wifiJoinShift     = image.Rect(margin, 1100, margin+166, 1202)
-	wifiJoinSymbols   = image.Rect(margin+180, 1100, margin+346, 1202)
-	wifiJoinSpace     = image.Rect(margin+360, 1100, right-206, 1202)
-	wifiJoinErase     = image.Rect(right-192, 1100, right, 1202)
+	wifiPasswordEye = image.Rect(1080, 336, right, 456)
+	wifiJoinNotice  = image.Rect(margin, 460, right, 576)
 )
 
-func (f *wifiJoinForm) keys(visit func(string, image.Rectangle)) {
-	rows := []string{"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"}
-	if f.symbols {
-		rows = []string{"1234567890", "!@#$%^&*()", "-_=+[]{}\\|", ";:'\",.<>/?`~"}
-	}
-	for i, row := range rows {
-		if f.upper && !f.symbols {
-			row = strings.ToUpper(row)
-		}
-		keyWidth := (right - margin - 8*(len(row)-1)) / max(len(row), 10)
-		left := (width - (keyWidth*len(row) + 8*(len(row)-1))) / 2
-		for j, key := range row {
-			x, y := left+j*(keyWidth+8), 650+i*110
-			visit(string(key), image.Rect(x, y, x+keyWidth, y+97))
-		}
-	}
-}
-
 func (f *wifiJoinForm) keyAt(point image.Point) (image.Rectangle, byte) {
-	for _, area := range []image.Rectangle{wifiJoinSubmit, wifiPasswordEye, wifiJoinShift, wifiJoinSymbols, wifiJoinSpace, wifiJoinErase} {
-		if point.In(area) && (f.network.security != wifiOpen || area == wifiJoinSubmit) {
-			return area, 0
-		}
+	if point.In(keyboardSubmit) {
+		return keyboardSubmit, 0
 	}
 	if f.network.security == wifiOpen {
 		return image.Rectangle{}, 0
 	}
-	var hit image.Rectangle
-	var char byte
-	f.keys(func(key string, area image.Rectangle) {
-		if point.In(area) {
-			hit, char = area, key[0]
-		}
-	})
-	return hit, char
+	if point.In(wifiPasswordEye) {
+		return wifiPasswordEye, 0
+	}
+	return f.keyboard.keyAt(point)
 }
 
 func paintWiFiEye(canvas *image.Gray, area image.Rectangle, visible bool, shade, background color.Gray) {
 	bounds := image.Rect(0, 0, 48, 32).Add(image.Pt(area.Min.X+(area.Dx()-48)/2, area.Min.Y+(area.Dy()-32)/2))
 	shape := vector.NewRasterizer(48, 32)
 	shape.MoveTo(1, 16)
-	if visible {
-		shape.CubeTo(13, 0, 35, 0, 47, 16)
-	} else {
-		shape.CubeTo(13, 27, 35, 27, 47, 16)
-	}
+	shape.CubeTo(13, 0, 35, 0, 47, 16)
 	shape.CubeTo(35, 33, 13, 33, 1, 16)
 	shape.ClosePath()
 	shape.Draw(canvas, bounds, image.NewUniform(shade), image.Point{})
-	if !visible {
-		return
-	}
+
 	shape.Reset(48, 32)
 	shape.MoveTo(7, 16)
 	shape.CubeTo(17, 5, 31, 5, 41, 16)
@@ -143,58 +105,70 @@ func paintWiFiEye(canvas *image.Gray, area image.Rectangle, visible bool, shade,
 	shape.CubeTo(18, 8, 30, 8, 30, 16)
 	shape.ClosePath()
 	shape.Draw(canvas, bounds, image.NewUniform(shade), image.Point{})
+	if !visible {
+		for i := -21; i <= 21; i++ {
+			point := bounds.Min.Add(image.Pt(i+24, i+16))
+			rect(canvas, image.Rect(-2, -2, 3, 3).Add(point), shade)
+		}
+	}
 }
 
 func (r *reader) paintWiFiJoinControls(canvas *image.Gray, pressed image.Rectangle) {
 	form, style, labels := r.wifiJoin, r.style, r.wifiJoinWords()
-	if form.network.security != wifiOpen && wifiPasswordField.Overlaps(canvas.Bounds()) {
-		lightButtons.paint(canvas, wifiPasswordField, buttonReady)
+	if form.network.security != wifiOpen && keyboardInput.Overlaps(canvas.Bounds()) {
+		border := 3
+		if r.settingsNotice != "" && r.wifiWork == nil {
+			border = 6
+		}
+		roundedAction(canvas, keyboardInput, 8, ink)
+		roundedAction(canvas, keyboardInput.Inset(border), 5, white)
 		text := strings.Repeat("•", len(form.password))
 		if form.visible {
 			text = string(form.password)
 		}
-		limit := wifiPasswordEye.Min.X - wifiPasswordField.Min.X - 43
-		if measure(style.ui, text) > limit {
-			for measure(style.ui, "…"+text) > limit {
+		limit := wifiPasswordEye.Min.X - keyboardInput.Min.X - 43
+		if measure(style.action, text) > limit {
+			for measure(style.action, "…"+text) > limit {
 				_, size := utf8.DecodeRuneInString(text)
 				text = text[size:]
 			}
 			text = "…" + text
 		}
-		write(canvas, style.ui, wifiPasswordField.Min.X+24, centeredBaseline(style.ui, wifiPasswordField), text, ink)
+		paintInputValue(canvas, style, text, 88)
 		shade, background := ink, white
 		if pressed == wifiPasswordEye {
 			shade, background = white, ink
 		}
-		rect(canvas, wifiPasswordEye, background)
+		rect(canvas, wifiPasswordEye.Inset(border), background)
+		rect(canvas, image.Rect(1080, 336, 1083, 456), ink)
 		paintWiFiEye(canvas, wifiPasswordEye, form.visible, shade, background)
 	}
 	if r.wifiWork != nil {
 		return
 	}
-	if wifiJoinSubmit.Overlaps(canvas.Bounds()) {
-		primaryButton(canvas, style.ui, wifiJoinSubmit, labels.connect, pressed == wifiJoinSubmit)
+	if keyboardSubmit.Overlaps(canvas.Bounds()) {
+		primaryButton(canvas, style.action, keyboardSubmit, labels.connect, pressed == keyboardSubmit)
 	}
-	if form.network.security == wifiOpen || !wifiJoinKeyboard.Overlaps(canvas.Bounds()) {
+	if form.network.security == wifiOpen || !keyboardArea.Overlaps(canvas.Bounds()) {
 		return
 	}
-	form.keys(func(key string, area image.Rectangle) {
-		if area.Overlaps(canvas.Bounds()) {
-			centeredButton(canvas, style.ui, area, key, area == pressed)
-		}
-	})
-	symbols := "#+="
-	if form.symbols {
-		symbols = "ABC"
+	form.keyboard.paint(canvas, style, labels.space, pressed)
+}
+
+func (r *reader) paintJoinNotice(canvas *image.Gray) {
+	text := r.settingsNotice
+	shade := ink
+	if text == "" && r.wifiJoin.network.security != wifiOpen {
+		text = r.pairingText("De 8 a 63 caracteres.", "8 to 63 characters.", "De 8 a 63 caracteres.")
+		shade = muted
 	}
-	for _, key := range []struct {
-		area  image.Rectangle
-		label string
-	}{{wifiJoinShift, "ABC"}, {wifiJoinSymbols, symbols}, {wifiJoinSpace, labels.space}, {wifiJoinErase, labels.erase}} {
-		if key.area.Overlaps(canvas.Bounds()) {
-			active := key.area == wifiJoinShift && form.upper && !form.symbols
-			centeredButton(canvas, style.ui, key.area, key.label, (key.area == pressed) != active)
-		}
+	x := margin
+	if r.settingsNotice != "" && r.wifiWork == nil {
+		paintControlIcon(canvas, image.Rect(64, 474, 108, 518), iconAlert, ink)
+		x = 124
+	}
+	for i, line := range wrap(r.style.settingsDetail, text, right-x) {
+		write(canvas, r.style.settingsDetail, x, 501+i*38, line.text, shade)
 	}
 }
 
@@ -202,15 +176,20 @@ func (r *reader) wifiJoinCanvas(pressed image.Rectangle) *image.Gray {
 	canvas, style, labels := blank(), r.style, r.wifiJoinWords()
 	paintSettingsHeader(canvas, style, labels.title)
 	form := r.wifiJoin
-	write(canvas, style.shelfHeading, margin, 312, ellipsis(style.shelfHeading, form.network.name, right-margin), ink)
+	x := margin
+	if form.network.security != wifiOpen {
+		paintControlIcon(canvas, image.Rect(64, 214, 112, 262), iconLock, ink)
+		x = 128
+	}
+	write(canvas, style.shelfHeading, x, 252, ellipsis(style.shelfHeading, form.network.name, right-x), ink)
 	if form.network.security == wifiOpen {
 		paintSettingsText(canvas, style, labels.open, margin, 405, right-margin)
 	} else {
-		paintSettingsText(canvas, style, labels.password, margin, 423, right-margin)
+		write(canvas, style.settingsDetail, margin, 320, labels.password, muted)
 	}
 	r.paintWiFiJoinControls(canvas, pressed)
-	paintSettingsText(canvas, style, r.settingsNotice, margin, 1440, right-margin)
-	footer(canvas, style, r.labels.lighting.back, pressed == footerArea)
+	r.paintJoinNotice(canvas)
+	footer(canvas, style, r.wifiWords().title, pressed == footerArea)
 	return canvas
 }
 
@@ -224,7 +203,7 @@ func (r *reader) redrawWiFiJoin(ctx context.Context, pressed image.Rectangle, ar
 		rect(canvas, area, white)
 		r.paintWiFiJoinControls(canvas, pressed)
 		if area == wifiJoinNotice {
-			paintSettingsText(canvas, r.style, r.settingsNotice, margin, 1440, right-margin)
+			r.paintJoinNotice(canvas)
 		}
 		if err := panel.showRegion(ctx, r.displayFrame(canvas), area); err != nil {
 			return err
@@ -262,17 +241,17 @@ func (r *reader) touchWiFiJoin(ctx context.Context, point image.Point) error {
 	}
 	hadNotice := r.settingsNotice != ""
 	r.settingsNotice = ""
-	areas := []image.Rectangle{key, wifiPasswordField}
+	areas := []image.Rectangle{key, keyboardInput}
 	switch {
 	case point.In(footerArea):
 		r.clearWiFiJoin()
 		r.settings = settingsWiFiNetworks
 		return r.show(ctx, false)
-	case key == wifiJoinSubmit:
+	case key == keyboardSubmit:
 		password := string(form.password)
 		if form.network.security != wifiOpen && !validWiFiPassword(password) {
 			r.settingsNotice = r.wifiJoinWords().invalid
-			return r.redrawWiFiJoin(ctx, image.Rectangle{}, wifiJoinSubmit, wifiJoinNotice)
+			return r.redrawWiFiJoin(ctx, image.Rectangle{}, keyboardSubmit, wifiJoinNotice, keyboardInput)
 		}
 		form.visible = false
 		network, join := form.network, r.network.join
@@ -281,21 +260,21 @@ func (r *reader) touchWiFiJoin(ctx context.Context, point image.Point) error {
 		})
 	case key == wifiPasswordEye:
 		form.visible = !form.visible
-		areas = []image.Rectangle{wifiPasswordField}
-	case key == wifiJoinShift:
+		areas = []image.Rectangle{keyboardInput}
+	case key == keyShift:
 		form.upper, form.symbols = !form.upper, false
-		areas = []image.Rectangle{wifiJoinKeyboard}
-	case key == wifiJoinSymbols:
+		areas = []image.Rectangle{keyboardArea}
+	case key == keySymbols:
 		form.symbols = !form.symbols
-		areas = []image.Rectangle{wifiJoinKeyboard}
-	case key == wifiJoinErase:
+		areas = []image.Rectangle{keyboardArea}
+	case key == keyErase:
 		if len(form.password) > 0 {
 			form.password[len(form.password)-1] = 0
 			form.password = form.password[:len(form.password)-1]
 		}
 	case len(form.password) == 64:
 		areas = []image.Rectangle{key}
-	case key == wifiJoinSpace:
+	case key == keySpace:
 		form.password = append(form.password, ' ')
 	case char != 0:
 		form.password = append(form.password, char)
@@ -304,6 +283,9 @@ func (r *reader) touchWiFiJoin(ctx context.Context, point image.Point) error {
 	}
 	if hadNotice {
 		areas = append(areas, wifiJoinNotice)
+		if key == keyShift || key == keySymbols {
+			areas = append(areas, keyboardInput)
+		}
 	}
 	return r.redrawWiFiJoin(ctx, image.Rectangle{}, areas...)
 }
