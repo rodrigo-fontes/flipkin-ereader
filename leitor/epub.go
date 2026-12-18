@@ -45,6 +45,7 @@ func legacyBookKey(file io.ReaderAt, size int64) (string, error) {
 
 type book struct {
 	title, author, isbn, key, coverPath string
+	partialKey                          string
 	language                            string
 	chapters                            []chapter
 	length                              int
@@ -170,6 +171,8 @@ func openBookContext(ctx context.Context, filename string) (*book, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A identificação para o app é opcional e só é lida ao abrir o arquivo.
+	volume.partialKey, _ = legacyBookKey(file, before.Size())
 	actual, err := file.Stat()
 	if err != nil {
 		return nil, err

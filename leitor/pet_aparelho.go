@@ -3,11 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"image"
 	"image/png"
 	"io"
@@ -54,8 +52,7 @@ type petPresentation struct {
 
 // A conta e a credencial distinguem pareamentos sucessivos do mesmo aparelho.
 func petCachePath(statePath string, device pairedDevice) string {
-	key := sha256.Sum256([]byte(device.DeviceID + "\x00" + device.Account + "\x00" + device.Token))
-	return filepath.Join(filepath.Dir(statePath), fmt.Sprintf("pet-%x.json", key))
+	return pairingCachePath(statePath, device, "pet")
 }
 
 func loadPetCache(path string) (petCache, *image.Gray) {
@@ -93,7 +90,7 @@ func decodePetPNG(raw []byte) *image.Gray {
 	return gray
 }
 
-func removePetCache(path string) error {
+func removePairingCache(path string) error {
 	err := os.Remove(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -192,7 +189,7 @@ func (sync *integrationSync) updatePetCache(path string, cache petCache) error {
 		return errDeviceStateChanged
 	}
 	if cache.Version == "" {
-		return removePetCache(path)
+		return removePairingCache(path)
 	}
 	return writeAtomic(dir, path, func(file *os.File) error {
 		return json.NewEncoder(file).Encode(cache)
