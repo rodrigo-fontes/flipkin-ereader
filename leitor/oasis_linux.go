@@ -2,9 +2,7 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
 	"image"
@@ -169,35 +167,14 @@ func wingSleepScreenAllowed(parent context.Context) bool {
 	return err == nil && len(strings.TrimSpace(string(modules))) > 0 && !strings.Contains(string(modules), "ad_screensaver")
 }
 
-//go:embed recursos/tela-usb.png
-var usbScreenPNG []byte
-
-func loadUSBScreen() (*image.Gray, error) {
-	frame, err := png.Decode(bytes.NewReader(usbScreenPNG))
-	if err != nil {
-		return nil, err
-	}
-	canvas, ok := frame.(*image.Gray)
-	if !ok || canvas.Bounds() != image.Rect(0, 0, width, height) {
-		return nil, fmt.Errorf("PNG da tela USB deve ter %d×%d pixels em cinza de 8 bits", width, height)
-	}
-	return canvas, nil
-}
-
-func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker, orientationState, language string) error {
+func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker, orientationState string) error {
 	if lease == "" {
 		return fmt.Errorf("diretório de controle de tela ausente")
 	}
 	var usbCanvas *image.Gray
-	if language == "pt" && (bootMarker != "" || volumeMarker != "") {
-		var err error
-		usbCanvas, err = loadUSBScreen()
-		if err != nil {
-			log.Printf("carregar tela USB do FlipKin Reader: %v", err)
-		}
-	}
+	canDrawUSB := bootMarker != "" || volumeMarker != ""
 	earlyBoot := false
-	if usbCanvas != nil && bootMarker != "" {
+	if bootMarker != "" {
 		_, err := os.Stat(filepath.Join(filepath.Dir(bootMarker), "abertura-antecipada"))
 		earlyBoot = err == nil
 	}
@@ -525,7 +502,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 				app.idleSleepCover.schedule(sleepCoverSource{})
 				app.cancelQuickProbe()
-				showWingScreen := usbCanvas != nil && !asleep && stock.stillOwnsScreen()
+				showWingScreen := canDrawUSB && !asleep && stock.stillOwnsScreen()
 				usbResumeStarted = time.Time{}
 				usb, returningFromUSB, wake, transitionRefresh = true, true, nil, nil
 				wingSleepScreenShown, usbDisplayHeld, retryUSBCatalog = false, false, false
@@ -550,6 +527,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				if showWingScreen {
 					// O firmware monta a unidade enquanto o FlipKin Reader mantém o controle da tela.
 					applyOrientation(physicalPortrait(devices))
+					usbCanvas = app.usbCanvas()
 					if err := panel.show(ctx, usbCanvas, true); err == nil {
 						usbDisplayHeld = true
 						continue
@@ -577,13 +555,16 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					wake = time.After(0)
 				}
 			}
-			// O sensor pode perder um evento e o firmware pode girar o framebuffer
-			// depois do desenho. Reconcilie ambos quando o Reader tiver a tela livre.
-			if !usb && !asleep && wake == nil && touchStart == nil && stock.stillOwnsScreen() {
+			// Reconcilie o sensor e o framebuffer só enquanto a interface é do Reader.
+			activeDisplay := !usb && !asleep || usbDisplayHeld || wingSleepScreenShown
+			if activeDisplay && wake == nil && touchStart == nil && stock.stillOwnsScreen() {
 				changed := !app.deviceOptions.PortraitLock && applyOrientation(physicalPortrait(devices))
 				current := framebufferRotation()
-				if changed || (current >= 0 && panel.lastFrameRotated != needsRotation(panel.orientation, panel.nativeOrientation, panel.nativeRotation, current)) {
-					if err := app.show(ctx, true); err != nil {
+				frameTurned := current >= 0 && panel.lastFrameRotated != needsRotation(panel.orientation, panel.nativeOrientation, panel.nativeRotation, current)
+				if changed || frameTurned {
+					if usb || asleep {
+						redrawTransition()
+					} else if err := app.show(ctx, true); err != nil {
 						return err
 					}
 				}

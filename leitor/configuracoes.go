@@ -224,8 +224,7 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		r.deviceControlsCanvas(canvas, pressed)
 		noticeY = 1430
 	case settingsRestarting:
-		write(canvas, style.shelfHeading, margin, 284, labels.restarting, ink)
-		return canvas
+		return r.restartingCanvas()
 	case settingsSyncing:
 		write(canvas, style.shelfHeading, margin, 284, labels.syncing, ink)
 		footer(canvas, style, labels.cancel, pressed == footerArea)
