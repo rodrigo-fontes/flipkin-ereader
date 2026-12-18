@@ -10,11 +10,11 @@ esac
 case "${2-reboot}" in
     localizado)
         alvo=/var/local/blanket/low_level_screens/images/reboot.raw.gz
-        arte=reinicio-local.raw.gz
+        arte=wing/reinicio.raw.gz
         ;;
     reboot)
         alvo=/opt/amazon/low_level_screens/reboot.png
-        arte=abertura.png
+        arte=wing/reinicio-reserva.png
         ;;
     preparar)
         alvo=/usr/share/blanket/splash/bg_logo.png
@@ -51,6 +51,7 @@ if [ "${2-}" = mensagem ]; then
 fi
 arte_anterior() {
     case "${2-}:$(cksum < "$alvo")" in
+        'reboot:3387816083 18642'|'preparar:2037529236 19354'|'carregar:2037529236 19354'|'localizado:2795728915 16003'|\
         'mensagem:3084507169 16719'|'localizado:432955602 18177'|\
         'reboot:4061581371 11405'|'preparar:1628806932 16844'|'carregar:1628806932 16844') return 0 ;;
         *) return 1 ;;
