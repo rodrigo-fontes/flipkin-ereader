@@ -466,6 +466,9 @@ func (r *reader) quickActions() (panel, sync, settings, text image.Rectangle) {
 	offset := r.quickVolumeOffset()
 	panel = quickPanel
 	panel.Max.Y += offset
+	if !r.quickFinishArea().Empty() {
+		panel.Max.Y += 140
+	}
 	if !r.reading {
 		panel.Max.Y += 56
 	}
@@ -514,6 +517,9 @@ func (r *reader) quickDetailsArea() image.Rectangle {
 	offset := r.quickVolumeOffset()
 	if r.bluetooth != nil {
 		offset += 156
+	}
+	if !r.quickFinishArea().Empty() {
+		offset += 140
 	}
 	return image.Rect(1010, 808+offset, right, 914+offset)
 }
@@ -587,6 +593,10 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 		enabled := r.bluetooth.value == 1 && !air
 		r.paintQuickNetworkTile(canvas, area, labels.controls.bluetooth, r.settingState(r.bluetooth.value >= 0, enabled), iconBluetooth, false, r.bluetooth.value >= 0, enabled, pressed)
 		noticeY = area.Max.Y + 18
+	}
+	if area := r.quickFinishArea(); !area.Empty() {
+		r.paintQuickButton(canvas, area, r.finishConfirmLabel(), iconCheck, true, pressed)
+		noticeY += 140
 	}
 	if notice := r.quickNotice(); notice != "" {
 		icon := iconClock
@@ -692,6 +702,12 @@ func (r *reader) touchQuick(ctx context.Context, point image.Point) error {
 	switch {
 	case point.In(quickClose), point.In(quickGripArea(panel)), !point.In(panel):
 		return r.collapseQuick(ctx)
+	case point.In(r.quickFinishArea()):
+		r.cancelQuickProbe()
+		if err := r.confirmSetting(ctx, r.quickFinishArea()); err != nil {
+			return err
+		}
+		return r.openBookFinish(ctx)
 	case point.In(quickNight):
 		return r.toggleNight(ctx)
 	case point.In(r.quickDetailsArea()):

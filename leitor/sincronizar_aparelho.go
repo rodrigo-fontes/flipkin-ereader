@@ -290,6 +290,7 @@ func (sync *integrationSync) clearPairing(revoked bool) error {
 	return errors.Join(
 		removePairingCache(petCachePath(sync.statePath, current)),
 		removePairingCache(poseCachePath(sync.statePath, current)),
+		removePairingCache(completionQueuePath(sync.statePath, current)),
 		removePairingCache(pairingCachePath(sync.statePath, current, "vinculos")),
 	)
 }

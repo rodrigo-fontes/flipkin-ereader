@@ -90,6 +90,7 @@ var translations = map[string]words{
 
 type typography struct {
 	book, title, chapter, detail, ui, action, label, groupLabel, shelfTitle, shelfHeading, settingsDetail font.Face
+	finishTitle, finishBook                                                                               font.Face
 	mark, sleepArt                                                                                        image.Image
 	bookFont                                                                                              *opentype.Font
 	marks                                                                                                 map[int]*image.Gray
@@ -113,8 +114,14 @@ func newTypography() (*typography, error) {
 		{&result.shelfHeading, "Inter-Bold", 52},
 		{&result.label, "Silkscreen-Regular", 35},
 		{&result.groupLabel, "Silkscreen-Regular", 28},
+		{&result.finishTitle, "fontes/sourceserif4-bold", 96},
+		{&result.finishBook, "fontes/sourceserif4", 65},
 	} {
-		data, err := resources.ReadFile("recursos/" + setting.file + ".ttf")
+		files := resources
+		if strings.HasPrefix(setting.file, "fontes/") {
+			files = readingFonts
+		}
+		data, err := files.ReadFile("recursos/" + setting.file + ".ttf")
 		if err != nil {
 			return nil, err
 		}

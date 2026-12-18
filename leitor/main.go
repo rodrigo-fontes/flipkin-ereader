@@ -67,6 +67,7 @@ type reader struct {
 	foldsScreen          int
 	folds                map[string][]anchor
 	session              localReadingSession
+	finishBook           bookFinish
 	automatic            bool
 	notice               string
 	proofLog             string
@@ -752,6 +753,9 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 		return nil
 	}
 	next := r.current + delta
+	if next == len(r.pages) && delta == 1 && r.book != nil && len(r.pages) > 0 {
+		return r.openBookFinish(ctx)
+	}
 	if next < 0 || next >= len(r.pages) {
 		return nil
 	}
@@ -777,10 +781,10 @@ func (r *reader) home(ctx context.Context) error {
 			return err
 		}
 	}
-	return r.openHome(ctx, deadline)
+	return r.openHome(ctx, deadline, false)
 }
 
-func (r *reader) openHome(ctx context.Context, deadline time.Time) error {
+func (r *reader) openHome(ctx context.Context, deadline time.Time, showLibrary bool) error {
 	r.captureReading()
 	r.finishReadingSession(time.Now())
 	wasReading := r.reading
@@ -790,7 +794,10 @@ func (r *reader) openHome(ctx context.Context, deadline time.Time) error {
 	r.refreshShelf()
 	if wasReading && r.shelf != nil {
 		r.updateShelfProgress()
-		r.shelf.continueView = r.shelf.activeBook() >= 0
+		r.shelf.continueView = !showLibrary && r.shelf.activeBook() >= 0
+		if showLibrary {
+			r.shelf.page, r.shelf.query = 0, ""
+		}
 	}
 	canvas := r.screenCanvas()
 	if err := waitForButton(ctx, deadline); err != nil {

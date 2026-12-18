@@ -536,8 +536,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				app.cancelWingPairing()
 				app.cancelAccountDisconnect()
 				app.cancelAccountProfile()
-				if app.settings == settingsPairing {
+				if app.settings == settingsPairing || app.settings == settingsBookFinish {
 					app.settings = settingsClosed
+					app.finishBook = bookFinish{}
 					app.settingsNotice = ""
 				}
 				app.cancelWiFiWork()
@@ -935,7 +936,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					deadline := libraryPress
 					libraryPress = time.Time{}
 					if isLibrary {
-						if err := app.openHome(ctx, deadline); err != nil {
+						if err := app.openHome(ctx, deadline, false); err != nil {
 							return err
 						}
 						continue
