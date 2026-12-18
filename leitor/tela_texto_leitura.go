@@ -20,7 +20,7 @@ type readingWords struct {
 	title, fonts, sizeWeight, page, size, intensity, alignment, spacing, margins         string
 	left, right, justified, compact, normal, wide, narrow, large                         string
 	done, cancel, reset, failed, preview                                                 string
-	device, deviceDesc, dark, pageRefresh, reverse, orientation, clock, cover, lockTouch string
+	device, deviceDesc, dark, clearScreen, reverse, orientation, clock, cover, lockTouch string
 }
 
 var readingTranslations = map[string]readingWords{
@@ -28,19 +28,19 @@ var readingTranslations = map[string]readingWords{
 		"Texto da leitura", "Fonte", "Tamanho", "Página", "Tamanho", "Espessura", "Alinhamento", "Entrelinha", "Margens",
 		"À esquerda", "À direita", "Justificado", "Compacta", "Padrão", "Ampla", "Estreitas", "Largas",
 		"Concluir", "Cancelar", "Restaurar padrão", "Não foi possível aplicar o ajuste de leitura.", "A manhã.",
-		"Leitura e tela", "Ajuste os botões, o contraste e o refresco da tela.", "Modo escuro", "Refresco completo a cada página", "Inverter botões de página", "Bloquear orientação", "Relógio na leitura", "Capa no descanso", "Bloquear toque até despertar",
+		"Leitura e tela", "Ajuste os botões, o contraste e o refresco da tela.", "Modo escuro", "Limpar tela", "Inverter botões de página", "Bloquear orientação", "Relógio na leitura", "Capa no descanso", "Bloquear toque até despertar",
 	},
 	"en": {
 		"Reading text", "Font", "Size", "Page", "Size", "Weight", "Alignment", "Line spacing", "Margins",
 		"Left", "Right", "Justified", "Compact", "Standard", "Wide", "Narrow", "Wide",
 		"Done", "Cancel", "Restore defaults", "Could not apply the reading setting.", "Morning.",
-		"Reading and display", "Adjust buttons, contrast, and display refresh.", "Dark mode", "Full refresh on every page", "Reverse page buttons", "Lock orientation", "Clock while reading", "Cover on sleep screen", "Lock touch until wake",
+		"Reading and display", "Adjust buttons, contrast, and display refresh.", "Dark mode", "Clear screen", "Reverse page buttons", "Lock orientation", "Clock while reading", "Cover on sleep screen", "Lock touch until wake",
 	},
 	"es": {
 		"Texto de lectura", "Fuente", "Tamaño", "Página", "Tamaño", "Grosor", "Alineación", "Interlineado", "Márgenes",
 		"A la izquierda", "A la derecha", "Justificado", "Compacto", "Estándar", "Amplio", "Estrechos", "Anchos",
 		"Listo", "Cancelar", "Restaurar valores", "No se pudo aplicar el ajuste de lectura.", "Amaneció.",
-		"Lectura y pantalla", "Ajusta los botones, el contraste y el refresco de pantalla.", "Modo oscuro", "Refresco completo en cada página", "Invertir botones de página", "Bloquear orientación", "Reloj en lectura", "Portada en reposo", "Bloquear el tacto hasta despertar",
+		"Lectura y pantalla", "Ajusta los botones, el contraste y el refresco de pantalla.", "Modo oscuro", "Limpiar pantalla", "Invertir botones de página", "Bloquear orientación", "Reloj en lectura", "Portada en reposo", "Bloquear el tacto hasta despertar",
 	},
 }
 

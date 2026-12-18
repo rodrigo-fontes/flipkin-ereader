@@ -10,7 +10,6 @@ const settingsFilename = "preferencias-wing.json"
 
 type deviceOptions struct {
 	Dark           bool `json:"modo_escuro"`
-	FullRefresh    bool `json:"refresco_a_cada_pagina"`
 	ReverseButtons bool `json:"inverter_botoes"`
 	PortraitLock   bool `json:"bloquear_orientacao"`
 	ShowClock      bool `json:"mostrar_relogio"`

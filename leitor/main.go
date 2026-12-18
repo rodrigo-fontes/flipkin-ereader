@@ -741,8 +741,9 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 	if next < 0 || next >= len(r.pages) {
 		return nil
 	}
+	crossedChapter := r.pages[next].chapter != r.pages[r.current].chapter
 	r.current, r.viewAnchor = next, r.pages[next].start
-	return r.showAndSave(ctx, r.deviceOptions.FullRefresh)
+	return r.showAndSave(ctx, crossedChapter)
 }
 
 func (r *reader) home(ctx context.Context) error {

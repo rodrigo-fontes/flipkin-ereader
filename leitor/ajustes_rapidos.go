@@ -286,7 +286,7 @@ func (r *reader) collapseQuick(ctx context.Context) error {
 	r.cancelQuickProbe()
 	r.settings, r.settingsNotice = settingsClosed, ""
 	r.syncFromQuick = false
-	return r.show(ctx, false)
+	return r.show(ctx, true)
 }
 
 type quickDeviceSnapshot struct {
