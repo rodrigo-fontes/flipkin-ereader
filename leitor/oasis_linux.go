@@ -858,12 +858,12 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						}
 					}
 					if isLibrary {
-						if err := panel.show(ctx, app.displayFrame(footerButtonFrame(app.style, app.labels.home, true)), false); err != nil {
-							log.Printf("confirmação parcial da Biblioteca: %v", err)
+						if err := panel.show(ctx, app.displayFrame(app.readingReturnFrame(true)), false); err != nil {
+							log.Printf("confirmação parcial do rodapé de leitura: %v", err)
 						} else {
 							app.refreshes++
 							libraryPress = time.Now().Add(buttonFeedbackDuration)
-							log.Printf("confirmação da Biblioteca no toque: %d ms", time.Since(started).Milliseconds())
+							log.Printf("confirmação do rodapé de leitura no toque: %d ms", time.Since(started).Milliseconds())
 						}
 					}
 					continue
@@ -919,10 +919,10 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						if err := app.openHome(ctx, deadline); err != nil {
 							return err
 						}
-						log.Printf("abertura da Biblioteca após soltar: %d ms", time.Since(started).Milliseconds())
+						log.Printf("abertura da tela de retorno após soltar: %d ms", time.Since(started).Milliseconds())
 						continue
 					}
-					if err := panel.show(ctx, app.displayFrame(footerButtonFrame(app.style, app.labels.home, false)), false); err != nil {
+					if err := panel.show(ctx, app.displayFrame(app.readingReturnFrame(false)), false); err != nil {
 						if err := app.show(ctx, false); err != nil {
 							return err
 						}

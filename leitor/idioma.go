@@ -45,9 +45,6 @@ func (r *reader) touchLanguages(ctx context.Context, point image.Point) error {
 			r.settingsNotice = r.languageWords()[2]
 		} else {
 			r.language, r.labels = language.code, translations[language.code]
-			if r.shelf != nil {
-				r.labels.home = r.labels.library
-			}
 		}
 		return r.show(ctx, false)
 	}

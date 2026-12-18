@@ -398,7 +398,6 @@ func run() error {
 	}
 	if *library != "" {
 		app.shelf = &shelf{dir: filepath.Clean(*library), sample: filepath.Clean(*epub), data: *data}
-		app.labels.home = labels.library
 		app.deferManualResume = *preview == ""
 		app.restoreLibrary()
 	} else {
@@ -554,7 +553,7 @@ func (r *reader) baseCanvas() *image.Gray {
 }
 
 func (r *reader) readingCanvas(pressed bool) *image.Gray {
-	canvas := paintPage(r.style, r.labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor())
+	canvas := paintPage(r.style, r.labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), r.readingReturnLabel())
 	r.paintQuickHandle(canvas, false)
 	if r.touchLocked {
 		write(canvas, r.style.settingsDetail, margin+12, 1501, r.labels.readingControls.lockTouch, muted)
@@ -708,6 +707,26 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 	return r.showAndSave(ctx, r.deviceOptions.FullRefresh)
 }
 
+// The first reading frame is drawn before saving the position; a book already
+// open from the library must announce its detail without depending on that save.
+func (r *reader) readingReturnsToDetails() bool {
+	return r.shelf != nil && r.book != nil && r.bookPath != "" &&
+		r.current >= 0 && r.current < len(r.pages) &&
+		r.shelf.selected >= 0 && r.shelf.selected < len(r.shelf.books) &&
+		r.shelf.books[r.shelf.selected].path == r.bookPath
+}
+
+func (r *reader) readingReturnLabel() string {
+	if r.shelf == nil || r.readingReturnsToDetails() {
+		return r.labels.home
+	}
+	return r.labels.library
+}
+
+func (r *reader) readingReturnFrame(pressed bool) *image.Gray {
+	return footerButtonFrame(r.style, r.readingReturnLabel(), pressed)
+}
+
 func (r *reader) home(ctx context.Context) error {
 	var deadline time.Time
 	if r.reading {
@@ -722,14 +741,16 @@ func (r *reader) home(ctx context.Context) error {
 }
 
 func (r *reader) openHome(ctx context.Context, deadline time.Time) error {
-	r.captureReading()
 	wasReading := r.reading
+	toDetails := wasReading && r.readingReturnsToDetails()
+	r.captureReading()
 	r.reading = false
 	r.refreshShelf()
 	r.flushReading()
 	if wasReading && r.shelf != nil {
 		r.updateShelfProgress()
-		r.shelf.continueView = r.shelf.activeBook() >= 0
+		// Fall back to the library if the book or its position is unavailable.
+		r.shelf.continueView = toDetails && r.readingReturnsToDetails() && r.shelf.activeBook() >= 0
 	}
 	canvas := r.screenCanvas()
 	if err := waitForButton(ctx, deadline); err != nil {

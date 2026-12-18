@@ -577,7 +577,7 @@ func paintHome(style *typography, labels words, book *book, progress *page, noti
 	return canvas
 }
 
-func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool, face font.Face, options readingOptions, stroke int, at anchor) *image.Gray {
+func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool, face font.Face, options readingOptions, stroke int, at anchor, returnLabel string) *image.Gray {
 	canvas := blank()
 	current := pages[index]
 	if current.heading {
@@ -595,7 +595,7 @@ func paintPage(style *typography, labels words, book *book, pages []page, index 
 		}
 	}
 
-	footer(canvas, style, labels.home, pressed)
+	footer(canvas, style, returnLabel, pressed)
 	pageText := fmt.Sprintf("%d/%d", index+1, len(pages))
 	shade := lightButtons.paint(canvas, readingJumpButton, buttonReady)
 	centeredText(canvas, style.ui, readingJumpButton, pageText, 1574, shade)
