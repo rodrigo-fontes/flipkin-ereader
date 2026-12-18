@@ -32,7 +32,9 @@ HTTP `200` devolve um resultado por item na ordem do pedido.
   "resultados": [{
     "id": "027c263e-3315-42c5-ad5d-d23ce1bca247",
     "situacao": "aplicado",
-    "conclusao_id": "4424ca15-13af-4c48-9601-2b75b9f044a4"
+    "conclusao_id": "4424ca15-13af-4c48-9601-2b75b9f044a4",
+    "estado": "concluido",
+    "versao": "referencia-opaca-da-revisao"
   }],
   "hora_servidor": "2026-12-18T21:42:00Z"
 }
@@ -44,7 +46,7 @@ HTTP `200` devolve um resultado por item na ordem do pedido.
 | `retido` | `vinculo_pendente`, `conclusao_ambigua` | Mantém pendente. |
 | `rejeitado` | `formato_invalido`, `id_conflitante`, `vinculo_substituido`, `ciclo_posterior` | Retira da fila de envio e preserva a conclusão local. |
 
-O pedido inteiro pode retornar `400 requisicao_invalida`, `401 token_invalido`, `404 nao_encontrado` em servidores anteriores, `413 corpo_grande_demais`, `426 versao_nao_suportada`, `429 muitas_requisicoes` ou `503 indisponivel`. Falta de resposta, rota ausente ou falha transitória mantém a fila. Revogação segue as regras atuais de despareamento.
+O pedido inteiro pode retornar `400 requisicao_invalida`, `401 token_invalido`, `404 nao_encontrado` em servidores anteriores, `413 corpo_grande_demais`, `426 versao_nao_suportada`, `429 muitas_requisicoes` ou `503 indisponivel`. Falta de resposta, rota ausente ou falha transitória mantém a fila. Em despareamento explícito ou revogação, o Reader encerra o pareamento e descarta os pedidos de conclusão que ainda estavam na fila privada. Preserva a conclusão local e o ponto de leitura. Em pareamento novo, uma nova confirmação explícita pode gerar outra intenção para um livro vinculado. Conclusões locais anteriores não são reenviadas automaticamente. Quando houver envio de conclusões, antes de desparear o Reader avisa se existem conclusões pendentes e permite cancelar para sincronizar primeiro.
 
 ## Desfazer no app
 
@@ -61,3 +63,20 @@ A requisição à API `plataforma` usa a sessão do app.
 ```
 
 O servidor valida a conta, a versão exibida e o estado atual. Devolve `resultado.ok: true` quando reverte a conclusão ou quando a mesma reversão já foi feita. Uma mudança posterior retorna `resultado.erro: "conclusao_mudou"` para o app recarregar o estado. O Desfazer restaura o estado anterior ao término, preserva as sessões e o histórico de leitura já existentes e mantém a chave de idempotência da conclusão. A abertura do ritual usa o mesmo identificador de conclusão para guardar os três passos sem duplicar as respostas.
+
+
+## Como o Reader recebe o Desfazer
+
+Em `POST /progresso/consulta`, cada livro vinculado pode trazer o campo opcional `conclusao_reader`. O servidor devolve as três propriedades do exemplo quando há uma conclusão do Reader relevante para o livro consultado.
+
+```json
+{
+  "conclusao_reader": {
+    "conclusao_id": "4424ca15-13af-4c48-9601-2b75b9f044a4",
+    "estado": "desfeito",
+    "versao": "referencia-opaca-da-reversao"
+  }
+}
+```
+
+O Reader associa o identificador devolvido no recibo de `aplicado` ou `ja_aplicado` ao marcador local daquele livro. Uma resposta `desfeito` remove somente o marcador associado ao mesmo identificador e vínculo vigente, preserva a posição salva e reabre a possibilidade de confirmar o término. O servidor deve conservar o registro de idempotência depois do Desfazer. Se a resposta do primeiro envio se perder e o reenvio chegar após a reversão, `ja_aplicado` traz `estado: "desfeito"` e o Reader encerra a fila e remove o marcador da própria intenção. Campo ausente ou nulo, outra conclusão ou um marcador local sem recibo preservam a marcação local. O estado `desfeito` é definitivo para aquele identificador, mesmo que chegue depois uma resposta anterior com `estado: "concluido"`.
