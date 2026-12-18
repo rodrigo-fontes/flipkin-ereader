@@ -160,6 +160,9 @@ func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
 			}
 			data["ficha_id"], data["na_estante"] = "f_teste", true
 		case "/lote":
+			if got := r.Header.Get("X-FK-Cliente"); got != "wing" {
+				t.Errorf("origem do lote autenticado = %q; esperada wing", got)
+			}
 			var batch struct {
 				Records []progressRecord `json:"registros"`
 			}
