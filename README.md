@@ -32,7 +32,9 @@ Com Go 1.24 ou superior e Python 3 instalados, execute a partir da raiz do repos
 sh leitor/empacotar.sh /tmp/flipkin-reader-pacote
 ```
 
-O pacote contém o executável ARM, o EPUB de prova e a extensão KUAL `flipkin-reader`. As artes e os scripts de instalação do boot ficam em `kindle/extensions/flipkin-tela`. Os backups das imagens originais do firmware são obtidos no aparelho e ficam fora do controle de versão. Na atualização por USB, mescle as pastas das extensões com as já instaladas, preservando livros, posições e backups. No KUAL, use **Atualizar telas do FlipKin Reader** para aplicar as artes de boot no Oasis com firmware 5.16.2.1.1.
+O pacote contém o executável ARM, o EPUB de prova e os arquivos da extensão KUAL `flipkin-reader`. A subpasta `flipkin-tela` do pacote contém as artes e os scripts de boot. Copie os dois conjuntos para as pastas correspondentes em `extensions/`, preservando livros, posições, backups e o marcador `flipkin-tela/wing/ativo`. Em aparelhos que ainda exibem o menu antigo, arquive no computador `extensions/flipkin-tela/config.xml` e `extensions/flipkin-tela/menu.json` antes de retirar esses dois arquivos do volume. A extensão `flipkin-reader` mantém seu próprio `config.xml` e concentra as ações em **FlipKin Reader**.
+
+Após ejetar e retirar o cabo, abra **FlipKin Reader → Manutenção → Atualizar telas de reinício** no KUAL, com o Oasis em retrato. O instalador confere os arquivos de firmware reconhecidos e guarda cópias de recuperação antes de aplicar as artes no firmware 5.16.2.1.1.
 
 Para adicionar livros à Biblioteca do FlipKin Reader, copie os EPUBs sem DRM para a pasta `extensions/flipkin-reader/livros/` do aparelho enquanto ele estiver conectado por USB. Crie a pasta se ela ainda não existir.
 
