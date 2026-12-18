@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"image"
 	"log"
+	"slices"
 )
 
 type wifiNetwork struct {
 	name             string
 	saved, connected bool
 	security         wifiSecurity
+	signalDBm        int
 }
 
 type wifiResult struct {
@@ -36,8 +38,8 @@ var wifiTranslations = map[string]wifiWords{
 }
 
 var (
-	wifiPageBack = image.Rect(margin, 1368, margin+320, 1488)
-	wifiPageNext = image.Rect(right-320, 1368, right, 1488)
+	wifiPageBack = image.Rect(712, 1216, 862, 1336)
+	wifiPageNext = image.Rect(1050, 1216, right, 1336)
 )
 
 func (r *reader) wifiWords() wifiWords {
@@ -49,45 +51,126 @@ func (r *reader) wifiWords() wifiWords {
 
 const wifiRows = 6
 
-var wifiAgain = image.Rect(margin, 1230, right, 1330)
+var wifiAgain = image.Rect(margin, 1216, 584, 1336)
 
-func wifiRow(row int) image.Rectangle {
-	y := 222 + row*149
-	return image.Rect(margin, y, right, y+142)
+func (n wifiNetwork) group() int {
+	if n.connected {
+		return 0
+	}
+	if n.saved {
+		return 1
+	}
+	return 2
+}
+
+func (r *reader) wifiRow(row int) image.Rectangle {
+	first := r.wifiPage * wifiRows
+	y := 240 + 128*row
+	for i := first + 1; i <= first+row; i++ {
+		if r.wifiNetworks[i].group() != r.wifiNetworks[i-1].group() {
+			y += 60
+		}
+	}
+	return image.Rect(margin, y, right, y+128)
 }
 
 func (r *reader) wifiNetworksCanvas(pressed image.Rectangle) *image.Gray {
 	canvas := blank()
-	style, labels := r.style, r.wifiWords()
+	style, labels, word := r.style, r.wifiWords(), r.pairingText
 	paintSettingsHeader(canvas, style, labels.title)
 	first := r.wifiPage * wifiRows
 	end := min(first+wifiRows, len(r.wifiNetworks))
-	for position, network := range r.wifiNetworks[first:end] {
-		detail := labels.newNetwork
-		if network.saved {
-			detail = labels.saved
+	groups := []string{word("CONECTADA", "CONNECTED", "CONECTADA"), word("SALVAS", "SAVED", "GUARDADAS"), word("OUTRAS REDES", "OTHER NETWORKS", "OTRAS REDES")}
+	for pos, n := range r.wifiNetworks[first:end] {
+		area := r.wifiRow(pos)
+		if pos == 0 || n.group() != r.wifiNetworks[first+pos-1].group() {
+			write(canvas, style.groupLabel, margin, area.Min.Y-14, groups[n.group()], muted)
 		}
-		if network.connected {
-			detail = labels.connected
-		}
-		title := ellipsis(style.ui, network.name, right-margin-220)
-		paintSettingsEntry(canvas, style, wifiRow(position), title, detail, iconWiFi, pressed)
+		r.paintNetworkRow(canvas, area, n, area == pressed)
 	}
-	statusY := 1176
+	statusY := 1400
 	if len(r.wifiNetworks) == 0 {
 		statusY = 286
 	}
 	paintSettingsText(canvas, style, r.settingsNotice, margin, statusY, right-margin)
 	if r.wifiWork == nil {
-		centeredButton(canvas, style.ui, wifiAgain, labels.scan, pressed == wifiAgain)
-		if totalPages := (len(r.wifiNetworks) + wifiRows - 1) / wifiRows; totalPages > 1 {
-			paintPageStatus(canvas, style, fmt.Sprintf("%d / %d", r.wifiPage+1, totalPages), muted)
-			paintNavigationButton(canvas, style, wifiPageBack, r.labels.previousPage, true, first > 0, pressed == wifiPageBack)
-			paintNavigationButton(canvas, style, wifiPageNext, r.labels.nextPage, false, end < len(r.wifiNetworks), pressed == wifiPageNext)
+		paintIconAction(canvas, style, wifiAgain, labels.scan, iconRestart, pressed == wifiAgain)
+		if total := (len(r.wifiNetworks) + wifiRows - 1) / wifiRows; total > 1 {
+			centeredText(canvas, style.ui, image.Rect(862, 1216, 1050, 1336), fmt.Sprintf("%d / %d", r.wifiPage+1, total), 1289, muted)
+			for _, area := range []image.Rectangle{wifiPageBack, wifiPageNext} {
+				state := buttonPressState(pressed == area)
+				if area == wifiPageBack && first == 0 || area == wifiPageNext && end == len(r.wifiNetworks) {
+					state = buttonDisabled
+				}
+				shade := lightButtons.paint(canvas, area, state)
+				arrow(canvas, area.Min.X+57, 1266, area == wifiPageBack, shade, 4)
+			}
 		}
 	}
-	footer(canvas, style, r.labels.lighting.back, pressed == footerArea)
+	footer(canvas, style, r.labels.network.title, pressed == footerArea)
 	return canvas
+}
+
+func (r *reader) paintNetworkRow(canvas *image.Gray, area image.Rectangle, n wifiNetwork, pressed bool) {
+	style, labels, word := r.style, r.wifiWords(), r.pairingText
+	y := area.Min.Y
+	detail := labels.newNetwork
+	protected := n.security != wifiOpen && n.security != wifiUnknown
+	switch n.security {
+	case wifiOpen:
+		detail = word("Aberta", "Open", "Abierta")
+	case wifiWPA, wifiWPA2:
+		detail = word("Protegida", "Secured", "Protegida")
+	}
+	supported := n.saved || n.security.canJoin() && r.network != nil && r.network.join != nil
+	switch {
+	case n.connected:
+		detail = labels.connected
+	case n.saved:
+		if n.security == wifiUnknown || n.security == wifiOther {
+			detail = labels.saved
+		} else {
+			detail = labels.saved + " · " + detail
+		}
+	case !supported:
+		detail = word("Tipo de segurança não suportado", "Security type not supported", "Tipo de seguridad no compatible")
+	}
+	shade := plainAction(canvas, area, pressed)
+	sub := muted
+	if pressed {
+		sub = white
+	} else if !supported && !n.connected {
+		shade = muted
+	}
+	if n.signalDBm < 0 {
+		bars := 1
+		for _, level := range []int{-80, -70, -60} {
+			if n.signalDBm >= level {
+				bars++
+			}
+		}
+		for i := 0; i < 4; i++ {
+			x := 80 + i*14
+			bar := image.Rect(x, y+76-12*(i+1), x+10, y+76)
+			rect(canvas, bar, shade)
+			if i >= bars && !pressed {
+				rect(canvas, bar.Inset(2), white)
+			}
+		}
+	} else {
+		paintControlIcon(canvas, image.Rect(76, y+32, 140, y+96), iconWiFi, shade)
+	}
+	write(canvas, style.ui, 172, y+52, ellipsis(style.ui, n.name, 780), shade)
+	write(canvas, style.settingsDetail, 172, y+97, detail, sub)
+	if protected {
+		paintControlIcon(canvas, image.Rect(1030, y+42, 1074, y+86), iconLock, shade)
+	}
+	if n.connected {
+		paintControlIcon(canvas, image.Rect(right-48, y+40, right, y+88), iconCheck, shade)
+	} else if supported {
+		arrow(canvas, right-44, y+52, false, shade, 3)
+	}
+	paintSettingsRowRule(canvas, area)
 }
 
 func (r *reader) runWiFiWork(ctx context.Context, notice string, work func(context.Context) wifiResult) error {
@@ -178,12 +261,15 @@ func (r *reader) finishWiFiWork(ctx context.Context, result wifiResult, redraw b
 		}
 	case result.connecting:
 		r.network.connected = 1
+		r.network.connectedName = result.target
 		r.clearWiFiJoin()
 		r.settings, r.settingsNotice = settingsNetwork, r.wifiConnectedNotice(result.target)
 		if notSaved {
 			r.settingsNotice = r.wifiJoinWords().saveFailed
 		}
 	default:
+		slices.SortStableFunc(result.networks, func(a, b wifiNetwork) int { return a.group() - b.group() })
+		r.wifiPage = 0
 		r.wifiNetworks, r.settingsNotice = result.networks, ""
 		for _, network := range result.networks {
 			if network.connected {
@@ -228,15 +314,15 @@ func (r *reader) touchWiFiNetworks(ctx context.Context, point image.Point) error
 	}
 	first := r.wifiPage * wifiRows
 	for i, network := range r.wifiNetworks[first:min(first+wifiRows, len(r.wifiNetworks))] {
-		if !point.In(wifiRow(i)) {
+		if !point.In(r.wifiRow(i)) {
 			continue
 		}
 		if network.connected {
 			r.settings, r.settingsNotice = settingsNetwork, r.wifiConnectedNotice(network.name)
 			return r.show(ctx, false)
 		}
-		if !network.saved && r.network.join != nil && network.security.canJoin() {
-			if err := r.confirmSetting(ctx, wifiRow(i)); err != nil {
+		if !network.saved && r.network != nil && r.network.join != nil && network.security.canJoin() {
+			if err := r.confirmSetting(ctx, r.wifiRow(i)); err != nil {
 				return err
 			}
 			r.wifiJoin = &wifiJoinForm{network: network}

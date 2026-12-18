@@ -298,11 +298,11 @@ func (r *reader) touchShelf(ctx context.Context, point image.Point) error {
 		if err := r.confirmButton(ctx, r.shelfCanvas(shelfSettingsPressed)); err != nil {
 			return err
 		}
-		r.openSettings(ctx)
-		return r.show(ctx, false)
+		return r.openSettings(ctx)
 	case point.In(shelfSearchButton):
 		r.cancelBookOpen()
 		query := s.query
+		r.searchKeyboard = keyboard{}
 		r.shelfSearch = &query
 		return r.showShelf(ctx, shelfReady, false)
 	}

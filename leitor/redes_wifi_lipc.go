@@ -37,7 +37,7 @@ func parseOasisWiFiNetworks(raw string) ([]wifiNetwork, error) {
 		var secured string
 		for _, field := range wifiHashField.FindAllStringSubmatch(entry[1], -1) {
 			switch field[1] {
-			case "essid", "known", "connected", "key_mgmt", "smethod", "secured":
+			case "essid", "known", "connected", "key_mgmt", "smethod", "secured", "rssi":
 			default:
 				continue
 			}
@@ -60,6 +60,8 @@ func parseOasisWiFiNetworks(raw string) ([]wifiNetwork, error) {
 				if security := detectWiFiSecurity(value); security != wifiUnknown {
 					network.security = security
 				}
+			case "rssi":
+				network.signalDBm = wifiSignal(value)
 			case "secured":
 				secured = value
 			}
@@ -118,6 +120,7 @@ func parseSupplicantNetworks(scan, saved string) ([]wifiNetwork, error) {
 		network := profiles[name]
 		network.name = name
 		network.security = detectWiFiSecurity(fields[3])
+		network.signalDBm = wifiSignal(fields[2])
 		networks = append(networks, network)
 	}
 	return networks, nil
@@ -172,4 +175,12 @@ func supplicantAssociation(status string) (name string, connected, known bool) {
 
 func validWiFiName(name string) bool {
 	return name != "" && len(name) <= 32 && utf8.ValidString(name) && !strings.ContainsFunc(name, unicode.IsControl)
+}
+
+func wifiSignal(value string) int {
+	dbm, err := strconv.Atoi(value)
+	if err != nil || dbm >= 0 || dbm < -127 {
+		return 0
+	}
+	return dbm
 }

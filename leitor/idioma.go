@@ -25,7 +25,13 @@ func (r *reader) languageWords() [3]string {
 func (r *reader) paintLanguages(canvas *image.Gray, pressed image.Rectangle) {
 	for i, language := range wingLanguages {
 		area := settingsRow(i)
-		paintTextChoice(canvas, r.style, area, language.title, language.code == r.language, pressed)
+		selected := language.code == r.language
+		shade := lightButtons.paint(canvas, area, buttonPressState(selected || area == pressed))
+		centeredText(canvas, r.style.action, area, language.title, centeredBaseline(r.style.action, area), shade)
+		if selected {
+			y := area.Min.Y + (area.Dy()-56)/2
+			paintControlIcon(canvas, image.Rect(right-88, y, right-32, y+56), iconCheck, shade)
+		}
 	}
 	footer(canvas, r.style, r.labels.lighting.back, pressed == footerArea)
 }

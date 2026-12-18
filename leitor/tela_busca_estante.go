@@ -7,62 +7,48 @@ import (
 	"unicode/utf8"
 )
 
-var (
-	shelfSearchInput  = image.Rect(margin, 218, right, 329)
-	shelfSearchCancel = image.Rect(right-230, 85, right, 168)
-	shelfSearchSubmit = image.Rect(right-308, 1100, right, 1207)
-	shelfSearchErase  = image.Rect(right-255, 330, right, 428)
-	shelfSearchSpace  = image.Rect(margin, 1100, right-336, 1207)
-)
-
-func shelfSearchKeys(visit func(string, image.Rectangle)) {
-	for row, keys := range []string{"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"} {
-		const cellWidth = 108
-		start := (width - len(keys)*cellWidth) / 2
-		y := 542 + row*133
-		for index, key := range keys {
-			x := start + index*cellWidth
-			visit(string(key), image.Rect(x+3, y, x+cellWidth-3, y+110))
-		}
-	}
-}
-
 func (r *reader) shelfSearchCanvas() *image.Gray {
-	canvas := blank()
-	style := r.style
-	label := func(pt, en, es string) string { return shelfText(r.labels, pt, en, es) }
-	write(canvas, style.action, margin, 137, label("Buscar por título ou autor", "Search by title or author", "Buscar por título o autor"), ink)
-	paintKey := func(text string, area image.Rectangle) {
-		shade := lightButtons.paint(canvas, area, buttonReady)
-		write(canvas, style.ui, (area.Min.X+area.Max.X-measure(style.ui, text))/2, (area.Min.Y+area.Max.Y)/2+13, text, shade)
-	}
-	paintKey(label("Cancelar", "Cancel", "Cancelar"), shelfSearchCancel)
-	paintKey(label("Apagar", "Delete", "Borrar"), shelfSearchErase)
-	paintKey(label("Espaço", "Space", "Espacio"), shelfSearchSpace)
-	paintKey(label("Buscar", "Search", "Buscar"), shelfSearchSubmit)
+	canvas, style := blank(), r.style
+	title := r.pairingText("Buscar", "Search", "Buscar")
+	paintSettingsHeader(canvas, style, title)
+	write(canvas, style.settingsDetail, margin, 320, r.pairingText("Título ou autor", "Title or author", "Título o autor"), muted)
 	r.paintShelfSearchInput(canvas)
-	shelfSearchKeys(paintKey)
+	write(canvas, style.settingsDetail, margin, 501, r.pairingText("A busca ignora acentos e maiúsculas.", "Search ignores accents and capitalization.", "La búsqueda ignora acentos y mayúsculas."), muted)
+	r.searchKeyboard.paint(canvas, style, r.wifiJoinWords().space, image.Rectangle{})
+	paintIconAction(canvas, style, keyboardSubmit, title, iconSearch, false)
+	footer(canvas, style, r.labels.library, false)
 	return canvas
 }
 
 func (r *reader) paintShelfSearchInput(canvas *image.Gray) {
-	style := r.style
-	rect(canvas, shelfSearchInput, ink)
-	rect(canvas, shelfSearchInput.Inset(3), white)
-	query := *r.shelfSearch
-	for measure(style.action, query+"|") > shelfSearchInput.Dx()-56 {
-		_, size := utf8.DecodeRuneInString(query)
-		query = query[size:]
+	roundedAction(canvas, keyboardInput, 8, ink)
+	roundedAction(canvas, keyboardInput.Inset(3), 5, white)
+	paintShelfSearchIcon(canvas, image.Pt(112, 396))
+	text := *r.shelfSearch
+	for measure(r.style.action, text) > right-192 {
+		_, size := utf8.DecodeRuneInString(text)
+		text = text[size:]
 	}
-	write(canvas, style.action, margin+26, 289, query+"|", ink)
+	paintInputValue(canvas, r.style, text, 160)
+}
+
+func (r *reader) redrawSearchKeyboard(ctx context.Context) error {
+	if panel, ok := r.panel.(regionDisplay); ok {
+		canvas := image.NewGray(keyboardArea)
+		rect(canvas, keyboardArea, white)
+		r.searchKeyboard.paint(canvas, r.style, r.wifiJoinWords().space, image.Rectangle{})
+		return panel.showRegion(ctx, r.displayFrame(canvas), keyboardArea)
+	}
+	return r.showShelf(ctx, shelfReady, false)
 }
 
 func (r *reader) touchShelfSearch(ctx context.Context, point image.Point) error {
 	query, s := r.shelfSearch, r.shelf
+	key, char := r.searchKeyboard.keyAt(point)
 	switch {
-	case point.In(shelfSearchCancel):
+	case point.In(footerArea):
 		r.shelfSearch = nil
-	case point.In(shelfSearchSubmit):
+	case point.In(keyboardSubmit):
 		if s.query == "" {
 			s.pageBeforeSearch = s.page
 		}
@@ -72,29 +58,30 @@ func (r *reader) touchShelfSearch(ctx context.Context, point image.Point) error 
 			s.page = min(s.pageBeforeSearch, max(0, s.pageCount()-1))
 		}
 		s.continueView, r.shelfSearch = false, nil
-	case point.In(shelfSearchErase):
+	case key == keyErase:
 		_, size := utf8.DecodeLastRuneInString(*query)
 		*query = (*query)[:len(*query)-size]
+	case key == keyShift:
+		r.searchKeyboard.upper = !r.searchKeyboard.upper
+		return r.redrawSearchKeyboard(ctx)
+	case key == keySymbols:
+		r.searchKeyboard.symbols = !r.searchKeyboard.symbols
+		return r.redrawSearchKeyboard(ctx)
 	default:
-		key := ""
-		if point.In(shelfSearchSpace) {
-			key = " "
+		if key == keySpace {
+			char = ' '
 		}
-		shelfSearchKeys(func(value string, area image.Rectangle) {
-			if point.In(area) {
-				key = value
-			}
-		})
-		if key == "" || len(*query) >= 100 {
+		if char == 0 || len(*query) >= 100 {
 			return nil
 		}
-		*query += key
+		*query += string(char)
 	}
 	if r.shelfSearch != nil {
 		if panel, ok := r.panel.(regionDisplay); ok {
-			canvas := image.NewGray(shelfSearchInput)
+			canvas := image.NewGray(keyboardInput)
+			rect(canvas, keyboardInput, white)
 			r.paintShelfSearchInput(canvas)
-			return panel.showRegion(ctx, r.displayFrame(canvas), shelfSearchInput)
+			return panel.showRegion(ctx, r.displayFrame(canvas), keyboardInput)
 		}
 	}
 	r.notice = ""

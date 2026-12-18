@@ -47,6 +47,7 @@ type reader struct {
 	launchedAt           time.Time
 	bookOpenCancel       context.CancelFunc
 	shelfSearch          *string
+	searchKeyboard       keyboard
 	shelfOpeningIndex    int
 	bookPath             string
 	data                 string
@@ -868,8 +869,7 @@ func (r *reader) simulate(ctx context.Context) error {
 				_, _, settings, _ := r.quickActions()
 				err = r.touchSettings(ctx, settings.Min)
 			} else {
-				r.openSettings(ctx)
-				err = r.show(ctx, false)
+				err = r.openSettings(ctx)
 			}
 		case "quick":
 			err = r.openQuick(ctx)

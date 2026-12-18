@@ -118,9 +118,9 @@ func oasisFreeSpace() string {
 	if err := syscall.Statfs("/mnt/us", &stats); err != nil || stats.Bsize <= 0 {
 		return ""
 	}
-	freeMiB := uint64(stats.Bavail) * uint64(stats.Bsize) / (1024 * 1024)
-	if freeMiB >= 1024 {
-		return fmt.Sprintf("%.1f GiB", float64(freeMiB)/1024)
+	free := uint64(stats.Bavail) * uint64(stats.Bsize)
+	if free >= 1_000_000_000 {
+		return fmt.Sprintf("%.1f GB", float64(free)/1_000_000_000)
 	}
-	return fmt.Sprintf("%d MiB", freeMiB)
+	return fmt.Sprintf("%d MB", free/1_000_000)
 }

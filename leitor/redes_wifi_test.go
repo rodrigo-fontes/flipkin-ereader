@@ -47,7 +47,7 @@ func TestTecladoWiFiConfirmaToqueSemRefrescoCompleto(t *testing.T) {
 	if err := r.touchWiFiJoin(ctx, key.Min); err != nil {
 		t.Fatal(err)
 	}
-	if string(r.wifiJoin.password) != "a" || !reflect.DeepEqual(panel.regions, []image.Rectangle{key, key, wifiPasswordField}) {
+	if string(r.wifiJoin.password) != "a" || !reflect.DeepEqual(panel.regions, []image.Rectangle{key, key, keyboardInput}) {
 		t.Fatalf("regiões atualizadas: %v", panel.regions)
 	}
 	if len(panel.renders) != 0 || bytes.Equal(panel.frames[0].Pix, panel.frames[1].Pix) {
@@ -73,7 +73,7 @@ func TestOlhoDoWiFiMostraEOcultaSenha(t *testing.T) {
 			t.Fatal("o olho deve alterar somente a visibilidade")
 		}
 	}
-	if !reflect.DeepEqual(panel.regions, []image.Rectangle{wifiPasswordField, wifiPasswordField}) || bytes.Equal(panel.frames[0].Pix, panel.frames[1].Pix) {
+	if !reflect.DeepEqual(panel.regions, []image.Rectangle{keyboardInput, keyboardInput}) || bytes.Equal(panel.frames[0].Pix, panel.frames[1].Pix) {
 		t.Fatal("a alternância deve redesenhar só o campo de senha")
 	}
 }
@@ -142,13 +142,13 @@ func TestListaWiFiMostraEsperaEConectaRedeSalva(t *testing.T) {
 		}
 	}
 	waitWork()
-	if err := r.touchWiFiNetworks(ctx, wifiRow(1).Min); err != nil {
+	if err := r.touchWiFiNetworks(ctx, r.wifiRow(1).Min); err != nil {
 		t.Fatal(err)
 	}
 	if r.settingsNotice != r.wifiWords().setup || connected != "" {
 		t.Fatal("uma rede de tipo desconhecido deveria explicar o limite sem sair do FlipKin Reader")
 	}
-	if err := r.touchWiFiNetworks(ctx, wifiRow(0).Min); err != nil {
+	if err := r.touchWiFiNetworks(ctx, r.wifiRow(0).Min); err != nil {
 		t.Fatal(err)
 	}
 	if r.settingsNotice != r.wifiWords().connecting {
@@ -171,7 +171,7 @@ func TestRedesAlternativasPreservamPerfilSalvo(t *testing.T) {
 	scan := "bssid / frequency / signal level / flags / ssid\n00:11:22:33:44:55\t2412\t-59\t[WPA2-PSK-CCMP][ESS]\tCasa 2G\n01:11:22:33:44:55\t2412\t-71\t[ESS]\tCasa 2G\n03:11:22:33:44:55\t2412\t-79\t[ESS]\tCaf\\xc3\\xa9\n"
 	saved := "network id / ssid / bssid / flags\n3\tCasa 2G\tany\t[CURRENT]\n"
 	networks, err := parseSupplicantNetworks(scan, saved)
-	want := []wifiNetwork{{name: "Casa 2G", saved: true, connected: true, security: wifiWPA2}, {name: "Café", security: wifiOpen}}
+	want := []wifiNetwork{{name: "Casa 2G", saved: true, connected: true, security: wifiWPA2, signalDBm: -59}, {name: "Café", security: wifiOpen, signalDBm: -79}}
 	if err != nil || !reflect.DeepEqual(networks, want) {
 		t.Fatalf("redes: %+v, erro %v", networks, err)
 	}
@@ -208,11 +208,11 @@ func TestWingCadastraRedeNovaEConfirmaConexao(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tap(wifiRow(0).Min)
+	tap(r.wifiRow(0).Min)
 	if r.settings != settingsWiFiJoin {
 		t.Fatal("rede nova não abriu o formulário do FlipKin Reader")
 	}
-	tap(wifiJoinSubmit.Min)
+	tap(keyboardSubmit.Min)
 	if r.wifiWork != nil || r.settingsNotice != r.wifiJoinWords().invalid {
 		t.Fatal("senha curta deveria ser recusada antes de tentar conectar")
 	}
@@ -239,12 +239,12 @@ func TestWingCadastraRedeNovaEConfirmaConexao(t *testing.T) {
 			t.Fatal(ctx.Err())
 		}
 	}
-	tap(wifiJoinSubmit.Min)
+	tap(keyboardSubmit.Min)
 	finish()
 	if r.settings != settingsWiFiJoin || r.settingsNotice != r.wifiJoinWords().failed {
 		t.Fatal("a tentativa recusada deveria manter o formulário e explicar a falha")
 	}
-	tap(wifiJoinSubmit.Min)
+	tap(keyboardSubmit.Min)
 	finish()
 	if submitted != "abc123xy" || r.settings != settingsNetwork || r.wifiJoin != nil || r.settingsNotice != "Conectado à rede Casa nova" {
 		t.Fatal("o fluxo não cadastrou a rede e confirmou a associação")
@@ -344,7 +344,7 @@ func TestWiFiDesconectaEReconectaSemApagarPerfil(t *testing.T) {
 	if len(r.wifiNetworks) != 1 || !r.wifiNetworks[0].saved || r.wifiNetworks[0].connected {
 		t.Fatalf("rede após desconectar: %+v", r.wifiNetworks)
 	}
-	if err := r.touchWiFiNetworks(ctx, wifiRow(0).Min); err != nil {
+	if err := r.touchWiFiNetworks(ctx, r.wifiRow(0).Min); err != nil {
 		t.Fatal(err)
 	}
 	finish()
