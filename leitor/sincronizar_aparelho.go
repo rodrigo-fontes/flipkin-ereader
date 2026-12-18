@@ -129,6 +129,13 @@ func (sync *integrationSync) sendLocked(ctx context.Context, shelf *shelf) (resu
 	}
 	result.serverTime = status.ServerTime
 	if !errors.Is(err, errDeviceToken) && !errors.Is(linksErr, errDeviceToken) {
+		completionErr := sync.sendCompletions(ctx, shelf.data)
+		if errors.Is(completionErr, errDeviceToken) || errors.Is(completionErr, errUpdateReader) {
+			return result, errors.Join(err, linksErr, completionErr)
+		}
+		if completionErr != nil {
+			log.Print("envio de conclusões pendente")
+		}
 		if petErr := sync.refreshPet(ctx, shelf); errors.Is(petErr, errDeviceToken) || errors.Is(petErr, errUpdateReader) {
 			return result, errors.Join(err, linksErr, petErr)
 		} else if petErr != nil {
@@ -180,7 +187,11 @@ func (sync *integrationSync) pendingAutoProgress() bool {
 		return false
 	}
 	queue, err := sync.queue.loadDeviceQueue()
-	return err == nil && len(queue.Records) != 0
+	if err == nil && len(queue.Records) != 0 {
+		return true
+	}
+	completions, err := loadPendingCompletions(completionQueuePath(sync.statePath, device))
+	return err == nil && len(completions) != 0
 }
 
 func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quotaNear bool) (result syncResult, err error) {

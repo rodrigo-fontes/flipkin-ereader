@@ -13,6 +13,12 @@ import (
 type editionLinks struct {
 	path  string
 	books map[string]bool
+	refs  map[string]string
+}
+
+type editionLinkFile struct {
+	Books map[string]bool   `json:"livros"`
+	Refs  map[string]string `json:"referencias,omitempty"`
 }
 
 func pairingCachePath(statePath string, device pairedDevice, kind string) string {
@@ -26,23 +32,40 @@ func loadEditionLinks(statePath string, device pairedDevice) editionLinks {
 	}
 	path := pairingCachePath(statePath, device, "vinculos")
 	raw, err := readIntegrationFile(path, 512<<10)
-	var books map[string]bool
-	if err != nil || json.Unmarshal(raw, &books) != nil {
+	if err != nil {
 		return editionLinks{}
 	}
-	return editionLinks{path: path, books: books}
+	var cached editionLinkFile
+	if json.Unmarshal(raw, &cached) == nil && cached.Books != nil {
+		return editionLinks{path: path, books: cached.Books, refs: cached.Refs}
+	}
+	var legacy map[string]bool
+	if json.Unmarshal(raw, &legacy) != nil {
+		return editionLinks{}
+	}
+	return editionLinks{path: path, books: legacy}
 }
 
-func (sync *integrationSync) replaceEditionLinks(books map[string]bool) {
+func (sync *integrationSync) replaceEditionLinks(books map[string]bool, refs map[string]string) {
 	if sync.statePath == "" || sync.device.Token == "" {
 		return
 	}
-	path := pairingCachePath(sync.statePath, sync.device, "vinculos")
-	sync.links = editionLinks{path: path, books: books}
+	dir := filepath.Dir(sync.statePath)
+	unlock, err := lockOfflineQueue(dir)
+	if err != nil {
+		return
+	}
+	defer unlock()
+	current, err := loadPairedDevice(sync.statePath)
+	if err != nil || !current.samePairing(sync.device) {
+		return
+	}
+	path := pairingCachePath(sync.statePath, current, "vinculos")
+	sync.links = editionLinks{path: path, books: books, refs: refs}
 	// Falha do cache local não invalida posições já recebidas. Evite
 	// restaurar vínculos antigos na próxima abertura.
 	if err := writeAtomic(filepath.Dir(path), path, func(file *os.File) error {
-		return json.NewEncoder(file).Encode(books)
+		return json.NewEncoder(file).Encode(editionLinkFile{Books: books, Refs: refs})
 	}); err != nil {
 		_ = removePairingCache(path)
 	}

@@ -15,6 +15,7 @@ type consultedBook struct {
 	Key      string           `json:"chave_livro"`
 	Known    *bool            `json:"conhecido"`
 	Linked   *bool            `json:"vinculado"`
+	LinkRef  string           `json:"vinculo_ref"`
 	Card     string           `json:"ficha_id"`
 	OnShelf  *bool            `json:"na_estante"`
 	Progress *readingProgress `json:"pos_bp"`
@@ -67,6 +68,7 @@ func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) (
 	var moves []remoteMove
 	cards := make(map[string]struct{})
 	links := make(map[string]bool, len(keys))
+	refs := make(map[string]string)
 	completeCount := true
 	for group := range slices.Chunk(keys, 200) {
 		var response struct {
@@ -91,6 +93,9 @@ func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) (
 			// Servidores anteriores conhecem a ficha sem informar vínculo com uma edição.
 			if remote.Linked != nil {
 				links[remote.Key] = *remote.Linked
+				if *remote.Linked && len(remote.LinkRef) <= 256 && remote.LinkRef != "" {
+					refs[remote.Key] = remote.LinkRef
+				}
 			}
 			if remote.OnShelf == nil || remote.Card == "" {
 				completeCount = false
@@ -143,7 +148,7 @@ func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) (
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
-	sync.replaceEditionLinks(links)
+	sync.replaceEditionLinks(links, refs)
 	if !completeCount {
 		return moves, nil, nil
 	}
