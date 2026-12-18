@@ -437,6 +437,7 @@ func (r *reader) startSettingsProbe(ctx context.Context, target settingsState) e
 }
 
 func (r *reader) openQuick(ctx context.Context) error {
+	r.refreshAccount()
 	r.settings, r.settingsNotice = settingsQuick, r.manualSyncNotice
 	r.manualSyncNotice = ""
 	r.quickHandleUntil = time.Time{}
@@ -461,6 +462,16 @@ func (r *reader) quickActions() (panel, sync, settings, text image.Rectangle) {
 		settings.Min.X = text.Max.X + gap
 	}
 	return panel, sync.Add(shift), settings.Add(shift), text.Add(shift)
+}
+
+func (r *reader) quickNotice() string {
+	if r.settings == settingsSyncing || r.manualSync != nil {
+		return r.labels.syncing
+	}
+	if r.accountDevice().Revoked {
+		return r.revokedMessage()
+	}
+	return r.settingsNotice
 }
 
 func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
@@ -510,10 +521,7 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 	if r.reading {
 		r.paintQuickTile(canvas, textArea, labels.readingControls.title, "", iconReading, false, pressed)
 	}
-	notice := r.settingsNotice
-	if r.settings == settingsSyncing || r.manualSync != nil {
-		notice = labels.syncing
-	}
+	notice := r.quickNotice()
 	noticeTop := settingsArea.Max.Y
 	if r.bluetooth != nil {
 		noticeTop = quickBluetooth.Max.Y + r.quickVolumeOffset()

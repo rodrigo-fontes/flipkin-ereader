@@ -506,6 +506,8 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 	notice := ""
 	var quota *deviceQuotaError
 	switch {
+	case errors.Is(err, errDeviceToken):
+		notice = r.revokedMessage()
 	case blocked != "":
 		notice = blocked
 	case errors.As(err, &quota):

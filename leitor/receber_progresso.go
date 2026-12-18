@@ -42,7 +42,7 @@ func (sync *integrationSync) sendManual(ctx context.Context, library *shelf) (sy
 	moves, count, err := sync.readProgress(ctx, library)
 	result.bookCount = count
 	if errors.Is(err, errDeviceToken) {
-		err = errors.Join(err, sync.clearRevokedDevice())
+		err = errors.Join(err, sync.clearPairing(true))
 	}
 	return result, moves, errors.Join(sendErr, err)
 }

@@ -1,0 +1,141 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestRelogioPorInicializacao(t *testing.T) {
+	local := time.Date(2026, 12, 18, 13, 30, 0, 0, time.UTC)
+	var clock deviceClock
+	if _, uncertain := clock.stamp(local, "boot"); !uncertain {
+		t.Fatal("sem contato anterior, falta sinal de incerteza")
+	}
+	for _, delta := range []time.Duration{2 * time.Hour, -72 * time.Hour, 0} {
+		server := local.Add(delta)
+		if !clock.observe(server, local, "boot") {
+			t.Fatal("medição perdida")
+		}
+		if got, uncertain := clock.stamp(local, "boot"); uncertain || !got.Equal(server) {
+			t.Fatal("desvio incorreto")
+		}
+		if clock.observe(server.Add(2*time.Second), local, "boot") {
+			t.Fatal("regravou estado dentro da tolerância")
+		}
+		if got, uncertain := clock.stamp(local, "outro"); !uncertain || !got.Equal(local) {
+			t.Fatal("usou desvio de outro boot")
+		}
+		if got, uncertain := clock.stamp(time.Unix(0, 0), "boot"); !uncertain || got.Unix() != 0 {
+			t.Fatal("corrigiu hora anterior a 2026")
+		}
+	}
+	if !clock.observe(local.Add(3*time.Second), local, "boot") {
+		t.Fatal("não atualizou desvio maior que 2 segundos")
+	}
+}
+
+func TestRelogioCapturadoUmaVez(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "estado.json")
+	client, err := newIntegrationSync(nil, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := time.Date(2026, 12, 18, 13, 30, 0, 0, time.UTC)
+	const key = "md5p:0123456789abcdef0123456789abcdef"
+	if err := client.queue.store(key, 40, local); err != nil {
+		t.Fatal(err)
+	}
+	boot := currentBootID()
+	if boot == "" {
+		boot = "outro-boot"
+	}
+	saveClockSample(path, local.Add(2*time.Hour), local, boot)
+	state, err := loadPairedDevice(path)
+	if err != nil || state.Offset == nil || *state.Offset != 7200 || state.BootID != boot {
+		t.Fatal("desvio persistido incorretamente")
+	}
+	if err := client.queue.store(key, 41, local); err != nil {
+		t.Fatal(err)
+	}
+	queue, _, err := readOfflineQueue(client.queue.filename, "")
+	if err != nil || len(queue.Records) != 2 {
+		t.Fatal("fila alterada")
+	}
+	for i, raw := range queue.Records {
+		var record progressRecord
+		if err := json.Unmarshal(raw, &record); err != nil {
+			t.Fatal(err)
+		}
+		uncertainty := i == 0 || currentBootID() == ""
+		want := local
+		if !uncertainty {
+			want = local.Add(2 * time.Hour)
+		}
+		if record.ClockUncertain != uncertainty || !record.Created.Equal(want) {
+			t.Fatal("hora recriada ou incerteza perdida")
+		}
+	}
+}
+
+func TestRevogacaoRemotaMantemLeitura(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(map[string]any{"erro": "token_invalido", "hora_servidor": time.Now().UTC()})
+	}))
+	defer server.Close()
+	api, err := newDeviceAPI(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api.client.Transport = server.Client().Transport
+	dir := t.TempDir()
+	path := filepath.Join(dir, "estado.json")
+	old := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef", Token: "fkd_teste", BookSecret: strings.Repeat("a", 64)}
+	if err := storePairedDevice(path, old); err != nil {
+		t.Fatal(err)
+	}
+	client, err := newIntegrationSync(api, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.queue.store("md5p:0123456789abcdef0123456789abcdef", 4200, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	position := filepath.Join(dir, "posicao.json")
+	if err := os.WriteFile(position, []byte("local"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	worker := *client
+	_, err = worker.send(context.Background(), &shelf{})
+	if !errors.Is(err, errDeviceToken) {
+		t.Fatal("revogação não identificada")
+	}
+	r := reader{integrationSync: client, settings: settingsQuick, manualSyncBack: settingsQuick, labels: translations["pt"], position: position}
+	if err := r.finishManualSync(context.Background(), manualSyncResult{client: &worker, err: err}, false); err != nil {
+		t.Fatal(err)
+	}
+	if !r.needsPairing() || !r.accountDevice().Revoked || r.quickNotice() != r.revokedMessage() {
+		t.Fatal("faltou aviso ou acesso ao pareamento")
+	}
+	queue, _, err := readOfflineQueue(client.queue.filename, old.Account)
+	if err != nil || len(queue.Records) != 1 {
+		t.Fatal("perdeu fila")
+	}
+	if raw, err := os.ReadFile(position); err != nil || string(raw) != "local" {
+		t.Fatal("perdeu posição")
+	}
+	if err := r.installWingPairing(pairingExchange{Status: "pareado", Account: old.Account, Token: "nova", BookSecret: old.BookSecret}); err != nil {
+		t.Fatal(err)
+	}
+	if r.accountDevice().Revoked || r.needsPairing() {
+		t.Fatal("aviso de revogação persistiu após parear")
+	}
+}

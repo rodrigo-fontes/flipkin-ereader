@@ -152,6 +152,13 @@ func TestPetSyncKeepsLastValidArtAndClearsOnConfirmation(t *testing.T) {
 			t.Fatalf("%q: %d downloads, esperava %d", step.mode, downloads, step.count)
 		}
 	}
+	withClock := device
+	offset := int64(42)
+	withClock.deviceClock = deviceClock{BootID: "boot", Offset: &offset}
+	if err := storePairedDevice(state, withClock); err != nil {
+		t.Fatal(err)
+	}
+	check(180)
 	other := device
 	other.Token = "fkd_outro_pareamento"
 	if err := storePairedDevice(state, other); err != nil {
