@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"log"
 	"runtime/debug"
+	"strings"
 
 	"golang.org/x/image/font"
 )
@@ -440,6 +441,11 @@ func (r *reader) quickNotice() string {
 		return r.labels.syncing
 	}
 	if r.settingsNotice == "" {
+		if r.reading {
+			if lines := r.editionLinkLines(); len(lines) > 1 {
+				return strings.Join(lines, ". ")
+			}
+		}
 		if stamp := r.accountDevice().LastSyncAt; stamp != "" {
 			prefix := r.pairingText("Última sincronização", "Last sync", "Última sincronización")
 			return prefix + ": " + accountDate(r.labels, stamp)
@@ -527,7 +533,11 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 		noticeY = area.Max.Y + 18
 	}
 	if notice := r.quickNotice(); notice != "" {
-		paintControlIcon(canvas, image.Rect(margin, noticeY, margin+56, noticeY+56), iconClock, ink)
+		icon := iconClock
+		if r.reading && r.settingsNotice == "" && r.manualSync == nil && r.settings != settingsSyncing && len(r.editionLinkLines()) > 1 {
+			icon = iconReading
+		}
+		paintControlIcon(canvas, image.Rect(margin, noticeY, margin+56, noticeY+56), icon, ink)
 		details := r.quickDetailsArea()
 		textRight := right
 		if !details.Empty() {

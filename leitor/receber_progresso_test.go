@@ -34,7 +34,8 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 	}
 	pending := true
 	remote := readingProgress(6200)
-	var key string
+	var key, extra string
+	known := true
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		var body struct {
 			Keys []string `json:"chaves"`
@@ -44,7 +45,11 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		fmt.Fprintf(w, `{"hora_servidor":"2026-12-17T03:00:00Z","livros":[{"chave_livro":%q,"conhecido":true,"ficha_id":"ficha-teste","na_estante":true,"pos_bp":%d,"confirmacao_pendente":%t}]}`, key, remote, pending)
+		if !known {
+			fmt.Fprintf(w, `{"hora_servidor":"2026-12-17T03:00:00Z","livros":[{"chave_livro":%q,"conhecido":false}]}`, key)
+			return
+		}
+		fmt.Fprintf(w, `{"hora_servidor":"2026-12-17T03:00:00Z","livros":[{"chave_livro":%q,"conhecido":true,%s"ficha_id":"ficha-teste","na_estante":true,"pos_bp":%d,"confirmacao_pendente":%t}]}`, key, extra, remote, pending)
 	}))
 	defer server.Close()
 	api, err := newDeviceAPI(server.URL + "/v1")
@@ -52,12 +57,12 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 		t.Fatal(err)
 	}
 	api.client.Transport = server.Client().Transport
-	client := integrationSync{api: api, device: pairedDevice{Token: "token-ficticio", BookSecret: strings.Repeat("a", 64)}}
+	client := integrationSync{api: api, statePath: filepath.Join(dir, "estado.json"), device: pairedDevice{Account: "c_0123456789abcdef", DeviceID: "ACDEFGHJK7", Token: "token-ficticio", BookSecret: strings.Repeat("a", 64)}}
 	key, _, err = client.bookMetadata(library.books[0], nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := reader{shelf: library, style: style, data: dir, reading: true, labels: translations["pt"]}
+	r := reader{integrationSync: &client, shelf: library, style: style, data: dir, reading: true, labels: translations["pt"]}
 	r.loadBook(filename, volume)
 	if err := storeAnchor(r.position, r.pages[0].start); err != nil {
 		t.Fatal(err)
@@ -70,7 +75,7 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if count == nil || *count != 1 {
+		if count == nil || known && *count != 1 || !known && *count != 0 {
 			t.Fatalf("esperada uma ficha confirmada, recebido %v", count)
 		}
 		moved, pending, err := r.applyRemoteMoves(moves)
@@ -79,17 +84,58 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 		}
 	}
 	sync(0, 1)
+	if got := r.editionLinkLines()[0]; got != "Vínculo ainda não confirmado" {
+		t.Fatal("API anterior confundida com livro sem vínculo")
+	}
+	extra = `"vinculado":false,`
 	if r.current != 0 || !hasPendingRemote(library.metadata[volume.key]) {
 		t.Fatal("a confirmação deve preservar posição local")
 	}
 	pending = false
 	sync(1, 0)
+	if got := r.editionLinkLines()[0]; got != "Livro sem vínculo: não entra nas estatísticas" {
+		t.Fatal("ficha na estante confundida com edição vinculada")
+	}
+	for _, language := range []string{"pt", "en", "es"} {
+		r.labels = translations[language]
+		for _, line := range r.editionLinkLines() {
+			if measure(style.settingsDetail, line) > right-margin {
+				t.Errorf("aviso fora da margem em %s", language)
+			}
+		}
+		if len(wrap(style.settingsDetail, r.quickNotice(), right-136)) > 3 {
+			t.Errorf("aviso cortado nos controles em %s", language)
+		}
+	}
+	r.labels = translations["pt"]
+	extra = `"vinculado":true,`
 	local, err := loadAnchor(r.position)
 	if err != nil || local != r.activeAnchor() || r.current == 0 || hasPendingRemote(library.metadata[volume.key]) {
 		t.Fatalf("não aplicou o avanço: %v, %+v", err, local)
 	}
 	remote = 1200
 	sync(0, 0)
+	client.links = loadEditionLinks(client.statePath, client.device)
+	if r.editionLinkLines()[0] != "Livro vinculado ao FlipKin" {
+		t.Fatal("vínculo confirmado não persistiu")
+	}
+	original := client.device
+	client.device.Account = "c_aaaaaaaaaaaaaaaa"
+	if r.editionLinkLines()[0] != "Vínculo ainda não confirmado" {
+		t.Fatal("mostrou vínculo de outra conta")
+	}
+	client.device = original
+	previousKey := volume.partialKey
+	volume.partialKey = strings.Repeat("b", 32)
+	if r.editionLinkLines()[0] != "Vínculo ainda não confirmado" {
+		t.Fatal("mostrou vínculo de outro arquivo")
+	}
+	volume.partialKey = previousKey
+	known = false
+	sync(0, 0)
+	if !strings.Contains(r.quickNotice(), "Vincular livro") {
+		t.Fatal("livro desconhecido precisa de instruções para vincular")
+	}
 	after, err := loadAnchor(r.position)
 	if err != nil || after != local {
 		t.Fatal("o app não deve retroceder a leitura automaticamente")
