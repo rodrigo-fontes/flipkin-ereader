@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"golang.org/x/image/font"
 )
 
 var (
@@ -89,10 +91,16 @@ func (r *reader) bookFinishCanvas(pressed image.Rectangle) *image.Gray {
 	if source.Empty() {
 		r.paintFinishCover(canvas)
 	} else {
-		paintRestSprite(canvas, art, source, image.Rect(248, 382, width-248, 758))
+		paintRestSprite(canvas, art, source, image.Rect(248, 372, width-248, 722))
 		if message := sessionVoices[r.language][pet.Species]["fim"]; message != "" {
-			for i, line := range clippedLines(style.detail, message, width-320) {
-				centeredText(canvas, style.detail, canvas.Bounds(), line, 806+i*47, ink)
+			// A fala tem sua própria faixa. Uma ou duas linhas ocupam o
+			// mesmo espaço entre a arte e o título, no eixo da tela.
+			speech := image.Rect(208, 774, width-208, 898)
+			lines := finishSpeechLines(style.detail, message, speech.Dx())
+			const lineHeight = 48
+			baseline := centeredBaseline(style.detail, speech) - (len(lines)-1)*lineHeight/2
+			for i, line := range lines {
+				centeredText(canvas, style.detail, speech, line, baseline+i*lineHeight, ink)
 			}
 		}
 	}
@@ -123,6 +131,25 @@ func (r *reader) bookFinishCanvas(pressed image.Rectangle) *image.Gray {
 	shade := plainAction(canvas, finishReturn, pressed == finishReturn)
 	centeredText(canvas, style.ui, finishReturn, r.pairingText("Voltar ao livro", "Back to the book", "Volver al libro"), centeredBaseline(style.ui, finishReturn), shade)
 	return canvas
+}
+
+func finishSpeechLines(face font.Face, message string, limit int) []string {
+	lines := clippedLines(face, message, limit)
+	if len(lines) != 2 {
+		return lines
+	}
+	words := strings.Fields(message)
+	best := limit
+	for i := 1; i < len(words); i++ {
+		first, second := strings.Join(words[:i], " "), strings.Join(words[i:], " ")
+		a, b := measure(face, first), measure(face, second)
+		widest := max(a, b)
+		gap := widest - min(a, b)
+		if widest <= limit && gap < best {
+			lines[0], lines[1], best = first, second, gap
+		}
+	}
+	return lines
 }
 
 func (r *reader) paintFinishCover(canvas *image.Gray) {
