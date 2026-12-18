@@ -12,7 +12,6 @@ case "$modo" in
 esac
 
 trava=/tmp/flipkin-reader-em-execucao
-log=$trava/leitor.log
 marcos=$trava/marcos-manual.log
 destino_log=$pasta/leitor-$modo.log
 if ! mkdir "$trava" 2>/dev/null; then
@@ -160,7 +159,7 @@ vigiar_leitor() {
             inalterado=$((inalterado + 1))
         fi
         if [ "$inalterado" -ge 20 ]; then
-            printf '%s\n' 'O leitor parou de responder. Restaurando a interface.' >> "$log"
+            : > "$trava/sem-resposta" || :
             parar_leitor "$alvo"
             return 0
         fi
@@ -190,8 +189,10 @@ limpar() {
     if [ -s "$marcos" ]; then
         tail -c 190000 "$marcos" >> "$destino_log" || :
     fi
-    if [ -s "$log" ]; then cat "$log" >> "$destino_log" || :; fi
-    rm -f "$trava/leitor" "$trava/awesome-pid" "$trava/pillow-oculto" "$trava/pulso-leitor" "$log" "$marcos"
+    if [ -f "$trava/sem-resposta" ]; then
+        printf '%s\n' 'O leitor parou de responder. Restaurando a interface.' >> "$destino_log" || :
+    fi
+    rm -f "$trava/leitor" "$trava/awesome-pid" "$trava/pillow-oculto" "$trava/pulso-leitor" "$trava/sem-resposta" "$marcos"
     rmdir "$trava"
 }
 trap limpar EXIT
