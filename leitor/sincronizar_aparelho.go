@@ -112,12 +112,18 @@ func (sync *integrationSync) sendLocked(ctx context.Context, shelf *shelf) (resu
 		}
 	}
 	result, err = sync.sendProgress(ctx, shelf, status.Quota.Warning == "cota_proxima")
+	if errors.Is(err, errUpdateReader) {
+		return result, err
+	}
 	if linksErr == nil && !errors.Is(err, errDeviceToken) {
 		linksErr = sync.sendLinks(ctx, shelf, status.ServerTime)
 	}
+	if errors.Is(linksErr, errUpdateReader) {
+		return result, errors.Join(err, linksErr)
+	}
 	result.serverTime = status.ServerTime
 	if !errors.Is(err, errDeviceToken) && !errors.Is(linksErr, errDeviceToken) {
-		if petErr := sync.refreshPet(ctx, shelf); errors.Is(petErr, errDeviceToken) {
+		if petErr := sync.refreshPet(ctx, shelf); errors.Is(petErr, errDeviceToken) || errors.Is(petErr, errUpdateReader) {
 			return result, errors.Join(err, linksErr, petErr)
 		} else if petErr != nil {
 			// A arte é opcional e não altera o resultado do envio de leitura.

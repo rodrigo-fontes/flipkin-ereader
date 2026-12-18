@@ -45,11 +45,36 @@ func storePairedDevice(filename string, device pairedDevice) error {
 
 func loadPairedDevice(filename string) (pairedDevice, error) {
 	var device pairedDevice
-	data, err := os.ReadFile(filename)
+	info, err := os.Lstat(filename)
 	if err != nil {
 		return device, err
 	}
-	if json.Unmarshal(data, &device) != nil || !validDeviceID(device.DeviceID) {
+	if !info.Mode().IsRegular() || info.Size() > migrationStateLimit {
+		return device, errors.New("arquivo de pareamento inválido")
+	}
+	file, err := os.Open(filename)
+	if err != nil {
+		return device, err
+	}
+	defer file.Close()
+	actual, err := file.Stat()
+	if err != nil || !os.SameFile(info, actual) {
+		return device, errors.New("arquivo do pareamento mudou")
+	}
+	if actual.Mode().Perm() != 0600 {
+		if err := file.Chmod(0600); err != nil {
+			return device, err
+		}
+		actual, err = file.Stat()
+		if err != nil || actual.Mode().Perm() != 0600 {
+			return device, errors.New("arquivo do pareamento sem proteção")
+		}
+	}
+	data, err := io.ReadAll(io.LimitReader(file, migrationStateLimit+1))
+	if err != nil {
+		return device, err
+	}
+	if len(data) > migrationStateLimit || json.Unmarshal(data, &device) != nil || !validDeviceID(device.DeviceID) {
 		return pairedDevice{}, errors.New("estado do pareamento inválido")
 	}
 	return device, nil
