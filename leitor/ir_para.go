@@ -157,7 +157,7 @@ func (r *reader) touchJump(ctx context.Context, point image.Point) error {
 		r.current, r.viewAnchor = next, at
 		r.settings = settingsClosed
 		r.readingJump = jumpForm{}
-		return r.showAndSave(ctx, r.deviceOptions.FullRefresh)
+		return r.showAndSave(ctx, true)
 	}
 	key := ""
 	jumpKeys(func(digit string, area image.Rectangle) {

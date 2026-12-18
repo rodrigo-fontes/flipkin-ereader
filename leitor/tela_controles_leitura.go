@@ -17,9 +17,13 @@ func (r *reader) deviceControlsCanvas(canvas *image.Gray, pressed image.Rectangl
 		enabled bool
 		icon    settingsIcon
 	}{
-		{words.dark, p.Dark, iconDark}, {words.pageRefresh, p.FullRefresh, iconSync}, {words.reverse, p.ReverseButtons, iconReading},
+		{words.dark, p.Dark, iconDark}, {words.clearScreen, false, iconSync}, {words.reverse, p.ReverseButtons, iconReading},
 		{words.orientation, p.PortraitLock, iconOrientation}, {words.clock, p.ShowClock, iconClock}, {words.cover, p.CoverSleep, iconCover},
 	} {
+		if i == 1 {
+			paintSettingsEntry(canvas, r.style, deviceControlArea(i), option.label, "", option.icon, pressed)
+			continue
+		}
 		paintSettingsSwitch(canvas, r.style, deviceControlArea(i), option.label, option.icon, option.enabled, true, pressed)
 	}
 	if r.reading {
@@ -32,11 +36,18 @@ func (r *reader) touchDeviceControls(ctx context.Context, point image.Point) err
 	if point.In(footerArea) {
 		return r.selectSettings(ctx, settingsReady, footerArea)
 	}
+	clean := deviceControlArea(1)
+	if point.In(clean) {
+		if err := r.confirmSetting(ctx, clean); err != nil {
+			return err
+		}
+		return r.show(ctx, true)
+	}
 	p := r.deviceOptions
-	values := []*bool{&p.Dark, &p.FullRefresh, &p.ReverseButtons, &p.PortraitLock, &p.ShowClock, &p.CoverSleep}
+	values := []*bool{&p.Dark, nil, &p.ReverseButtons, &p.PortraitLock, &p.ShowClock, &p.CoverSleep}
 	for i, value := range values {
 		area := deviceControlArea(i)
-		if !point.In(area) {
+		if value == nil || !point.In(area) {
 			continue
 		}
 		if err := r.confirmSetting(ctx, area); err != nil {
