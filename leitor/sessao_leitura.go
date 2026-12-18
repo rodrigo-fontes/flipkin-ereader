@@ -11,7 +11,8 @@ import (
 	"time"
 )
 
-const sessionIdle = 5 * time.Minute
+const defaultSessionIdleMinutes = 5
+const sessionRestWindow = 5 * time.Minute
 const sessionFile = "ultima-sessao.json"
 
 //go:embed recursos/falas-pet.json
@@ -55,8 +56,10 @@ func (r *reader) trackReadingSession(now time.Time) {
 		return
 	}
 	session := &r.session
-	if !session.started.IsZero() && (session.book != r.book.key || now.Sub(session.activity) >= sessionIdle) {
-		r.finishReadingSession(minimumTime(now, session.activity.Add(sessionIdle)))
+	if !session.started.IsZero() && session.book != r.book.key {
+		r.finishReadingSession(now)
+	} else {
+		r.expireReadingSession(now)
 	}
 	if session.started.IsZero() {
 		session.started, session.book = now, r.book.key
@@ -64,17 +67,21 @@ func (r *reader) trackReadingSession(now time.Time) {
 	session.activity = now
 }
 
-func minimumTime(a, b time.Time) time.Time {
-	if a.Before(b) {
-		return a
+func (r *reader) expireReadingSession(now time.Time) {
+	activity := r.session.activity
+	if !activity.IsZero() && now.Sub(activity) >= r.deviceOptions.sessionIdleLimit() {
+		r.finishReadingSession(now)
 	}
-	return b
 }
 
 func (r *reader) finishReadingSession(end time.Time) {
 	session := &r.session
 	if session.started.IsZero() {
 		return
+	}
+	deadline := session.activity.Add(r.deviceOptions.sessionIdleLimit())
+	if end.After(deadline) {
+		end = deadline
 	}
 	start, book, pages := session.started, session.book, session.pages
 	session.started, session.activity, session.book, session.pages = time.Time{}, time.Time{}, "", 0
@@ -115,7 +122,7 @@ func (r *reader) sessionBookLinked() bool {
 func (r *reader) sessionRest(now time.Time) (sessionSummary, bool) {
 	last := r.session.last
 	current := r.book != nil && last.Book == r.book.key
-	if !current || last.Minutes == 0 || now.Before(last.Ended) || now.Sub(last.Ended) > sessionIdle {
+	if !current || last.Minutes == 0 || now.Before(last.Ended) || now.Sub(last.Ended) > sessionRestWindow {
 		return sessionSummary{}, false
 	}
 	if !r.sessionBookLinked() || last.Account != r.integrationSync.device.Account {

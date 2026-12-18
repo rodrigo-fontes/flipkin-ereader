@@ -511,8 +511,8 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 		case <-ticker.C:
 			now := time.Now()
-			if !asleep && !usb && !app.session.activity.IsZero() && now.Sub(app.session.activity) >= sessionIdle {
-				app.finishReadingSession(app.session.activity.Add(sessionIdle))
+			if !asleep && !usb {
+				app.expireReadingSession(now)
 			}
 			if !asleep && !usb && !batterySampling && !now.Before(nextBatterySample) {
 				batterySampling = true
