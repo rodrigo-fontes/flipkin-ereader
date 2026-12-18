@@ -50,10 +50,13 @@ func TestRotulosDoRodapeCabemNoBotao(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	area := footerArea.Inset(8)
 	for lang, labels := range translations {
-		for _, label := range []string{labels.lighting.back, labels.library, labels.home, labels.exit, labels.sleepReading} {
-			if measure(style.ui, label) > area.Dx()-65-16 {
+		for _, label := range []string{labels.lighting.back, labels.library, labels.home, labels.sleepReading, labels.exit} {
+			area := footerArea
+			if label == labels.exit {
+				area = exitFooterArea
+			}
+			if measure(style.ui, label) > area.Inset(8).Dx()-50-8 {
 				t.Errorf("%s: rótulo não cabe no rodapé: %q", lang, label)
 			}
 		}
@@ -61,8 +64,8 @@ func TestRotulosDoRodapeCabemNoBotao(t *testing.T) {
 	long := "Voltar às configurações anteriores da Biblioteca do FlipKin Reader"
 	for _, pressed := range []bool{false, true} {
 		canvas := blank()
-		paintFooterButton(canvas, style, long, pressed)
-		for x := area.Max.X; x < right; x++ {
+		paintFooterButton(canvas, style, footerArea, long, pressed)
+		for x := footerArea.Inset(8).Max.X; x < right; x++ {
 			if canvas.GrayAt(x, 1590) != white {
 				t.Fatalf("texto ou fundo fora do botão no pixel %d", x)
 			}

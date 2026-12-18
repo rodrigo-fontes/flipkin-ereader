@@ -167,11 +167,11 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 	device := r.accountDevice()
 
 	if r.settings == settingsDisconnectAccount {
-		write(canvas, style.shelfHeading, margin, 342, word("Desconectar este FlipKin Reader?", "Disconnect this FlipKin Reader?", "¿Desconectar este FlipKin Reader?"), ink)
+		write(canvas, style.shelfHeading, margin, 342, word("Desparear este FlipKin Reader?", "Unpair this FlipKin Reader?", "¿Desparear este FlipKin Reader?"), ink)
 		paintSettingsText(canvas, style, word(
-			"Seus livros e seu ponto de leitura ficam no FlipKin Reader. Para retomar a sincronização, conecte a mesma conta.",
-			"Your books and reading position stay on the FlipKin Reader. To resume syncing, connect the same account.",
-			"Tus libros y tu posición de lectura se quedan en el FlipKin Reader. Para volver a sincronizar, conecta la misma cuenta."), margin, 448, right-margin)
+			"Seus livros e seu ponto de leitura ficam no FlipKin Reader. Para retomar a sincronização, pareie com a mesma conta.",
+			"Your books and reading position stay on the FlipKin Reader. To resume syncing, pair with the same account.",
+			"Tus libros y tu posición de lectura se quedan en el FlipKin Reader. Para volver a sincronizar, vincula el dispositivo con la misma cuenta."), margin, 448, right-margin)
 		if r.network != nil && r.network.connected == 0 {
 			paintSettingsText(canvas, style, word(
 				"Sem Wi-Fi, conclua a remoção nos Ajustes do FlipKin.",
@@ -179,13 +179,13 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 				"Sin Wi-Fi, termina de eliminar el FlipKin Reader en los ajustes de FlipKin."), margin, 609, right-margin)
 		}
 		if r.disconnectWork != nil {
-			paintSettingsText(canvas, style, word("Desconectando…", "Disconnecting…", "Desconectando…"), margin, 766, right-margin)
+			paintSettingsText(canvas, style, word("Despareando…", "Unpairing…", "Desvinculando…"), margin, 766, right-margin)
 		} else {
 			centeredButton(canvas, style.ui, accountCancel, labels.cancel, pressed == accountCancel)
-			centeredButton(canvas, style.action, accountConfirm, word("Desconectar", "Disconnect", "Desconectar"), pressed == accountConfirm)
+			primaryButton(canvas, style.action, accountConfirm, word("Desparear", "Unpair", "Desvincular"), pressed == accountConfirm)
 		}
 	} else if device.Token != "" {
-		write(canvas, style.detail, margin, 233, word("Pareado", "Paired", "Emparejado"), muted)
+		write(canvas, style.detail, margin, 233, word("Pareado", "Paired", "Vinculado"), muted)
 		account := device.DisplayName
 		if account == "" && deviceAccount.MatchString(device.Account) {
 			account = word("Final ", "Ending in ", "Termina en ") + strings.ToUpper(device.Account[len(device.Account)-4:])
@@ -198,7 +198,7 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 			books = fmt.Sprintf("%d", device.SyncedBooks)
 		}
 		paintSettingsInfo(canvas, style, settingsRow(0), word("Conta", "Account", "Cuenta"), account, iconAccount)
-		paintSettingsInfo(canvas, style, settingsRow(1), word("Pareado em", "Paired on", "Emparejado el"), accountDate(labels, device.PairedAt), iconClock)
+		paintSettingsInfo(canvas, style, settingsRow(1), word("Pareado em", "Paired on", "Vinculado el"), accountDate(labels, device.PairedAt), iconClock)
 		paintSettingsInfo(canvas, style, settingsRow(2), word("Livros sincronizados", "Synced books", "Libros sincronizados"), books, iconReading)
 		paintSettingsInfo(canvas, style, settingsRow(3), word("Última sincronização", "Last sync", "Última sincronización"), accountDate(labels, device.LastSyncAt), iconSync)
 		paintSettingsSwitch(canvas, style, accountAuto, word("Envio automático", "Automatic uploads", "Envío automático"), iconSync, r.autoSync, true, pressed)
@@ -209,15 +209,15 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 				syncLabel = labels.cancel
 			}
 		}
-		centeredButton(canvas, style.action, accountSyncButton, syncLabel, pressed == accountSyncButton)
-		centeredButton(canvas, style.ui, accountDisconnect, word("Desconectar conta", "Disconnect account", "Desconectar cuenta"), pressed == accountDisconnect)
+		primaryButton(canvas, style.action, accountSyncButton, syncLabel, pressed == accountSyncButton)
+		centeredButton(canvas, style.ui, accountDisconnect, word("Desparear", "Unpair", "Desvincular"), pressed == accountDisconnect)
 	} else {
-		write(canvas, style.shelfHeading, margin, 339, word("Despareado", "Not paired", "Sin emparejar"), ink)
-		detail := word("Conecte sua conta para sincronizar os livros e a leitura.", "Connect your account to sync books and reading progress.", "Conecta tu cuenta para sincronizar los libros y la lectura.")
+		write(canvas, style.shelfHeading, margin, 339, word("Não pareado", "Not paired", "Sin vincular"), ink)
+		detail := word("Pareie o aparelho com o app FlipKin para sincronizar os livros e a leitura.", "Pair the device with the FlipKin app to sync books and reading progress.", "Vincula el dispositivo con la app FlipKin para sincronizar los libros y la lectura.")
 		if r.integrationSync == nil {
 			detail = labels.controls.syncUnavailable
 		} else {
-			centeredButton(canvas, style.action, accountSyncButton, word("Conectar app", "Connect app", "Conectar aplicación"), pressed == accountSyncButton)
+			primaryButton(canvas, style.action, accountSyncButton, word("Parear", "Pair", "Vincular"), pressed == accountSyncButton)
 		}
 		paintSettingsText(canvas, style, detail, margin, 450, right-margin)
 	}

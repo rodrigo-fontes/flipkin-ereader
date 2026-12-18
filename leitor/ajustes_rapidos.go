@@ -497,7 +497,7 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	syncLabel := labels.controls.syncNow
 	if r.needsPairing() {
-		syncLabel = r.pairingText("Conectar app", "Connect app", "Conectar aplicación")
+		syncLabel = r.pairingText("Parear", "Pair", "Vincular")
 	}
 	if r.settings == settingsSyncing || r.manualSync != nil {
 		syncLabel = labels.syncing
@@ -506,7 +506,7 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 		}
 	}
 	r.paintQuickTile(canvas, syncArea, syncLabel, "", iconSync, false, pressed)
-	r.paintQuickTile(canvas, settingsArea, r.pairingText("Todos os ajustes", "All settings", "Todos los ajustes"), "", iconSettings, false, pressed)
+	r.paintQuickTile(canvas, settingsArea, labels.settingsTitle, "", iconSettings, false, pressed)
 	if r.reading {
 		r.paintQuickTile(canvas, textArea, labels.readingControls.title, "", iconReading, false, pressed)
 	}

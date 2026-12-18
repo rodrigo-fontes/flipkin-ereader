@@ -9,7 +9,7 @@ import (
 )
 
 var (
-	readingJumpButton = image.Rect(488, 1530, 776, 1635)
+	readingJumpButton = image.Rect(488, footerActionY, 776, footerActionY+actionHeight)
 	jumpPageMode      = image.Rect(margin, 245, width/2-12, 354)
 	jumpPercentMode   = image.Rect(width/2+12, 245, right, 354)
 	jumpInput         = image.Rect(margin, 435, right, 566)
@@ -82,7 +82,7 @@ func (r *reader) jumpCanvas() *image.Gray {
 		centeredButton(canvas, style.action, area, key, false)
 	})
 	centeredButton(canvas, style.action, jumpCancel, r.labels.cancel, false)
-	centeredButton(canvas, style.action, jumpConfirm, jumpLabel(r.labels), false)
+	primaryButton(canvas, style.action, jumpConfirm, jumpLabel(r.labels), false)
 	return canvas
 }
 

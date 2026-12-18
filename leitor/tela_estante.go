@@ -88,9 +88,9 @@ func paintShelf(style *typography, labels words, shelf *shelf, notice string, ma
 	for i := 11; i < 28; i++ {
 		rect(canvas, image.Rect(center.X+i, center.Y+i, center.X+i+6, center.Y+i+6), ink)
 	}
-	rect(canvas, image.Rect(margin, 177, right, 180), rule)
+	rect(canvas, image.Rect(margin, deviceHeaderRuleY, right, deviceHeaderRuleY+2), rule)
 	if manual {
-		footer(canvas, style, labels.exit, feedback == shelfExit)
+		paintFooter(canvas, style, exitFooterArea, labels.exit, feedback == shelfExit)
 	}
 	if detail {
 		paintShelfPanel(canvas, style, labels, shelf.books[active], shelf.routeNames(shelf.books[active]), feedback == shelfOpening && len(openingIndex) > 0 && openingIndex[0] == active)
@@ -129,7 +129,7 @@ func paintShelf(style *typography, labels words, shelf *shelf, notice string, ma
 	if notice != "" {
 		left := margin
 		if manual {
-			left = footerArea.Max.X + 24
+			left = exitFooterArea.Max.X + 24
 		}
 		paintSettingsText(canvas, style, notice, left, footerTop+55, right-left)
 	}
@@ -154,7 +154,7 @@ func paintShelfPanel(canvas *image.Gray, style *typography, labels words, book s
 	if opening {
 		state, label = buttonPressed, labels.shelfOpening
 	}
-	shade := lightButtons.paint(canvas, shelfRead, state)
+	shade := lightButtons.paintPrimary(canvas, shelfRead, state)
 	write(canvas, style.action, (width-measure(style.action, label))/2, 1348, label, shade)
 }
 
@@ -176,7 +176,7 @@ func paintShelfSlot(canvas *image.Gray, style *typography, labels words, book sh
 
 func paintShelfNavigation(canvas *image.Gray, style *typography, labels words, shelf *shelf, feedback shelfFeedback) {
 	pages := shelf.pageCount()
-	paintPageStatus(canvas, style, fmt.Sprintf(shelfText(labels, "Tela %d de %d", "Page %d of %d", "Pantalla %d de %d"), shelf.page+1, pages), muted)
+	paintPageStatus(canvas, style, fmt.Sprintf(shelfText(labels, "Tela %d de %d", "Screen %d of %d", "Pantalla %d de %d"), shelf.page+1, pages), muted)
 	paintNavigationButton(canvas, style, pageBack, labels.previousPage, true, shelf.page > 0, feedback == shelfPreviousPressed)
 	paintNavigationButton(canvas, style, pageNext, labels.nextPage, false, shelf.page+1 < pages, feedback == shelfNextPressed)
 }

@@ -173,7 +173,7 @@ func (r *reader) paintWiFiJoinControls(canvas *image.Gray, pressed image.Rectang
 		return
 	}
 	if wifiJoinSubmit.Overlaps(canvas.Bounds()) {
-		centeredButton(canvas, style.ui, wifiJoinSubmit, labels.connect, pressed == wifiJoinSubmit)
+		primaryButton(canvas, style.ui, wifiJoinSubmit, labels.connect, pressed == wifiJoinSubmit)
 	}
 	if form.network.security == wifiOpen || !wifiJoinKeyboard.Overlaps(canvas.Bounds()) {
 		return

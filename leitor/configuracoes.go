@@ -60,25 +60,25 @@ var controlTranslations = map[string]controlWords{
 	"pt": {
 		"Sincronizar agora", "Conta e sincronização",
 		"Gerencie o Wi-Fi e o modo avião.", "Ajuste a luz frontal e o brilho automático.",
-		"Ligue ou desligue o Bluetooth.", "Veja a conta vinculada e a última sincronização.",
+		"Ligue ou desligue o Bluetooth.", "Veja a conta pareada e a última sincronização.",
 		"Sobre o aparelho", "Veja a bateria, a versão e as opções de reinício.",
 		"Bluetooth", "Carga da bateria", "Saúde da bateria", "Versão do FlipKin Reader", "Espaço livre",
 		"O brilho automático continua ativo após o ajuste manual.",
 		"Conectado", "Ligado, sem conexão", "Ligue o Wi-Fi para sincronizar.",
-		"Abra Conectividade nas Configurações e conecte-se a uma rede.", "Desative o modo avião e ligue o Wi-Fi para sincronizar.",
-		"Conecte o FlipKin Reader ao FlipKin para sincronizar.", "Não foi possível salvar a sincronização automática.",
+		"Nos Ajustes, abra Conexão e conecte-se a uma rede.", "Desative o modo avião e ligue o Wi-Fi para sincronizar.",
+		"Pareie o FlipKin Reader com o app FlipKin para sincronizar.", "Não foi possível salvar a sincronização automática.",
 		"Desconectar da rede atual",
 	},
 	"en": {
 		"Sync now", "Account and sync",
 		"Manage Wi-Fi and airplane mode.", "Adjust frontlight and automatic brightness.",
-		"Turn Bluetooth on or off.", "View your linked account and last sync.",
+		"Turn Bluetooth on or off.", "View your paired account and last sync.",
 		"About this device", "View battery, version, and restart options.",
 		"Bluetooth", "Battery charge", "Battery health", "FlipKin Reader version", "Free space",
 		"Automatic brightness remains active after a manual adjustment.",
 		"Connected", "On, not connected", "Turn on Wi-Fi to sync.",
-		"Open Connectivity in Settings and connect to a network.", "Turn off airplane mode and turn on Wi-Fi to sync.",
-		"Connect FlipKin Reader to FlipKin to sync.", "Could not save automatic sync.",
+		"Open Connection in Settings and connect to a network.", "Turn off airplane mode and turn on Wi-Fi to sync.",
+		"Pair FlipKin Reader with the FlipKin app to sync.", "Could not save automatic sync.",
 		"Disconnect from current network",
 	},
 	"es": {
@@ -89,8 +89,8 @@ var controlTranslations = map[string]controlWords{
 		"Bluetooth", "Carga de la batería", "Salud de la batería", "Versión de FlipKin Reader", "Espacio libre",
 		"El brillo automático sigue activo después del ajuste manual.",
 		"Conectado", "Activado, sin conexión", "Activa el Wi-Fi para sincronizar.",
-		"Abre Conectividad en Configuración y conéctate a una red.", "Desactiva el modo avión y activa el Wi-Fi para sincronizar.",
-		"Conecta FlipKin Reader a FlipKin para sincronizar.", "No se pudo guardar la sincronización automática.",
+		"En Ajustes, abre Conexión y conéctate a una red.", "Desactiva el modo avión y activa el Wi-Fi para sincronizar.",
+		"Vincula FlipKin Reader con la app FlipKin para sincronizar.", "No se pudo guardar la sincronización automática.",
 		"Desconectar de la red actual",
 	},
 }
@@ -113,7 +113,7 @@ func (r *reader) restartArea() image.Rectangle {
 func paintSettingsHeader(canvas *image.Gray, style *typography, title string) {
 	paintMark(canvas, style)
 	write(canvas, style.ui, right-measure(style.ui, title), deviceHeaderLabelY, title, ink)
-	rect(canvas, image.Rect(margin, 177, right, 180), rule)
+	rect(canvas, image.Rect(margin, deviceHeaderRuleY, right, deviceHeaderRuleY+2), rule)
 }
 
 func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
@@ -193,7 +193,7 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	case settingsConfirm:
 		write(canvas, style.shelfHeading, margin, 555, labels.restartQuestion, ink)
 		centeredButton(canvas, style.action, settingsCancelButton, labels.cancel, pressed == settingsCancelButton)
-		centeredButton(canvas, style.action, settingsConfirmButton, labels.restartConfirm, pressed == settingsConfirmButton)
+		primaryButton(canvas, style.action, settingsConfirmButton, labels.restartConfirm, pressed == settingsConfirmButton)
 		noticeY = 831
 	case settingsLanguage:
 		r.paintLanguages(canvas, pressed)

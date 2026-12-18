@@ -34,7 +34,7 @@ func (r *reader) pairingText(pt, en, es string) string { return shelfText(r.labe
 func (r *reader) pairCanvas(pressed image.Rectangle) *image.Gray {
 	canvas := blank()
 	words := r.pairingText
-	paintSettingsHeader(canvas, r.style, words("Conectar app", "Connect app", "Conectar aplicación"))
+	paintSettingsHeader(canvas, r.style, words("Parear com o app", "Pair with app", "Vincular con la app"))
 	paintSettingsText(canvas, r.style, words("No FlipKin, abra Ajustes e escolha Parear FlipKin Reader. Digite o código abaixo.", "In FlipKin, open Settings and choose Pair FlipKin Reader. Enter the code below.", "En FlipKin, abre Ajustes y elige Vincular FlipKin Reader. Introduce el código."), margin, 310, right-margin)
 	form := r.pairing
 	hasCode := len(form.request.Code) == 8
@@ -47,7 +47,7 @@ func (r *reader) pairCanvas(pressed image.Rectangle) *image.Gray {
 	var label string
 	switch {
 	case r.pairingWork != nil && hasCode:
-		label = words("Conectando…", "Connecting…", "Conectando…")
+		label = words("Pareando…", "Pairing…", "Vinculando…")
 	case r.pairingWork != nil:
 		label = words("Gerando código…", "Generating code…", "Generando código…")
 	case hasCode:
@@ -55,7 +55,7 @@ func (r *reader) pairCanvas(pressed image.Rectangle) *image.Gray {
 	default:
 		label = words("Gerar código", "Generate code", "Generar código")
 	}
-	centeredButton(canvas, r.style.action, pairVerify, label, pressed == pairVerify)
+	primaryButton(canvas, r.style.action, pairVerify, label, pressed == pairVerify)
 	centeredButton(canvas, r.style.action, pairBack, r.labels.cancel, false)
 	paintSettingsText(canvas, r.style, r.settingsNotice, margin, 1260, right-margin)
 	return canvas

@@ -153,9 +153,9 @@ func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
 		}
 	}
 	if r.typographyWork != nil {
-		centeredButton(canvas, style.action, textDone, shelfText(r.labels, "Aplicando…", "Applying…", "Aplicando…"), false)
+		primaryButton(canvas, style.action, textDone, shelfText(r.labels, "Aplicando…", "Applying…", "Aplicando…"), false)
 	} else {
-		centeredButton(canvas, style.action, textDone, words.done, pressed == textDone)
+		primaryButton(canvas, style.action, textDone, words.done, pressed == textDone)
 	}
 	centeredButton(canvas, style.ui, textCancel, words.cancel, pressed == textCancel)
 	paintSettingsText(canvas, style, r.settingsNotice, margin, 1662, right-margin)
