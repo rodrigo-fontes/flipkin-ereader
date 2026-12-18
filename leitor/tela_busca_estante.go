@@ -15,7 +15,7 @@ func (r *reader) shelfSearchCanvas() *image.Gray {
 	r.paintShelfSearchInput(canvas)
 	write(canvas, style.settingsDetail, margin, 501, r.pairingText("A busca ignora acentos e maiúsculas.", "Search ignores accents and capitalization.", "La búsqueda ignora acentos y mayúsculas."), muted)
 	r.searchKeyboard.paint(canvas, style, r.wifiJoinWords().space, image.Rectangle{})
-	keyboardAction(canvas, style, keyboardSubmit, title, iconSearch, false)
+	paintIconAction(canvas, style, keyboardSubmit, title, iconSearch, false)
 	footer(canvas, style, r.labels.library, false)
 	return canvas
 }

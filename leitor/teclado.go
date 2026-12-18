@@ -83,7 +83,7 @@ func (k keyboard) paint(canvas *image.Gray, style *typography, space string, pre
 	}
 }
 
-func keyboardAction(canvas *image.Gray, style *typography, area image.Rectangle, label string, icon settingsIcon, pressed bool) {
+func paintIconAction(canvas *image.Gray, style *typography, area image.Rectangle, label string, icon settingsIcon, pressed bool) {
 	face := style.ui
 	shade := lightButtons.paint(canvas, area, buttonPressState(pressed))
 	if icon == iconSearch {
