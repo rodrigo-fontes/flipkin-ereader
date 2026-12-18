@@ -322,11 +322,16 @@ func (r *reader) typographyOptions() readingOptions {
 func (r *reader) typographyPreview() *image.Gray {
 	draft := r.typographyDraft
 	if draft == nil || draft.options.pageLayout() == r.readingOptions.normalized().pageLayout() {
-		canvas := r.readingCanvas(false)
-		if draft == nil || draft.options.Align == r.readingOptions.Align {
-			return canvas
+		// A prévia só mostra linhas inteiras, com a mesma folga da composição nova.
+		current := r.pages[r.current]
+		face := r.layoutFace()
+		for i, row := range current.lines {
+			if row.y+face.Metrics().Descent.Ceil()+r.bookStroke > textPanel.Min.Y-30 {
+				current.lines = current.lines[:i]
+				break
+			}
 		}
-		return paintPage(r.style, r.labels, r.book, r.pages, r.current, false, r.layoutFace(), draft.options, r.bookStroke, r.activeAnchor(), 0, r.touchLocked)
+		return paintPage(r.style, r.labels, r.book, []page{current}, 0, false, face, r.typographyOptions(), r.bookStroke, r.activeAnchor(), 0, r.touchLocked)
 	}
 	canvas := blank()
 	at := r.activeAnchor()
@@ -354,7 +359,7 @@ func (r *reader) typographyPreview() *image.Gray {
 		}
 		format := paragraphFormat{breaks: chapter.layout[index], base: start, portuguese: portuguese, justify: draft.options.Align == alignJustified}
 		for _, row := range wrapParagraph(draft.face, paragraph, limit, indent, draft.options.wordSpacingDelta(draft.face), format) {
-			if y >= textPanel.Min.Y {
+			if y+draft.face.Metrics().Descent.Ceil()+draft.stroke > textPanel.Min.Y-30 {
 				break
 			}
 			row.y = y

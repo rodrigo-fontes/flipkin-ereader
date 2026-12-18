@@ -37,8 +37,8 @@ const (
 
 var (
 	aboutExitArea           = image.Rect(right-512, footerActionY, right, footerActionY+actionHeight)
-	settingsCancelButton    = image.Rect(margin, 605, 510, 727)
-	settingsConfirmButton   = image.Rect(542, 605, right, 727)
+	settingsCancelButton    = image.Rect(margin, 590, 616, 710)
+	settingsConfirmButton   = image.Rect(648, 590, right, 710)
 	settingsNetworkArea     = settingsMenuRow(2)
 	settingsLight           = settingsMenuRow(1)
 	settingsBluetoothArea   = settingsMenuRow(6)
@@ -204,10 +204,11 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		}
 		noticeY = restart.Max.Y + 66
 	case settingsConfirm:
-		write(canvas, style.shelfHeading, margin, 555, labels.restartQuestion, ink)
+		write(canvas, style.shelfHeading, margin, 480, labels.restartQuestion, ink)
+		write(canvas, style.settingsDetail, margin, 540, r.pairingText("A leitura volta na mesma página.", "Your reading resumes on the same page.", "La lectura vuelve en la misma página."), muted)
 		centeredButton(canvas, style.action, settingsCancelButton, labels.cancel, pressed == settingsCancelButton)
 		primaryButton(canvas, style.action, settingsConfirmButton, labels.restartConfirm, pressed == settingsConfirmButton)
-		noticeY = 831
+		noticeY = 859
 	case settingsLanguage:
 		r.paintLanguages(canvas, pressed)
 		noticeY = 860

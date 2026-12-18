@@ -38,6 +38,7 @@ const (
 	iconErase
 	iconCheck
 	iconAlert
+	iconInfo
 	iconSearch
 )
 
@@ -148,6 +149,10 @@ func paintControlIcon(canvas *image.Gray, area image.Rectangle, icon settingsIco
 	case iconSearch:
 		stroke(p(-23, -8), p(-20, -17), p(-10, -23), p(1, -23), p(10, -16), p(13, -5), p(10, 5), p(0, 12), p(-11, 11), p(-20, 5), p(-23, -8))
 		stroke(p(8, 7), p(25, 25))
+	case iconInfo:
+		stroke(p(0, -30), p(20, -22), p(30, 0), p(20, 22), p(0, 30), p(-20, 22), p(-30, 0), p(-20, -22), p(0, -30))
+		stroke(p(0, -13), p(0, -12))
+		stroke(p(0, -2), p(0, 14))
 	case iconAlert:
 		stroke(p(-28, 24), p(0, -26), p(28, 24), p(-28, 24))
 		stroke(p(0, -8), p(0, 6))
