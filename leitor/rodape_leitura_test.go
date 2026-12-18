@@ -31,7 +31,7 @@ func TestReadingFooterCyclesWithoutMovingTheBook(t *testing.T) {
 	if status := r.readingFooter(); status != "Medindo ritmo…" {
 		t.Fatal(status)
 	}
-	now := time.Now()
+	now := time.Now().Add(-2 * time.Minute)
 	r.trackReadingSession(now)
 	r.recordReadingPace(now.Add(2 * time.Second))
 	r.recordReadingPace(now.Add(r.deviceOptions.sessionIdleLimit()))
@@ -52,8 +52,21 @@ func TestReadingFooterCyclesWithoutMovingTheBook(t *testing.T) {
 			t.Fatalf("toque no rodapé: vista=%d, página=%d, saída=%t, erro=%v", r.readingFooterView, r.current, exit, err)
 		}
 	}
+	// A faixa liberada pelo rodapé volta a aceitar a virada de página.
+	exit, err := r.touch(context.Background(), image.Pt(right-10, footerTop+12))
+	if err != nil || exit || r.current != 1 || !r.reading {
+		t.Fatalf("a faixa liberada deve virar a página: página=%d, saída=%t, erro=%v", r.current, exit, err)
+	}
 	r.current = len(r.pages) - 1
 	if status := r.readingFooter(); status != "Fim do capítulo" {
 		t.Fatal(status)
+	}
+	r.finishReadingSession(time.Now())
+	r.current = 0
+	if r.session.timedPages != 0 || r.session.pageReadingTime != 0 || r.readingFooter() != "Medindo ritmo…" {
+		t.Fatal("encerrar a sessão precisa reiniciar a estimativa do rodapé")
+	}
+	if !readSessionSummary(r.data).Ended.IsZero() {
+		t.Fatal("a estimativa do rodapé não deve persistir tempo de um livro sem vínculo")
 	}
 }

@@ -6,6 +6,10 @@ Versão de 18 de dezembro de 2026 para a tela de 1264 × 1680 px do Kindle Oasis
 
 A assinatura e os textos usam FlipKin Reader. Os formatos de dados, o contrato da API e os caminhos de manutenção usados por versões instaladas preservam a compatibilidade.
 
+## Ajuste aprovado após a revisão v2
+
+Na leitura, o rodapé de uma linha começa em y 1560, 72 px abaixo da referência v2. O destino permanece à esquerda. Tocar no progresso alterna entre tempo restante no capítulo, progresso no livro e páginas do capítulo. Os três pontos abrem **Ir para**. As áreas de toque do rodapé têm 120 px de altura.
+
 ## Prévias
 
 - [Folha de contato com as 29 telas](desenho/index.html), miniaturas a 25%, com link para cada tela cheia.
