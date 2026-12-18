@@ -16,15 +16,17 @@ const (
 )
 
 type deviceNetwork struct {
-	read       func(context.Context, networkRadio) (int, error)
-	write      func(context.Context, networkRadio, int) error
-	state      [2]int
-	connection func(context.Context) (bool, error)
-	disconnect func(context.Context) error
-	connected  int
-	scan       func(context.Context) ([]wifiNetwork, error)
-	connect    func(context.Context, string) error
-	join       func(context.Context, wifiNetwork, string) error
+	read          func(context.Context, networkRadio) (int, error)
+	write         func(context.Context, networkRadio, int) error
+	state         [2]int
+	connection    func(context.Context) (bool, error)
+	association   func(context.Context) (string, bool, error)
+	connectedName string
+	disconnect    func(context.Context) error
+	connected     int
+	scan          func(context.Context) ([]wifiNetwork, error)
+	connect       func(context.Context, string) error
+	join          func(context.Context, wifiNetwork, string) error
 }
 
 func (d *deviceNetwork) refresh(ctx context.Context) {
@@ -43,9 +45,19 @@ func (d *deviceNetwork) readRadio(ctx context.Context, radio networkRadio) int {
 }
 
 func (d *deviceNetwork) refreshConnection(ctx context.Context) {
-	d.connected = -1
+	d.connected, d.connectedName = -1, ""
 	if d.state[wifiRadio] == 1 && d.state[wirelessRadio] == 1 && d.connection != nil {
-		if connected, err := d.connection(ctx); err == nil {
+		connection := d.connection
+		if d.association != nil {
+			connection = func(ctx context.Context) (bool, error) {
+				name, connected, err := d.association(ctx)
+				if err == nil && connected {
+					d.connectedName = name
+				}
+				return connected, err
+			}
+		}
+		if connected, err := connection(ctx); err == nil {
 			d.connected = 0
 			if connected {
 				d.connected = 1
@@ -128,6 +140,9 @@ func (r *reader) wifiLabel() string {
 	case r.network.state[wifiRadio] == 0:
 		return labels.lighting.disabled
 	case r.network.connected == 1:
+		if r.network.connectedName != "" {
+			return r.network.connectedName
+		}
 		return labels.controls.wifiConnected
 	case r.network.connected == 0:
 		return labels.controls.wifiDisconnected

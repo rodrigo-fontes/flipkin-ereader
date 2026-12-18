@@ -32,6 +32,7 @@ const (
 	settingsJump
 	settingsPairing
 	settingsDisconnectAccount
+	settingsQuickDetails
 )
 
 var (
@@ -126,6 +127,13 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	if r.settings == settingsJump {
 		return r.jumpCanvas()
+	}
+	if r.settings == settingsQuickDetails {
+		canvas := blank()
+		paintSettingsHeader(canvas, r.style, r.pairingText("Detalhes", "Details", "Detalles"))
+		paintSettingsText(canvas, r.style, r.settingsNotice, margin, 288, right-margin)
+		footer(canvas, r.style, r.labels.lighting.back, pressed == footerArea)
+		return canvas
 	}
 	if r.settings == settingsQuick || r.settings == settingsSyncing && r.syncFromQuick {
 		return r.quickCanvas(pressed)
@@ -265,6 +273,12 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.touchAccountDisconnect(ctx, point)
 	case settingsQuick:
 		return r.touchQuick(ctx, point)
+	case settingsQuickDetails:
+		if point.In(footerArea) {
+			r.settings = settingsQuick
+			return r.show(ctx, false)
+		}
+		return nil
 	case settingsTypography:
 		return r.touchTypography(ctx, point)
 	case settingsLanguage:
@@ -301,7 +315,10 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		}
 		return nil
 	case settingsSyncing:
-		_, syncArea, _, _ := r.quickActions()
+		panel, syncArea, _, _ := r.quickActions()
+		if r.syncFromQuick && (point.In(quickClose) || point.In(quickGripArea(panel)) || !point.In(panel)) {
+			return r.collapseQuick(ctx)
+		}
 		if r.syncFromQuick && point.In(syncArea) || !r.syncFromQuick && point.In(footerArea) {
 			r.cancelManualSync()
 			return r.show(ctx, false)
