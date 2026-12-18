@@ -36,6 +36,7 @@ const (
 	settingsDisconnectAccount
 	settingsQuickDetails
 	settingsUpdate
+	settingsBookFinish
 )
 
 var (
@@ -129,6 +130,9 @@ func paintSettingsHeader(canvas *image.Gray, style *typography, title string) {
 }
 
 func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
+	if r.settings == settingsBookFinish {
+		return r.bookFinishCanvas(pressed)
+	}
 	if r.settings == settingsPairing {
 		return r.pairCanvas(pressed)
 	}
@@ -322,6 +326,8 @@ func (r *reader) syncAvailable() bool {
 
 func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 	switch r.settings {
+	case settingsBookFinish:
+		return r.touchBookFinish(ctx, point)
 	case settingsJump:
 		return r.touchJump(ctx, point)
 	case settingsChapters:

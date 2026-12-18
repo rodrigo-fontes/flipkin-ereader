@@ -51,7 +51,7 @@ func readSessionSummary(dir string) sessionSummary {
 }
 
 func (r *reader) trackReadingSession(now time.Time) {
-	if !r.reading || r.book == nil {
+	if !r.reading || r.book == nil || r.settings == settingsBookFinish && r.finishBook.confirmed {
 		return
 	}
 	session := &r.session
