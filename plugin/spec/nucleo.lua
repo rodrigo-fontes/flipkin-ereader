@@ -15,11 +15,14 @@ local codec = {
     decode = function(body) assert(body == "{}"); return { situacao = "aguardando" } end,
 }
 local metodo_esperado = "POST"
+local rota_esperada = "/pareamento/trocar"
+local autorizacao_esperada
 local https = { request = function(request)
-    assert(request.url == "https://teste.example/functions/v1/aparelho/v1/pareamento/trocar")
+    assert(request.url == "https://teste.example/functions/v1/aparelho/v1" .. rota_esperada)
     assert(request.method == metodo_esperado)
     assert(request.cafile == "teste.crt" and request.verify == "peer" and request.redirect == false)
-    assert(request.headers.Authorization == nil and request.headers["X-FK-Plugin"] == "1.0.0")
+    assert(request.headers.Authorization == autorizacao_esperada and request.headers["X-FK-Plugin"] == "1.0.0")
+    assert(request.headers["X-FK-Cliente"] == "koreader")
     assert(request.source == "{}")
     assert(request.sink("{") and request.sink("}"))
     return 1, 200
@@ -30,6 +33,8 @@ local status, payload = post("/pareamento/trocar", { aparelho_id = "id" })
 assert(status == 200 and payload.situacao == "aguardando")
 metodo_esperado = "PUT"
 assert(post("/pareamento/trocar", { aparelho_id = "id" }, nil, nil, "PUT") == 200)
+metodo_esperado, rota_esperada, autorizacao_esperada = "POST", "/lote", "Bearer fkd_teste"
+assert(post("/lote", { aparelho_id = "id" }, "fkd_teste") == 200)
 
 local estado, ctx, acoes = maquina.passo(pareamento, "NAO_PAREADO", { dono_fila = "conta-a" }, {
     tipo = "abrir_pareamento", agora = 100, mono = 1, codigo = "AAAAAAAA", segredo_espera = string.rep("a", 64),

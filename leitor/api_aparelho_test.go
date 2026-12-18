@@ -32,7 +32,7 @@ func TestPairDeviceContract(t *testing.T) {
 	var exchanges int
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.Header.Get("Authorization") != "" ||
-			r.Header.Get("Content-Type") != "application/json" || r.Header.Get("X-FK-Plugin") == "" {
+			r.Header.Get("Content-Type") != "application/json" || r.Header.Get("X-FK-Plugin") == "" || r.Header.Get("X-FK-Cliente") != "wing" {
 			t.Error("cabeçalhos de pareamento inválidos")
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -160,6 +160,9 @@ func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
 			}
 			data["ficha_id"], data["na_estante"] = "f_teste", true
 		case "/lote":
+			if got := r.Header.Get("X-FK-Cliente"); got != "wing" {
+				t.Errorf("origem do lote autenticado = %q; esperada wing", got)
+			}
 			var batch struct {
 				Records []progressRecord `json:"registros"`
 			}
