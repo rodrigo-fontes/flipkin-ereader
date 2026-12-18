@@ -68,6 +68,10 @@ func (r *reader) currentCaptureKey() (string, error) {
 		}
 		stat, err := file.Stat()
 		if err == nil && sameEPUBFile(r.book.source, stat) {
+			if r.book.partialKey != "" {
+				file.Close()
+				return r.book.partialKey, nil
+			}
 			key, err := legacyBookKey(file, stat.Size())
 			file.Close()
 			return key, err

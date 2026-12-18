@@ -601,6 +601,11 @@ func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
 	}
 	r.shelf.loadVisibleCachedCovers()
 	canvas := paintShelf(r.style, r.labels, r.shelf, r.notice, feedback, r.shelfOpeningIndex)
+	if i := r.shelf.activeBook(); r.shelf.continueView && i >= 0 && r.notice == "" && r.book != nil && r.bookPath == r.shelf.books[i].path && sameEPUBFile(r.book.source, r.shelf.books[i].info) {
+		for line, text := range r.editionLinkLines() {
+			centeredText(canvas, r.style.settingsDetail, canvas.Bounds(), text, 1532+line*44, muted)
+		}
+	}
 	r.paintQuickHandle(canvas)
 	return canvas
 }

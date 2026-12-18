@@ -22,6 +22,7 @@ type integrationSync struct {
 	quotaUntil time.Time
 	workGate   chan struct{}
 	bookCache  map[string]cachedSyncBook
+	links      editionLinks
 }
 
 func newIntegrationSync(api *deviceAPI, statePath string) (*integrationSync, error) {
@@ -49,7 +50,7 @@ func newIntegrationSync(api *deviceAPI, statePath string) (*integrationSync, err
 			return nil, err
 		}
 	}
-	return &integrationSync{api: api, device: device, statePath: statePath, workGate: make(chan struct{}, 1), bookCache: make(map[string]cachedSyncBook), queue: progressCapture{
+	return &integrationSync{api: api, device: device, links: loadEditionLinks(statePath, device), statePath: statePath, workGate: make(chan struct{}, 1), bookCache: make(map[string]cachedSyncBook), queue: progressCapture{
 		filename: filename, device: device.DeviceID, statePath: statePath,
 	}}, nil
 }
@@ -303,7 +304,8 @@ func (sync *integrationSync) clearRevokedDevice() error {
 	}
 	sync.device = cleared
 	sync.quotaUntil = time.Time{}
-	return removePetCache(petCachePath(sync.statePath, current))
+	sync.links = editionLinks{}
+	return errors.Join(removePairingCache(petCachePath(sync.statePath, current)), removePairingCache(pairingCachePath(sync.statePath, current, "vinculos")))
 }
 
 func (sync *integrationSync) ensureBookCards(ctx context.Context, shelf *shelf, needed map[string]bool) error {
