@@ -27,6 +27,7 @@ const (
 	iconLanguage
 	iconDark
 	iconOrientation
+	iconCover
 	iconClock
 	iconTouchLock
 	iconSettings
@@ -225,10 +226,15 @@ func paintControlIcon(canvas *image.Gray, area image.Rectangle, icon settingsIco
 	case iconDark:
 		stroke(p(5, -25), p(-11, -23), p(-23, -10), p(-25, 4), p(-17, 19), p(-3, 25), p(13, 22), p(25, 10), p(11, 11), p(0, 3), p(-4, -11), p(5, -25))
 	case iconOrientation:
-		stroke(p(-25, -8), p(-20, -20), p(-7, -26), p(9, -24), p(21, -13))
-		stroke(p(21, -24), p(21, -13), p(10, -13))
-		stroke(p(25, 8), p(20, 20), p(7, 26), p(-9, 24), p(-21, 13))
-		stroke(p(-21, 24), p(-21, 13), p(-10, 13))
+		stroke(p(-22, -28), p(15, -28), p(15, -8))
+		stroke(p(-22, -28), p(-22, 25), p(-8, 25))
+		stroke(p(0, 6), p(26, 6), p(26, 26), p(0, 26), p(0, 6))
+		stroke(p(6, 6), p(6, -2), p(11, -6), p(16, -6), p(21, -2), p(21, 6))
+	case iconCover:
+		stroke(p(-21, -27), p(21, -27), p(21, 27), p(-21, 27), p(-21, -27))
+		stroke(p(-13, -27), p(-13, 27))
+		stroke(p(-4, -15), p(13, -15))
+		stroke(p(-4, -6), p(7, -6))
 	case iconClock:
 		stroke(p(-25, 0), p(-17, -17), p(0, -25), p(17, -17), p(25, 0), p(17, 17), p(0, 25), p(-17, 17), p(-25, 0))
 		stroke(p(0, -14), p(0, 0), p(13, 0))
