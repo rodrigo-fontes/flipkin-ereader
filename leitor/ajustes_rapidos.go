@@ -6,7 +6,6 @@ import (
 	"image/color"
 	"log"
 	"runtime/debug"
-	"time"
 
 	"golang.org/x/image/font"
 )
@@ -32,23 +31,22 @@ const (
 	iconTouchLock
 	iconSettings
 	iconAccount
+	iconLink
+	iconClose
 )
 
-const quickHandleDuration = 5 * time.Second
-
 var (
-	quickHandle    = image.Rect(380, 0, 884, 144)
-	quickTab       = image.Rect(580, 19, 684, 65)
-	quickPanel     = image.Rect(0, 0, width, 818)
-	quickClose     = image.Rect(right-226, 14, right, 121)
-	quickLight     = image.Rect(margin, 133, 716, 355)
-	quickAuto      = image.Rect(744, 133, right, 355)
-	quickWiFi      = image.Rect(margin, 416, 618, 546)
-	quickAirplane  = image.Rect(646, 416, right, 546)
-	quickSync      = image.Rect(margin, 574, 618, 706)
-	quickSettings  = image.Rect(646, 574, right, 706)
-	quickText      = image.Rect(0, 574, 0, 706)
-	quickBluetooth = image.Rect(margin, 734, 618, 864)
+	quickHandle    = image.Rect(0, 0, width, 144)
+	quickTab       = image.Rect(572, 24, 692, 64)
+	quickPanel     = image.Rect(0, 0, width, 960)
+	quickClose     = image.Rect(980, 40, right, 160)
+	quickLight     = image.Rect(margin, 212, 768, 408)
+	quickAuto      = image.Rect(784, 212, right, 408)
+	quickWiFi      = image.Rect(margin, 464, 624, 604)
+	quickAirplane  = image.Rect(640, 464, right, 604)
+	quickSync      = image.Rect(margin, 660, 624, 780)
+	quickSettings  = image.Rect(640, 660, right, 780)
+	quickBluetooth = image.Rect(margin, 796, 624, 936)
 )
 
 func paintSettingsText(canvas *image.Gray, style *typography, text string, x, baseline, maxWidth int) {
@@ -122,6 +120,10 @@ func paintSettingsIcon(canvas *image.Gray, area image.Rectangle, icon settingsIc
 	rect(canvas, image.Rect(area.Min.X, area.Max.Y-3, area.Max.X, area.Max.Y), shade)
 	rect(canvas, image.Rect(area.Min.X, area.Min.Y, area.Min.X+3, area.Max.Y), shade)
 	rect(canvas, image.Rect(area.Max.X-3, area.Min.Y, area.Max.X, area.Max.Y), shade)
+	paintControlIcon(canvas, area, icon, shade)
+}
+
+func paintControlIcon(canvas *image.Gray, area image.Rectangle, icon settingsIcon, shade color.Gray) {
 	center := area.Min.Add(image.Pt(area.Dx()/2, area.Dy()/2))
 	stroke := func(points ...image.Point) {
 		for i := 1; i < len(points); i++ {
@@ -129,13 +131,21 @@ func paintSettingsIcon(canvas *image.Gray, area image.Rectangle, icon settingsIc
 			delta := to.Sub(from)
 			steps := max(absSetting(delta.X), absSetting(delta.Y), 1)
 			for j := 0; j <= steps; j++ {
-				p := center.Add(from).Add(image.Pt(delta.X*j/steps, delta.Y*j/steps))
-				rect(canvas, image.Rectangle{Min: p.Sub(image.Pt(2, 2)), Max: p.Add(image.Pt(3, 3))}, shade)
+				x, y := from.X+delta.X*j/steps, from.Y+delta.Y*j/steps
+				point := center.Add(image.Pt(x*area.Dx()/72, y*area.Dy()/72))
+				rect(canvas, image.Rectangle{Min: point.Sub(image.Pt(2, 2)), Max: point.Add(image.Pt(3, 3))}, shade)
 			}
 		}
 	}
 	p := image.Pt
 	switch icon {
+	case iconClose:
+		stroke(p(-22, -22), p(22, 22))
+		stroke(p(-22, 22), p(22, -22))
+	case iconLink:
+		stroke(p(-3, -17), p(8, -27), p(21, -27), p(28, -20), p(28, -8), p(15, 5))
+		stroke(p(3, 17), p(-8, 27), p(-21, 27), p(-28, 20), p(-28, 8), p(-15, -5))
+		stroke(p(-10, 10), p(10, -10))
 	case iconWiFi:
 		stroke(p(-29, -10), p(-15, -20), p(0, -24), p(15, -20), p(29, -10))
 		stroke(p(-20, 2), p(-9, -6), p(0, -8), p(9, -6), p(20, 2))
@@ -210,23 +220,24 @@ func absSetting(n int) int {
 	return n
 }
 
-func (r *reader) paintQuickHandle(canvas *image.Gray, expanded bool) {
-	if !expanded && (r.settings != settingsClosed || r.quickHandleUntil.IsZero()) {
+func (r *reader) paintQuickHandle(canvas *image.Gray) {
+	if r.settings != settingsClosed || r.touchLocked {
 		return
 	}
-	tab := quickTab
-	roundedAction(canvas, tab, tab.Dy()/2, ink)
+	roundedAction(canvas, quickTab, 20, ink)
+	roundedAction(canvas, quickTab.Inset(3), 17, white)
+	paintQuickChevron(canvas, quickTab, ink, false)
+}
 
-	const halfWidth, triangleHeight = 17, 19
-	center := tab.Min.X + tab.Dx()/2
-	top := tab.Min.Y + (tab.Dy()-triangleHeight)/2
-	for row := range triangleHeight {
-		half := halfWidth - row*(halfWidth-1)/(triangleHeight-1)
-		y := top + row
-		if expanded {
-			y = top + triangleHeight - 1 - row
+func paintQuickChevron(canvas *image.Gray, area image.Rectangle, shade color.Gray, up bool) {
+	center := area.Min.X + area.Dx()/2
+	top := area.Min.Y + (area.Dy()-16)/2
+	for x := -12; x <= 12; x++ {
+		offset := 12 - absSetting(x)
+		if up {
+			offset = 12 - offset
 		}
-		rect(canvas, image.Rect(center-half, y, center+half, y+1), white)
+		rect(canvas, image.Rect(center+x, top+offset, center+x+1, top+offset+4), shade)
 	}
 }
 
@@ -234,52 +245,10 @@ type regionDisplay interface {
 	showRegion(context.Context, *image.Gray, image.Rectangle) error
 }
 
-func (r *reader) redrawQuickHandle(ctx context.Context) error {
-	if panel, ok := r.panel.(regionDisplay); ok {
-		if err := panel.showRegion(ctx, r.displayFrame(r.baseCanvas()), quickTab); err != nil {
-			return err
-		}
-		r.refreshes++
-		return nil
-	}
-	return r.show(ctx, false)
-}
-
-func (r *reader) revealQuickHandle(ctx context.Context) error {
-	r.quickHandleUntil = time.Now().Add(quickHandleDuration)
-	return r.redrawQuickHandle(ctx)
-}
-
-func (r *reader) hideQuickHandle(ctx context.Context) error {
-	r.quickHandleUntil = time.Time{}
-	return r.redrawQuickHandle(ctx)
-}
-
-func (r *reader) expireQuickHandle(ctx context.Context, now time.Time, redraw bool) error {
-	if r.quickHandleUntil.IsZero() || now.Before(r.quickHandleUntil) {
-		return nil
-	}
-	if redraw && r.settings == settingsClosed {
-		return r.hideQuickHandle(ctx)
-	}
-	r.quickHandleUntil = time.Time{}
-	return nil
-}
-
-func (r *reader) touchQuickHandle(ctx context.Context) error {
-	if r.settings == settingsQuick {
-		return r.collapseQuick(ctx)
-	}
-	if r.quickHandleUntil.IsZero() {
-		return r.revealQuickHandle(ctx)
-	}
-	return r.openQuick(ctx)
-}
-
 func (r *reader) collapseQuick(ctx context.Context) error {
 	r.cancelQuickProbe()
 	r.settings, r.settingsNotice = settingsClosed, ""
-	r.quickHandleUntil = time.Now().Add(quickHandleDuration)
+	r.syncFromQuick = false
 	return r.show(ctx, false)
 }
 
@@ -439,87 +408,183 @@ func (r *reader) startSettingsProbe(ctx context.Context, target settingsState) e
 func (r *reader) openQuick(ctx context.Context) error {
 	r.settings, r.settingsNotice = settingsQuick, r.manualSyncNotice
 	r.manualSyncNotice = ""
-	r.quickHandleUntil = time.Time{}
 	return r.startSettingsProbe(ctx, settingsQuick)
 }
 
 func (r *reader) quickActions() (panel, sync, settings, text image.Rectangle) {
 	offset := r.quickVolumeOffset()
-	shift := image.Pt(0, offset)
 	panel = quickPanel
 	panel.Max.Y += offset
+	if !r.reading {
+		panel.Max.Y += 56
+	}
 	if r.bluetooth != nil {
-		panel.Max.Y += quickBluetooth.Max.Y - quickSync.Max.Y
+		panel.Max.Y += 156
 	}
-	sync, settings, text = quickSync, quickSettings, quickText
+	sync, settings = quickSync, quickSettings
 	if r.reading {
-		const gap = 24
-		column := (right - margin - 2*gap) / 3
-		sync.Max.X = margin + column
-		text.Min.X = sync.Max.X + gap
-		text.Max.X = text.Min.X + column
-		settings.Min.X = text.Max.X + gap
+		sync.Max.X = 432
+		text = image.Rect(448, 660, 816, 780)
+		settings.Min.X = 832
 	}
+	shift := image.Pt(0, offset)
 	return panel, sync.Add(shift), settings.Add(shift), text.Add(shift)
 }
 
+func quickGripArea(panel image.Rectangle) image.Rectangle {
+	return image.Rect(quickTab.Min.X, panel.Max.Y-6, quickTab.Max.X, panel.Max.Y+100)
+}
+
+func (r *reader) quickNotice() string {
+	if r.settings == settingsSyncing || r.manualSync != nil {
+		return r.labels.syncing
+	}
+	if r.settingsNotice == "" {
+		if stamp := r.accountDevice().LastSyncAt; stamp != "" {
+			prefix := r.pairingText("Última sincronização", "Last sync", "Última sincronización")
+			return prefix + ": " + accountDate(r.labels, stamp)
+		}
+	}
+	return r.settingsNotice
+}
+
+func (r *reader) quickDetailsArea() image.Rectangle {
+	if len(wrap(r.style.settingsDetail, r.quickNotice(), right-136)) <= 3 {
+		return image.Rectangle{}
+	}
+	offset := r.quickVolumeOffset()
+	if r.bluetooth != nil {
+		offset += 156
+	}
+	return image.Rect(1010, 808+offset, right, 914+offset)
+}
+
 func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
-	canvas := r.baseCanvas()
 	style, labels := r.style, r.labels
 	panel, syncArea, settingsArea, textArea := r.quickActions()
-	rect(canvas, panel, white)
-	rect(canvas, image.Rect(0, panel.Max.Y-7, width, panel.Max.Y), ink)
-	if r.quickVolumeOffset() != 0 {
-		r.paintQuickVolume(canvas, pressed)
+	grip := quickGripArea(panel)
+	var canvas *image.Gray
+	if r.reading {
+		canvas = r.readingCanvasBelow(false, panel.Max.Y+44)
+	} else {
+		canvas = r.baseCanvas()
 	}
-	write(canvas, style.action, margin, 85, r.pairingText("Controles rápidos", "Quick controls", "Controles rápidos"), ink)
-	centeredButton(canvas, style.ui, quickClose, r.pairingText("Fechar", "Close", "Cerrar"), pressed == quickClose)
-	r.paintLightLevel(canvas, quickLight, pressed)
+	rect(canvas, panel, white)
+	rect(canvas, image.Rect(0, panel.Max.Y-6, width, panel.Max.Y), ink)
+	pull := image.Rect(grip.Min.X, grip.Min.Y, grip.Max.X, grip.Min.Y+44)
+	roundedAction(canvas, pull, 20, ink)
+	rect(canvas, image.Rect(pull.Min.X, pull.Min.Y, pull.Max.X, pull.Min.Y+20), ink)
+	paintQuickChevron(canvas, pull, white, true)
 
-	air := r.airplane()
-	airKnown := r.network != nil && r.network.state[wirelessRadio] >= 0
-	wifiOn := r.network != nil && r.network.state[wifiRadio] == 1 && !air
+	write(canvas, style.shelfHeading, margin, 117, r.pairingText("Controles rápidos", "Quick controls", "Controles rápidos"), ink)
+	r.paintQuickButton(canvas, quickClose, r.pairingText("Fechar", "Close", "Cerrar"), iconClose, false, pressed)
+	write(canvas, style.groupLabel, margin, 201, r.pairingText("LUZ", "LIGHT", "LUZ"), muted)
+	r.paintLightLevel(canvas, quickLight, pressed)
 	auto := -1
 	if r.lighting != nil {
 		auto = r.lighting.auto
 	}
-	write(canvas, style.detail, margin, 399, r.pairingText("Conexão", "Connection", "Conexión"), ink)
-	r.paintQuickTile(canvas, quickWiFi, labels.network.wifi, r.wifiLabel(), iconWiFi, wifiOn, pressed)
-	r.paintQuickTile(canvas, quickAirplane, labels.network.airplane, r.settingState(airKnown, air), iconAirplane, air, pressed)
-	r.paintQuickTile(canvas, quickAuto, labels.lighting.auto, r.settingState(auto >= 0, auto == 1), iconLight, auto == 1, pressed)
-	if r.bluetooth != nil {
-		enabled := r.bluetooth.value == 1 && !air
-		status := r.settingState(r.bluetooth.value >= 0, enabled)
-		if air {
-			status = labels.network.wifiInAirplane
-		}
-		r.paintQuickTile(canvas, quickBluetooth.Add(image.Pt(0, r.quickVolumeOffset())), labels.controls.bluetooth, status, iconBluetooth, enabled, pressed)
+	shade := lightButtons.paint(canvas, quickAuto, buttonPressState(quickAuto == pressed))
+	paintControlIcon(canvas, image.Rect(804, 232, 852, 280), iconLight, shade)
+	write(canvas, style.ui, 868, 265, labels.lighting.auto, shade)
+	paintQuickSwitch(canvas, image.Rect(804, 320, 908, 376), auto == 1, auto >= 0, shade)
+	write(canvas, style.settingsDetail, 928, 354, r.settingState(auto >= 0, auto == 1), shade)
+
+	air := r.airplane()
+	airKnown := r.network != nil && r.network.state[wirelessRadio] >= 0
+	write(canvas, style.groupLabel, margin, 449, r.pairingText("CONEXÃO", "CONNECTION", "CONEXIÓN"), muted)
+	wifiState := r.wifiLabel()
+	if air {
+		wifiState = r.pairingText("Desative o modo avião", "Turn off airplane mode", "Desactiva el modo avión")
 	}
-	syncLabel := labels.controls.syncNow
+	r.paintQuickNetworkTile(canvas, quickWiFi, labels.network.wifi, wifiState, iconWiFi, air, false, false, pressed)
+	r.paintQuickNetworkTile(canvas, quickAirplane, labels.network.airplane, r.settingState(airKnown, air), iconAirplane, false, airKnown, air, pressed)
+	if r.quickVolumeOffset() != 0 {
+		r.paintQuickVolume(canvas, pressed)
+	}
+	write(canvas, style.groupLabel, margin, syncArea.Min.Y-15, r.pairingText("AÇÕES", "ACTIONS", "ACCIONES"), muted)
+	syncLabel, syncIcon, opens := labels.sync, iconSync, false
 	if r.needsPairing() {
-		syncLabel = r.pairingText("Parear", "Pair", "Vincular")
+		syncLabel, syncIcon, opens = r.pairingText("Parear", "Pair", "Vincular"), iconLink, true
 	}
 	if r.settings == settingsSyncing || r.manualSync != nil {
-		syncLabel = labels.syncing
+		syncLabel, syncIcon, opens = labels.syncing, iconSync, false
 		if r.manualSync != nil && !r.manualSyncCancelled {
-			syncLabel = labels.cancel
+			syncLabel, syncIcon = labels.cancel, iconClose
 		}
 	}
-	r.paintQuickTile(canvas, syncArea, syncLabel, "", iconSync, false, pressed)
-	r.paintQuickTile(canvas, settingsArea, labels.settingsTitle, "", iconSettings, false, pressed)
+	r.paintQuickButton(canvas, syncArea, syncLabel, syncIcon, opens, pressed)
+	r.paintQuickButton(canvas, settingsArea, labels.settingsTitle, iconSettings, true, pressed)
 	if r.reading {
-		r.paintQuickTile(canvas, textArea, labels.readingControls.title, "", iconReading, false, pressed)
+		r.paintQuickButton(canvas, textArea, r.pairingText("Texto", "Text", "Texto"), iconReading, true, pressed)
 	}
-	notice := r.settingsNotice
-	if r.settings == settingsSyncing || r.manualSync != nil {
-		notice = labels.syncing
-	}
-	noticeTop := settingsArea.Max.Y
+
+	noticeY := settingsArea.Max.Y + 18
 	if r.bluetooth != nil {
-		noticeTop = quickBluetooth.Max.Y + r.quickVolumeOffset()
+		area := quickBluetooth.Add(image.Pt(0, r.quickVolumeOffset()))
+		enabled := r.bluetooth.value == 1 && !air
+		r.paintQuickNetworkTile(canvas, area, labels.controls.bluetooth, r.settingState(r.bluetooth.value >= 0, enabled), iconBluetooth, false, r.bluetooth.value >= 0, enabled, pressed)
+		noticeY = area.Max.Y + 18
 	}
-	paintSettingsText(canvas, style, notice, margin, noticeTop+44, right-margin)
+	if notice := r.quickNotice(); notice != "" {
+		paintControlIcon(canvas, image.Rect(margin, noticeY, margin+56, noticeY+56), iconClock, ink)
+		details := r.quickDetailsArea()
+		textRight := right
+		if !details.Empty() {
+			textRight = details.Min.X - 16
+			centeredButton(canvas, style.settingsDetail, details, r.pairingText("Detalhes", "Details", "Detalles"), pressed == details)
+		}
+		lines := wrap(style.settingsDetail, notice, textRight-136)
+		for i, row := range lines[:min(3, len(lines))] {
+			write(canvas, style.settingsDetail, 136, noticeY+30+i*42, row.text, ink)
+		}
+	}
 	return canvas
+}
+
+func (r *reader) paintQuickButton(canvas *image.Gray, area image.Rectangle, label string, icon settingsIcon, opens bool, pressed image.Rectangle) {
+	style := r.style
+	shade := lightButtons.paint(canvas, area, buttonPressState(area == pressed))
+	iconWidth, gap := 56, 16
+	if area == quickClose {
+		iconWidth, gap = 40, 12
+	}
+	face := style.action
+	if area == quickClose {
+		face = style.ui
+	}
+	extra := iconWidth + gap
+	if opens {
+		extra += 40 + gap
+	}
+	label = ellipsis(face, label, area.Dx()-extra-16)
+	x := area.Min.X + (area.Dx()-extra-measure(face, label))/2
+	center := area.Min.Y + area.Dy()/2
+	if icon == iconReading {
+		write(canvas, style.action, x, centeredBaseline(style.action, area), "Aa", shade)
+	} else {
+		paintControlIcon(canvas, image.Rect(x, center-iconWidth/2, x+iconWidth, center+iconWidth/2), icon, shade)
+	}
+	x += iconWidth + gap
+	write(canvas, face, x, centeredBaseline(face, area), label, shade)
+	if opens {
+		arrow(canvas, x+measure(face, label)+gap+4, center-10, false, shade, 3)
+	}
+}
+
+func paintQuickSwitch(canvas *image.Gray, area image.Rectangle, on, known bool, shade color.Gray) {
+	if !known {
+		shade = rule
+	}
+	rect(canvas, area, shade)
+	track, pin := white, shade
+	x := area.Min.X + 12
+	if on {
+		track, pin = shade, white
+		x = area.Max.X - 44
+	}
+	rect(canvas, area.Inset(3), track)
+	rect(canvas, image.Rect(x, area.Min.Y+12, x+32, area.Max.Y-12), pin)
 }
 
 func centeredText(canvas *image.Gray, face font.Face, area image.Rectangle, text string, baseline int, shade color.Gray) {
@@ -536,55 +601,35 @@ func (r *reader) settingState(available, on bool) string {
 	return r.labels.lighting.disabled
 }
 
-func (r *reader) paintQuickTile(canvas *image.Gray, area image.Rectangle, title, state string, icon settingsIcon, on bool, pressed image.Rectangle) {
+func (r *reader) paintQuickNetworkTile(canvas *image.Gray, area image.Rectangle, title, state string, icon settingsIcon, hideArrow, known, on bool, pressed image.Rectangle) {
 	style := r.style
-	shade, fill, border := ink, white, rule
-	if on {
-		border = ink
+	shade := lightButtons.paint(canvas, area, buttonPressState(pressed == area))
+	iconTop := area.Min.Y + (area.Dy()-56)/2
+	paintControlIcon(canvas, image.Rect(area.Min.X+20, iconTop, area.Min.X+76, iconTop+56), icon, shade)
+	x, end := area.Min.X+96, area.Max.X-20
+	center := area.Min.Y + area.Dy()/2
+	switch {
+	case icon != iconWiFi:
+		toggle := image.Rect(area.Max.X-124, center-28, area.Max.X-20, center+28)
+		paintQuickSwitch(canvas, toggle, on, known, shade)
+		end = toggle.Min.X - 8
+	case !hideArrow:
+		arrow(canvas, area.Max.X-60, center-10, false, shade, 3)
+		end = area.Max.X - 70
 	}
-	if pressed == area {
-		shade, fill, border = white, ink, ink
-	}
-	roundedAction(canvas, area, 14, border)
-	roundedAction(canvas, area.Inset(3), 11, fill)
-
-	const iconSize = 72
-	iconTop := area.Min.Y + (area.Dy()-iconSize)/2
-	paintSettingsIcon(canvas, image.Rect(area.Min.X+16, iconTop, area.Min.X+16+iconSize, iconTop+iconSize), icon, shade)
-	x := area.Min.X + 104
-	availableWidth := area.Max.X - x - 16
-	if icon == iconWiFi {
-		availableWidth -= 35
-		arrow(canvas, area.Max.X-45, area.Min.Y+area.Dy()/2, false, shade, 3)
-	}
-
-	titles := clippedLines(style.ui, title, availableWidth)
-	details := clippedLines(style.settingsDetail, state, availableWidth)
-	var detailHeight int
-	if state != "" {
-		detailHeight = 38 + (len(details)-1)*34
-	}
-	baseline := centeredBaseline(style.ui, area) - ((len(titles)-1)*40+detailHeight)/2
-	for i, line := range titles {
-		write(canvas, style.ui, x, baseline+i*40, line, shade)
-	}
-	if state != "" {
-		baseline += (len(titles)-1)*40 + 38
-		for i, line := range details {
-			write(canvas, style.settingsDetail, x, baseline+i*34, line, shade)
-		}
-	}
+	write(canvas, style.ui, x, area.Min.Y+53, ellipsis(style.ui, title, end-x), shade)
+	write(canvas, style.settingsDetail, x, area.Min.Y+95, ellipsis(style.settingsDetail, state, end-x), shade)
 }
 
 func (r *reader) touchQuick(ctx context.Context, point image.Point) error {
 	panel, syncArea, settingsArea, textArea := r.quickActions()
 	switch {
-	case point.In(quickClose):
-		r.cancelQuickProbe()
-		r.settings, r.settingsNotice, r.quickHandleUntil = settingsClosed, "", time.Time{}
-		return r.show(ctx, false)
-	case point.In(quickHandle) || !point.In(panel):
+	case point.In(quickClose), point.In(quickGripArea(panel)), !point.In(panel):
 		return r.collapseQuick(ctx)
+	case point.In(r.quickDetailsArea()):
+		r.cancelQuickProbe()
+		r.settings = settingsQuickDetails
+		return r.show(ctx, false)
 	case r.quickVolumeOffset() != 0 && (point.In(volumeTrack()) || point.In(volumeDown) || point.In(volumeUp)):
 		r.cancelQuickProbe()
 		return r.touchVolume(ctx, point)
@@ -720,19 +765,18 @@ func (r *reader) settingsGesture(ctx context.Context, start, end image.Point) (b
 	}
 	shift := end.Sub(start)
 	vertical := absSetting(shift.Y) > absSetting(shift.X)
-	if r.settings == settingsClosed || r.settings == settingsQuick {
-		fromHandle, toHandle := start.In(quickHandle), end.In(quickHandle)
-		if fromHandle && r.settings == settingsClosed && vertical && shift.Y > 115 {
+	if r.settings == settingsClosed && r.shelfSearch == nil {
+		if start.In(quickHandle) && vertical && shift.Y > 115 {
 			return true, r.openQuick(ctx)
 		}
-		if fromHandle || toHandle {
-			if !fromHandle || !toHandle || movedBeyondQuickTap(start, end) {
-				return true, nil
-			}
-			return true, r.touchQuickHandle(ctx)
+		if (start.In(quickHandle) || end.In(quickHandle)) && movedBeyondQuickTap(start, end) {
+			return true, nil
 		}
-		if r.settings == settingsClosed && !r.quickHandleUntil.IsZero() {
-			return true, r.hideQuickHandle(ctx)
+	}
+	if r.settings == settingsQuick || r.settings == settingsSyncing && r.syncFromQuick {
+		panel, _, _, _ := r.quickActions()
+		if start.In(quickGripArea(panel)) && vertical && shift.Y < -36 {
+			return true, r.collapseQuick(ctx)
 		}
 	}
 	if r.reading && r.settings == settingsClosed && start.Y >= bodyArea.Min.Y && start.Y < footerArea.Min.Y && !vertical && absSetting(shift.X) > 120 {

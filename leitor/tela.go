@@ -583,16 +583,20 @@ func paintHome(style *typography, labels words, book *book, progress *page, noti
 	return canvas
 }
 
-func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool, face font.Face, options readingOptions, stroke int, at anchor) *image.Gray {
+func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool, face font.Face, options readingOptions, stroke int, at anchor, minY int, locked bool) *image.Gray {
 	canvas := blank()
 	current := pages[index]
-	if current.heading {
+	if current.heading && minY == 0 {
 		write(canvas, style.label, margin, 148, fmt.Sprintf(labels.chapter, current.chapter+1), muted)
 		for i, row := range clippedLines(style.chapter, book.chapters[current.chapter].title, right-margin) {
 			write(canvas, style.chapter, margin, 243+i*84, row, ink)
 		}
 	}
+	lineTop := face.Metrics().Ascent.Ceil() + stroke
 	for i, line := range current.lines {
+		if line.y-lineTop < minY {
+			continue
+		}
 		writeReadingLine(canvas, face, line, options, stroke, ink)
 		if at.Chapter != "" && at != current.start && line.at.Chapter == at.Chapter && line.at.Paragraph == at.Paragraph && line.at.Byte <= at.Byte &&
 			(i+1 == len(current.lines) || current.lines[i+1].at.Paragraph != at.Paragraph || current.lines[i+1].at.Byte > at.Byte) {
@@ -601,22 +605,36 @@ func paintPage(style *typography, labels words, book *book, pages []page, index 
 		}
 	}
 
-	footer(canvas, style, labels.home, pressed)
-	pageText := fmt.Sprintf("%d/%d", index+1, len(pages))
-	shade := lightButtons.paint(canvas, readingJumpButton, buttonReady)
-	centeredText(canvas, style.ui, readingJumpButton, pageText, 1554, shade)
-	centeredText(canvas, style.settingsDetail, readingJumpButton, jumpLabel(labels), 1594, shade)
+	pageText := fmt.Sprintf("%d / %d", index+1, len(pages))
+	if locked {
+		rect(canvas, image.Rect(margin, footerTop, right, footerTop+4), ink)
+		paintSettingsIcon(canvas, image.Rect(margin, 1516, margin+96, 1612), iconTouchLock, ink)
+		write(canvas, style.ui, 184, 1544, shelfText(labels, "Toque bloqueado", "Touch locked", "Toque bloqueado"), ink)
+		write(canvas, style.settingsDetail, 184, 1590, shelfText(labels,
+			"Bloqueie e acorde o aparelho para liberar.",
+			"Sleep and wake the device to unlock.",
+			"Bloquea y despierta el dispositivo para liberarlo."), ink)
+	} else {
+		footer(canvas, style, labels.home, pressed)
+		shade := lightButtons.paint(canvas, readingJumpButton, buttonReady)
+		centeredText(canvas, style.ui, readingJumpButton, pageText, 1554, shade)
+		centeredText(canvas, style.settingsDetail, readingJumpButton, jumpLabel(labels), 1594, shade)
+	}
+
 	progress := current.progress
 	if at != current.start && at.Chapter != "" {
 		if exact, ok := book.progressForAnchor(at); ok {
 			progress = exact
 		}
 	}
-	percent := fmt.Sprintf("%d%%", progress.percent())
+	percent := fmt.Sprintf(shelfText(labels, "%d%% do livro", "%d%% of book", "%d%% del libro"), progress.percent())
+	if locked {
+		percent = fmt.Sprintf("%s · %d%%", pageText, progress.percent())
+	}
 	position := fmt.Sprintf(labels.chapterCount, current.chapter+1, len(book.chapters))
-	position = ellipsis(style.ui, position, right-readingJumpButton.Max.X-25-measure(style.ui, " · "+percent))
-	position += " · " + percent
-	write(canvas, style.ui, right-measure(style.ui, position), centeredBaseline(style.ui, footerArea), position, muted)
+	write(canvas, style.settingsDetail, right-measure(style.settingsDetail, position), 1548, position, muted)
+	write(canvas, style.ui, right-measure(style.ui, percent), 1594, percent, ink)
+
 	return canvas
 }
 

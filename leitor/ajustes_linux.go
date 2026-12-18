@@ -29,10 +29,11 @@ func oasisNetwork() *deviceNetwork {
 	}
 	return &deviceNetwork{
 		state: [2]int{-1, -1}, connected: -1,
-		scan:       scanOasisWiFi,
-		connect:    connectSavedOasisWiFi,
-		join:       joinOasisWiFi,
-		disconnect: disconnectOasisWiFi,
+		scan:        scanOasisWiFi,
+		connect:     connectSavedOasisWiFi,
+		join:        joinOasisWiFi,
+		disconnect:  disconnectOasisWiFi,
+		association: oasisWiFiAssociation,
 		connection: func(ctx context.Context) (bool, error) {
 			_, connected, err := oasisWiFiAssociation(ctx)
 			return connected, err

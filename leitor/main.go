@@ -91,7 +91,6 @@ type reader struct {
 	wifiNetworks         []wifiNetwork
 	wifiPage             int
 	wifiJoin             *wifiJoinForm
-	quickHandleUntil     time.Time
 	autoSync             bool
 	lastSyncAt           time.Time
 	bluetooth            *deviceBluetooth
@@ -398,7 +397,6 @@ func run() error {
 	}
 	if *library != "" {
 		app.shelf = &shelf{dir: filepath.Clean(*library), sample: filepath.Clean(*epub), data: *data}
-		app.labels.home = labels.library
 		app.deferManualResume = *preview == ""
 		app.restoreLibrary()
 	} else {
@@ -553,15 +551,29 @@ func (r *reader) baseCanvas() *image.Gray {
 	return r.homeCanvas(homeReady)
 }
 
-func (r *reader) readingCanvas(pressed bool) *image.Gray {
-	canvas := paintPage(r.style, r.labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor())
-	r.paintQuickHandle(canvas, false)
-	if r.touchLocked {
-		write(canvas, r.style.settingsDetail, margin+12, 1501, r.labels.readingControls.lockTouch, muted)
+func (r *reader) readingDestination() string {
+	if r.shelf == nil {
+		return r.labels.home
 	}
-	if r.deviceOptions.ShowClock {
+	if selected := r.shelf.selected; r.bookPath != "" && selected >= 0 &&
+		selected < len(r.shelf.books) && r.shelf.books[selected].path == r.bookPath {
+		return r.labels.home
+	}
+	return r.labels.library
+}
+
+func (r *reader) readingCanvas(pressed bool) *image.Gray {
+	return r.readingCanvasBelow(pressed, 0)
+}
+
+func (r *reader) readingCanvasBelow(pressed bool, y int) *image.Gray {
+	labels := r.labels
+	labels.home = r.readingDestination()
+	canvas := paintPage(r.style, labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), y, r.touchLocked)
+	r.paintQuickHandle(canvas)
+	if r.deviceOptions.ShowClock && y == 0 {
 		clock := time.Now().Format("15:04")
-		write(canvas, r.style.ui, right-measure(r.style.ui, clock), 57, clock, ink)
+		write(canvas, r.style.settingsDetail, right-measure(r.style.settingsDetail, clock), 76, clock, muted)
 	}
 	return canvas
 }
@@ -572,7 +584,7 @@ func (r *reader) homeCanvas(feedback homeFeedback) *image.Gray {
 		progress = &r.pages[r.saved]
 	}
 	canvas := paintHome(r.style, r.labels, r.book, progress, r.notice, !r.automatic, feedback)
-	r.paintQuickHandle(canvas, false)
+	r.paintQuickHandle(canvas)
 	return canvas
 }
 
@@ -586,7 +598,7 @@ func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
 	}
 	r.shelf.loadVisibleCachedCovers()
 	canvas := paintShelf(r.style, r.labels, r.shelf, r.notice, !r.automatic, feedback, r.shelfOpeningIndex)
-	r.paintQuickHandle(canvas, false)
+	r.paintQuickHandle(canvas)
 	return canvas
 }
 
@@ -703,7 +715,6 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 	if next < 0 || next >= len(r.pages) {
 		return nil
 	}
-	r.quickHandleUntil = time.Time{}
 	r.current, r.viewAnchor = next, r.pages[next].start
 	return r.showAndSave(ctx, r.deviceOptions.FullRefresh)
 }
@@ -802,19 +813,17 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 		return false, nil
 	case !r.reading && r.shelfSearch != nil:
 		return false, r.touchShelfSearch(ctx, point)
-	case point.In(quickHandle):
-		return false, r.touchQuickHandle(ctx)
-	case !r.quickHandleUntil.IsZero():
-		return false, r.hideQuickHandle(ctx)
+	case point.In(quickHandle) && (r.reading || r.shelf == nil || !point.In(shelfSettings) && !point.In(shelfSearchButton)):
+		return false, r.openQuick(ctx)
 	case r.reading && point.In(readingJumpButton):
 		r.settings = settingsJump
 		r.readingJump = jumpForm{}
 		return false, r.show(ctx, false)
 	case r.reading && point.In(footerArea):
 		return false, r.home(ctx)
-	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < footerTop && point.X < width/5:
+	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < footerTop && point.X < width/3:
 		return false, r.turn(ctx, -1)
-	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < footerTop && point.X > 4*width/5:
+	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < footerTop:
 		return false, r.turn(ctx, 1)
 	case !r.reading && !r.automatic && point.In(exitFooterArea):
 		if r.shelf != nil {
