@@ -227,12 +227,16 @@ func paintShelfSlot(canvas *image.Gray, style *typography, labels words, book sh
 	}
 	write(canvas, style.settingsDetail, x, area.Min.Y+492, ellipsis(style.settingsDetail, book.author, area.Dx()-32), muted)
 	value := book.progress.percent()
+	if value > 0 || !book.readAt.IsZero() || book.positionKnown && book.savedPage >= 0 {
+		track := image.Rect(cover.Min.X+12, cover.Max.Y-22, cover.Max.X-12, cover.Max.Y-8)
+		rect(canvas, track.Inset(-3), white)
+		paintShelfProgress(canvas, track, value)
+	}
 	switch {
 	case value >= 100:
 		write(canvas, style.settingsDetail, x, area.Min.Y+530, shelfText(labels, "Lido", "Read", "Leído"), ink)
 	case value > 0 || book.positionKnown && book.savedPage >= 0:
-		paintShelfProgress(canvas, image.Rect(x, area.Min.Y+518, x+220, area.Min.Y+530), value)
-		write(canvas, style.settingsDetail, area.Min.X+252, area.Min.Y+530, fmt.Sprintf("%d%%", value), ink)
+		write(canvas, style.settingsDetail, x, area.Min.Y+530, fmt.Sprintf("%d%%", value), ink)
 	case book.positionKnown:
 		write(canvas, style.settingsDetail, x, area.Min.Y+530, shelfText(labels, "Novo", "New", "Nuevo"), ink)
 	}
