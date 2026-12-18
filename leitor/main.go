@@ -59,6 +59,7 @@ type reader struct {
 	reading              bool
 	readingPending       bool
 	readingAnchorPending bool
+	readingSaveFailed    bool
 	readingJump          jumpForm
 	automatic            bool
 	notice               string
@@ -563,6 +564,7 @@ func (r *reader) readingCanvas(pressed bool) *image.Gray {
 		clock := time.Now().Format("15:04")
 		write(canvas, r.style.ui, right-measure(r.style.ui, clock), 57, clock, ink)
 	}
+	r.paintReadingSaveStatus(canvas)
 	return canvas
 }
 
@@ -638,12 +640,16 @@ func (r *reader) recordProof(format string, args ...any) {
 }
 
 func (r *reader) showAndSave(ctx context.Context, flash bool) error {
+	hadSaveFailure := r.readingSaveFailed
 	if err := r.show(ctx, flash); err != nil {
 		return err
 	}
 	r.readingPending = true
 	r.notice = ""
 	r.flushReading()
+	if r.reading && r.settings == settingsClosed && hadSaveFailure != r.readingSaveFailed {
+		return r.redrawReadingSaveStatus(ctx)
+	}
 	return nil
 }
 
@@ -656,10 +662,11 @@ func (r *reader) flushReading() {
 	}
 }
 
-func (r *reader) saveReading() error {
+func (r *reader) saveReading() (err error) {
 	if !r.readingPending {
 		return nil
 	}
+	defer func() { r.readingSaveFailed = err != nil }()
 	// A âncora salva pode indicar um ponto dentro da página atual.
 	if r.current != r.saved || r.readingAnchorPending {
 		started := time.Now()
@@ -681,7 +688,9 @@ func (r *reader) saveReading() error {
 }
 
 func (r *reader) activate(ctx context.Context, flash bool) error {
-	r.current = max(r.saved, 0)
+	if !r.readingPending {
+		r.current = max(r.saved, 0)
+	}
 	r.reading = true
 	return r.showAndSave(ctx, flash)
 }
@@ -705,6 +714,8 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 	}
 	r.quickHandleUntil = time.Time{}
 	r.current, r.viewAnchor = next, r.pages[next].start
+	// Um retorno à página gravada pode substituir uma âncora interna anterior.
+	r.readingAnchorPending = r.readingAnchorPending || delta != 0
 	return r.showAndSave(ctx, r.deviceOptions.FullRefresh)
 }
 
