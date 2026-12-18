@@ -31,6 +31,8 @@ const (
 )
 
 var (
+	shelfTotalsRead   = image.Rect(margin, footerTop, 688, footerTop+actionHeight)
+	shelfTotalsBrowse = image.Rect(720, footerTop, right, footerTop+actionHeight)
 	shelfRead         = image.Rect(232, 1210, 1032, 1330)
 	shelfPanelCover   = image.Rect(392, 224, 392+shelfCoverWidth, 224+shelfCoverHeight)
 	shelfSettings     = image.Rect(1080, 56, 1200, 176)
@@ -62,7 +64,20 @@ func shelfText(labels words, pt, en, es string) string {
 	}
 }
 
-func paintShelf(style *typography, labels words, shelf *shelf, notice string, feedback shelfFeedback, openingIndex int, dark bool) *image.Gray {
+func (r *reader) shelfShowsReadingDetails() bool {
+	i := r.shelf.activeBook()
+	return r.shelf.continueView && i >= 0 && r.notice == "" && r.book != nil &&
+		r.bookPath == r.shelf.books[i].path && sameEPUBFile(r.book.source, r.shelf.books[i].info)
+}
+
+func (r *reader) shelfReadingTotals() *readingTotals {
+	if !r.shelfShowsReadingDetails() {
+		return nil
+	}
+	return r.accountReadingTotals()
+}
+
+func paintShelf(style *typography, labels words, shelf *shelf, notice string, feedback shelfFeedback, openingIndex int, dark, withTotals bool) *image.Gray {
 	canvas := blank()
 	paintMark(canvas, style)
 	title := labels.library
@@ -79,11 +94,21 @@ func paintShelf(style *typography, labels words, shelf *shelf, notice string, fe
 	paintShelfSearchIcon(canvas, image.Pt(1007, 111))
 	rect(canvas, image.Rect(margin, deviceHeaderRuleY, right, deviceHeaderRuleY+2), rule)
 	if detail {
-		paintShelfPanel(canvas, style, labels, shelf.books[active], shelf.routeNames(shelf.books[active]), feedback == shelfOpening && openingIndex == active, dark)
+		read, browse := shelfRead, shelfBrowse
+		if withTotals {
+			read, browse = shelfTotalsRead, shelfTotalsBrowse
+		}
+		paintShelfPanel(canvas, style, labels, shelf.books[active], shelf.routeNames(shelf.books[active]), feedback == shelfOpening && openingIndex == active, dark, read)
 		text := shelfText(labels, "Ver biblioteca", "View library", "Ver biblioteca")
-		shade := lightButtons.paint(canvas, shelfBrowse, buttonReady)
-		centeredText(canvas, style.action, shelfBrowse, text, centeredBaseline(style.action, shelfBrowse), shade)
-		arrow(canvas, shelfBrowse.Max.X-76, shelfBrowse.Min.Y+50, false, shade, 3)
+		shade := lightButtons.paint(canvas, browse, buttonReady)
+		if withTotals {
+			x := browse.Min.X + (browse.Dx()-measure(style.ui, text)-56)/2
+			write(canvas, style.ui, x, centeredBaseline(style.ui, browse), text, shade)
+			arrow(canvas, x+measure(style.ui, text)+20, browse.Min.Y+50, false, shade, 3)
+		} else {
+			centeredText(canvas, style.action, browse, text, centeredBaseline(style.action, browse), shade)
+			arrow(canvas, browse.Max.X-76, browse.Min.Y+50, false, shade, 3)
+		}
 	} else if len(shelf.books) == 0 {
 		paintEmptyShelf(canvas, style, labels)
 	} else {
@@ -179,7 +204,7 @@ func paintShelfProgress(canvas *image.Gray, bar image.Rectangle, value int) {
 	rect(canvas, image.Rect(bar.Min.X, bar.Min.Y, bar.Min.X+bar.Dx()*value/100, bar.Max.Y), ink)
 }
 
-func paintShelfPanel(canvas *image.Gray, style *typography, labels words, book shelfBook, route string, opening, dark bool) {
+func paintShelfPanel(canvas *image.Gray, style *typography, labels words, book shelfBook, route string, opening, dark bool, read image.Rectangle) {
 	paintShelfCover(canvas, style, book.title, book.panelCover, shelfPanelCover, dark)
 	title := ellipsis(style.shelfHeading, book.title, right-margin)
 	centeredText(canvas, style.shelfHeading, canvas.Bounds(), title, 1001, ink)
@@ -198,8 +223,8 @@ func paintShelfPanel(canvas *image.Gray, style *typography, labels words, book s
 	if opening {
 		state, label = buttonPressed, labels.shelfOpening
 	}
-	shade := lightButtons.paintPrimary(canvas, shelfRead, state)
-	centeredText(canvas, style.action, shelfRead, label, centeredBaseline(style.action, shelfRead), shade)
+	shade := lightButtons.paintPrimary(canvas, read, state)
+	centeredText(canvas, style.action, read, label, centeredBaseline(style.action, read), shade)
 }
 
 func paintShelfSlot(canvas *image.Gray, style *typography, labels words, book shelfBook, area image.Rectangle, selected, reading, opening, dark bool) {
@@ -330,10 +355,14 @@ func (r *reader) touchShelf(ctx context.Context, point image.Point) error {
 	}
 	active := s.activeBook()
 	if s.continueView && active >= 0 {
+		read, browse := shelfRead, shelfBrowse
+		if r.shelfReadingTotals() != nil {
+			read, browse = shelfTotalsRead, shelfTotalsBrowse
+		}
 		switch {
-		case point.In(shelfRead) || point.In(shelfPanelCover):
+		case point.In(read) || point.In(shelfPanelCover):
 			return r.openShelfBook(ctx, active)
-		case point.In(shelfBrowse):
+		case point.In(browse):
 			return r.navigateShelf(ctx, 1)
 		}
 		return nil

@@ -174,12 +174,6 @@ func (r *reader) sessionRest(now time.Time) (sessionSummary, bool) {
 }
 
 func (r *reader) paintSessionRest(art *image.Gray, data *petPresentation, summary sessionSummary) *image.Gray {
-	canvas, style := blank(), r.style
-	paintMarkAt(canvas, style, image.Pt(width/2, 133), 448)
-	panel := image.Rect(64, 228, 1200, 380)
-	petRestPanel(canvas, panel)
-	rect(canvas, image.Rect(280, 380, 316, 392), ink)
-	rect(canvas, image.Rect(286, 374, 310, 386), white)
 	message := r.pairingText("Este livro ainda não conta. Vincule no app FlipKin.", "This book doesn't count yet. Link it in the FlipKin app.", "Este libro aún no cuenta. Vincúlalo en la app FlipKin.")
 	if summary.Account != "" {
 		voice := "leitura"
@@ -191,6 +185,15 @@ func (r *reader) paintSessionRest(art *image.Gray, data *petPresentation, summar
 			message = r.pairingText("Que bom ler mais um pouco hoje.", "A little more reading today.", "Qué bien leer un poco más hoy.")
 		}
 	}
+	if totals := r.accountReadingTotals(); totals != nil {
+		return r.paintSessionRestWithTotals(art, data.Name, message, totals)
+	}
+	canvas, style := blank(), r.style
+	paintMarkAt(canvas, style, image.Pt(width/2, 133), 448)
+	panel := image.Rect(64, 228, 1200, 380)
+	petRestPanel(canvas, panel)
+	rect(canvas, image.Rect(280, 380, 316, 392), ink)
+	rect(canvas, image.Rect(286, 374, 310, 386), white)
 	for i, line := range clippedLines(style.detail, message, panel.Dx()-76) {
 		centeredText(canvas, style.detail, panel, line, 290+i*48, ink)
 	}
