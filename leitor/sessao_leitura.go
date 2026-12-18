@@ -159,7 +159,7 @@ func (r *reader) paintSessionRest(art *image.Gray, data *petPresentation, summar
 	}
 	if summary.Account != "" {
 		cards[0].value = fmt.Sprintf("%d min", summary.TodaySecs/60)
-		cards[1].value = fmt.Sprintf("≈ %d", summary.Pages)
+		cards[1].value = fmt.Sprintf("~%d", summary.Pages)
 	}
 	for i, card := range cards {
 		x := 64 + i*380

@@ -641,11 +641,17 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				if (useWingSleepScreen || app.deviceOptions.restMode() == restDiscrete || app.deviceOptions.restMode() == restCover && app.reading) && !usb && stock.stillOwnsScreen() {
 					began := time.Now()
 					applyOrientation(physicalPortrait(devices))
-					frame := app.sleepCanvas()
+					frame, acknowledge := app.metamorphosisCanvas(began)
+					if frame == nil {
+						frame = app.sleepCanvas()
+					}
 					composed := time.Since(began)
 					if err := panel.show(ctx, frame, true); err == nil {
 						log.Printf("descanso: compor %d ms, exibir %d ms", composed.Milliseconds(), (time.Since(began) - composed).Milliseconds())
 						wingSleepScreenShown = true
+						if acknowledge != nil {
+							acknowledge()
+						}
 						sleepFrame = frame
 						app.recordProof("tela de descanso do FlipKin Reader exibida: %s", app.screenKind())
 					} else {
