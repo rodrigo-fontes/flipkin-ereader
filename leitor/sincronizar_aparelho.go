@@ -183,35 +183,6 @@ func (sync *integrationSync) pendingAutoProgress() bool {
 	return err == nil && len(queue.Records) != 0
 }
 
-func (sync *integrationSync) sendAutomatic(ctx context.Context, shelf *shelf) (err error) {
-	release, err := sync.acquireSend(ctx)
-	if err != nil {
-		return err
-	}
-	defer release()
-	defer func() {
-		if errors.Is(err, errDeviceToken) {
-			err = errors.Join(err, sync.clearPairing(true))
-		}
-	}()
-	if !sync.pendingAutoProgress() {
-		return nil
-	}
-	status, err := sync.prepareSend(ctx)
-	if err != nil {
-		return err
-	}
-	if err := shelf.refresh(); err != nil {
-		return err
-	}
-	result, err := sync.sendProgress(ctx, shelf, status.Quota.Warning == "cota_proxima")
-	if err == nil {
-		report := captureSyncReport(result, 0, 0)
-		err = sync.saveAccountSync(status.ServerTime, nil, &report)
-	}
-	return err
-}
-
 func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quotaNear bool) (result syncResult, err error) {
 	result.quotaNear = quotaNear
 	batch, err := nextOfflineBatch(sync.queue.filename, sync.device.Account)
@@ -316,7 +287,11 @@ func (sync *integrationSync) clearPairing(revoked bool) error {
 	sync.device = cleared
 	sync.quotaUntil = time.Time{}
 	sync.links = editionLinks{}
-	return errors.Join(removePairingCache(petCachePath(sync.statePath, current)), removePairingCache(pairingCachePath(sync.statePath, current, "vinculos")))
+	return errors.Join(
+		removePairingCache(petCachePath(sync.statePath, current)),
+		removePairingCache(poseCachePath(sync.statePath, current)),
+		removePairingCache(pairingCachePath(sync.statePath, current, "vinculos")),
+	)
 }
 
 func (sync *integrationSync) ensureBookCards(ctx context.Context, shelf *shelf, needed map[string]bool) error {

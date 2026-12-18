@@ -475,7 +475,20 @@ func (r *reader) sleepCanvas() *image.Gray {
 		if cache, canvas, key := r.integrationSync.restPet(r.bookPath, showBook); canvas != nil {
 			if r.style != nil && cache.Presentation != nil {
 				if summary, show := r.sessionRest(time.Now()); show {
+					if art := r.integrationSync.cachedPetArt(cache.Presentation, "comer", "dormindo"); art != nil {
+						canvas = art
+					}
 					return r.paintSessionRest(canvas, cache.Presentation, summary)
+				}
+				poses := []string{"dormindo", "parado"}
+				switch {
+				case cache.Presentation.Health == "doente" || cache.Presentation.Health == "fome":
+					poses = []string{"triste", "parado", "dormindo"}
+				case showBook:
+					poses = []string{"ler", "parado", "dormindo"}
+				}
+				if art := r.integrationSync.cachedPetArt(cache.Presentation, poses...); art != nil {
+					canvas = art
 				}
 				return r.paintPetRest(canvas, cache.Presentation, key, showBook)
 			}

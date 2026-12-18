@@ -466,6 +466,10 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			if err := app.completeWingPairing(ctx, result, !asleep && !usb && wake == nil); err != nil {
 				return err
 			}
+		case result := <-sleepSync.finished:
+			if asleep && !usb {
+				sleepSync.finish(app, result)
+			}
 		case result := <-app.manualSync:
 			if err := app.finishManualSync(ctx, result, !asleep && !usb && wake == nil); err != nil {
 				return err
