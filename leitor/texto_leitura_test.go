@@ -73,6 +73,9 @@ func TestTipografiaPreservaAncoraEPreferencias(t *testing.T) {
 	if err := r.startTypography(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if !r.panel.(*testDisplay).renders[0] {
+		t.Fatal("abrir tipografia exige refresco completo")
+	}
 	defer func() {
 		for _, release := range r.closeSamples {
 			release()

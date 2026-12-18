@@ -597,7 +597,7 @@ func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
 		return r.shelfSearchCanvas()
 	}
 	r.shelf.loadVisibleCachedCovers()
-	canvas := paintShelf(r.style, r.labels, r.shelf, r.notice, !r.automatic, feedback, r.shelfOpeningIndex)
+	canvas := paintShelf(r.style, r.labels, r.shelf, r.notice, feedback, r.shelfOpeningIndex)
 	r.paintQuickHandle(canvas)
 	return canvas
 }
@@ -746,7 +746,7 @@ func (r *reader) openHome(ctx context.Context, deadline time.Time) error {
 	if err := waitForButton(ctx, deadline); err != nil {
 		return err
 	}
-	return r.present(ctx, canvas, false)
+	return r.present(ctx, canvas, wasReading && r.shelf != nil && r.shelf.continueView)
 }
 
 const buttonFeedbackDuration = 120 * time.Millisecond
@@ -807,6 +807,8 @@ func (r *reader) openFromHome(ctx context.Context) error {
 
 func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err error) {
 	switch {
+	case r.settings == settingsAbout && !r.automatic && point.In(aboutExitArea):
+		return true, r.confirmSetting(ctx, aboutExitArea)
 	case r.settings != settingsClosed:
 		return false, r.touchSettings(ctx, point)
 	case r.reading && r.touchLocked:
@@ -825,10 +827,7 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 		return false, r.turn(ctx, -1)
 	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < footerTop:
 		return false, r.turn(ctx, 1)
-	case !r.reading && !r.automatic && point.In(exitFooterArea):
-		if r.shelf != nil {
-			return true, r.confirmButton(ctx, r.shelfCanvas(shelfExit))
-		}
+	case !r.reading && r.shelf == nil && !r.automatic && point.In(exitFooterArea):
 		return true, r.confirmButton(ctx, r.homeCanvas(homeExiting))
 	case !r.reading && r.shelf != nil:
 		return false, r.touchShelf(ctx, point)
