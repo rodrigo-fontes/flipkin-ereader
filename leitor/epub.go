@@ -57,6 +57,7 @@ type chapter struct {
 	language    string
 	paragraphs  []string
 	layout      map[int]paragraphBreaks
+	emphasis    map[int][]emphasisSpan
 	offset      int
 }
 
@@ -66,8 +67,9 @@ type paragraphBreaks struct {
 
 // Keep the normalized text used by saved positions and record the publisher's
 // whitespace separately. Both sets of offsets refer to that normalized text.
-func (c *chapter) appendParagraph(raw string, explicit []int) {
+func (c *chapter) appendParagraph(raw string, explicit []int, rawStyles []emphasisSpan) {
 	var breaks paragraphBreaks
+	var styles []emphasisSpan
 	var text strings.Builder
 	var space, forced, nonbreaking bool
 	for offset, character := range raw {
@@ -88,7 +90,11 @@ func (c *chapter) appendParagraph(raw string, explicit []int) {
 			}
 			text.WriteByte(' ')
 		}
+		style, rest := emphasisAt(rawStyles, offset)
+		rawStyles = rest
+		start := text.Len()
 		text.WriteRune(character)
+		styles = addEmphasis(styles, start, text.Len(), style)
 		space, forced, nonbreaking = false, false, false
 	}
 	if text.Len() == 0 {
@@ -99,6 +105,12 @@ func (c *chapter) appendParagraph(raw string, explicit []int) {
 			c.layout = make(map[int]paragraphBreaks)
 		}
 		c.layout[len(c.paragraphs)] = breaks
+	}
+	if len(styles) > 0 {
+		if c.emphasis == nil {
+			c.emphasis = make(map[int][]emphasisSpan)
+		}
+		c.emphasis[len(c.paragraphs)] = styles
 	}
 	c.paragraphs = append(c.paragraphs, text.String())
 }
@@ -428,8 +440,15 @@ func readChapter(href string, data []byte, divText bool) (chapter, error) {
 	var explicit, looseExplicit []int
 	var divs []int
 	var loose strings.Builder
+	var styles, looseStyles []emphasisSpan
+	var currentStyle emphasis
+	var active []struct {
+		depth    int
+		previous emphasis
+	}
 	flushLooseText := func() {
-		result.appendParagraph(loose.String(), looseExplicit)
+		result.appendParagraph(loose.String(), looseExplicit, looseStyles)
+		looseStyles = looseStyles[:0]
 		loose.Reset()
 		looseExplicit = looseExplicit[:0]
 	}
@@ -445,6 +464,13 @@ func readChapter(href string, data []byte, divText bool) (chapter, error) {
 		switch token := token.(type) {
 		case xml.StartElement:
 			depth++
+			if style := elementEmphasis(token); style != 0 && body > 0 && ignored == 0 {
+				active = append(active, struct {
+					depth    int
+					previous emphasis
+				}{depth, currentStyle})
+				currentStyle |= style
+			}
 			if token.Name.Local == "html" || token.Name.Local == "body" {
 				for _, attribute := range token.Attr {
 					if attribute.Name.Local == "lang" && attribute.Value != "" {
@@ -484,11 +510,19 @@ func readChapter(href string, data []byte, divText bool) (chapter, error) {
 				continue
 			}
 			if block > 0 {
+				start := text.Len()
 				text.Write(token)
+				styles = addEmphasis(styles, start, text.Len(), currentStyle)
 			} else if len(divs) != 0 {
+				start := loose.Len()
 				loose.Write(token)
+				looseStyles = addEmphasis(looseStyles, start, loose.Len(), currentStyle)
 			}
 		case xml.EndElement:
+			if i := len(active) - 1; i >= 0 && active[i].depth == depth {
+				currentStyle = active[i].previous
+				active = active[:i]
+			}
 			if depth == ignored {
 				ignored = 0
 			}
@@ -496,11 +530,12 @@ func readChapter(href string, data []byte, divText bool) (chapter, error) {
 				if heading && result.title == "" && len(result.paragraphs) == 0 {
 					result.title = strings.Join(strings.Fields(text.String()), " ")
 				} else {
-					result.appendParagraph(text.String(), explicit)
+					result.appendParagraph(text.String(), explicit, styles)
 				}
 				block = 0
 				text.Reset()
 				explicit = explicit[:0]
+				styles = styles[:0]
 			}
 			if n := len(divs); n != 0 && depth == divs[n-1] {
 				flushLooseText()

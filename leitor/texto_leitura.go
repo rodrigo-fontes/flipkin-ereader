@@ -255,7 +255,7 @@ func (r *reader) installReadingLayout(options readingOptions, face font.Face, in
 
 func writeReadingLine(canvas *image.Gray, face font.Face, row line, options readingOptions, stroke int, shade color.Gray) {
 	left := options.margin()
-	maxWidth := width - 2*left - stroke - row.indent
+	maxWidth := width - 2*left - stroke - row.indent - row.overhang
 	if options.Align != alignRight {
 		left += row.indent
 	}
@@ -274,6 +274,10 @@ func writeReadingLine(canvas *image.Gray, face font.Face, row line, options read
 		} else if !row.lastInParagraph {
 			stretch = leftover
 		}
+	}
+	if len(row.emphasis) > 0 {
+		writeEmphasizedLine(canvas, face, left, row, stroke, spacing, stretch, gaps, shade)
+		return
 	}
 	if gaps == 0 || (spacing == 0 && stretch == 0) {
 		writeReadingRun(canvas, face, left, row.y, row.text, stroke, shade)
