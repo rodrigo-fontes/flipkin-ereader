@@ -300,7 +300,8 @@ func (r *reader) openShelfBook(ctx context.Context, index int) error {
 		return nil
 	}
 	r.cancelBookOpen()
-	if r.deferManualResume && !r.hasBookPages(index) {
+	sameBook := r.hasBookPages(index)
+	if r.deferManualResume && !sameBook {
 		return r.startBookOpen(ctx, index, nil)
 	}
 	r.notice = ""
@@ -309,13 +310,13 @@ func (r *reader) openShelfBook(ctx context.Context, index int) error {
 	if err != nil {
 		return err
 	}
-	if err := r.saveReading(); err != nil {
-		log.Printf("salvar posição antes de abrir outro livro: %v", err)
-		r.notice = r.labels.saveFailed
-		return r.show(ctx, false)
-	}
 	var openErr error
-	if !r.hasBookPages(index) {
+	if !sameBook {
+		if err := r.saveReading(); err != nil {
+			log.Printf("salvar posição antes de abrir outro livro: %v", err)
+			r.notice = r.labels.saveFailed
+			return r.show(ctx, false)
+		}
 		openErr = r.chooseBook(r.shelf.books[index].path)
 	}
 	if err := waitForButton(ctx, deadline); err != nil {
