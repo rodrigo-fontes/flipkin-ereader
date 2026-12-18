@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"image"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -41,7 +40,6 @@ func (r *reader) completionPath() string {
 }
 
 func (r *reader) openBookFinish(ctx context.Context) error {
-	_, err := os.Stat(r.completionPath())
 	source := sleepCoverSource{r.bookPath, r.book.coverPath}
 	cover, ready := r.idleSleepCover.get(source)
 	if ready && cover != nil {
@@ -49,7 +47,7 @@ func (r *reader) openBookFinish(ctx context.Context) error {
 	} else {
 		cover = loadCoverContext(ctx, source.path, source.ref, finishCoverSize)
 	}
-	r.finishBook = bookFinish{confirmed: err == nil, cover: cover}
+	r.finishBook = bookFinish{confirmed: r.bookCompletionSaved(), cover: cover}
 	r.settings = settingsBookFinish
 	return r.show(ctx, true)
 }
@@ -203,15 +201,13 @@ func (r *reader) touchBookFinish(ctx context.Context, point image.Point) error {
 			r.settings = settingsClosed
 			return r.openHome(ctx, time.Time{}, true)
 		}
-		if err := writeAtomic(r.data, r.completionPath(), func(file *os.File) error {
-			_, err := file.WriteString("1\n")
-			return err
-		}); err != nil {
+		now := time.Now()
+		if err := r.saveBookCompletion(now); err != nil {
 			r.finishBook.notice = r.pairingText("Não foi possível salvar. Tente novamente.", "Couldn't save. Try again.", "No se pudo guardar. Inténtalo de nuevo.")
 			return r.show(ctx, false)
 		}
 		r.finishBook.confirmed, r.finishBook.notice = true, ""
-		r.finishReadingSession(time.Now())
+		r.finishReadingSession(now)
 		return r.show(ctx, true)
 	}
 	return nil
