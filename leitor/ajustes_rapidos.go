@@ -536,6 +536,8 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 	paintQuickChevron(canvas, pull, white, true)
 
 	write(canvas, style.shelfHeading, margin, 117, r.pairingText("Controles rápidos", "Quick controls", "Controles rápidos"), ink)
+	nightLabel := r.pairingText("Noite", "Night", "Noche")
+	centeredButton(canvas, style.ui, quickNight, nightLabel, pressed == quickNight || r.deviceOptions.Night != nil)
 	r.paintQuickButton(canvas, quickClose, r.pairingText("Fechar", "Close", "Cerrar"), iconClose, false, pressed)
 	write(canvas, style.groupLabel, margin, 201, r.pairingText("LUZ", "LIGHT", "LUZ"), muted)
 	r.paintLightLevel(canvas, quickLight, pressed)
@@ -690,6 +692,8 @@ func (r *reader) touchQuick(ctx context.Context, point image.Point) error {
 	switch {
 	case point.In(quickClose), point.In(quickGripArea(panel)), !point.In(panel):
 		return r.collapseQuick(ctx)
+	case point.In(quickNight):
+		return r.toggleNight(ctx)
 	case point.In(r.quickDetailsArea()):
 		r.cancelQuickProbe()
 		r.accountDetailsBack = settingsQuick
