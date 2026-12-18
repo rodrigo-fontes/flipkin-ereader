@@ -767,8 +767,9 @@ func (r *reader) openHome(ctx context.Context, deadline time.Time) error {
 	r.captureReading()
 	wasReading := r.reading
 	r.reading = false
-	r.refreshShelf()
 	r.flushReading()
+	r.saveRecentShelf()
+	r.refreshShelf()
 	if wasReading && r.shelf != nil {
 		r.updateShelfProgress()
 		r.shelf.continueView = r.shelf.activeBook() >= 0

@@ -36,6 +36,7 @@ type shelfBook struct {
 	path, title, author, coverPath, key string
 	coverTag                            string
 	info                                fs.FileInfo
+	readAt                              time.Time
 	panelCover, slotCover               *image.Gray
 	pages, savedPage                    int
 	progress                            readingProgress
@@ -58,6 +59,7 @@ type shelf struct {
 	matched                []int
 	matchedQuery           string
 	matchedCount           int
+	recentDirty            bool
 }
 
 type lastBook struct {
@@ -75,6 +77,7 @@ func (s *shelf) refresh() error {
 	for _, book := range s.books {
 		old[book.path] = book
 	}
+	recent := s.readRecentShelf()
 	var books []shelfBook
 	add := func(filename string, info fs.FileInfo) {
 		if previous, ok := old[filename]; ok && previous.info.Size() == info.Size() &&
@@ -97,6 +100,9 @@ func (s *shelf) refresh() error {
 			}
 			archive.Close()
 		}
+		if entry := recent[filename]; entry.matches(info) {
+			book.readAt, book.progress = entry.ReadAt, entry.Progress
+		}
 		books = append(books, book)
 	}
 	if info, err := os.Stat(s.sample); err == nil && info.Mode().IsRegular() {
@@ -112,6 +118,9 @@ func (s *shelf) refresh() error {
 		}
 	}
 	slices.SortStableFunc(books, func(a, b shelfBook) int {
+		if !a.readAt.Equal(b.readAt) {
+			return b.readAt.Compare(a.readAt)
+		}
 		return strings.Compare(shelfSearchText(a.title), shelfSearchText(b.title))
 	})
 	selected := ""
@@ -293,6 +302,7 @@ func (r *reader) rememberBook() error {
 		return fmt.Errorf("salvar último livro: %w", err)
 	}
 	s.last = last
+	r.saveRecentShelf()
 	return nil
 }
 
@@ -484,6 +494,8 @@ func (r *reader) updateShelfProgress() {
 		book.countedLayout = r.readingOptions.pageLayout()
 		book.key = r.book.key
 		if r.saved >= 0 {
+			book.readAt = time.Now()
+			r.shelf.recentDirty = true
 			book.progress = r.pages[r.saved].progress
 			if r.saved == r.current && r.viewAnchor != r.pages[r.saved].start {
 				if exact, ok := r.book.progressForAnchor(r.viewAnchor); ok {

@@ -613,6 +613,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				if asleep {
 					continue
 				}
+				if !usb {
+					app.saveRecentShelf()
+				}
 				asleep, wake, transitionRefresh = true, nil, nil
 				sleepFrame = nil
 				app.touchLocked = false
