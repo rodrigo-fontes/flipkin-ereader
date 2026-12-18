@@ -30,6 +30,7 @@ const (
 	settingsWiFiNetworks
 	settingsWiFiJoin
 	settingsJump
+	settingsChapters
 	settingsPairing
 	settingsDisconnectAccount
 	settingsQuickDetails
@@ -133,6 +134,9 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	if r.settings == settingsAutoSync || r.settings == settingsDisconnectAccount ||
 		r.settings == settingsSyncing && r.manualSyncBack == settingsAutoSync {
 		return r.accountCanvas(pressed)
+	}
+	if r.settings == settingsChapters {
+		return r.chaptersCanvas(pressed)
 	}
 	if r.settings == settingsJump {
 		return r.jumpCanvas()
@@ -316,6 +320,8 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 	switch r.settings {
 	case settingsJump:
 		return r.touchJump(ctx, point)
+	case settingsChapters:
+		return r.touchChapters(ctx, point)
 	case settingsPairing:
 		return r.touchWingPairing(ctx, point)
 	case settingsDisconnectAccount:
