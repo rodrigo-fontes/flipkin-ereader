@@ -317,6 +317,12 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	if err := app.show(ctx, true); err != nil {
 		return err
 	}
+	app.trackReadingSession(time.Now())
+	defer func() {
+		if available, _ := readingVolumeStatus(bootMarker, volumeMarker); available {
+			app.finishReadingSession(time.Now())
+		}
+	}()
 	app.recordProof("primeira atualização: controle em %d ms, quadro desenhado em %d ms desde a tentativa de assumir a tela",
 		firstDisplayAcquired.Sub(firstDisplayStart).Milliseconds(), time.Since(firstDisplayStart).Milliseconds())
 	app.recordProof("FlipKin Reader iniciado até o primeiro quadro: %d ms", time.Since(app.launchedAt).Milliseconds())
@@ -501,6 +507,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 		case <-ticker.C:
 			now := time.Now()
+			if !asleep && !usb && !app.session.activity.IsZero() && now.Sub(app.session.activity) >= sessionIdle {
+				app.finishReadingSession(app.session.activity.Add(sessionIdle))
+			}
 			if !asleep && !usb && !batterySampling && !now.Before(nextBatterySample) {
 				batterySampling = true
 				nextBatterySample = now.Add(time.Minute)
@@ -517,6 +526,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			switch {
 			case !available && !usb:
+				app.session = localReadingSession{last: app.session.last}
 				sleepSync.stop()
 				app.cancelManualSync()
 				app.cancelWingPairing()
@@ -614,6 +624,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					continue
 				}
 				if !usb {
+					app.finishReadingSession(time.Now())
 					app.saveRecentShelf()
 				}
 				asleep, wake, transitionRefresh = true, nil, nil
@@ -623,7 +634,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				settingsBackPress = settingsClosed
 				touchStart = nil
 				wifiKeyPress = image.Rectangle{}
-				if (useWingSleepScreen || app.deviceOptions.restMode() == restCover && app.reading) && !usb && stock.stillOwnsScreen() {
+				if (useWingSleepScreen || app.deviceOptions.restMode() == restDiscrete || app.deviceOptions.restMode() == restCover && app.reading) && !usb && stock.stillOwnsScreen() {
 					began := time.Now()
 					applyOrientation(physicalPortrait(devices))
 					frame := app.sleepCanvas()
@@ -716,6 +727,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			if err := app.show(ctx, true); err != nil {
 				return err
 			}
+			app.trackReadingSession(time.Now())
 			firstFrameElapsed = time.Since(transitionStart)
 			// Um refresco nativo já enfileirado pode terminar depois da tomada da tela.
 			usbFinalRefresh = returningFromUSB

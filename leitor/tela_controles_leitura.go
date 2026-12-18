@@ -57,6 +57,8 @@ func (r *reader) touchDeviceControls(ctx context.Context, point image.Point) err
 		p.CoverSleep = false
 		switch previous {
 		case restCover:
+			p.RestMode = restDiscrete
+		case restDiscrete:
 			p.RestMode = restPet
 		default:
 			p.RestMode = restCover
@@ -105,13 +107,14 @@ func (r *reader) displayFrame(frame *image.Gray) *image.Gray {
 }
 
 const (
-	restPet   = "pet"
-	restCover = "capa"
+	restPet      = "pet"
+	restCover    = "capa"
+	restDiscrete = "discreta"
 )
 
 func (p deviceOptions) restMode() string {
 	switch p.RestMode {
-	case restPet, restCover:
+	case restPet, restCover, restDiscrete:
 		return p.RestMode
 	}
 	if p.CoverSleep {
@@ -121,8 +124,12 @@ func (p deviceOptions) restMode() string {
 }
 
 func (r *reader) restModeLabel() string {
-	if r.deviceOptions.restMode() == restCover {
+	switch r.deviceOptions.restMode() {
+	case restCover:
 		return r.pairingText("Capa", "Cover", "Portada")
+	case restDiscrete:
+		return r.pairingText("Discreta", "Discreet", "Discreta")
+	default:
+		return "Pet"
 	}
-	return "Pet"
 }

@@ -66,6 +66,7 @@ type reader struct {
 	chaptersScreen       int
 	foldsScreen          int
 	folds                map[string][]anchor
+	session              localReadingSession
 	automatic            bool
 	notice               string
 	proofLog             string
@@ -379,7 +380,7 @@ func run() error {
 	if savedLabels, valid := translations[prefs.Language]; valid && !explicitLanguage && !*info {
 		language, labels = prefs.Language, savedLabels
 	}
-	app := reader{style: style, folds: loadFolds(*data), launchedAt: launchedAt, language: language, labels: labels, data: *data, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device}
+	app := reader{style: style, folds: loadFolds(*data), launchedAt: launchedAt, language: language, labels: labels, data: *data, session: localReadingSession{last: readSessionSummary(*data)}, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device}
 	if !*info {
 		if err := app.applyReadingOptions(prefs.Reading); err != nil {
 			log.Printf("tipografia salva: %v", err)
@@ -688,6 +689,7 @@ func (r *reader) showAndSave(ctx context.Context, flash bool) error {
 	if err := r.show(ctx, flash); err != nil {
 		return err
 	}
+	r.trackReadingSession(time.Now())
 	r.readingPending = true
 	r.notice = ""
 	r.flushReading()
@@ -756,7 +758,13 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 	r.nightHint = false
 	crossedChapter := r.pages[next].chapter != r.pages[r.current].chapter
 	r.current, r.viewAnchor = next, r.pages[next].start
-	return r.showAndSave(ctx, crossedChapter)
+	if err := r.showAndSave(ctx, crossedChapter); err != nil {
+		return err
+	}
+	if delta == 1 {
+		r.session.pages++
+	}
+	return nil
 }
 
 func (r *reader) home(ctx context.Context) error {
@@ -774,6 +782,7 @@ func (r *reader) home(ctx context.Context) error {
 
 func (r *reader) openHome(ctx context.Context, deadline time.Time) error {
 	r.captureReading()
+	r.finishReadingSession(time.Now())
 	wasReading := r.reading
 	r.reading = false
 	r.flushReading()

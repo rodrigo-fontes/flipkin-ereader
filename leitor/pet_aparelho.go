@@ -21,6 +21,7 @@ const petMaxBytes = 400 * 1024
 var petVersion = regexp.MustCompile(`^[0-9a-f]{12}$`)
 
 type devicePet struct {
+	Species      string           `json:"especie"`
 	Version      string           `json:"versao"`
 	NoPet        bool             `json:"sem_pet"`
 	Bytes        *int             `json:"png_bytes"`
@@ -41,6 +42,7 @@ type petReadingStats struct {
 }
 
 type petPresentation struct {
+	Species  string          `json:"especie,omitempty"`
 	Name     string          `json:"nome"`
 	Date     string          `json:"data"`
 	Health   string          `json:"saude"`
@@ -141,6 +143,7 @@ func (sync *integrationSync) refreshPet(ctx context.Context, shelf *shelf) error
 		pet.Presentation = &petPresentation{Name: pet.Name, Date: pet.StateDate}
 	}
 	if data := pet.Presentation; data != nil {
+		data.Species = cleanLinkText(pet.Species, 28)
 		data.Name = cleanLinkText(data.Name, 40)
 		data.Date = cleanLinkText(data.Date, 10)
 		data.Health = cleanLinkText(data.Health, 20)
