@@ -95,3 +95,15 @@ func TestDescansoComPet(t *testing.T) {
 		t.Fatal("dados de outro livro devem aparecer como indisponíveis")
 	}
 }
+
+func TestCartoesDeDescansoSomenteComDadosDisponiveis(t *testing.T) {
+	zero, invalid := 0, -1
+	for lang, labels := range petRestTranslations {
+		if cards := petRestCards(labels, petReadingStats{Days: &invalid}, "", lang); len(cards) != 0 {
+			t.Fatal(cards)
+		}
+		if cards := petRestCards(labels, petReadingStats{Days: &zero}, "bem", lang); len(cards) != 2 || cards[0].value != "0" || cards[1].value != labels.states["bem"] {
+			t.Fatal(cards)
+		}
+	}
+}

@@ -601,7 +601,7 @@ func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
 		return r.shelfSearchCanvas()
 	}
 	r.shelf.loadVisibleCachedCovers()
-	canvas := paintShelf(r.style, r.labels, r.shelf, r.notice, feedback, r.shelfOpeningIndex)
+	canvas := paintShelf(r.style, r.labels, r.shelf, r.notice, feedback, r.shelfOpeningIndex, r.deviceOptions.Dark)
 	r.paintQuickHandle(canvas)
 	return canvas
 }
@@ -890,7 +890,7 @@ func (r *reader) simulate(ctx context.Context) error {
 			}
 		case "sleep":
 			r.captureReading()
-			err = r.panel.show(ctx, r.displayFrame(r.sleepCanvas()), true)
+			err = r.panel.show(ctx, r.sleepCanvas(), true)
 		case "exit":
 			return nil
 		default:

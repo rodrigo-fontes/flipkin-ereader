@@ -34,7 +34,7 @@ func TestCapaGeradaDaBibliotecaNaoAlongaAMoldura(t *testing.T) {
 	}
 	for _, bounds := range []image.Rectangle{shelfPanelCover, image.Rect(94, 830, 284, 1090)} {
 		canvas := blank()
-		paintShelfCover(canvas, style, "Um livro sem capa", nil, bounds)
+		paintShelfCover(canvas, style, "Um livro sem capa", nil, bounds, false)
 		center := (bounds.Min.X + bounds.Max.X) / 2
 		top := bounds.Max.Y - min(bounds.Dx(), bounds.Dy()*2/3)*3/2
 		if canvas.GrayAt(center, top-2) != ink || canvas.GrayAt(center, top-3) != white {
@@ -77,7 +77,7 @@ func TestEngrenagemAlinhadaAoCabecalho(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	screen := paintShelf(style, translations["pt"], &shelf{}, "", shelfReady)
+	screen := paintShelf(style, translations["pt"], &shelf{}, "", shelfReady, -1, false)
 	button := shelfSettings
 	top, bottom := button.Max.Y, button.Min.Y
 	for y := button.Min.Y; y < button.Max.Y; y++ {
@@ -146,8 +146,8 @@ func TestVoltarAoInicioConfirmaToqueAntesDeAbrir(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &shelf{books: []shelfBook{{title: "Dom Casmurro", pages: 20, savedPage: 2}}}
-	ready := paintShelf(style, translations["pt"], s, "", shelfReady)
-	pressed := paintShelf(style, translations["pt"], s, "", shelfHomePressed)
+	ready := paintShelf(style, translations["pt"], s, "", shelfReady, -1, false)
+	pressed := paintShelf(style, translations["pt"], s, "", shelfHomePressed, -1, false)
 	probe := shelfHome.Min.Add(image.Pt(20, 20))
 	if ready.GrayAt(probe.X, probe.Y) == pressed.GrayAt(probe.X, probe.Y) {
 		t.Fatal("o botão deve mostrar um estado pressionado distinto")
@@ -159,5 +159,34 @@ func TestVoltarAoInicioConfirmaToqueAntesDeAbrir(t *testing.T) {
 	}
 	if !s.continueView || len(panel.renders) != 2 || !panel.renders[1] {
 		t.Fatalf("esperava confirmação e Início: estado %t, quadros %d", s.continueView, len(panel.renders))
+	}
+}
+
+func TestModoEscuroPreservaCapaEReinicio(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{style: style, labels: translations["pt"]}
+	r.deviceOptions.Dark = true
+	art := image.NewGray(image.Rect(0, 0, 180, 260))
+	rect(art, art.Bounds(), color.Gray{Y: 58})
+	r.shelf = &shelf{books: []shelfBook{{title: "Livro", pages: 4, savedPage: 1, positionKnown: true, slotCover: art, panelCover: art}}}
+	for _, home := range []bool{false, true} {
+		r.shelf.continueView = home
+		frame := r.displayFrame(r.shelfCanvas(shelfReady))
+		area := shelfSlotCover(shelfSlot(0))
+		if home {
+			area = shelfPanelCover
+		}
+		x, y := (area.Min.X+area.Max.X)/2, area.Max.Y-90
+		if frame.GrayAt(x, y).Y != 58 || frame.GrayAt(x-91, y).Y < 220 || frame.GrayAt(0, 0).Y > 20 || art.GrayAt(90, 170).Y != 58 {
+			t.Fatalf("capa, contorno ou fundo incorretos no modo escuro, início=%v", home)
+		}
+	}
+	r.settings = settingsRestarting
+	frame := blank()
+	if r.displayFrame(frame) != frame {
+		t.Fatal("reinício invertido")
 	}
 }
