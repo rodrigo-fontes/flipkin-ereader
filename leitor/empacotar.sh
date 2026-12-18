@@ -14,7 +14,9 @@ mkdir -p "$destino"
 GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "$destino/leitor" .
 python3 teste/gerar_epub.py "$destino/o-mapa-das-mares.epub"
 go run . -epub "$destino/o-mapa-das-mares.epub" -data "$destino/posicoes" -preview "$destino/abertura-teste.png" </dev/null
-for arquivo in config.xml menu.json testar-abertura.sh iniciar.sh configurar-entrada.sh diagnosticar-entrada.sh voltar-ao-kindle.sh flipkin-reader.conf pagina-em-voo-v2.png; do
+for arquivo in config.xml menu.json testar-abertura.sh iniciar.sh configurar-entrada.sh diagnosticar-entrada.sh diagnosticar-audio.sh voltar-ao-kindle.sh flipkin-reader.conf pagina-em-voo-v2.png; do
     cp "$extensao/$arquivo" "$destino/$arquivo"
 done
+mkdir -p "$destino/licencas-fontes"
+cp recursos/fontes/*.txt "$destino/licencas-fontes/"
 chmod 755 "$destino/leitor"

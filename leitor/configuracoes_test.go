@@ -38,16 +38,17 @@ func TestReinicioPelasConfiguracoesConfirmaESalvaPosicao(t *testing.T) {
 		}
 	}
 	tap(shelfSettings.Min)
-	tap(settingsRestart.Min)
-	tap(settingsRestart.Min)
+	tap(r.aboutArea().Min)
+	tap(r.restartArea().Min)
+	tap(r.restartArea().Min)
 	if r.settings != settingsConfirm || calls != 0 {
 		t.Fatalf("estado %v e %d reinícios antes da confirmação", r.settings, calls)
 	}
 	tap(settingsCancelButton.Min)
-	if r.settings != settingsReady || calls != 0 {
+	if r.settings != settingsAbout || calls != 0 {
 		t.Fatalf("cancelar deixou estado %v e %d reinícios", r.settings, calls)
 	}
-	tap(settingsRestart.Min)
+	tap(r.restartArea().Min)
 	tap(settingsConfirmButton.Min)
 	tap(settingsConfirmButton.Min)
 	if r.settings != settingsRestarting || calls != 1 {
@@ -82,10 +83,11 @@ func TestToqueRepetidoNoReinicioComSyncNaoConfirma(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := reader{settings: settingsReady, testSync: &testSync{}, style: style, labels: translations["pt"], panel: &testDisplay{}}
-	for _, x := range []int{settingsRestartWithSync.Min.X + 10, settingsRestartWithSync.Max.X - 10} {
-		r.settings = settingsReady
-		point := image.Pt(x, (settingsRestartWithSync.Min.Y+settingsRestartWithSync.Max.Y)/2)
+	r := reader{settings: settingsAbout, testSync: &testSync{}, style: style, labels: translations["pt"], panel: &testDisplay{}}
+	restart := r.restartArea()
+	for _, x := range []int{restart.Min.X + 10, restart.Max.X - 10} {
+		r.settings = settingsAbout
+		point := image.Pt(x, (restart.Min.Y+restart.Max.Y)/2)
 		for range 2 {
 			if err := r.touchSettings(context.Background(), point); err != nil {
 				t.Fatal(err)
@@ -94,5 +96,33 @@ func TestToqueRepetidoNoReinicioComSyncNaoConfirma(t *testing.T) {
 		if r.settings != settingsConfirm {
 			t.Fatalf("um segundo toque em %v fechou ou avançou a confirmação", point)
 		}
+	}
+}
+
+func TestSobreExibeSaudeSomenteComValorDisponivel(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{style: style, labels: translations["pt"], settings: settingsAbout,
+		batteryHealth: func() int { return -1 }, deviceBatteryHealth: -1,
+	}
+	without := r.settingsCanvas(image.Rectangle{})
+	if r.restartArea() != settingsRow(3) {
+		t.Fatal("a tela reservou espaço para a saúde indisponível")
+	}
+	r.deviceBatteryHealth = 0
+	if r.hasBatteryHealth() || r.restartArea() != settingsRow(3) {
+		t.Fatal("a tela deveria ocultar uma estimativa arredondada para 0%")
+	}
+	badgeX := margin + 8
+	badgeY := settingsRow(4).Min.Y + (settingsRow(4).Dy()-90)/2
+	if without.GrayAt(badgeX, badgeY) != white {
+		t.Fatal("uma quinta linha apareceu sem a saúde da bateria")
+	}
+	r.deviceBatteryHealth = 83
+	with := r.settingsCanvas(image.Rectangle{})
+	if r.restartArea() != settingsRow(4) || with.GrayAt(badgeX, badgeY) != ink {
+		t.Fatal("a linha de saúde deveria aparecer quando há um valor")
 	}
 }

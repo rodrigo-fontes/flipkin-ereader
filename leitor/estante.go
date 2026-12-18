@@ -5,11 +5,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
+	"io"
 	"io/fs"
 	"log"
 	"net/url"
@@ -18,32 +20,49 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
+	"unicode"
+
+	"golang.org/x/image/font"
+	"golang.org/x/text/unicode/norm"
 
 	resize "golang.org/x/image/draw"
+	_ "golang.org/x/image/webp"
 )
 
-const shelfPageSize = 3
+const shelfPageSize = 6
 
 type shelfBook struct {
 	path, title, author, coverPath, key string
+	coverTag                            string
 	info                                fs.FileInfo
-	cover, panelCover, slotCover        *image.Gray
+	panelCover, slotCover               *image.Gray
 	pages, savedPage                    int
 	progress                            readingProgress
-	counted, coverLoaded                bool
+	counted, coverLoaded, panelLoaded   bool
+	slotCacheChecked, panelCacheChecked bool
+	coverPrepared                       bool
+	countedLayout                       readingOptions
 }
 
 type shelf struct {
-	dir, sample, data string
-	books             []shelfBook
-	selected          int
-	last              lastBook
-	metadata          map[string]json.RawMessage
+	dir, sample, data      string
+	books                  []shelfBook
+	selected               int
+	last                   lastBook
+	metadata               map[string]json.RawMessage
+	page, pageBeforeSearch int
+	query                  string
+	continueView           bool
+	matched                []int
+	matchedQuery           string
+	matchedCount           int
 }
 
 type lastBook struct {
-	Path string
-	Key  string
+	Path  string
+	Key   string
+	Title string `json:",omitempty"`
 }
 
 func (s *shelf) refresh() error {
@@ -64,15 +83,18 @@ func (s *shelf) refresh() error {
 		}
 		book := shelfBook{path: filename, title: strings.TrimSuffix(filepath.Base(filename), filepath.Ext(filename)), info: info, savedPage: -1}
 		if archive, err := zip.OpenReader(filename); err == nil {
-			_, packagePath, opf, err := epubPackage(&archive.Reader)
-			archive.Close()
+			files, packagePath, opf, err := epubPackage(&archive.Reader)
 			if err == nil {
 				if title := epubTitle(opf); title != "" {
 					book.title = title
 				}
 				book.author = epubAuthor(opf)
-				book.coverPath = epubCoverPath(packagePath, opf)
+				book.coverPath = epubCoverPath(files, packagePath, opf)
+				if entry := files[book.coverPath]; entry != nil {
+					book.coverTag = fmt.Sprintf("%08x/%d/%d", entry.CRC32, entry.CompressedSize64, entry.UncompressedSize64)
+				}
 			}
+			archive.Close()
 		}
 		books = append(books, book)
 	}
@@ -81,7 +103,7 @@ func (s *shelf) refresh() error {
 	}
 	for _, entry := range entries {
 		filename := filepath.Join(s.dir, entry.Name())
-		if !entry.Type().IsRegular() || !strings.EqualFold(filepath.Ext(filename), ".epub") || filename == s.sample {
+		if strings.HasPrefix(entry.Name(), "._") || !entry.Type().IsRegular() || !strings.EqualFold(filepath.Ext(filename), ".epub") || filename == s.sample {
 			continue
 		}
 		if info, err := entry.Info(); err == nil {
@@ -89,22 +111,24 @@ func (s *shelf) refresh() error {
 		}
 	}
 	slices.SortStableFunc(books, func(a, b shelfBook) int {
-		return strings.Compare(strings.ToLower(a.title), strings.ToLower(b.title))
+		return strings.Compare(shelfSearchText(a.title), shelfSearchText(b.title))
 	})
 	selected := ""
-	if s.selected < len(s.books) {
+	if s.selected >= 0 && s.selected < len(s.books) {
 		selected = s.books[s.selected].path
 	}
 	s.books, s.selected = books, max(0, slices.IndexFunc(books, func(book shelfBook) bool {
 		return book.path == selected
 	}))
 	s.metadata = nil
+	s.matched = nil
 	if data, err := os.ReadFile(filepath.Join(s.data, "livros.json")); err == nil {
 		var metadata map[string]json.RawMessage
 		if json.Unmarshal(data, &metadata) == nil {
 			s.metadata = metadata
 		}
 	}
+	s.page = min(s.page, max(0, s.pageCount()-1))
 	return nil
 }
 
@@ -142,15 +166,22 @@ func (r *reader) chooseBook(path string) error {
 }
 
 func (r *reader) loadBook(path string, volume *book) {
-	r.bookPath, r.book = path, volume
+	r.useBookPages(path, volume, paginateWithOptions(volume, r.style, r.layoutFace(), r.readingOptions.normalized()))
+}
+
+func (r *reader) useBookPages(path string, volume *book, pages []page) {
+	r.bookPath, r.book, r.pages = path, volume, pages
 	r.captureKey = ""
-	r.pages = paginate(volume, r.style)
+	r.readingAnchorPending = false
 	r.position = filepath.Join(r.data, volume.key+".json")
 	r.current, r.saved, r.notice = 0, -1, ""
+	r.viewAnchor = anchor{}
 	if previous, err := loadAnchor(r.position); err == nil {
 		r.saved = findPage(r.pages, volume.chapters, previous)
 		if r.saved < 0 {
 			r.notice = r.labels.resumeFailed
+		} else {
+			r.viewAnchor = previous
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		log.Printf("retomada: %v", err)
@@ -165,11 +196,11 @@ func (r *reader) restoreLibrary() {
 		r.notice = r.labels.shelfFailed
 		return
 	}
-	if !r.automatic {
-		return
-	}
 	data, err := os.ReadFile(filepath.Join(s.data, "ultimo-livro.json"))
-	target := s.sample
+	target := ""
+	if r.automatic {
+		target = s.sample
+	}
 	if err == nil {
 		if json.Unmarshal(data, &s.last) != nil || s.last.Path == "" || s.last.Key == "" {
 			r.notice = r.labels.resumeFailed
@@ -180,6 +211,13 @@ func (r *reader) restoreLibrary() {
 		r.notice = r.labels.resumeFailed
 		return
 	}
+	if target == "" {
+		return
+	}
+	if r.deferManualResume && !r.automatic {
+		r.pendingResume = &lastBook{Path: target, Key: s.last.Key, Title: s.last.Title}
+		return
+	}
 	index, volume := s.resumeBook(target, s.last.Key)
 	if volume == nil {
 		if s.last.Path != "" || index >= 0 {
@@ -188,12 +226,18 @@ func (r *reader) restoreLibrary() {
 		return
 	}
 	r.loadBook(s.books[index].path, volume)
+	r.finishLibraryResume(index, target)
+}
+
+func (r *reader) finishLibraryResume(index int, target string) {
+	s := r.shelf
 	if r.saved < 0 {
 		return
 	}
 	s.selected = index
-	r.current, r.reading = r.saved, true
+	r.current, r.reading = r.saved, r.automatic
 	r.updateShelfProgress()
+	s.continueView = true
 	if s.last.Key != "" && r.bookPath != target {
 		if err := r.rememberBook(); err != nil {
 			log.Printf("retomada: %v", err)
@@ -202,9 +246,13 @@ func (r *reader) restoreLibrary() {
 }
 
 func (s *shelf) resumeBook(target, key string) (int, *book) {
+	return s.resumeBookContext(context.Background(), target, key)
+}
+
+func (s *shelf) resumeBookContext(ctx context.Context, target, key string) (int, *book) {
 	index := slices.IndexFunc(s.books, func(book shelfBook) bool { return book.path == target })
 	if index >= 0 {
-		volume, err := openBook(target)
+		volume, err := openBookContext(ctx, target)
 		if err != nil {
 			log.Printf("retomada: %v", err)
 		} else if key == "" || volume.key == key {
@@ -214,10 +262,13 @@ func (s *shelf) resumeBook(target, key string) (int, *book) {
 	if key != "" {
 		// Só procure pela chave do conteúdo quando o caminho original falhar.
 		for candidate, entry := range s.books {
-			if candidate == index {
+			if ctx.Err() != nil {
+				return index, nil
+			}
+			if candidate == index || s.last.Key == key && s.last.Title != "" && entry.title != s.last.Title {
 				continue
 			}
-			if volume, err := openBook(entry.path); err == nil && volume.key == key {
+			if volume, err := openBookContext(ctx, entry.path); err == nil && volume.key == key {
 				return candidate, volume
 			}
 		}
@@ -230,7 +281,7 @@ func (r *reader) rememberBook() error {
 		return nil
 	}
 	s := r.shelf
-	last := lastBook{Path: r.bookPath, Key: r.book.key}
+	last := lastBook{Path: r.bookPath, Key: r.book.key, Title: r.book.title}
 	if s.last == last {
 		return nil
 	}
@@ -248,8 +299,12 @@ func (r *reader) openShelfBook(ctx context.Context, index int) error {
 	if index < 0 || index >= len(r.shelf.books) {
 		return nil
 	}
-	r.shelf.selected = index
+	r.cancelBookOpen()
+	if r.deferManualResume && !r.hasBookPages(index) {
+		return r.startBookOpen(ctx, index, nil)
+	}
 	r.notice = ""
+	r.shelfOpeningIndex = index
 	deadline, err := r.showButtonPress(ctx, r.shelfCanvas(shelfOpening))
 	if err != nil {
 		return err
@@ -259,7 +314,10 @@ func (r *reader) openShelfBook(ctx context.Context, index int) error {
 		r.notice = r.labels.saveFailed
 		return r.show(ctx, false)
 	}
-	openErr := r.chooseBook(r.shelf.books[index].path)
+	var openErr error
+	if !r.hasBookPages(index) {
+		openErr = r.chooseBook(r.shelf.books[index].path)
+	}
 	if err := waitForButton(ctx, deadline); err != nil {
 		return err
 	}
@@ -268,38 +326,70 @@ func (r *reader) openShelfBook(ctx context.Context, index int) error {
 		r.notice = r.labels.bookFailed
 		return r.show(ctx, false)
 	}
+	r.shelf.selected = index
 	return r.activate(ctx, false)
 }
 
-func (r *reader) navigateShelf(ctx context.Context, delta int) error {
-	feedback := shelfNextPressed
-	if delta < 0 {
-		feedback = shelfPreviousPressed
-	}
-	return r.moveShelf(ctx, delta, feedback)
+func (r *reader) hasBookPages(index int) bool {
+	entry := r.shelf.books[index]
+	return r.book != nil && r.bookPath == entry.path && r.book.key == entry.key &&
+		entry.counted && entry.countedLayout == r.readingOptions.pageLayout()
 }
 
-func (r *reader) moveShelf(ctx context.Context, delta int, feedback shelfFeedback) error {
+func (r *reader) navigateShelf(ctx context.Context, delta int) error {
 	s := r.shelf
-	if len(s.books) < 2 || delta == 0 {
+	pending := r.bookOpen != nil
+	r.cancelBookOpen()
+	if delta == 0 || r.shelfSearch != nil {
 		return nil
 	}
-	next := s.selected + delta
-	switch {
-	case next < 0:
-		return r.showShelf(ctx, shelfAtStart, false)
-	case next >= len(s.books):
-		return r.showShelf(ctx, shelfAtEnd, false)
-	}
-	s.selected = next
-	r.notice = ""
-	if !s.books[next].coverLoaded {
-		if err := r.showShelf(ctx, feedback, false); err != nil {
+	if s.continueView && s.activeBook() >= 0 {
+		if delta < 0 {
+			return nil
+		}
+		s.continueView = false
+	} else {
+		next := s.page + delta
+		if next < 0 || next >= s.pageCount() {
+			if pending {
+				return r.showShelf(ctx, shelfReady, false)
+			}
+			return nil
+		}
+		if err := r.confirmShelfNavigation(ctx, delta < 0); err != nil {
 			return err
 		}
+		s.page = next
+		hadNotice := r.notice != ""
+		r.notice = ""
+		_, native := r.panel.(regionDisplay)
+		if native && !hadNotice && r.refreshes < 5 {
+			r.refreshes++
+			return r.redrawArea(ctx, image.Rect(0, 180, width, footerTop-1))
+		}
 	}
-	s.loadVisibleDetails(r.style)
-	return r.showShelf(ctx, feedback, false)
+	r.notice = ""
+	return r.showShelf(ctx, shelfReady, false)
+}
+
+func (r *reader) confirmShelfNavigation(ctx context.Context, backward bool) error {
+	area, label, feedback := pageNext, r.labels.nextPage, shelfNextPressed
+	if backward {
+		area, label, feedback = pageBack, r.labels.previousPage, shelfPreviousPressed
+	}
+	panel, native := r.panel.(regionDisplay)
+	if !native {
+		return r.confirmButton(ctx, r.shelfCanvas(feedback))
+	}
+	region := image.Rect(area.Min.X&^7, area.Min.Y&^7, (area.Max.X+7)&^7, (area.Max.Y+7)&^7)
+	frame := image.NewGray(region)
+	rect(frame, region, white)
+	paintNavigationButton(frame, r.style, area, label, backward, true, true)
+	if err := panel.showRegion(ctx, r.displayFrame(frame), region); err != nil {
+		return err
+	}
+	r.refreshes++
+	return waitForButton(ctx, time.Now().Add(buttonFeedbackDuration))
 }
 
 func (r *reader) refreshShelf() bool {
@@ -317,16 +407,40 @@ func (r *reader) refreshShelf() bool {
 func (r *reader) refreshAfterUSB() {
 	s := r.shelf
 	var selected shelfBook
-	if !r.reading && s != nil && s.selected < len(s.books) {
+	if !r.reading && s != nil && s.selected >= 0 && s.selected < len(s.books) {
 		selected = s.books[s.selected]
 	}
 	if !r.refreshShelf() {
 		return
 	}
+	if r.notice == r.labels.shelfFailed {
+		r.notice = ""
+	}
 	if !r.reading {
 		if selected.key != "" && len(s.books) > 0 && s.books[s.selected].key != selected.key {
 			if index, volume := s.resumeBook(selected.path, selected.key); volume != nil {
 				s.selected = index
+				if selected.key == s.last.Key && r.book != nil && r.book.key == volume.key {
+					r.bookPath = s.books[index].path
+					r.book.source = volume.source
+					r.updateShelfProgress()
+					if err := r.rememberBook(); err != nil {
+						log.Printf("retomada após USB: %v", err)
+					}
+				} else {
+					s.books[index].key, s.books[index].pages, s.books[index].savedPage, s.books[index].progress = selected.key, selected.pages, selected.savedPage, selected.progress
+				}
+			}
+		}
+		return
+	}
+	if index := slices.IndexFunc(s.books, func(entry shelfBook) bool { return entry.path == r.bookPath }); index >= 0 && sameEPUBFile(r.book.source, s.books[index].info) {
+		s.selected = index
+		r.updateShelfProgress()
+		r.flushReading()
+		if r.saved >= 0 && s.last.Path != r.bookPath {
+			if err := r.rememberBook(); err != nil {
+				log.Printf("retomada após USB: %v", err)
 			}
 		}
 		return
@@ -342,6 +456,7 @@ func (r *reader) refreshAfterUSB() {
 	}
 	// A chave confirma o conteúdo. Mantenha a página já aberta em memória.
 	s.selected, r.bookPath = index, s.books[index].path
+	r.book.source = volume.source
 	r.captureKey = ""
 	r.updateShelfProgress()
 	if err := r.saveReading(); err != nil {
@@ -356,69 +471,91 @@ func (r *reader) refreshAfterUSB() {
 }
 
 func (r *reader) updateShelfProgress() {
-	if r.shelf == nil || r.shelf.selected >= len(r.shelf.books) {
+	if r.shelf == nil || r.shelf.selected < 0 || r.shelf.selected >= len(r.shelf.books) {
 		return
 	}
 	book := &r.shelf.books[r.shelf.selected]
-	if book.path == r.bookPath {
+	if book.path == r.bookPath && r.book != nil {
 		book.counted, book.pages, book.savedPage = true, len(r.pages), r.saved
+		book.countedLayout = r.readingOptions.pageLayout()
 		book.key = r.book.key
 		if r.saved >= 0 {
 			book.progress = r.pages[r.saved].progress
+			if r.saved == r.current && r.viewAnchor != r.pages[r.saved].start {
+				if exact, ok := r.book.progressForAnchor(r.viewAnchor); ok {
+					book.progress = exact
+				}
+			}
 		}
 	}
 }
 
-func (s *shelf) visibleBookRange() (first, end int) {
-	const visibleBooks = shelfPageSize + 1 // O livro do painel ocupa um lugar na janela.
-	first = min(s.selected/visibleBooks*visibleBooks, max(0, len(s.books)-visibleBooks))
-	return first, min(first+visibleBooks, len(s.books))
+func (s *shelf) activeBook() int {
+	if s.selected < 0 || s.selected >= len(s.books) {
+		return -1
+	}
+	book := s.books[s.selected]
+	if book.savedPage >= 0 && book.pages > 0 && (s.last.Key == "" || s.last.Key == book.key) {
+		return s.selected
+	}
+	return -1
 }
 
-func (s *shelf) visibleOtherBooks() []int {
-	first, end := s.visibleBookRange()
-	indices := make([]int, 0, shelfPageSize)
-	for index := first; index < end; index++ {
-		if index != s.selected {
+func shelfSearchText(value string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) {
+			return -1
+		}
+		if unicode.IsLetter(r) || unicode.IsNumber(r) {
+			return unicode.ToLower(r)
+		}
+		return ' '
+	}, norm.NFD.String(value))
+}
+
+func (s *shelf) matchingBooks() []int {
+	if s.matched != nil && s.matchedQuery == s.query && s.matchedCount == len(s.books) {
+		return s.matched
+	}
+	terms := strings.Fields(shelfSearchText(s.query))
+	indices := make([]int, 0, len(s.books))
+	for index, book := range s.books {
+		if len(terms) > 0 {
+			searchable := shelfSearchText(book.title + " " + book.author)
+			if !slices.ContainsFunc(terms, func(term string) bool { return !strings.Contains(searchable, term) }) {
+				indices = append(indices, index)
+			}
+		} else {
 			indices = append(indices, index)
 		}
 	}
+	s.matched, s.matchedQuery, s.matchedCount = indices, s.query, len(s.books)
 	return indices
 }
 
-func (s *shelf) loadVisibleDetails(style *typography) {
-	first, end := s.visibleBookRange()
-	for index := range s.books {
-		book := &s.books[index]
-		if index < first || index >= end {
-			book.cover, book.panelCover, book.slotCover, book.coverLoaded = nil, nil, nil, false
-			continue
-		}
-		if !book.coverLoaded {
-			book.cover, book.coverLoaded = coverThumbnail(book.path, book.coverPath), true
-			book.slotCover = fitShelfCover(book.cover, image.Pt(shelfSlotWidth-2*shelfCoverInset, shelfSlotCoverHeight))
-		}
-	}
-	if first < end {
-		book := &s.books[s.selected]
-		// A contagem e a posição aparecem somente no painel do livro selecionado.
-		s.loadSelectedProgress(book, style)
-		if book.panelCover == nil {
-			book.panelCover = fitShelfCover(book.cover, shelfPanelCover.Size())
-		}
-	}
+func (s *shelf) pageCount() int {
+	return (len(s.matchingBooks()) + shelfPageSize - 1) / shelfPageSize
 }
 
-func (s *shelf) loadSelectedProgress(book *shelfBook, style *typography) {
-	if book.counted {
+func (s *shelf) visibleBooks() []int {
+	indices := s.matchingBooks()
+	first := min(s.page*shelfPageSize, len(indices))
+	return indices[first:min(first+shelfPageSize, len(indices))]
+}
+
+func (s *shelf) loadSelectedProgress(book *shelfBook, style *typography, face font.Face, options readingOptions) {
+	layout := options.pageLayout()
+	if book.counted && book.countedLayout == layout {
 		return
 	}
 	book.counted = true
+	book.countedLayout = layout
+	book.pages, book.savedPage, book.progress = 0, -1, 0
 	volume, err := openBook(book.path)
 	if err != nil {
 		return
 	}
-	pages := paginate(volume, style)
+	pages := buildPageMap(volume, style, face, layout, false)
 	book.pages, book.key = len(pages), volume.key
 	if anchor, err := loadAnchor(filepath.Join(s.data, volume.key+".json")); err == nil {
 		book.savedPage = findPage(pages, volume.chapters, anchor)
@@ -428,36 +565,119 @@ func (s *shelf) loadSelectedProgress(book *shelfBook, style *typography) {
 	}
 }
 
-func epubCoverPath(packagePath string, opf packageXML) string {
-	var legacyCover, href string
+func epubCoverPath(files map[string]*zip.File, packagePath string, opf packageXML) string {
+	var legacy string
 	for _, meta := range opf.Metadata {
 		if strings.EqualFold(meta.Name, "cover") {
-			legacyCover = meta.Content
+			legacy = strings.TrimSpace(meta.Content)
 			break
+		}
+	}
+	var candidates []string
+	for _, item := range opf.Manifest {
+		if slices.Contains(strings.Fields(item.Properties), "cover-image") {
+			candidates = append(candidates, item.Href)
+		}
+	}
+	if legacy != "" {
+		for _, item := range opf.Manifest {
+			if item.ID == legacy {
+				candidates = append(candidates, item.Href)
+			}
+		}
+		candidates = append(candidates, legacy)
+	}
+	for _, ref := range opf.Guide {
+		if strings.EqualFold(ref.Type, "cover") {
+			candidates = append(candidates, ref.Href)
 		}
 	}
 	for _, item := range opf.Manifest {
-		if slices.Contains(strings.Fields(item.Properties), "cover-image") {
-			href = item.Href
-			break
-		}
-		if legacyCover != "" && item.ID == legacyCover {
-			href = item.Href
+		filename := path.Base(item.Href)
+		name := strings.ToLower(strings.TrimSuffix(filename, path.Ext(filename)))
+		if strings.EqualFold(item.ID, "cover") || name == "cover" || name == "capa" {
+			candidates = append(candidates, item.Href)
 		}
 	}
-	ref, err := url.Parse(href)
+	for _, href := range candidates {
+		filename := epubCoverReference(packagePath, href)
+		file := files[filename]
+		if file == nil {
+			continue
+		}
+		switch strings.ToLower(path.Ext(filename)) {
+		case ".xhtml", ".html", ".htm", ".svg":
+			if image := epubCoverFromMarkup(files, file); image != "" {
+				return image
+			}
+		default:
+			return filename
+		}
+	}
+	return ""
+}
+
+func epubCoverReference(base, href string) string {
+	ref, err := url.Parse(strings.TrimSpace(href))
 	if err != nil || ref.Path == "" || ref.Host != "" || ref.Scheme != "" || path.IsAbs(ref.Path) {
 		return ""
 	}
-	filename := path.Join(path.Dir(packagePath), ref.Path)
+	filename := path.Join(path.Dir(base), ref.Path)
 	if filename == ".." || strings.HasPrefix(filename, "../") {
 		return ""
 	}
 	return filename
 }
 
-func coverThumbnail(filename, coverPath string) *image.Gray {
-	if coverPath == "" {
+func epubCoverFromMarkup(files map[string]*zip.File, file *zip.File) string {
+	data, err := readEntry(file)
+	if err != nil {
+		return ""
+	}
+	decoder := xml.NewDecoder(bytes.NewReader(data))
+	decoder.Strict = false
+	for {
+		token, err := decoder.Token()
+		if err != nil {
+			return ""
+		}
+		element, ok := token.(xml.StartElement)
+		if !ok {
+			continue
+		}
+		tag := strings.ToLower(element.Name.Local)
+		for _, attr := range element.Attr {
+			name := strings.ToLower(attr.Name.Local)
+			if (tag == "img" && name == "src") || (tag == "image" && hrefAttribute(name)) {
+				filename := epubCoverReference(file.Name, attr.Value)
+				if files[filename] != nil && !strings.EqualFold(path.Ext(filename), ".svg") {
+					return filename
+				}
+			}
+		}
+	}
+}
+
+func hrefAttribute(name string) bool { return name == "href" || name == "xlink:href" }
+
+func loadCover(filename, coverPath string, size image.Point) *image.Gray {
+	return loadCoverContext(context.Background(), filename, coverPath, size)
+}
+
+type coverReader struct {
+	ctx    context.Context
+	source io.Reader
+}
+
+func (source coverReader) Read(buffer []byte) (int, error) {
+	if err := source.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return source.source.Read(buffer)
+}
+
+func loadCoverContext(ctx context.Context, filename, coverPath string, size image.Point) *image.Gray {
+	if coverPath == "" || ctx.Err() != nil {
 		return nil
 	}
 	archive, err := zip.OpenReader(filename)
@@ -469,19 +689,29 @@ func coverThumbnail(filename, coverPath string) *image.Gray {
 		if entry.Name != coverPath {
 			continue
 		}
-		data, err := readEntry(entry)
+		const coverByteLimit = 24 << 20
+		if entry.UncompressedSize64 > coverByteLimit {
+			return nil
+		}
+		source, err := entry.Open()
 		if err != nil {
 			return nil
 		}
-		config, _, err := image.DecodeConfig(bytes.NewReader(data))
-		if err != nil || config.Width <= 0 || config.Height <= 0 || config.Width > 12_000_000/config.Height {
+		config, _, err := image.DecodeConfig(coverReader{ctx, io.LimitReader(source, coverByteLimit)})
+		source.Close()
+		if err != nil || config.Width <= 0 || config.Height <= 0 || config.Width > 16_000_000/config.Height {
 			return nil
 		}
-		cover, _, err := image.Decode(bytes.NewReader(data))
+		source, err = entry.Open()
 		if err != nil {
 			return nil
 		}
-		width, height := shelfCoverWidth, shelfCoverHeight
+		cover, _, err := image.Decode(coverReader{ctx, io.LimitReader(source, coverByteLimit)})
+		source.Close()
+		if err != nil || ctx.Err() != nil {
+			return nil
+		}
+		width, height := size.X, size.Y
 		if config.Width*height > config.Height*width {
 			height = max(1, width*config.Height/config.Width)
 		} else {
@@ -489,7 +719,7 @@ func coverThumbnail(filename, coverPath string) *image.Gray {
 		}
 		thumbnail := image.NewGray(image.Rect(0, 0, width, height))
 		rect(thumbnail, thumbnail.Bounds(), white)
-		resize.CatmullRom.Scale(thumbnail, thumbnail.Bounds(), cover, cover.Bounds(), resize.Over, nil)
+		resize.ApproxBiLinear.Scale(thumbnail, thumbnail.Bounds(), cover, cover.Bounds(), resize.Over, nil)
 		return thumbnail
 	}
 	return nil

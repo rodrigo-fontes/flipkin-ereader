@@ -28,6 +28,7 @@ func TestPairDeviceContract(t *testing.T) {
 	waitSecret, bookSecret := strings.Repeat("ab", 32), strings.Repeat("cd", 32)
 	const token, account = "fkd_teste", "c_1234567890abcdef"
 	var id string
+	var pairedAt string
 	var exchanges int
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.Header.Get("Authorization") != "" ||
@@ -58,6 +59,7 @@ func TestPairDeviceContract(t *testing.T) {
 			exchanges++
 			data["situacao"] = "aguardando"
 			if exchanges == 2 {
+				pairedAt = now.Format(time.RFC3339)
 				data["situacao"], data["token"], data["conta_ref"], data["segredo_chave"] = "pareado", token, account, bookSecret
 			}
 		default:
@@ -80,7 +82,7 @@ func TestPairDeviceContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved, err := loadPairedDevice(state)
-	if err != nil || saved != (pairedDevice{DeviceID: id, Token: token, BookSecret: bookSecret, Account: account, Name: "Wing teste"}) || exchanges != 2 {
+	if err != nil || saved != (pairedDevice{DeviceID: id, Token: token, BookSecret: bookSecret, Account: account, Name: "Wing teste", PairedAt: pairedAt}) || pairedAt == "" || exchanges != 2 {
 		t.Fatal("pareamento não persistido")
 	}
 	info, err := os.Stat(state)
@@ -103,7 +105,10 @@ func writeIntegrationEPUB(t *testing.T, epub, title string) {
 	writer := zip.NewWriter(file)
 	for name, content := range map[string]string{
 		"META-INF/container.xml": `<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>`,
-		"book.opf":               `<package><metadata><title>` + title + `</title><creator>Autora teste</creator></metadata></package>`,
+		"book.opf": `<package><metadata><title>` + title + `</title><creator>Autora teste</creator></metadata>
+		<manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest>
+		<spine><itemref idref="chapter"/></spine></package>`,
+		"chapter.xhtml": `<html><body><p>` + strings.Repeat("á", 1300) + `</p></body></html>`,
 	} {
 		part, err := writer.Create(name)
 		if err != nil {
@@ -147,9 +152,10 @@ func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
 		case "/vinculos/resumo":
 			data["lista"] = "igual"
 		case "/livros/ficha":
-			var body map[string]string
-			if json.NewDecoder(r.Body).Decode(&body) != nil || len(body) != 4 || body["chave_livro"] != expectedKey ||
-				body["titulo"] != "Livro teste" || body["autor"] != "Autora teste" || body["formato"] != "epub" {
+			var body map[string]any
+			if json.NewDecoder(r.Body).Decode(&body) != nil || body["chave_livro"] != expectedKey ||
+				body["titulo"] != "Livro teste" || body["autor"] != "Autora teste" || body["formato"] != "epub" ||
+				body["total_paginas_estimado"] != float64(1) || body["total_estimado"] != true {
 				t.Error("ficha inválida")
 			}
 			data["ficha_id"], data["na_estante"] = "f_teste", true

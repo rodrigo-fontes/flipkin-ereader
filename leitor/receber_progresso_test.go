@@ -1,0 +1,128 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
+	dir := t.TempDir()
+	filename := filepath.Join(dir, "livro.epub")
+	if output, err := exec.Command("python3", "teste/gerar_epub.py", filename).CombinedOutput(); err != nil {
+		t.Fatalf("gerar EPUB: %v: %s", err, output)
+	}
+	library := &shelf{dir: dir, data: dir}
+	if err := library.refresh(); err != nil {
+		t.Fatal(err)
+	}
+	volume, err := openBook(filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending := true
+	remote := readingProgress(6200)
+	var key string
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		var body struct {
+			Keys []string `json:"chaves"`
+		}
+		if req.URL.Path != "/v1/progresso/consulta" || req.Header.Get("Authorization") != "Bearer token-ficticio" || json.NewDecoder(req.Body).Decode(&body) != nil || len(body.Keys) != 1 || body.Keys[0] != key {
+			t.Error("requisição de progresso inválida")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		fmt.Fprintf(w, `{"hora_servidor":"2026-12-17T03:00:00Z","livros":[{"chave_livro":%q,"conhecido":true,"ficha_id":"ficha-teste","na_estante":true,"pos_bp":%d,"confirmacao_pendente":%t}]}`, key, remote, pending)
+	}))
+	defer server.Close()
+	api, err := newDeviceAPI(server.URL + "/v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	api.client.Transport = server.Client().Transport
+	client := integrationSync{api: api, device: pairedDevice{Token: "token-ficticio", BookSecret: strings.Repeat("a", 64)}}
+	key, _, err = client.bookMetadata(library.books[0], nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{shelf: library, style: style, data: dir, reading: true, labels: translations["pt"]}
+	r.loadBook(filename, volume)
+	if err := storeAnchor(r.position, r.pages[0].start); err != nil {
+		t.Fatal(err)
+	}
+	r.saved = 0
+	ctx := context.Background()
+	sync := func(wantMoved, wantPending int) {
+		t.Helper()
+		moves, count, err := client.readProgress(ctx, library)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if count == nil || *count != 1 {
+			t.Fatalf("esperada uma ficha confirmada, recebido %v", count)
+		}
+		moved, pending, err := r.applyRemoteMoves(moves)
+		if err != nil || moved != wantMoved || pending != wantPending {
+			t.Fatalf("recebidos=%d pendentes=%d erro=%v", moved, pending, err)
+		}
+	}
+	sync(0, 1)
+	if r.current != 0 || !hasPendingRemote(library.metadata[volume.key]) {
+		t.Fatal("a confirmação deve preservar posição local")
+	}
+	pending = false
+	sync(1, 0)
+	local, err := loadAnchor(r.position)
+	if err != nil || local != r.activeAnchor() || r.current == 0 || hasPendingRemote(library.metadata[volume.key]) {
+		t.Fatalf("não aplicou o avanço: %v, %+v", err, local)
+	}
+	remote = 1200
+	sync(0, 0)
+	after, err := loadAnchor(r.position)
+	if err != nil || after != local {
+		t.Fatal("o app não deve retroceder a leitura automaticamente")
+	}
+}
+
+func TestAparelhoSalvaPareamentoSemPerderFila(t *testing.T) {
+	dir := t.TempDir()
+	client, err := newIntegrationSync(nil, filepath.Join(dir, "estado.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := client.device.DeviceID
+	records := []json.RawMessage{json.RawMessage(`{"exemplo":true}`)}
+	if err := writeAtomic(dir, client.queue.filename, func(file *os.File) error {
+		return json.NewEncoder(file).Encode(offlineQueue{Device: original, Records: records})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r := reader{integrationSync: client}
+	if err := r.installWingPairing(pairingExchange{Status: "pareado", Token: "token-ficticio", BookSecret: strings.Repeat("a", 64), Account: "c_0123456789abcdef"}); err != nil {
+		t.Fatal(err)
+	}
+	if r.needsPairing() || client.device.DeviceID != original {
+		t.Fatal("deve vincular o mesmo aparelho")
+	}
+	file, err := os.Open(client.queue.filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	data, err := io.ReadAll(file)
+	if err != nil || !strings.Contains(string(data), "exemplo") {
+		t.Fatal("o vínculo alterou a fila")
+	}
+}

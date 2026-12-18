@@ -31,11 +31,26 @@ type pairingRequest struct {
 }
 
 type pairingExchange struct {
-	Status     string `json:"situacao"`
-	Token      string `json:"token"`
-	BookSecret string `json:"segredo_chave"`
-	Account    string `json:"conta_ref"`
-	RetryAfter int    `json:"retry_em_s"`
+	Status     string    `json:"situacao"`
+	Token      string    `json:"token"`
+	BookSecret string    `json:"segredo_chave"`
+	Account    string    `json:"conta_ref"`
+	RetryAfter int       `json:"retry_em_s"`
+	ServerTime time.Time `json:"hora_servidor"`
+}
+
+func (e pairingExchange) pairedDevice(id, name string) pairedDevice {
+	stamp := ""
+	if !e.ServerTime.IsZero() {
+		stamp = e.ServerTime.UTC().Format(time.RFC3339)
+	}
+	return pairedDevice{DeviceID: id, Name: name, Token: e.Token, BookSecret: e.BookSecret, Account: e.Account, PairedAt: stamp}
+}
+
+type deviceHTTPError int
+
+func (status deviceHTTPError) Error() string {
+	return fmt.Sprintf("API do aparelho respondeu HTTP %d", int(status))
 }
 
 var (
@@ -90,8 +105,12 @@ func (api *deviceAPI) post(ctx context.Context, route, token string, body, resul
 }
 
 func (api *deviceAPI) request(ctx context.Context, method, route, token string, body, result any) error {
+	return api.requestWithHeaders(ctx, method, route, token, body, nil, result)
+}
+
+func (api *deviceAPI) requestWithHeaders(ctx context.Context, method, route, token string, body any, requestHeaders http.Header, result any) error {
 	const maxResponse = 1 << 20
-	status, headers, raw, err := api.readResponse(ctx, method, route, token, body, nil, maxResponse)
+	status, headers, raw, err := api.readResponse(ctx, method, route, token, body, requestHeaders, maxResponse)
 	if err != nil {
 		return err
 	}
@@ -110,7 +129,7 @@ func (api *deviceAPI) request(ctx context.Context, method, route, token string, 
 		return &deviceQuotaError{Delay: delay}
 	}
 	if status != http.StatusOK {
-		return fmt.Errorf("API do aparelho respondeu HTTP %d", status)
+		return deviceHTTPError(status)
 	}
 	if json.Unmarshal(raw, &envelope) != nil || envelope.Error != "" || envelope.ServerTime.IsZero() || json.Unmarshal(raw, result) != nil {
 		return errors.New("resposta da API do aparelho inválida")

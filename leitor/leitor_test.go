@@ -45,6 +45,31 @@ func TestQuadroParcialDoBotaoBiblioteca(t *testing.T) {
 	}
 }
 
+func TestRotulosDoRodapeCabemNoBotao(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	area := footerArea.Inset(8)
+	for lang, labels := range translations {
+		for _, label := range []string{labels.lighting.back, labels.library, labels.home, labels.exit, labels.sleepReading} {
+			if measure(style.ui, label) > area.Dx()-65-16 {
+				t.Errorf("%s: rótulo não cabe no rodapé: %q", lang, label)
+			}
+		}
+	}
+	long := "Voltar às configurações anteriores da Biblioteca do FlipKin Wing"
+	for _, pressed := range []bool{false, true} {
+		canvas := blank()
+		paintFooterButton(canvas, style, long, pressed)
+		for x := area.Max.X; x < right; x++ {
+			if canvas.GrayAt(x, 1590) != white {
+				t.Fatalf("texto ou fundo fora do botão no pixel %d", x)
+			}
+		}
+	}
+}
+
 func (d *testDisplay) show(_ context.Context, canvas *image.Gray, full bool) error {
 	d.renders = append(d.renders, full)
 	if d.inspect != nil {
@@ -565,20 +590,33 @@ func TestPrimeiraAberturaDaBibliotecaAposRetomada(t *testing.T) {
 	if err := r.home(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if book := library.books[neighbor]; book.counted || !book.coverLoaded {
-		t.Fatalf("a primeira abertura deve preparar a capa do vizinho e adiar a paginação: %+v", book)
+	if !library.continueView || library.activeBook() != selected {
+		t.Fatal("o último livro deve aparecer na tela inicial")
 	}
-	if err := r.navigateShelf(ctx, neighbor-selected); err != nil {
+	if _, err := r.touch(ctx, shelfPanelCover.Min); err != nil {
 		t.Fatal(err)
 	}
-	if book := library.books[neighbor]; !book.counted || book.pages != len(pages) || book.savedPage != 1 {
-		t.Fatalf("progresso do vizinho após a seleção: %+v", book)
+	if !r.reading || r.current != 1 || r.bookPath != sample || r.readingPending {
+		t.Fatalf("retomada pela capa: leitura=%t, página=%d, livro=%q", r.reading, r.current, r.bookPath)
 	}
-	if _, err := r.touch(ctx, shelfRead.Min); err != nil {
+	readingRest := r.sleepCanvas()
+	if err := r.home(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if !r.reading || r.current != 1 || r.bookPath != other || r.readingPending {
-		t.Fatalf("retomada pela Biblioteca: leitura=%t, página=%d, livro=%q, gravação pendente=%t", r.reading, r.current, r.bookPath, r.readingPending)
+	if !bytes.Equal(readingRest.Pix, r.sleepCanvas().Pix) {
+		t.Fatal("a tela de descanso deve preservar a última posição ao voltar à biblioteca")
+	}
+	if _, err := r.touch(ctx, shelfBrowse.Min); err != nil {
+		t.Fatal(err)
+	}
+	if book := library.books[neighbor]; book.counted || book.coverLoaded {
+		t.Fatal("navegar pela coleção não deve decodificar a capa nem paginar o EPUB")
+	}
+	if _, err := r.touch(ctx, shelfSlot(neighbor).Min); err != nil {
+		t.Fatal(err)
+	}
+	if !r.reading || r.current != 1 || r.bookPath != other {
+		t.Fatalf("retomada pela grade: leitura=%t, página=%d, livro=%q", r.reading, r.current, r.bookPath)
 	}
 	afterRestart := reader{style: style, labels: translations["pt"], data: dir, automatic: true,
 		shelf: &shelf{dir: dir, sample: sample, data: dir}, panel: &testDisplay{}}
@@ -620,6 +658,7 @@ func TestBibliotecaMantemSelecaoAposRenomearEPUBPorUSB(t *testing.T) {
 	r := reader{style: style, labels: translations["pt"], data: data, shelf: &shelf{dir: library, data: data}}
 	r.restoreLibrary()
 	r.shelf.selected = 1
+	r.shelf.loadSelectedProgress(&r.shelf.books[1], style, style.book, defaultReadingOptions)
 	checkSelection := func(path string) {
 		t.Helper()
 		r.screenCanvas()
@@ -790,56 +829,52 @@ func TestBibliotecaConfirmaComandosSemAlterarPosicoes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	type feedbackFrame struct {
-		back, next, action color.Gray
+	library := &shelf{books: make([]shelfBook, 7)}
+	for index := range library.books {
+		library.books[index] = shelfBook{title: fmt.Sprintf("Livro %d", index+1), path: filepath.Join(dir, fmt.Sprintf("%d.epub", index)), savedPage: -1}
 	}
-	var frames []feedbackFrame
-	panel := &testDisplay{inspect: func(canvas *image.Gray) {
-		frames = append(frames, feedbackFrame{
-			back:   canvas.GrayAt(shelfBack.Min.X+8, shelfBack.Min.Y+8),
-			next:   canvas.GrayAt(shelfNext.Min.X+8, shelfNext.Min.Y+8),
-			action: canvas.GrayAt(shelfRead.Min.X+10, shelfRead.Min.Y+10),
-		})
-	}}
-	library := &shelf{books: []shelfBook{
-		{title: "Primeiro", path: filepath.Join(dir, "primeiro.epub"), counted: true, coverLoaded: true, savedPage: -1},
-		{title: "Último", path: filepath.Join(dir, "ultimo.epub"), counted: true, coverLoaded: true, savedPage: -1},
-	}}
+	panel := &testDisplay{}
 	r := reader{shelf: library, data: dir, style: style, labels: translations["pt"], panel: panel, automatic: true}
 	ctx := context.Background()
-	if err := r.turn(ctx, -1); err != nil {
+	if err := r.turn(ctx, -1); err != nil || library.page != 0 || len(panel.renders) != 0 {
+		t.Fatalf("início: %d, %v", library.page, err)
+	}
+	probe := pageNext.Min.Add(image.Pt(20, 20))
+	panel.inspect = func(canvas *image.Gray) {
+		if len(panel.renders) == 1 && (library.page != 0 || canvas.GrayAt(probe.X, probe.Y) != ink) {
+			t.Error("Próximo deve escurecer na página de origem")
+		}
+		if len(panel.renders) == 2 && (library.page != 1 || canvas.GrayAt(probe.X, probe.Y) != white) {
+			t.Error("a última página deve mostrar Próximo desativado, sem manter o estado pressionado")
+		}
+	}
+	if _, err := r.touch(ctx, pageNext.Min); err != nil || library.page != 1 || len(panel.renders) != 2 {
+		t.Fatalf("avanço: %d, %v", library.page, err)
+	}
+	panel.inspect = nil
+	if err := r.turn(ctx, 1); err != nil || library.page != 1 || len(panel.renders) != 2 {
+		t.Fatalf("fim: %d, %v", library.page, err)
+	}
+	if err := r.turn(ctx, -1); err != nil || library.page != 0 || len(panel.renders) != 4 {
+		t.Fatalf("retorno: %d, %v", library.page, err)
+	}
+	if _, err := r.touch(ctx, shelfSlot(0).Min); err != nil {
 		t.Fatal(err)
 	}
-	if len(frames) != 1 || frames[0].back != ink || library.selected != 0 {
-		t.Fatalf("botão físico no início: seleção %d, telas %v", library.selected, frames)
+	if len(panel.renders) != 6 || r.notice != r.labels.bookFailed || r.reading {
+		t.Fatalf("abertura inválida: telas %d, aviso %q", len(panel.renders), r.notice)
 	}
-	if _, err := r.touch(ctx, shelfNext.Min); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.turn(ctx, 1); err != nil {
-		t.Fatal(err)
-	}
-	if len(frames) != 3 || frames[1].next != ink || frames[2].next != ink || library.selected != 1 {
-		t.Fatalf("toque e botão físico no fim: seleção %d, telas %v", library.selected, frames)
-	}
-	if _, err := r.touch(ctx, shelfRead.Min); err != nil {
-		t.Fatal(err)
-	}
-	if len(frames) != 5 || frames[3].action != ink || frames[4].action != white || r.notice != r.labels.bookFailed || r.reading {
-		t.Fatalf("abertura inválida: telas %v, mensagem %q", frames, r.notice)
-	}
-	files, err := os.ReadDir(dir)
-	if err != nil || len(files) != 0 {
-		t.Fatalf("comandos escreveram dados sem abrir um EPUB: %v, %v", files, err)
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
+		t.Fatalf("gravação inesperada: %v, %v", files, err)
 	}
 }
 
-func TestBibliotecaMostraSelecionadoApenasNoPainel(t *testing.T) {
+func TestBibliotecaMostraUltimaLeituraEListaTodosOsLivros(t *testing.T) {
 	style, err := newTypography()
 	if err != nil {
 		t.Fatal(err)
 	}
-	library := &shelf{selected: 5, books: make([]shelfBook, 6)}
+	library := &shelf{selected: 5, books: make([]shelfBook, 7)}
 	shades := make([]color.Gray, len(library.books))
 	for i := range library.books {
 		shades[i] = color.Gray{Y: uint8(35 + i*28)}
@@ -847,42 +882,40 @@ func TestBibliotecaMostraSelecionadoApenasNoPainel(t *testing.T) {
 		for j := range art.Pix {
 			art.Pix[j] = shades[i].Y
 		}
-		library.books[i] = shelfBook{
-			title: fmt.Sprintf("Livro %d", i+1), cover: art, panelCover: art, slotCover: art,
-			counted: true, coverLoaded: true, savedPage: -1,
+		library.books[i] = shelfBook{title: fmt.Sprintf("Livro %d", i+1), panelCover: art, slotCover: art, savedPage: -1}
+	}
+	r := reader{shelf: library, style: style, labels: translations["pt"], panel: &testDisplay{}}
+	assertTiles := func(indices ...int) {
+		t.Helper()
+		frame := r.shelfCanvas(shelfReady)
+		for slot, book := range indices {
+			area := shelfSlotCover(shelfSlot(slot))
+			p := image.Pt((area.Min.X+area.Max.X)/2, area.Max.Y-6)
+			if got := frame.GrayAt(p.X, p.Y); got != shades[book] {
+				t.Fatalf("capa da posição %d: %v", slot, got)
+			}
 		}
 	}
-	display := &testDisplay{}
-	r := reader{shelf: library, style: style, labels: translations["pt"], panel: display}
-	frame := r.shelfCanvas(shelfReady)
-	if got := frame.GrayAt((shelfPanelCover.Min.X+shelfPanelCover.Max.X)/2, shelfPanelCover.Max.Y-6); got != shades[5] {
-		t.Fatalf("capa no painel = %v, esperada %v", got, shades[5])
-	}
-	for slot, book := range []int{2, 3, 4} {
-		area := shelfSlot(slot)
-		point := image.Pt((area.Min.X+area.Max.X)/2, area.Min.Y+28+shelfSlotCoverHeight-6)
-		if got := frame.GrayAt(point.X, point.Y); got != shades[book] {
-			t.Fatalf("capa no espaço %d = %v, esperada %v", slot, got, shades[book])
-		}
-	}
+	assertTiles(0, 1, 2, 3, 4, 5)
 	ctx := context.Background()
-	if err := r.touchShelf(ctx, shelfSlot(0).Min); err != nil || library.selected != 2 {
-		t.Fatalf("toque no primeiro espaço: seleção %d, erro %v", library.selected, err)
+	if err := r.turn(ctx, 1); err != nil {
+		t.Fatal(err)
 	}
-	if err := r.turn(ctx, 1); err != nil || library.selected != 3 {
-		t.Fatalf("avanço físico: seleção %d, erro %v", library.selected, err)
+	assertTiles(6)
+	if err := r.turn(ctx, -1); err != nil {
+		t.Fatal(err)
 	}
-	library.selected, library.books = 0, library.books[:1]
-	frame = r.shelfCanvas(shelfReady)
-	for _, area := range []image.Rectangle{shelfSlot(0), shelfBack, shelfNext} {
-		if got := frame.GrayAt(area.Min.X, area.Min.Y); got != white {
-			t.Fatalf("um único EPUB desenhou o espaço ou controle em %v: %v", area.Min, got)
-		}
+	assertTiles(0, 1, 2, 3, 4, 5)
+	library.books[5].savedPage, library.books[5].pages = 0, 5
+	library.continueView = true
+	frame := r.shelfCanvas(shelfReady)
+	if got := frame.GrayAt(width/2, shelfPanelCover.Max.Y-6); got != shades[5] {
+		t.Fatalf("capa da leitura atual: %v", got)
 	}
-	before := len(display.renders)
-	if err := r.turn(ctx, 1); err != nil || library.selected != 0 || len(display.renders) != before {
-		t.Fatalf("avanço com EPUB único: seleção %d, erro %v, telas %d", library.selected, err, len(display.renders)-before)
+	if err := r.turn(ctx, 1); err != nil || library.continueView {
+		t.Fatalf("botão deve abrir a coleção: %v", err)
 	}
+	assertTiles(0, 1, 2, 3, 4, 5)
 }
 
 func TestBotaoBibliotecaConfirmaToqueAntesDaTrocaDeTela(t *testing.T) {

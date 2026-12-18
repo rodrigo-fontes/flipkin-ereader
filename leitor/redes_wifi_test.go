@@ -1,0 +1,382 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"image"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+type wifiRegionDisplay struct {
+	testDisplay
+	regions []image.Rectangle
+	frames  []*image.Gray
+}
+
+func (d *wifiRegionDisplay) showRegion(_ context.Context, frame *image.Gray, area image.Rectangle) error {
+	d.regions = append(d.regions, area)
+	d.frames = append(d.frames, frame)
+	return nil
+}
+
+func TestTecladoWiFiConfirmaToqueSemRefrescoCompleto(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &wifiRegionDisplay{}
+	r := reader{style: style, labels: translations["pt"], panel: panel, settings: settingsWiFiJoin, refreshes: 8,
+		wifiJoin: &wifiJoinForm{network: wifiNetwork{name: "Casa", security: wifiWPA2}},
+	}
+	var key image.Rectangle
+	r.wifiJoin.keys(func(label string, area image.Rectangle) {
+		if label == "a" {
+			key = area
+		}
+	})
+	ctx := context.Background()
+	pressed, err := r.pressWiFiJoinKey(ctx, key.Min)
+	if err != nil || pressed != key || len(r.wifiJoin.password) != 0 {
+		t.Fatal("pressionar deve realçar a tecla antes de inserir a letra")
+	}
+	if err := r.touchWiFiJoin(ctx, key.Min); err != nil {
+		t.Fatal(err)
+	}
+	if string(r.wifiJoin.password) != "a" || !reflect.DeepEqual(panel.regions, []image.Rectangle{key, key, wifiPasswordField}) {
+		t.Fatalf("regiões atualizadas: %v", panel.regions)
+	}
+	if len(panel.renders) != 0 || bytes.Equal(panel.frames[0].Pix, panel.frames[1].Pix) {
+		t.Fatal("a tecla deve mudar de aparência por atualização parcial")
+	}
+}
+
+func TestOlhoDoWiFiMostraEOcultaSenha(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &wifiRegionDisplay{}
+	r := reader{style: style, labels: translations["pt"], panel: panel, settings: settingsWiFiJoin,
+		wifiJoin: &wifiJoinForm{network: wifiNetwork{name: "Casa", security: wifiWPA2}, password: []byte("abc123xy")},
+	}
+	ctx := context.Background()
+	for _, want := range []bool{true, false} {
+		if err := r.touchWiFiJoin(ctx, wifiPasswordEye.Min); err != nil {
+			t.Fatal(err)
+		}
+		if r.wifiJoin.visible != want || string(r.wifiJoin.password) != "abc123xy" {
+			t.Fatal("o olho deve alterar somente a visibilidade")
+		}
+	}
+	if !reflect.DeepEqual(panel.regions, []image.Rectangle{wifiPasswordField, wifiPasswordField}) || bytes.Equal(panel.frames[0].Pix, panel.frames[1].Pix) {
+		t.Fatal("a alternância deve redesenhar só o campo de senha")
+	}
+}
+
+func TestListaWiFiExtraiSomenteRedesValidas(t *testing.T) {
+	raw := `0:{ essid="Casa 2G" unknown="{field}" known="yes" connected="no" }
+1:{ essid="Casa 2G" known="no" connected="yes" }
+2:{ essid="José \"Rede\"" known="no" }
+3:{ essid="" known="yes" }
+4:{ essid="quebra\nlinha" known="yes" }`
+	networks, err := parseOasisWiFiNetworks(raw)
+	want := []wifiNetwork{{name: "Casa 2G", saved: true, connected: true}, {name: `José "Rede"`}}
+	if err != nil || !reflect.DeepEqual(networks, want) {
+		t.Fatalf("redes: %+v, erro %v", networks, err)
+	}
+	if _, err := parseOasisWiFiNetworks("unexpected reply"); err == nil {
+		t.Fatal("resposta inválida virou lista vazia")
+	}
+}
+
+func TestListaWiFiMostraEsperaEConectaRedeSalva(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	scanStarted := make(chan struct{})
+	allowResults := make(chan struct{})
+	var connected string
+	r := reader{style: style, labels: translations["pt"], panel: &testDisplay{}, settings: settingsNetwork,
+		network: &deviceNetwork{state: [2]int{1, 1},
+			scan: func(ctx context.Context) ([]wifiNetwork, error) {
+				close(scanStarted)
+				select {
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				case <-allowResults:
+					return []wifiNetwork{{name: "Salva", saved: true}, {name: "Nova"}}, nil
+				}
+			},
+			connect: func(_ context.Context, name string) error { connected = name; return nil },
+		},
+	}
+	if err := r.touchNetwork(ctx, networkBrowse.Min); err != nil {
+		t.Fatal(err)
+	}
+	if r.settings != settingsWiFiNetworks || r.settingsNotice != r.wifiWords().scanning || r.wifiWork == nil {
+		t.Fatal("busca sem retorno visual enquanto o aparelho procura")
+	}
+	select {
+	case <-scanStarted:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	close(allowResults)
+	waitWork := func() {
+		t.Helper()
+		select {
+		case result := <-r.wifiWork:
+			if err := r.finishWiFiWork(ctx, result, true); err != nil {
+				t.Fatal(err)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	waitWork()
+	if err := r.touchWiFiNetworks(ctx, wifiRow(1).Min); err != nil {
+		t.Fatal(err)
+	}
+	if r.settingsNotice != r.wifiWords().setup || connected != "" {
+		t.Fatal("uma rede de tipo desconhecido deveria explicar o limite sem sair do Wing")
+	}
+	if err := r.touchWiFiNetworks(ctx, wifiRow(0).Min); err != nil {
+		t.Fatal(err)
+	}
+	if r.settingsNotice != r.wifiWords().connecting {
+		t.Fatal("falta feedback para a conexão")
+	}
+	waitWork()
+	if connected != "Salva" || r.settings != settingsNetwork || r.network.connected != 1 || r.settingsNotice != "Conectado à rede Salva" {
+		t.Fatal("a rede salva não foi confirmada")
+	}
+	r.settings = settingsWiFiNetworks
+	if err := r.finishWiFiWork(ctx, wifiResult{err: errors.New("interface indisponível")}, true); err != nil {
+		t.Fatal(err)
+	}
+	if r.settingsNotice != r.wifiWords().scanFailed {
+		t.Fatal("falha de busca sem mensagem específica")
+	}
+}
+
+func TestRedesAlternativasPreservamPerfilSalvo(t *testing.T) {
+	scan := "bssid / frequency / signal level / flags / ssid\n00:11:22:33:44:55\t2412\t-59\t[WPA2-PSK-CCMP][ESS]\tCasa 2G\n01:11:22:33:44:55\t2412\t-71\t[ESS]\tCasa 2G\n03:11:22:33:44:55\t2412\t-79\t[ESS]\tCaf\\xc3\\xa9\n"
+	saved := "network id / ssid / bssid / flags\n3\tCasa 2G\tany\t[CURRENT]\n"
+	networks, err := parseSupplicantNetworks(scan, saved)
+	want := []wifiNetwork{{name: "Casa 2G", saved: true, connected: true, security: wifiWPA2}, {name: "Café", security: wifiOpen}}
+	if err != nil || !reflect.DeepEqual(networks, want) {
+		t.Fatalf("redes: %+v, erro %v", networks, err)
+	}
+}
+
+func TestWingCadastraRedeNovaEConfirmaConexao(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	newNetwork := wifiNetwork{name: "Casa nova", security: wifiWPA2}
+	var submitted string
+	attempts := 0
+	r := reader{style: style, labels: translations["pt"], panel: &testDisplay{}, settings: settingsWiFiNetworks,
+		wifiNetworks: []wifiNetwork{newNetwork}, network: &deviceNetwork{
+			join: func(ctx context.Context, network wifiNetwork, password string) error {
+				if network != newNetwork {
+					return errors.New("rede errada")
+				}
+				submitted = password
+				attempts++
+				if attempts == 1 {
+					return errors.New("o aparelho recusou a conexão")
+				}
+				return nil
+			},
+		},
+	}
+	tap := func(point image.Point) {
+		t.Helper()
+		if _, err := r.touch(ctx, point); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tap(wifiRow(0).Min)
+	if r.settings != settingsWiFiJoin {
+		t.Fatal("rede nova não abriu o formulário do Wing")
+	}
+	tap(wifiJoinSubmit.Min)
+	if r.wifiWork != nil || r.settingsNotice != r.wifiJoinWords().invalid {
+		t.Fatal("senha curta deveria ser recusada antes de tentar conectar")
+	}
+	for _, key := range "abc123xy" {
+		var area image.Rectangle
+		r.wifiJoin.keys(func(label string, bounds image.Rectangle) {
+			if string(key) == label {
+				area = bounds
+			}
+		})
+		if area.Empty() {
+			t.Fatalf("tecla %c indisponível", key)
+		}
+		tap(area.Min)
+	}
+	finish := func() {
+		t.Helper()
+		select {
+		case result := <-r.wifiWork:
+			if err := r.finishWiFiWork(ctx, result, true); err != nil {
+				t.Fatal(err)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	tap(wifiJoinSubmit.Min)
+	finish()
+	if r.settings != settingsWiFiJoin || r.settingsNotice != r.wifiJoinWords().failed {
+		t.Fatal("a tentativa recusada deveria manter o formulário e explicar a falha")
+	}
+	tap(wifiJoinSubmit.Min)
+	finish()
+	if submitted != "abc123xy" || r.settings != settingsNetwork || r.wifiJoin != nil || r.settingsNotice != "Conectado à rede Casa nova" {
+		t.Fatal("o fluxo não cadastrou a rede e confirmou a associação")
+	}
+}
+
+func TestPerfilWiFiPreparaChaveSemEnviarSenhaEmClaro(t *testing.T) {
+	profile, err := newWiFiProfile(wifiNetwork{name: "IEEE", security: wifiWPA2}, "password")
+	const expected = "f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e"
+	if err != nil || !strings.Contains(profile.nativeRecord(), expected) || strings.Contains(profile.nativeRecord(), "password") {
+		t.Fatal("perfil WPA2 não produziu a chave esperada")
+	}
+	profile, err = newWiFiProfile(wifiNetwork{name: `Rede "pública"`, security: wifiOpen}, "")
+	if err != nil || !strings.Contains(profile.nativeRecord(), `essid="Rede \"pública\""`) || strings.Contains(profile.nativeRecord(), "psk=") {
+		t.Fatal("perfil aberto contém campos inesperados ou nome sem escape")
+	}
+}
+
+func TestPerfilWiFiSobreviveAReabertura(t *testing.T) {
+	dir := t.TempDir()
+	profile, err := newWiFiProfile(wifiNetwork{name: "Casa / sala", security: wifiWPA2}, "password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rememberWiFiProfile(dir, profile); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := loadWiFiProfile(dir, profile.Name)
+	if err != nil || loaded != profile {
+		t.Fatal("o perfil persistido não pode reconstruir a conexão")
+	}
+	path := wifiProfilePath(dir, profile.Name)
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatal("o perfil com a chave derivada deve ter permissões privadas")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || bytes.Contains(data, []byte("password")) {
+		t.Fatal("o perfil armazenado contém a senha original")
+	}
+}
+
+func TestStatusDoPerfilNaoSubstituiAssociacaoWiFi(t *testing.T) {
+	name, connected, known := supplicantAssociation("ssid=Casa\nwpa_state=DISCONNECTED\n")
+	if name != "" || connected || !known {
+		t.Fatalf("associação desligada: %q, %t, %t", name, connected, known)
+	}
+	name, connected, known = supplicantAssociation("ssid=Caf\\xc3\\xa9\nwpa_state=COMPLETED\n")
+	if name != "Café" || !connected || !known {
+		t.Fatalf("associação ativa: %q, %t, %t", name, connected, known)
+	}
+}
+
+func TestWiFiDesconectaEReconectaSemApagarPerfil(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	associated := true
+	r := reader{style: style, labels: translations["pt"], panel: &testDisplay{}, settings: settingsNetwork,
+		network: &deviceNetwork{state: [2]int{1, 1}, connected: 1,
+			connection: func(context.Context) (bool, error) { return associated, nil },
+			disconnect: func(context.Context) error { associated = false; return nil },
+			scan: func(context.Context) ([]wifiNetwork, error) {
+				return []wifiNetwork{{name: "Casa", saved: true, connected: associated}}, nil
+			},
+			connect: func(_ context.Context, name string) error { associated = name == "Casa"; return nil },
+		},
+	}
+	finish := func() {
+		t.Helper()
+		select {
+		case result := <-r.wifiWork:
+			if err := r.finishWiFiWork(ctx, result, true); err != nil {
+				t.Fatal(err)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	if err := r.touchNetwork(ctx, networkDisconnect.Min); err != nil {
+		t.Fatal(err)
+	}
+	if !r.wifiDisconnecting || r.settingsNotice != r.wifiWords().disconnecting {
+		t.Fatal("faltou feedback durante a desconexão")
+	}
+	finish()
+	if r.network.connected != 0 || r.settingsNotice != "" {
+		t.Fatal("a desconexão confirmada não atualizou a tela")
+	}
+	if err := r.touchNetwork(ctx, networkBrowse.Min); err != nil {
+		t.Fatal(err)
+	}
+	finish()
+	if len(r.wifiNetworks) != 1 || !r.wifiNetworks[0].saved || r.wifiNetworks[0].connected {
+		t.Fatalf("rede após desconectar: %+v", r.wifiNetworks)
+	}
+	if err := r.touchWiFiNetworks(ctx, wifiRow(0).Min); err != nil {
+		t.Fatal(err)
+	}
+	finish()
+	if r.settings != settingsNetwork || r.network.connected != 1 {
+		t.Fatal("a conexão confirmada não voltou à tela de conectividade")
+	}
+}
+
+func TestCartaoRapidoWiFiAbreBuscaSemAlterarRadio(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{style: style, labels: translations["pt"], panel: &testDisplay{}, settings: settingsQuick,
+		network: &deviceNetwork{state: [2]int{1, 1}, scan: func(context.Context) ([]wifiNetwork, error) { return nil, nil },
+			write: func(context.Context, networkRadio, int) error { t.Error("cartão Wi-Fi alterou o rádio"); return nil },
+		},
+	}
+	if err := r.touchQuick(ctx, quickWiFi.Min); err != nil {
+		t.Fatal(err)
+	}
+	if r.settings != settingsWiFiNetworks || r.settingsNotice != r.wifiWords().scanning {
+		t.Fatal("cartão Wi-Fi não abriu a busca")
+	}
+	select {
+	case result := <-r.wifiWork:
+		if err := r.finishWiFiWork(ctx, result, true); err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+}

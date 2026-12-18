@@ -16,11 +16,21 @@ import (
 )
 
 type pairedDevice struct {
-	DeviceID   string `json:"aparelho_id"`
-	Token      string `json:"token,omitempty"`
-	BookSecret string `json:"segredo_chave,omitempty"`
-	Account    string `json:"conta_ref,omitempty"`
-	Name       string `json:"nome_aparelho,omitempty"`
+	DeviceID    string `json:"aparelho_id"`
+	Token       string `json:"token,omitempty"`
+	BookSecret  string `json:"segredo_chave,omitempty"`
+	Account     string `json:"conta_ref,omitempty"`
+	Name        string `json:"nome_aparelho,omitempty"`
+	DisplayName string `json:"nome_exibicao,omitempty"`
+	PairedAt    string `json:"pareado_em,omitempty"`
+	LastSyncAt  string `json:"ultima_sincronizacao,omitempty"`
+	SyncedBooks int    `json:"livros_sincronizados,omitempty"`
+	BooksKnown  bool   `json:"livros_sincronizados_conhecido,omitempty"`
+}
+
+func (d pairedDevice) samePairing(other pairedDevice) bool {
+	return d.DeviceID == other.DeviceID && d.Account == other.Account &&
+		d.Token == other.Token && d.BookSecret == other.BookSecret
 }
 
 func storePairedDevice(filename string, device pairedDevice) error {
@@ -115,7 +125,7 @@ func pairDevice(ctx context.Context, api *deviceAPI, filename, name string, inpu
 		case "expirado", "usado":
 			return errors.New("código expirado ou usado, inicie o pareamento novamente")
 		case "pareado":
-			device.Token, device.BookSecret, device.Account, device.Name = result.Token, result.BookSecret, result.Account, name
+			device = result.pairedDevice(device.DeviceID, name)
 			if err := storePairedDevice(filename, device); err != nil {
 				return err
 			}

@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/md5"
 	"crypto/sha256"
 	"encoding/hex"
@@ -10,11 +11,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/url"
+	"os"
 	"path"
 	"strings"
 	"unicode"
 )
+
+const maxBookTextBytes = 50 << 20
+
+var errBookTextTooLarge = errors.New("o texto acumulado do EPUB excede 50 MiB")
 
 var errEmptyChapter = errors.New("capítulo sem texto legível")
 
@@ -37,22 +44,76 @@ func legacyBookKey(file io.ReaderAt, size int64) (string, error) {
 }
 
 type book struct {
-	title, author, isbn, key string
-	chapters                 []chapter
-	length                   int
+	title, author, isbn, key, coverPath string
+	language                            string
+	chapters                            []chapter
+	length                              int
+	source                              fs.FileInfo
 }
 
 type chapter struct {
 	href, title string
+	language    string
 	paragraphs  []string
+	layout      map[int]paragraphBreaks
 	offset      int
+}
+
+type paragraphBreaks struct {
+	forced, nonbreaking []int
+}
+
+// Keep the normalized text used by saved positions and record the publisher's
+// whitespace separately. Both sets of offsets refer to that normalized text.
+func (c *chapter) appendParagraph(raw string, explicit []int) {
+	var breaks paragraphBreaks
+	var text strings.Builder
+	var space, forced, nonbreaking bool
+	for offset, character := range raw {
+		if unicode.IsSpace(character) {
+			space = text.Len() > 0
+			if len(explicit) > 0 && offset == explicit[0] {
+				forced = true
+				explicit = explicit[1:]
+			}
+			nonbreaking = nonbreaking || character == '\u00a0' || character == '\u202f'
+			continue
+		}
+		if space {
+			if forced {
+				breaks.forced = append(breaks.forced, text.Len())
+			} else if nonbreaking {
+				breaks.nonbreaking = append(breaks.nonbreaking, text.Len())
+			}
+			text.WriteByte(' ')
+		}
+		text.WriteRune(character)
+		space, forced, nonbreaking = false, false, false
+	}
+	if text.Len() == 0 {
+		return
+	}
+	if len(breaks.forced)+len(breaks.nonbreaking) != 0 {
+		if c.layout == nil {
+			c.layout = make(map[int]paragraphBreaks)
+		}
+		c.layout[len(c.paragraphs)] = breaks
+	}
+	c.paragraphs = append(c.paragraphs, text.String())
 }
 
 type packageXML struct {
 	UniqueIdentifier string   `xml:"unique-identifier,attr"`
 	Title            string   `xml:"metadata>title"`
+	Language         string   `xml:"metadata>language"`
+	Publisher        string   `xml:"metadata>publisher"`
+	PublicationDate  string   `xml:"metadata>date"`
 	Creators         []string `xml:"metadata>creator"`
-	Identifiers      []struct {
+	Sources          []struct {
+		ID    string `xml:"id,attr"`
+		Value string `xml:",chardata"`
+	} `xml:"metadata>source"`
+	Identifiers []struct {
 		ID     string `xml:"id,attr"`
 		Scheme string `xml:"scheme,attr"`
 		Value  string `xml:",chardata"`
@@ -71,23 +132,64 @@ type packageXML struct {
 		Type       string `xml:"media-type,attr"`
 		Properties string `xml:"properties,attr"`
 	} `xml:"manifest>item"`
-	Spine []struct {
-		ID     string `xml:"idref,attr"`
-		Linear string `xml:"linear,attr"`
-	} `xml:"spine>itemref"`
+	Guide []struct {
+		Type string `xml:"type,attr"`
+		Href string `xml:"href,attr"`
+	} `xml:"guide>reference"`
+	Spine struct {
+		TOC   string `xml:"toc,attr"`
+		Items []struct {
+			ID     string `xml:"idref,attr"`
+			Linear string `xml:"linear,attr"`
+		} `xml:"itemref"`
+	} `xml:"spine"`
 }
 
 func openBook(filename string) (*book, error) {
-	archive, err := zip.OpenReader(filename)
+	return openBookContext(context.Background(), filename)
+}
+
+func openBookContext(ctx context.Context, filename string) (*book, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	file, err := os.Open(filename)
 	if err != nil {
 		return nil, err
 	}
-	defer archive.Close()
+	defer file.Close()
+	before, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	archive, err := zip.NewReader(file, before.Size())
+	if err != nil {
+		return nil, err
+	}
+	volume, err := readBookContext(ctx, archive)
+	if err != nil {
+		return nil, err
+	}
+	actual, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !sameEPUBFile(before, actual) {
+		return nil, fmt.Errorf("o EPUB mudou durante a abertura")
+	}
+	volume.source = before
+	return volume, nil
+}
 
-	return readBook(&archive.Reader)
+func sameEPUBFile(before, actual fs.FileInfo) bool {
+	return before != nil && actual != nil && os.SameFile(before, actual) && before.Size() == actual.Size() && before.ModTime().Equal(actual.ModTime())
 }
 
 func readBook(archive *zip.Reader) (*book, error) {
+	return readBookContext(context.Background(), archive)
+}
+
+func readBookContext(ctx context.Context, archive *zip.Reader) (*book, error) {
 	files, packagePath, opf, err := epubPackage(archive)
 	if err != nil {
 		return nil, err
@@ -104,44 +206,65 @@ func readBook(archive *zip.Reader) (*book, error) {
 		}
 	}
 
-	result := &book{title: title, author: epubAuthor(opf), isbn: epubISBN(opf)}
+	result := &book{title: title, author: epubAuthor(opf), isbn: epubISBN(opf), coverPath: epubCoverPath(files, packagePath, opf), language: opf.Language}
+	if err := readBookText(ctx, result, files, packagePath, opf, manifest, false); err != nil {
+		return nil, err
+	}
+	// Só recorre a texto em divs se o livro inteiro não tiver parágrafos.
+	// Assim, livros que já abriam mantêm seus capítulos e suas âncoras.
+	if len(result.chapters) == 0 {
+		if err := readBookText(ctx, result, files, packagePath, opf, manifest, true); err != nil {
+			return nil, err
+		}
+	}
+	if len(result.chapters) == 0 {
+		return nil, fmt.Errorf("EPUB sem capítulos legíveis")
+	}
+	return result, nil
+}
+
+func readBookText(ctx context.Context, result *book, files map[string]*zip.File, packagePath string, opf packageXML, manifest map[string]string, divText bool) error {
 	digest := sha256.New()
 	fmt.Fprintf(digest, "%q\n", result.title)
-	for _, entry := range opf.Spine {
+	for _, entry := range opf.Spine.Items {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if entry.Linear == "no" {
 			continue
 		}
 		ref, err := url.Parse(manifest[entry.ID])
 		if err != nil || ref.Path == "" || ref.Host != "" || ref.Scheme != "" || path.IsAbs(ref.Path) {
-			return nil, fmt.Errorf("entrada XHTML inválida: %s", entry.ID)
+			return fmt.Errorf("entrada XHTML inválida: %s", entry.ID)
 		}
 		href := path.Join(path.Dir(packagePath), ref.Path)
 		if href == ".." || strings.HasPrefix(href, "../") {
-			return nil, fmt.Errorf("caminho EPUB inválido: %s", href)
+			return fmt.Errorf("caminho EPUB inválido: %s", href)
 		}
 		data, err := readEntry(files[href])
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", href, err)
+			return fmt.Errorf("%s: %w", href, err)
 		}
-		section, err := readChapter(href, data)
+		section, err := readChapter(href, data, divText)
 		if errors.Is(err, errEmptyChapter) {
 			continue
 		}
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", href, err)
+			return fmt.Errorf("%s: %w", href, err)
 		}
 		section.offset = result.length
 		for _, paragraph := range section.paragraphs {
-			result.length += len(paragraph) + 1
+			length := len(paragraph) + 1
+			if length > maxBookTextBytes-result.length {
+				return errBookTextTooLarge
+			}
+			result.length += length
 		}
 		fmt.Fprintf(digest, "%q\n%x\n", href, sha256.Sum256(data))
 		result.chapters = append(result.chapters, section)
 	}
-	if len(result.chapters) == 0 {
-		return nil, fmt.Errorf("EPUB sem capítulos legíveis")
-	}
 	result.key = hex.EncodeToString(digest.Sum(nil))
-	return result, nil
+	return nil
 }
 
 func epubTitle(opf packageXML) string {
@@ -292,12 +415,22 @@ func readXML(file *zip.File, target any) error {
 	return xml.Unmarshal(data, target)
 }
 
-func readChapter(href string, data []byte) (chapter, error) {
+func readChapter(href string, data []byte, divText bool) (chapter, error) {
 	result := chapter{href: href}
 	decoder := xml.NewDecoder(bytes.NewReader(data))
+	decoder.Entity = xml.HTMLEntity
 	depth, body, block := 0, 0, 0
 	var heading bool
 	var text strings.Builder
+	var explicit, looseExplicit []int
+	var divs []int
+	var loose strings.Builder
+	flushLooseText := func() {
+		result.appendParagraph(loose.String(), looseExplicit)
+		loose.Reset()
+		looseExplicit = looseExplicit[:0]
+	}
+	ignored := 0
 	for {
 		token, err := decoder.Token()
 		if err == io.EOF {
@@ -309,36 +442,66 @@ func readChapter(href string, data []byte) (chapter, error) {
 		switch token := token.(type) {
 		case xml.StartElement:
 			depth++
+			if token.Name.Local == "html" || token.Name.Local == "body" {
+				for _, attribute := range token.Attr {
+					if attribute.Name.Local == "lang" && attribute.Value != "" {
+						result.language = attribute.Value
+					}
+				}
+			}
 			switch {
+			case ignored > 0:
+			case divText && (token.Name.Local == "script" || token.Name.Local == "style"):
+				ignored = depth
 			case token.Name.Local == "body":
 				body = depth
+			case body > 0 && block == 0 && divText && token.Name.Local == "div":
+				flushLooseText()
+				divs = append(divs, depth)
 			case body > 0 && block == 0:
 				switch token.Name.Local {
 				case "h1", "h2", "h3", "p", "li", "blockquote":
+					flushLooseText()
 					block = depth
 					heading = strings.HasPrefix(token.Name.Local, "h")
+				case "br":
+					if len(divs) != 0 {
+						looseExplicit = append(looseExplicit, loose.Len())
+						loose.WriteByte(' ')
+					}
 				}
 			case block > 0 && token.Name.Local == "br":
+				explicit = append(explicit, text.Len())
 				text.WriteByte(' ')
 			case block > 0 && token.Name.Local == "p":
 				text.WriteByte(' ')
 			}
 		case xml.CharData:
+			if ignored > 0 {
+				continue
+			}
 			if block > 0 {
 				text.Write(token)
+			} else if len(divs) != 0 {
+				loose.Write(token)
 			}
 		case xml.EndElement:
+			if depth == ignored {
+				ignored = 0
+			}
 			if depth == block {
-				line := strings.Join(strings.Fields(text.String()), " ")
-				if line != "" {
-					if heading && result.title == "" && len(result.paragraphs) == 0 {
-						result.title = line
-					} else {
-						result.paragraphs = append(result.paragraphs, line)
-					}
+				if heading && result.title == "" && len(result.paragraphs) == 0 {
+					result.title = strings.Join(strings.Fields(text.String()), " ")
+				} else {
+					result.appendParagraph(text.String(), explicit)
 				}
 				block = 0
 				text.Reset()
+				explicit = explicit[:0]
+			}
+			if n := len(divs); n != 0 && depth == divs[n-1] {
+				flushLooseText()
+				divs = divs[:n-1]
 			}
 			if depth == body {
 				body = 0

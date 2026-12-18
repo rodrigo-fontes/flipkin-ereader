@@ -29,6 +29,9 @@ case "${1-}" in
         command -v initctl >/dev/null
         if ! cmp -s "$job" "$destino"; then
             if [ -e "$destino" ]; then
+                # Revisões antigas de flipkin-reader.conf, compatíveis com 5.16.2.1.1.
+                # 644 bytes é o job legado. As revisões de 1494 e 1547 bytes
+                # são as versões de a901282 e 55b197c, respectivamente.
                 case "$(cksum < "$destino")" in
                     '4197131068 644'|'830234657 1494'|'2123852965 1547') ;;
                     *)

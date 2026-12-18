@@ -1,0 +1,262 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"image"
+	"slices"
+)
+
+type typographyTab uint8
+
+const (
+	textFonts typographyTab = iota
+	textWeight
+	textPage
+	textComposition
+)
+
+type readingWords struct {
+	title, fonts, sizeWeight, page, size, intensity, alignment, spacing, margins         string
+	left, right, justified, compact, normal, wide, narrow, large                         string
+	done, cancel, reset, failed, preview                                                 string
+	device, deviceDesc, dark, pageRefresh, reverse, orientation, clock, cover, lockTouch string
+}
+
+var readingTranslations = map[string]readingWords{
+	"pt": {
+		"Texto da leitura", "Fontes", "Tamanho e intensidade", "Página", "Tamanho", "Intensidade", "Alinhamento", "Entrelinha", "Margens",
+		"À esquerda", "À direita", "Justificado", "Compacta", "Padrão", "Ampla", "Estreitas", "Largas",
+		"Concluir", "Cancelar", "Restaurar padrão", "Não foi possível aplicar o ajuste de leitura.", "A manhã.",
+		"Leitura e tela", "Ajuste os botões, o contraste e o refresco da tela.", "Modo escuro", "Refresco completo a cada página", "Inverter botões de página", "Bloquear orientação", "Relógio na leitura", "Capa no descanso", "Bloquear toque até despertar",
+	},
+	"en": {
+		"Reading text", "Fonts", "Size and intensity", "Page", "Size", "Intensity", "Alignment", "Line spacing", "Margins",
+		"Left", "Right", "Justified", "Compact", "Standard", "Wide", "Narrow", "Wide",
+		"Done", "Cancel", "Restore defaults", "Could not apply the reading setting.", "Morning.",
+		"Reading and display", "Adjust buttons, contrast, and display refresh.", "Dark mode", "Full refresh on every page", "Reverse page buttons", "Lock orientation", "Clock while reading", "Cover on sleep screen", "Lock touch until wake",
+	},
+	"es": {
+		"Texto de lectura", "Fuentes", "Tamaño e intensidad", "Página", "Tamaño", "Intensidad", "Alineación", "Interlineado", "Márgenes",
+		"A la izquierda", "A la derecha", "Justificado", "Compacto", "Estándar", "Amplio", "Estrechos", "Anchos",
+		"Listo", "Cancelar", "Restaurar valores", "No se pudo aplicar el ajuste de lectura.", "Amaneció.",
+		"Lectura y pantalla", "Ajusta los botones, el contraste y el refresco de pantalla.", "Modo oscuro", "Refresco completo en cada página", "Invertir botones de página", "Bloquear orientación", "Reloj en lectura", "Portada en reposo", "Bloquear el tacto hasta despertar",
+	},
+}
+
+var (
+	textPanel  = image.Rect(0, 690, width, height)
+	textDone   = image.Rect(right-312, 1533, right, 1634)
+	textReset  = image.Rect(right-385, 725, right, 827)
+	textCancel = image.Rect(margin, 1533, margin+273, 1634)
+	textFooter = image.Rect(margin, 1533, right, height)
+)
+
+func textTabArea(index int) image.Rectangle {
+	w := (right - margin - 48) / 4
+	left := margin + index*(w+16)
+	return image.Rect(left, 849, left+w, 940)
+}
+
+func textFontArea(index int) image.Rectangle {
+	column := (right - margin - 32) / 3
+	x, y := margin+(index%3)*(column+16), 967+index/3*177
+	return image.Rect(x, y, x+column, y+160)
+}
+
+func textOptionArea(row, col, count int) image.Rectangle {
+	start := margin + 277
+	w := (right - start - (count-1)*12) / count
+	x, y := start+col*(w+12), 1010+row*153
+	return image.Rect(x, y, x+w, y+110)
+}
+
+func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
+	canvas := r.typographyPreview()
+	style, words := r.style, r.labels.readingControls
+	rect(canvas, textPanel, white)
+	rect(canvas, image.Rect(0, textPanel.Min.Y, width, textPanel.Min.Y+5), ink)
+	write(canvas, style.shelfHeading, margin, 792, words.title, ink)
+	centeredText(canvas, style.settingsDetail, textReset, words.reset, 786, muted)
+	for i, label := range []string{words.fonts, words.sizeWeight, words.page, shelfText(r.labels, "Composição", "Typesetting", "Composición")} {
+		area := textTabArea(i)
+		paintTextChoice(canvas, style, area, label, typographyTab(i) == r.textTab, pressed)
+	}
+	p := r.typographyOptions()
+	switch r.textTab {
+	case textFonts:
+		for i, entry := range bookFaces {
+			area := textFontArea(i)
+			fill, shade := white, ink
+			if i == p.Family || area == pressed {
+				fill, shade = ink, white
+			}
+			rect(canvas, area, ink)
+			rect(canvas, area.Inset(3), fill)
+			for row, label := range clippedLines(style.settingsDetail, entry.name, area.Dx()-30) {
+				write(canvas, style.settingsDetail, area.Min.X+15, area.Min.Y+44+row*35, label, shade)
+			}
+			face := style.detail
+			if i < len(r.fontSamples) && r.fontSamples[i] != nil {
+				face = r.fontSamples[i]
+			}
+			write(canvas, face, area.Min.X+15, area.Min.Y+126, ellipsis(face, words.preview, area.Dx()-30), shade)
+		}
+	case textWeight:
+		for i, row := range []struct{ label, value, minus, plus string }{
+			{words.size, fmt.Sprintf("%d", p.Size), "A−", "A+"},
+			{words.intensity, fmt.Sprintf("%d / 5", p.Intensity+1), "−", "+"},
+		} {
+			y := textOptionArea(i, 0, 3).Min.Y + 67
+			write(canvas, style.ui, margin, y, row.label, ink)
+			centeredButton(canvas, style.action, textOptionArea(i, 0, 3), row.minus, pressed == textOptionArea(i, 0, 3))
+			centeredText(canvas, style.ui, textOptionArea(i, 1, 3), row.value, y, ink)
+			centeredButton(canvas, style.action, textOptionArea(i, 2, 3), row.plus, pressed == textOptionArea(i, 2, 3))
+		}
+	case textPage:
+		rows := []struct {
+			label    string
+			options  [3]string
+			selected int
+		}{
+			{words.alignment, [3]string{words.left, words.right, words.justified}, p.Align},
+			{words.spacing, [3]string{words.compact, words.normal, words.wide}, p.Spacing},
+			{words.margins, [3]string{words.narrow, words.normal, words.large}, p.Margins},
+		}
+		for i, row := range rows {
+			write(canvas, style.ui, margin, textOptionArea(i, 0, 3).Min.Y+67, row.label, ink)
+			for j, label := range row.options {
+				paintTextChoice(canvas, style, textOptionArea(i, j, 3), label, j == row.selected, pressed)
+			}
+		}
+	case textComposition:
+		label := func(pt, en, es string) string { return shelfText(r.labels, pt, en, es) }
+		spacing := [3]string{label("Compacto", "Compact", "Compacto"), words.normal, label("Amplo", "Wide", "Amplio")}
+		rows := []struct {
+			title    string
+			labels   [3]string
+			selected int
+		}{
+			{label("Espaço entre palavras", "Word spacing", "Espacio entre palabras"), spacing, spacingChoice(p.WordSpacing)},
+			{label("Espaço entre parágrafos", "Paragraph spacing", "Espacio entre párrafos"), spacing, spacingChoice(p.ParagraphGap)},
+			{label("Recuo da 1ª linha", "First-line indent", "Sangría inicial"), [3]string{label("Sem recuo", "None", "Sin sangría"), label("Curto", "Short", "Corta"), label("Longo", "Long", "Larga")}, p.ParagraphIndent},
+		}
+		for i, row := range rows {
+			lines := clippedLines(style.settingsDetail, row.title, 260)
+			center := textOptionArea(i, 0, 3).Min.Y + 67 - (len(lines)-1)*17
+			for line, text := range lines {
+				write(canvas, style.settingsDetail, margin, center+line*34, text, ink)
+			}
+			for j, name := range row.labels {
+				paintTextChoice(canvas, style, textOptionArea(i, j, 3), name, j == row.selected, pressed)
+			}
+		}
+	}
+	if r.typographyWork != nil {
+		centeredButton(canvas, style.action, textDone, shelfText(r.labels, "Aplicando…", "Applying…", "Aplicando…"), false)
+	} else {
+		centeredButton(canvas, style.action, textDone, words.done, pressed == textDone)
+	}
+	centeredButton(canvas, style.ui, textCancel, words.cancel, pressed == textCancel)
+	paintSettingsText(canvas, style, r.settingsNotice, margin, 1662, right-margin)
+	return canvas
+}
+
+func spacingChoice(value int) int { return [...]int{1, 0, 2}[value] }
+
+func paintTextChoice(canvas *image.Gray, style *typography, area image.Rectangle, label string, selected bool, pressed image.Rectangle) {
+	shade, fill := ink, white
+	if selected || area == pressed {
+		shade, fill = white, ink
+	}
+	rect(canvas, area, ink)
+	rect(canvas, area.Inset(3), fill)
+	lines := clippedLines(style.settingsDetail, label, area.Dx()-16)
+	base := area.Min.Y + area.Dy()/2 + 11 - (len(lines)-1)*16
+	for row, line := range lines {
+		centeredText(canvas, style.settingsDetail, area, line, base+row*32, shade)
+	}
+}
+
+func (r *reader) touchTypography(ctx context.Context, point image.Point) error {
+	if r.typographyWork != nil && !point.In(textCancel) {
+		return nil
+	}
+	switch {
+	case point.In(textDone):
+		if err := r.confirmSetting(ctx, textDone); err != nil {
+			return err
+		}
+		return r.finishTypography(ctx, true)
+	case point.In(textCancel):
+		return r.finishTypography(ctx, false)
+	case point.In(textReset):
+		return r.changeReadingOptions(ctx, defaultReadingOptions)
+	}
+	for i := range 4 {
+		if point.In(textTabArea(i)) {
+			r.textTab = typographyTab(i)
+			return r.show(ctx, false)
+		}
+	}
+	p := r.typographyOptions()
+	switch r.textTab {
+	case textFonts:
+		for i := range bookFaces {
+			if point.In(textFontArea(i)) {
+				p.Family = i
+				return r.changeReadingOptions(ctx, p)
+			}
+		}
+	case textWeight:
+		index := slices.Index(bookSizes, p.Size)
+		switch {
+		case point.In(textOptionArea(0, 0, 3)):
+			p.Size = bookSizes[max(index-1, 0)]
+		case point.In(textOptionArea(0, 2, 3)):
+			p.Size = bookSizes[min(index+1, len(bookSizes)-1)]
+		case point.In(textOptionArea(1, 0, 3)):
+			p.Intensity = max(p.Intensity-1, 0)
+		case point.In(textOptionArea(1, 2, 3)):
+			p.Intensity = min(p.Intensity+1, 4)
+		default:
+			return nil
+		}
+		return r.changeReadingOptions(ctx, p)
+	case textPage:
+		for row := range 3 {
+			for index := range 3 {
+				if !point.In(textOptionArea(row, index, 3)) {
+					continue
+				}
+				switch row {
+				case 0:
+					p.Align = index
+				case 1:
+					p.Spacing = index
+				case 2:
+					p.Margins = index
+				}
+				return r.changeReadingOptions(ctx, p)
+			}
+		}
+	case textComposition:
+		for row := range 3 {
+			for index := range 3 {
+				if !point.In(textOptionArea(row, index, 3)) {
+					continue
+				}
+				switch row {
+				case 0:
+					p.WordSpacing = spacingChoice(index)
+				case 1:
+					p.ParagraphGap = spacingChoice(index)
+				case 2:
+					p.ParagraphIndent = index
+				}
+				return r.changeReadingOptions(ctx, p)
+			}
+		}
+	}
+	return nil
+}

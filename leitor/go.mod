@@ -1,6 +1,6 @@
 module flipkin-reader
 
-go 1.23.0
+go 1.24.0
 
 require golang.org/x/image v0.25.0
 
