@@ -641,7 +641,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				if (useWingSleepScreen || app.deviceOptions.restMode() == restDiscrete || app.deviceOptions.restMode() == restCover && app.reading) && !usb && stock.stillOwnsScreen() {
 					began := time.Now()
 					applyOrientation(physicalPortrait(devices))
-					frame, acknowledge := app.metamorphosisCanvas()
+					frame, acknowledge := app.metamorphosisCanvas(began)
 					if frame == nil {
 						frame = app.sleepCanvas()
 					}

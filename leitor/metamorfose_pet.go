@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"path/filepath"
+	"time"
 )
 
 //go:embed recursos/fases-pet.json
@@ -17,7 +18,9 @@ var petPhaseNames = func() map[string][]map[string]string {
 	return names
 }()
 
-func (r *reader) metamorphosisCanvas() (*image.Gray, func()) {
+const metamorphosisLifetime = 24 * time.Hour
+
+func (r *reader) metamorphosisCanvas(now time.Time) (*image.Gray, func()) {
 	client := r.integrationSync
 	if r.deviceOptions.restMode() != restPet || client == nil || r.style == nil {
 		return nil, nil
@@ -28,7 +31,8 @@ func (r *reader) metamorphosisCanvas() (*image.Gray, func()) {
 	}
 	path := poseCachePath(client.statePath, device)
 	cache := loadPoseCache(path)
-	if !cache.Celebrate {
+	remaining := time.Unix(cache.CelebrateUntil, 0).Sub(now)
+	if remaining <= 0 || remaining > metamorphosisLifetime {
 		return nil, nil
 	}
 	pet, _ := loadPetCache(petCachePath(client.statePath, device))
@@ -74,9 +78,9 @@ func (sync *integrationSync) acknowledgeMetamorphosis(device pairedDevice, shown
 	}
 	path := poseCachePath(sync.statePath, device)
 	cache := loadPoseCache(path)
-	if cache.Species != shown.Species || cache.Phase != shown.Phase || !cache.Celebrate {
+	if cache.Species != shown.Species || cache.Phase != shown.Phase || cache.CelebrateUntil != shown.CelebrateUntil {
 		return
 	}
-	cache.Celebrate = false
+	cache.CelebrateUntil = 0
 	_ = savePoseCache(dir, path, cache)
 }

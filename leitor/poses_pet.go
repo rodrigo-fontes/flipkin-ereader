@@ -44,12 +44,12 @@ type cachedPose struct {
 }
 
 type poseCache struct {
-	Species   string                `json:"especie"`
-	Phase     int                   `json:"fase"`
-	Version   string                `json:"versao"`
-	Checked   time.Time             `json:"consulta"`
-	Celebrate bool                  `json:"celebrar,omitempty"`
-	Poses     map[string]cachedPose `json:"poses"`
+	Species        string                `json:"especie"`
+	Phase          int                   `json:"fase"`
+	Version        string                `json:"versao"`
+	Checked        time.Time             `json:"consulta"`
+	CelebrateUntil int64                 `json:"celebrar_ate,omitempty"`
+	Poses          map[string]cachedPose `json:"poses"`
 }
 
 func posePNG(raw []byte) image.Image {
@@ -176,8 +176,15 @@ func (sync *integrationSync) writePoseCache(path string, cache poseCache) error 
 		return removePairingCache(path)
 	}
 	previous := loadPoseCache(path)
-	cache.Celebrate = previous.Species == cache.Species &&
-		(cache.Phase > previous.Phase || cache.Phase == previous.Phase && previous.Celebrate)
+	cache.CelebrateUntil = 0
+	if previous.Species == cache.Species {
+		switch {
+		case cache.Phase > previous.Phase:
+			cache.CelebrateUntil = time.Now().Add(metamorphosisLifetime).Unix()
+		case cache.Phase == previous.Phase:
+			cache.CelebrateUntil = previous.CelebrateUntil
+		}
+	}
 	return savePoseCache(dir, path, cache)
 }
 
