@@ -107,3 +107,40 @@ func TestPetPosesCacheReusesPNGAndValidatesPairing(t *testing.T) {
 		t.Fatal("o cache precisa respeitar a troca de conta")
 	}
 }
+
+func TestPetPoseNetworkBackoffSurvivesSyncWorkerCopy(t *testing.T) {
+	statePath := filepath.Join(t.TempDir(), "estado.json")
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_teste", Account: "c_1234567890abcdef", BookSecret: strings.Repeat("ab", 32)}
+	if err := storePairedDevice(statePath, device); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+	api, err := newDeviceAPI(server.URL + "/v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	api.client = server.Client()
+	client, err := newIntegrationSync(api, statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	phase := 2
+	pet := devicePet{Species: "sapo", Phase: &phase}
+	worker := *client
+	if err := worker.refreshPetPoses(context.Background(), pet); err == nil {
+		t.Fatal("a primeira falha deve ser comunicada")
+	}
+	worker = *client
+	if err := worker.refreshPetPoses(context.Background(), pet); err != nil || calls != 1 {
+		t.Fatalf("outra cópia do sincronizador não respeitou o recuo: %d, %v", calls, err)
+	}
+	phase++
+	if err := worker.refreshPetPoses(context.Background(), pet); err == nil || calls != 2 {
+		t.Fatalf("uma nova fase deve poder tentar imediatamente: %d, %v", calls, err)
+	}
+}
