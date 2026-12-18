@@ -131,8 +131,9 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	if r.settings == settingsQuickDetails {
 		canvas := blank()
-		paintSettingsHeader(canvas, r.style, r.pairingText("Detalhes", "Details", "Detalles"))
-		paintSettingsText(canvas, r.style, r.settingsNotice, margin, 288, right-margin)
+		paintSettingsHeader(canvas, r.style, r.pairingText("Conta FlipKin", "FlipKin account", "Cuenta FlipKin"))
+		write(canvas, r.style.shelfHeading, margin, 288, r.pairingText("Resultado da sincronização", "Sync result", "Resultado de la sincronización"), ink)
+		paintSettingsText(canvas, r.style, r.accountResultText(), margin, 384, right-margin)
 		footer(canvas, r.style, r.labels.lighting.back, pressed == footerArea)
 		return canvas
 	}
@@ -279,7 +280,7 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.touchQuick(ctx, point)
 	case settingsQuickDetails:
 		if point.In(footerArea) {
-			r.settings = settingsQuick
+			r.settings = r.accountDetailsBack
 			return r.show(ctx, false)
 		}
 		return nil
@@ -381,6 +382,7 @@ func (r *reader) selectSettings(ctx context.Context, next settingsState, area im
 		r.bluetooth.refresh(ctx)
 	case settingsAutoSync:
 		r.refreshAccount()
+		r.refreshAccountQueue()
 		r.startAccountProfile(ctx)
 	}
 	return r.show(ctx, false)
@@ -491,11 +493,6 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 	}
 	advanced, pending, applyErr := r.applyRemoteMoves(completed.moves)
 	completed.err = errors.Join(completed.err, applyErr)
-	if completed.client != nil && completed.err == nil && completed.blocked == "" {
-		if err := r.integrationSync.saveAccountSync(completed.result.serverTime, completed.result.bookCount); err != nil {
-			log.Printf("salvar histórico de sincronização: %v", err)
-		}
-	}
 	if r.settings == settingsSyncing {
 		r.settings, r.syncFromQuick = r.manualSyncBack, false
 	}
@@ -523,11 +520,17 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 	default:
 		notice = syncReadingNotice(r.labels, result)
 	}
-	if advanced > 0 {
-		notice += " " + fmt.Sprintf(shelfText(r.labels, "Posições recebidas do app: %d.", "Positions received from the app: %d.", "Posiciones recibidas de la aplicación: %d."), advanced)
+	if err == nil && blocked == "" {
+		report := captureSyncReport(result, advanced, pending)
+		notice = report.text(r.labels)
+		if completed.client != nil {
+			if err := r.integrationSync.saveAccountSync(result.serverTime, result.bookCount, &report); err != nil {
+				log.Printf("salvar histórico de sincronização: %v", err)
+			}
+		}
 	}
-	if pending > 0 {
-		notice += " " + fmt.Sprintf(shelfText(r.labels, "Aguardando escolha no app: %d.", "Waiting for a choice in the app: %d.", "Pendientes de decisión en la aplicación: %d."), pending)
+	if r.settings == settingsAutoSync {
+		r.refreshAccountQueue()
 	}
 	if r.settings == r.manualSyncBack {
 		r.settingsNotice = notice

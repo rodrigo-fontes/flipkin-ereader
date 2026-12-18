@@ -16,16 +16,17 @@ import (
 )
 
 type pairedDevice struct {
-	DeviceID    string `json:"aparelho_id"`
-	Token       string `json:"token,omitempty"`
-	BookSecret  string `json:"segredo_chave,omitempty"`
-	Account     string `json:"conta_ref,omitempty"`
-	Name        string `json:"nome_aparelho,omitempty"`
-	DisplayName string `json:"nome_exibicao,omitempty"`
-	PairedAt    string `json:"pareado_em,omitempty"`
-	LastSyncAt  string `json:"ultima_sincronizacao,omitempty"`
-	SyncedBooks int    `json:"livros_sincronizados,omitempty"`
-	BooksKnown  bool   `json:"livros_sincronizados_conhecido,omitempty"`
+	DeviceID       string             `json:"aparelho_id"`
+	Token          string             `json:"token,omitempty"`
+	BookSecret     string             `json:"segredo_chave,omitempty"`
+	Account        string             `json:"conta_ref,omitempty"`
+	Name           string             `json:"nome_aparelho,omitempty"`
+	DisplayName    string             `json:"nome_exibicao,omitempty"`
+	PairedAt       string             `json:"pareado_em,omitempty"`
+	LastSyncAt     string             `json:"ultima_sincronizacao,omitempty"`
+	SyncedBooks    int                `json:"livros_sincronizados,omitempty"`
+	BooksKnown     bool               `json:"livros_sincronizados_conhecido,omitempty"`
+	LastSyncReport *accountSyncReport `json:"resultado_sincronizacao,omitempty"`
 }
 
 func (d pairedDevice) samePairing(other pairedDevice) bool {

@@ -13,18 +13,21 @@ import (
 const readerProductName = "FlipKin Reader"
 
 var (
-	pairVerify = image.Rect(margin, 910, right, 1020)
-	pairBack   = image.Rect(margin, 1060, right, 1170)
+	pairVerify = image.Rect(margin, 1010, right, 1130)
+	pairBack   = image.Rect(margin, 1154, right, 1274)
 )
 
 type pairingForm struct {
 	request pairingRequest
 	expires time.Time
+	expired bool
+	name    string
 }
 
 type wingPairResult struct {
 	request  pairingRequest
 	expires  time.Time
+	name     string
 	exchange pairingExchange
 	err      error
 }
@@ -34,31 +37,115 @@ func (r *reader) pairingText(pt, en, es string) string { return shelfText(r.labe
 func (r *reader) pairCanvas(pressed image.Rectangle) *image.Gray {
 	canvas := blank()
 	words := r.pairingText
-	paintSettingsHeader(canvas, r.style, words("Parear com o app", "Pair with app", "Vincular con la app"))
-	paintSettingsText(canvas, r.style, words("No FlipKin, abra Ajustes e escolha Parear FlipKin Reader. Digite o código abaixo.", "In FlipKin, open Settings and choose Pair FlipKin Reader. Enter the code below.", "En FlipKin, abre Ajustes y elige Vincular FlipKin Reader. Introduce el código."), margin, 310, right-margin)
+	style := r.style
+	paintSettingsHeader(canvas, style, words("Parear com o app", "Pair with app", "Vincular con la app"))
+	paintPairStep(canvas, style, 1, 232, words(
+		"No app FlipKin, abra Ajustes e escolha Parear FlipKin Reader.",
+		"On your phone, open the FlipKin app and go to Settings, Pair FlipKin Reader.",
+		"En el móvil, abre la app FlipKin y ve a Ajustes, Vincular FlipKin Reader."), false)
 	form := r.pairing
-	hasCode := len(form.request.Code) == 8
+	hasCode := len(form.request.Code) == 8 && !form.expired
+	paintPairStep(canvas, style, 2, 388, words("Digite este código no app:", "Enter this code in the app:", "Introduce este código en la app:"), !hasCode)
+	for i := range 8 {
+		x := 116 + i*124
+		if i >= 4 {
+			x += 64
+		}
+		area := image.Rect(x, 484, x+112, 636)
+		border, weight := rule, 3
+		if hasCode {
+			border, weight = ink, 4
+		}
+		rect(canvas, area, border)
+		rect(canvas, area.Inset(weight), white)
+		if hasCode {
+			centeredText(canvas, style.title, area, form.request.Code[i:i+1], centeredBaseline(style.title, area), ink)
+		} else {
+			rect(canvas, image.Rect(x+36, 556, x+76, 564), rule)
+		}
+	}
+	separator := rule
 	if hasCode {
-		code := form.request.Code[:4] + "  –  " + form.request.Code[4:]
-		centeredText(canvas, r.style.shelfHeading, image.Rect(margin, 451, right, 604), code, 566, ink)
-		centeredText(canvas, r.style.ui, image.Rect(margin, 620, right, 705), words("O código é válido por 10 minutos", "The code is valid for 10 minutes", "El código es válido por 10 minutos"), 672, muted)
-		paintSettingsText(canvas, r.style, words("Depois de conferir o código, toque em Conectar no FlipKin.", "After checking the code, select Connect in FlipKin.", "Después de revisar el código, toca Conectar en FlipKin."), margin, 776, right-margin)
+		separator = ink
 	}
-	var label string
-	switch {
-	case r.pairingWork != nil && hasCode:
-		label = words("Pareando…", "Pairing…", "Vinculando…")
-	case r.pairingWork != nil:
-		label = words("Gerando código…", "Generating code…", "Generando código…")
-	case hasCode:
-		label = words("Já confirmei no app", "I confirmed in the app", "Ya confirmé en la aplicación")
-	default:
-		label = words("Gerar código", "Generate code", "Generar código")
+	rect(canvas, image.Rect(614, 556, 658, 564), separator)
+
+	label := words("Gerar código", "Generate code", "Generar código")
+	if form.expired {
+		stamp := form.expires.Format("15:04")
+		message := fmt.Sprintf(words("Este código expirou às %s.", "This code expired at %s.", "Este código caducó a las %s."), stamp)
+		write(canvas, style.ui, margin+76, 695, message, ink)
+		write(canvas, style.settingsDetail, margin+76, 740, words("Gere um novo código e digite-o no app.", "Generate a new code and enter it in the app.", "Genera un código nuevo e introdúcelo en la app."), muted)
+		label = words("Gerar novo código", "Generate new code", "Generar código nuevo")
+	} else if hasCode {
+		validUntil := fmt.Sprintf(words("Válido até %s", "Valid until %s", "Válido hasta las %s"), form.expires.Format("15:04"))
+		paintControlIcon(canvas, image.Rect(404, 660, 448, 704), iconClock, ink)
+		write(canvas, style.ui, 460, 698, validUntil, ink)
+		card := image.Rect(margin, 748, right, 864)
+		roundedAction(canvas, card, 8, rule)
+		roundedAction(canvas, card.Inset(2), 6, white)
+		paintControlIcon(canvas, image.Rect(88, 778, 144, 834), iconVersion, ink)
+		write(canvas, style.settingsDetail, 164, 790, words("Este aparelho aparece no app como", "This device shows up in the app as", "Este dispositivo aparece en la app como"), muted)
+		write(canvas, style.ui, 164, 834, ellipsis(style.ui, form.name, right-188), ink)
+		paintPairStep(canvas, style, 3, 904, words("Confirme no app e toque em Verificar pareamento.", "Confirm in the app, then tap Check pairing.", "Confirma en la app y toca Comprobar vinculación."), false)
+		label = words("Verificar pareamento", "Check pairing", "Comprobar vinculación")
 	}
-	primaryButton(canvas, r.style.action, pairVerify, label, pressed == pairVerify)
-	centeredButton(canvas, r.style.action, pairBack, r.labels.cancel, false)
-	paintSettingsText(canvas, r.style, r.settingsNotice, margin, 1260, right-margin)
+	if r.pairingWork != nil {
+		if hasCode {
+			label = words("Verificando…", "Checking…", "Comprobando…")
+		} else {
+			label = words("Gerando código…", "Generating code…", "Generando código…")
+		}
+		shade := lightButtons.paintPrimary(canvas, pairVerify, buttonDisabled)
+		centeredText(canvas, style.action, pairVerify, label, centeredBaseline(style.action, pairVerify), shade)
+	} else {
+		primaryButton(canvas, style.action, pairVerify, label, pressed == pairVerify)
+	}
+	centeredButton(canvas, style.action, pairBack, r.labels.cancel, pressed == pairBack)
+	paintSettingsText(canvas, style, r.settingsNotice, margin, 1340, right-margin)
 	return canvas
+}
+
+func paintPairStep(canvas *image.Gray, style *typography, number, y int, text string, mutedStep bool) {
+	box := image.Rect(margin, y, margin+72, y+72)
+	border, shade := ink, ink
+	if mutedStep {
+		border, shade = rule, muted
+	}
+	rect(canvas, box, border)
+	rect(canvas, box.Inset(3), white)
+	centeredText(canvas, style.ui, box, fmt.Sprint(number), centeredBaseline(style.ui, box), shade)
+	for i, row := range wrap(style.detail, text, 1030) {
+		write(canvas, style.detail, margin+100, y+30+i*48, row.text, shade)
+	}
+}
+
+func (r *reader) pairingDeadline() time.Time {
+	if r.settings == settingsPairing && !r.pairing.expired && r.pairing.request.Code != "" {
+		return r.pairing.expires
+	}
+	return time.Time{}
+}
+
+func (r *reader) expirePairing(ctx context.Context, now time.Time, redraw bool) error {
+	if deadline := r.pairingDeadline(); deadline.IsZero() || now.Before(deadline) {
+		return nil
+	}
+	r.pairing.expired = true
+	r.pairing.request = pairingRequest{}
+	r.settingsNotice = ""
+	if redraw {
+		return r.show(ctx, false)
+	}
+	return nil
+}
+
+func pairingDeviceName(device pairedDevice) string {
+	name := strings.TrimSpace(device.Name)
+	if name == "" || name == "FlipKin Wing" {
+		return readerProductName
+	}
+	return name
 }
 
 func (r *reader) needsPairing() bool {
@@ -79,12 +166,15 @@ func (r *reader) requestWingPairing(ctx context.Context, verify bool) error {
 	}
 	form := r.pairing
 	if verify && !time.Now().Before(form.expires) {
-		r.pairing = pairingForm{}
-		r.settingsNotice = r.pairingText("O código expirou. Gere outro.", "The code expired. Generate a new one.", "El código expiró. Genera uno nuevo.")
+		return r.expirePairing(ctx, time.Now(), true)
+	}
+	if r.network != nil && (r.airplane() || r.network.state[wifiRadio] == 0) {
+		r.settingsNotice = r.pairingText("Ligue o Wi-Fi para parear.", "Turn on Wi-Fi to pair.", "Activa el Wi-Fi para vincular.")
 		return r.show(ctx, false)
 	}
 	api := r.integrationSync.api
 	id := r.integrationSync.device.DeviceID
+	name := pairingDeviceName(r.integrationSync.device)
 	background, cancel := context.WithCancel(ctx)
 	results := make(chan wingPairResult, 1)
 	r.pairingWork, r.pairingCancel = results, cancel
@@ -99,7 +189,8 @@ func (r *reader) requestWingPairing(ctx context.Context, verify bool) error {
 			result.exchange, result.err = api.exchangePairing(background, id, form.request.WaitSecret)
 		} else {
 			started := time.Now()
-			result.request, result.err = api.startPairing(background, id, readerProductName)
+			result.name = name
+			result.request, result.err = api.startPairing(background, id, name)
 			if result.err == nil {
 				result.expires = started.Add(result.request.Expires.Sub(result.request.ServerTime))
 			}
@@ -140,6 +231,12 @@ func (r *reader) completeWingPairing(ctx context.Context, result wingPairResult,
 	if r.settings != settingsPairing {
 		return nil
 	}
+	if r.pairing.expired && result.exchange.Status != "pareado" && result.request.Code == "" {
+		if redraw {
+			return r.show(ctx, false)
+		}
+		return nil
+	}
 	words := r.pairingText
 	r.settingsNotice = ""
 	switch {
@@ -157,7 +254,7 @@ func (r *reader) completeWingPairing(ctx context.Context, result wingPairResult,
 		}
 	case result.request.Code != "":
 		r.recordProof("pareamento do FlipKin Reader: pedido recebido, validade %s", result.request.Expires.UTC().Format(time.RFC3339))
-		r.pairing = pairingForm{request: result.request, expires: result.expires}
+		r.pairing = pairingForm{request: result.request, expires: result.expires, name: result.name}
 	case result.exchange.Status == "pareado":
 		if err := r.installWingPairing(result.exchange); err != nil {
 			r.settingsNotice = words("Não foi possível salvar a conexão.", "Could not save the connection.", "No se pudo guardar la conexión.")
@@ -168,14 +265,16 @@ func (r *reader) completeWingPairing(ctx context.Context, result wingPairResult,
 			if r.settings == settingsAutoSync {
 				r.startAccountProfile(ctx)
 			}
-			r.settingsNotice = words("Aparelho conectado. Toque em Sincronizar.", "Device connected. Tap Sync.", "Dispositivo conectado. Toca Sincronizar.")
+			r.settingsNotice = words("Aparelho pareado. Toque em Sincronizar.", "Device paired. Tap Sync.", "Dispositivo vinculado. Toca Sincronizar.")
 		}
 	case result.exchange.Status == "aguardando":
 		r.recordProof("pareamento do FlipKin Reader: API confirmou pedido aguardando o app")
-		r.settingsNotice = words("Falta tocar em Conectar na tela com o nome do FlipKin Reader. Seu código continua válido.", "Select Connect on the screen that shows the FlipKin Reader name. Your code is still valid.", "Toca Conectar en la pantalla que muestra el nombre del FlipKin Reader. Tu código sigue activo.")
+		r.settingsNotice = words("Confirme o FlipKin Reader no app. Seu código continua válido.", "Confirm FlipKin Reader in the app. Your code is still valid.", "Confirma FlipKin Reader en la app. Tu código sigue activo.")
 	case result.exchange.Status == "bloqueado":
 		r.pairing = pairingForm{}
 		r.settingsNotice = fmt.Sprintf(words("Tente novamente em %d segundos.", "Try again in %d seconds.", "Vuelve a intentarlo en %d segundos."), result.exchange.RetryAfter)
+	case result.exchange.Status == "expirado" && !r.pairing.expires.IsZero():
+		r.pairing.expired, r.pairing.request = true, pairingRequest{}
 	default:
 		r.recordProof("pareamento do FlipKin Reader: API não confirmou um pedido ativo")
 		r.pairing = pairingForm{}
@@ -201,7 +300,7 @@ func (r *reader) installWingPairing(result pairingExchange) error {
 	if current.DeviceID != client.device.DeviceID || strings.TrimSpace(current.Token) != "" {
 		return errors.New("pareamento local mudou")
 	}
-	current = result.pairedDevice(current.DeviceID, readerProductName)
+	current = result.pairedDevice(current.DeviceID, pairingDeviceName(current))
 	if err := storePairedDevice(client.statePath, current); err != nil {
 		return err
 	}

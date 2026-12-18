@@ -628,6 +628,7 @@ func (r *reader) touchQuick(ctx context.Context, point image.Point) error {
 		return r.collapseQuick(ctx)
 	case point.In(r.quickDetailsArea()):
 		r.cancelQuickProbe()
+		r.accountDetailsBack = settingsQuick
 		r.settings = settingsQuickDetails
 		return r.show(ctx, false)
 	case r.quickVolumeOffset() != 0 && (point.In(volumeTrack()) || point.In(volumeDown) || point.In(volumeUp)):
