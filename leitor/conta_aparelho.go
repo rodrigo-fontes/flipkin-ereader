@@ -18,8 +18,8 @@ var (
 	accountPairButton     = image.Rect(margin, 560, right, 680)
 	accountResultCard     = image.Rect(margin, 846, right, 1026)
 	accountDisconnect     = image.Rect(840, footerActionY, right, footerActionY+actionHeight)
-	accountCancel         = image.Rect(margin, 720, width/2-12, 830)
-	accountConfirm        = image.Rect(width/2+12, 720, right, 830)
+	accountCancel         = image.Rect(margin, 918, width/2-12, 1038)
+	accountConfirm        = image.Rect(width/2+12, 918, right, 1038)
 )
 
 type accountSyncReport struct {
@@ -239,6 +239,27 @@ func accountDate(labels words, stamp string) string {
 	return value.Local().Format(format)
 }
 
+func (r *reader) unsentCompletionWarning(device pairedDevice) string {
+	client := r.integrationSync
+	if client == nil || device.Token == "" {
+		return ""
+	}
+	pending, err := loadPendingCompletions(completionQueuePath(client.statePath, device))
+	if err == nil && len(pending) == 0 {
+		return ""
+	}
+	if err != nil {
+		return r.pairingText(
+			"Não foi possível conferir os términos. Cancele e sincronize antes de desparear.",
+			"Couldn't check for unsent finishes. Cancel and sync before unpairing.",
+			"No se pudieron comprobar los finales. Cancela y sincroniza antes de desemparejar.")
+	}
+	return r.pairingText(
+		"Há términos ainda não enviados. Ao desparear, eles ficam só no Reader. Cancele para sincronizar primeiro.",
+		"Some finishes haven't synced. Unpairing keeps them on the Reader. Cancel to sync first.",
+		"Hay libros terminados sin sincronizar. Al desemparejar, solo quedan en el Reader. Cancela para sincronizar primero.")
+}
+
 func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 	canvas := blank()
 	labels, style := r.labels, r.style
@@ -258,8 +279,9 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 				"Connect to Wi-Fi to unpair.",
 				"Conéctate a la red Wi-Fi para desemparejar."), margin, 609, right-margin)
 		}
+		paintSettingsText(canvas, style, r.unsentCompletionWarning(device), margin, 703, right-margin)
 		if r.disconnectWork != nil {
-			paintSettingsText(canvas, style, word("Despareando…", "Unpairing…", "Desemparejando…"), margin, 766, right-margin)
+			paintSettingsText(canvas, style, word("Despareando…", "Unpairing…", "Desemparejando…"), margin, 972, right-margin)
 		} else {
 			centeredButton(canvas, style.ui, accountCancel, labels.cancel, pressed == accountCancel)
 			primaryButton(canvas, style.action, accountConfirm, word("Desparear", "Unpair", "Desemparejar"), pressed == accountConfirm)
