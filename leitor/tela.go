@@ -453,7 +453,7 @@ func paintMark(canvas *image.Gray, style *typography) {
 }
 
 func (r *reader) sleepCanvas() *image.Gray {
-	if r.deviceOptions.CoverSleep && r.reading && r.book != nil {
+	if r.deviceOptions.restMode() == restCover && r.reading && r.book != nil {
 		source := sleepCoverSource{r.bookPath, r.book.coverPath}
 		cover, ready := r.idleSleepCover.get(source)
 		if !ready {
