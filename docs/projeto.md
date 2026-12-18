@@ -8,11 +8,11 @@ O FlipKin Reader é o eReader do FlipKin. O protótipo roda um leitor em Go no O
 | --- | --- |
 | FlipKin Reader | Nome do eReader em todos os idiomas. |
 | FlipKin | Nome do app e da conta. |
-| Parear / Pair / Vincular | Associar o Reader à conta. |
+| Parear / Pair / Emparejar | Associar o Reader à conta. |
 | Conectar | Estabelecer conexão Wi-Fi ou USB. |
 | Ajustes | Tela de preferências e acesso à conta. |
 | Biblioteca | Livros do Reader ou do app, conforme a tela. |
-| Vínculo de livro | Associação de um arquivo local a uma edição da Biblioteca do app. |
+| Vínculo de livro | Associação de um arquivo local a uma edição da Biblioteca do app. Em espanhol, Vincular libro. |
 
 Os identificadores internos existentes, incluindo o cabeçalho `X-FK-Cliente: wing`, fazem parte do contrato de integração.
 
