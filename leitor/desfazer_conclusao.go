@@ -33,7 +33,11 @@ func (sync *integrationSync) applyCompletionReversals(data string, reversals []c
 	for _, reversal := range reversals {
 		path := filepath.Join(data, reversal.book+".terminado")
 		receipt := readCompletionReceipt(path)
-		if receipt.Pairing != pairing || receipt.CompletionID != reversal.id || receipt.LinkRef == "" || receipt.LinkRef != reversal.linkRef {
+		// A consulta já filtra a conclusão pelo vínculo confirmado vigente.
+		// Recibos da fila anterior podem não ter a referência, mas só são
+		// removidos com o mesmo ID nessa resposta vinculada à conta.
+		if receipt.Pairing != pairing || receipt.CompletionID != reversal.id || reversal.linkRef == "" ||
+			receipt.LinkRef != "" && receipt.LinkRef != reversal.linkRef {
 			continue
 		}
 		if err := os.Remove(path); err != nil {
