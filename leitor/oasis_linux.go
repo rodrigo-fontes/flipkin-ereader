@@ -401,8 +401,6 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		}
 		return panel.showRegion(ctx, app.displayFrame(app.settingsCanvas(area)), footerButtonRegion())
 	}
-	var quickHide <-chan time.Time
-	var scheduledQuickHide time.Time
 	var heartbeat <-chan time.Time
 	var heartbeatPath string
 	if bootMarker == "" && volumeMarker != "" {
@@ -420,17 +418,6 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	defer libraryCovers.schedule(nil)
 	defer app.idleSleepCover.schedule(sleepCoverSource{})
 	for {
-		deadline := app.quickHandleUntil
-		if touchStart != nil {
-			deadline = time.Time{}
-		}
-		if deadline != scheduledQuickHide {
-			scheduledQuickHide = deadline
-			quickHide = nil
-			if !deadline.IsZero() {
-				quickHide = time.After(time.Until(deadline))
-			}
-		}
 		if !asleep && !usb && wake == nil && app.reading && app.deviceOptions.CoverSleep && app.book != nil {
 			app.idleSleepCover.schedule(sleepCoverSource{app.bookPath, app.book.coverPath})
 		}
@@ -461,11 +448,6 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		case now := <-heartbeat:
 			if err := os.Chtimes(heartbeatPath, now, now); err != nil {
 				return fmt.Errorf("atualizar o pulso do leitor: %w", err)
-			}
-		case <-quickHide:
-			quickHide = nil
-			if err := app.expireQuickHandle(ctx, time.Now(), !asleep && !usb && wake == nil); err != nil {
-				return err
 			}
 		case <-ctx.Done():
 			if !usb && app.progressCapture != nil && app.reading {
@@ -546,7 +528,6 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				settingsBackPress = settingsClosed
 				touchStart = nil
 				wifiKeyPress = image.Rectangle{}
-				app.quickHandleUntil = time.Time{}
 				ticker.Reset(100 * time.Millisecond)
 				if earlyBoot {
 					result := "FlipKin Reader sem controle da tela para desenhar o quadro USB"
@@ -605,7 +586,6 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				asleep, wake, transitionRefresh = true, nil, nil
 				sleepFrame = nil
 				app.touchLocked = false
-				app.quickHandleUntil = time.Time{}
 				libraryPress = time.Time{}
 				settingsBackPress = settingsClosed
 				touchStart = nil
@@ -839,7 +819,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			if event.tap != nil && !app.touchLocked {
 				started := time.Now()
 				point := logicalTouch(*event.tap, *event.rawTouch, panel.orientation)
-				isLibrary := app.reading && app.settings == settingsClosed && app.quickHandleUntil.IsZero() && point.In(footerArea)
+				isLibrary := app.reading && app.settings == settingsClosed && point.In(footerArea)
 				if event.touchDown {
 					touchStart = &point
 					if app.settings == settingsWiFiJoin {
@@ -898,13 +878,8 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						continue
 					}
 				}
-				if app.settings == settingsClosed || app.settings == settingsQuick {
-					if start == nil && point.In(quickHandle) || start != nil && start.In(quickHandle) && event.touchDragged {
-						continue
-					}
-				}
-				if start != nil && libraryPress.IsZero() {
-					consumed, err := app.settingsGesture(ctx, *start, point)
+				if libraryPress.IsZero() {
+					consumed, err := app.settingsGesture(ctx, start, point, event.touchDragged)
 					if err != nil {
 						return err
 					}
