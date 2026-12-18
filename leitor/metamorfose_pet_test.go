@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMetamorphosisShowsOnlyAfterPhaseChangesAndOnlyOnce(t *testing.T) {
@@ -51,23 +52,45 @@ func TestMetamorphosisShowsOnlyAfterPhaseChangesAndOnlyOnce(t *testing.T) {
 		}
 	}
 	savePhase()
-	if frame, _ := r.metamorphosisCanvas(); frame != nil {
+	if frame, _ := r.metamorphosisCanvas(time.Now()); frame != nil {
 		t.Fatal("primeira sincronização não representa mudança de fase")
 	}
 	cache.Phase, cache.Version = 2, "abcdef012345"
 	savePhase()
 	r.deviceOptions.RestMode = restDiscrete
-	if frame, _ := r.metamorphosisCanvas(); frame != nil {
+	if frame, _ := r.metamorphosisCanvas(time.Now()); frame != nil {
 		t.Fatal("o modo Discreta não exibe a festa")
 	}
 	r.deviceOptions.RestMode = restPet
-	frame, shown := r.metamorphosisCanvas()
+	frame, shown := r.metamorphosisCanvas(time.Now())
 	if frame == nil || shown == nil {
 		t.Fatal("nova fase deve deixar a festa pendente")
 	}
 	shown()
 	savePhase()
-	if frame, _ := r.metamorphosisCanvas(); frame != nil {
+	if frame, _ := r.metamorphosisCanvas(time.Now()); frame != nil {
 		t.Fatal("revalidar a mesma fase não deve reexibir a festa")
+	}
+
+	// Uma fase sem pose pode receber arte mais tarde. A revalidação
+	// preserva o prazo original, independentemente da versão da arte.
+	cache.Phase, cache.Version = 3, "abcabc012345"
+	art := cache.Poses
+	cache.Poses = nil
+	savePhase()
+	deadline := loadPoseCache(path).CelebrateUntil
+	if deadline == 0 {
+		t.Fatal("a fase deve ter prazo mesmo sem arte")
+	}
+	cache.Poses, cache.Version = art, "abcabcabcdef"
+	savePhase()
+	if current := loadPoseCache(path).CelebrateUntil; current != deadline {
+		t.Fatal("revalidar o catálogo estendeu o prazo da metamorfose")
+	}
+	if frame, _ := r.metamorphosisCanvas(time.Unix(deadline-1, 0)); frame == nil {
+		t.Fatal("a pose pode ser usada quando chega dentro do prazo")
+	}
+	if frame, _ := r.metamorphosisCanvas(time.Unix(deadline, 0)); frame != nil {
+		t.Fatal("a pose não deve aparecer depois que a metamorfose expira")
 	}
 }
