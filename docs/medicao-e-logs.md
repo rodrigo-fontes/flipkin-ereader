@@ -8,12 +8,9 @@ Aprovado pelo Rodrigo: projetar a medição. Não há número ainda; a medição
 - Registrar por dia: bateria no início e no fim, número de envios, tempo com Wi-Fi ligado, número de despertares do alarme RTC e tempo de luz de fundo (deve ser zero).
 - Critério: A medição só pode propor mudança futura; o gatilho de 30 minutos está decidido (`docs/regras-de-sincronizacao.md`).
 
-## Logs no aparelho
+## Diagnóstico no Reader
 
-- Um arquivo de log local no plugin, com data, hora, evento (sessão iniciada, sessão encerrada, envio, erro, "Conexão perdida") e tamanho do lote.
-- Sem dados pessoais no log: nada de título de livro, nota, citação, nome de arquivo ou token. Só identificadores e contagens.
-- Rotação: o arquivo é limitado (ex.: 200 KB) e apagado quando passa do limite.
-- O Rodrigo pode exportar o log à mão (Ajustes, "Exportar log"), para conferir a medição.
+O diagnóstico para o protótipo usa marcos técnicos da execução, como duração de abertura e estado de transições. Ele tem limite de 200 KB. Não registra posições de leitura, toques, conteúdo de EPUB, nomes de rede ou credenciais. A exportação em **Ajustes → Sobre o aparelho → Exportar log** usa os eventos da execução atual. O arquivo pode ser consultado por USB em `extensions/flipkin-reader/diagnostico-reader.txt`.
 
 ## Logs no servidor
 

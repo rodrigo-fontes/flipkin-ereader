@@ -1,36 +1,23 @@
-# Arquitetura do FlipKin Wing
+# Arquitetura do FlipKin Reader
 
-O FlipKin Wing é um aplicativo independente para o Kindle Oasis 9 com jailbreak. Ele tem entrada, interface e armazenamento próprios. O plugin KOReader existente serve como referência de comportamento e continua executável pelo seu ponto de entrada atual. O núcleo Lua contém os serviços do plugin de referência. O protótipo independente implementa a leitura offline em Go.
-
-## Experiência FlipKin
-
-- **Ao ligar.** A partir do aparelho desligado, pressionar Power inicia o FlipKin automaticamente. O boot mostra a abertura com a marca FlipKin Wing. O leitor abre diretamente na página salva ou na Biblioteca se ainda não houver posição. Ao acordar do descanso, o aparelho volta à página em leitura. A interface normal do Wing não oferece uma ação de saída para o Kindle. A entrada manual e a recuperação pelo KUAL ficam disponíveis para desenvolvimento.
-
-- **Biblioteca.** O livro selecionado aparece no painel superior com capa, título, autor, páginas no Wing e ação de leitura. A prateleira inferior mostra até três outros livros. Tocar numa capa ou usar os botões físicos muda a seleção. Com um único EPUB, a Biblioteca mostra apenas o painel e os comandos disponíveis. O [Bookshelf do KOReader](https://andyhazz.github.io/bookshelf-docs/customise/top-panel/) serviu de referência para o painel acima da prateleira.
-- **Retomada.** O Wing guarda a posição por EPUB e abre o último livro ao ligar. Se o arquivo mudou de nome ou de caminho, o Wing procura pela chave do conteúdo entre os EPUBs da Biblioteca. Ao ejetar o USB durante a leitura, o Wing mantém a página aberta se encontrar o mesmo EPUB. Com a Biblioteca aberta, mantém selecionado o mesmo livro se o reencontrar. Se o livro foi removido, volta à Biblioteca com um aviso e guarda a posição para quando o arquivo voltar. Na Biblioteca, **Continuar leitura** abre o trecho salvo do livro selecionado, inclusive offline.
-- **Roteiros.** O painel exibe `No roteiro: [nome-do-roteiro]` quando há um vínculo conhecido na Biblioteca do FlipKin. Quando houver mais de um, separa os nomes por vírgula. O protótipo lê o campo opcional `roteiros` do arquivo local `posicoes/livros.json`, na entrada do livro. A versão offline usa dados de exemplo na prévia. A integração com vínculos reais depende da sincronização.
-- **Leitura.** A página prioriza o texto do EPUB. Um rodapé discreto mostra a posição e os botões físicos avançam e voltam. A interface usa ícones em pixel art, contraste em escala de cinza e a tipografia já definida para a marca. O protótipo usa a tela em pé de 1264 × 1680 px.
-- **Retorno dos comandos.** Os botões do Wing têm contorno em repouso e ficam preenchidos ao receber o comando. O preenchimento usa a cor do texto do tema, com o rótulo em contraste. Assim, o botão pressionado fica preto no tema claro e branco quando houver tema escuro. Ao trocar de tela, o Wing exibe primeiro o botão pressionado.
-- **Configurações.** Na Biblioteca, **Configurações** abre o painel com **Reiniciar aparelho**. Após a confirmação, o Wing grava qualquer posição pendente antes de solicitar o reinício normal do sistema. Se a gravação falhar, continua no painel e informa o problema.
-- **Descanso.** O protótipo exibe a marca Wing e, durante a leitura, o título, o autor quando disponível, a página e o progresso do EPUB aberto. A tela usa os dados em memória e preserva a suspensão do firmware. O descanso nativo fica disponível quando o aparelho usa senha, a tela de ofertas está ativa ou o Wing não consegue exibir o quadro. A cena do pet em pixel art, com o nome e a data da última sincronização, entra em uma etapa posterior com o último PNG disponível e a arte “Mistério” como fallback.
-
-## Camadas e reaproveitamento
+O cliente do protótipo é o leitor independente em Go, com interface, entrada e armazenamento próprios. Ele usa o Oasis com firmware adaptado como plataforma de teste. O plugin Lua para KOReader permanece como referência e conserva seu próprio ponto de entrada.
 
 | Camada | Responsabilidade |
-|---|---|
-| Aplicação FlipKin | Entrada automática no boot, telas, navegação, ciclo de leitura e tratamento de erros. |
-| Adaptador de EPUB | Abrir, paginar e renderizar um EPUB. O protótipo lê o EPUB local em Go, usando ZIP, XML e a ordem do `spine`, e pagina o conteúdo para o Oasis. Uma eventual adoção de CREngine exige avaliação separada. |
-| Adaptador do Oasis | Ligação dos botões físicos, apresentação da página e atualização e‑ink. Usa `eips` do firmware, eventos dos botões e o sensor físico. O executável abre automaticamente pelo Upstart. A tentativa com FBInk encerrou com falha neste aparelho. |
-| Serviços locais | Diretório próprio, codec, gravação atômica e relógios. Rede, suspensão e RTC entram quando as respectivas funções forem integradas. |
-| Núcleo Lua | Reutilizar os módulos existentes de pareamento, sessão, fila e sincronização. Reaproveitar a composição com dependências injetadas quando a aplicação ligar esses serviços. |
+| --- | --- |
+| Leitor em Go | Biblioteca e busca, composição do texto, navegação e retomada da posição local. |
+| Adaptador de EPUB | Processa ZIP, XML e a ordem do `spine`. Renderiza e pagina o texto conforme as preferências do Reader. |
+| Adaptador do Oasis | Apresentação e atualização e-ink, botões físicos, orientação, Wi-Fi, USB e ciclo de energia. A entrada automática usa Upstart e a manutenção manual usa KUAL. |
+| Integração | Pareamento, sincronização de progresso, inventário e consulta do pet pela API do FlipKin. |
 
-O executável deve iniciar com as bibliotecas que empacota. A interface e o ciclo de vida pertencem ao FlipKin. O motor de EPUB e a camada e‑ink são candidatos a reuso seletivo, com versão, dependências nativas, compatibilidade e licença verificadas antes da incorporação. A revisão para distribuição continua registrada no [parecer](parecer-advogado.md).
+## Posição e paginação
 
-## Posição local e sincronização
+A posição local é uma âncora de texto com capítulo, parágrafo e deslocamento em bytes. O leitor grava por arquivo temporário e promoção atômica. Se a âncora continuar válida, mudanças de tipografia e paginação preservam o trecho em leitura.
 
-O leitor grava o caminho do capítulo, o índice do parágrafo e o deslocamento em bytes sob uma chave local derivada do conteúdo do EPUB. Grava após renderizar a página com sucesso, por arquivo temporário e promoção atômica. Se a gravação falhar, o Wing mantém a posição em memória e tenta de novo ao abrir a Biblioteca ou entrar em descanso com o armazenamento disponível. Ao reabrir, exibe a página correspondente e preserva a âncora existente até a próxima mudança de página. Se a âncora não puder ser aplicada, abre no início e informa a falha de retomada.
+A sincronização usa a porcentagem do texto em centésimos de ponto percentual. A página exibida no Reader depende dos ajustes do texto. O total editorial serve às estatísticas da edição e é tratado separadamente no FlipKin.
 
-O contrato de sincronização continua usando porcentagem do texto e segue as [regras de sincronização](regras-de-sincronizacao.md). O Wing calcula a porcentagem em centésimos com base no texto do EPUB. Na tela de leitura, a porcentagem inteira corresponde ao início da página. No diagnóstico `-epub-info`, o progresso corresponde à âncora salva, mesmo que o ponto fique no meio da página atual. A precisão do diagnóstico corresponde à unidade proposta no [protocolo](protocolo-comunicacao.md) para `pos_bp`. A âncora local fica no aparelho. As chaves provisórias `md5p:` e os IDs já gravados na fila são preservados. Qualquer importação de dados do plugin exige uma regra explícita de compatibilidade antes de habilitar envio pelo leitor independente.
+O Reader importa livros exclusivamente por USB. O vínculo associa o arquivo que já está no aparelho à edição da Biblioteca do app. O rótulo de roteiro usa os metadados locais descritos em [Telas do FlipKin Reader](telas-e-features.md).
+
+As provas abaixo são o histórico de versões testadas, com os nomes e comandos daquela época. Elas não substituem a validação das telas ou do pacote atual.
 
 ## Primeira prova no Oasis 9
 
