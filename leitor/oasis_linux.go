@@ -862,7 +862,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			if event.tap != nil && !app.touchLocked {
 				point := logicalTouch(*event.tap, *event.rawTouch, panel.orientation)
-				isLibrary := app.reading && app.settings == settingsClosed && point.In(footerArea)
+				isLibrary := app.reading && app.settings == settingsClosed && point.In(readingHomeArea)
 				if event.touchDown {
 					touchStart = &point
 					if app.settings == settingsWiFiJoin {

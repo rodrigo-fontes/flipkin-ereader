@@ -28,7 +28,7 @@ func TestReadingFooterCyclesWithoutMovingTheBook(t *testing.T) {
 	if len(r.pages) < 3 {
 		t.Fatalf("a prova exige pelo menos três páginas, tem %d", len(r.pages))
 	}
-	if status := r.readingFooter(); status.value != "Medindo ritmo…" {
+	if status := r.readingFooter(); status != "Medindo ritmo…" {
 		t.Fatal(status)
 	}
 	now := time.Now()
@@ -41,7 +41,7 @@ func TestReadingFooterCyclesWithoutMovingTheBook(t *testing.T) {
 	r.recordReadingPace(now.Add(time.Minute))
 	r.trackReadingSession(now.Add(time.Minute))
 	r.recordReadingPace(now.Add(2 * time.Minute))
-	if status := r.readingFooter(); !strings.HasPrefix(status.value, "~ ") {
+	if status := r.readingFooter(); !strings.HasPrefix(status, "~") {
 		t.Fatal(status)
 	}
 
@@ -53,7 +53,7 @@ func TestReadingFooterCyclesWithoutMovingTheBook(t *testing.T) {
 		}
 	}
 	r.current = len(r.pages) - 1
-	if status := r.readingFooter(); status.value != "Fim do capítulo" {
+	if status := r.readingFooter(); status != "Fim do capítulo" {
 		t.Fatal(status)
 	}
 }

@@ -43,7 +43,7 @@ const (
 var (
 	pageBack       = image.Rect(margin, navigationY, margin+320, navigationY+actionHeight)
 	pageNext       = image.Rect(right-320, navigationY, right, navigationY+actionHeight)
-	bodyArea       = image.Rect(margin, 109, right, 1480)
+	bodyArea       = image.Rect(margin, 109, right, readingFooterTop-8)
 	resumeArea     = image.Rect(margin, 1000, right, 1000+actionHeight)
 	footerArea     = image.Rect(margin, footerActionY, margin+424, footerActionY+actionHeight)
 	exitFooterArea = image.Rect(margin, footerActionY, margin+488, footerActionY+actionHeight)
@@ -642,7 +642,7 @@ func paintHome(style *typography, labels words, book *book, progress *page, noti
 	return canvas
 }
 
-func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool, face font.Face, options readingOptions, stroke int, at anchor, minY int, locked bool, status readingFooterStatus) *image.Gray {
+func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool, face font.Face, options readingOptions, stroke int, at anchor, minY int, locked bool, status string) *image.Gray {
 	canvas := blank()
 	current := pages[index]
 	if current.heading && minY == 0 {
@@ -664,45 +664,16 @@ func paintPage(style *typography, labels words, book *book, pages []page, index 
 		}
 	}
 
-	pageText := fmt.Sprintf("%d / %d", index+1, len(pages))
-	if locked {
-		rect(canvas, image.Rect(margin, footerTop, right, footerTop+4), ink)
-		paintSettingsIcon(canvas, image.Rect(margin, 1516, margin+96, 1612), iconTouchLock, ink)
-		write(canvas, style.ui, 184, 1544, shelfText(labels, "Toque bloqueado", "Touch locked", "Toque bloqueado"), ink)
-		write(canvas, style.settingsDetail, 184, 1590, shelfText(labels,
-			"Bloqueie e acorde o aparelho para liberar.",
-			"Sleep and wake the device to unlock.",
-			"Bloquea y despierta el dispositivo para liberarlo."), ink)
-	} else {
-		footer(canvas, style, labels.home, pressed)
-		shade := lightButtons.paint(canvas, readingJumpButton, buttonReady)
-		centeredText(canvas, style.ui, readingJumpButton, pageText, 1554, shade)
-		centeredText(canvas, style.settingsDetail, readingJumpButton, jumpLabel(labels), 1594, shade)
-	}
-
-	progress := current.progress
-	if at != current.start && at.Chapter != "" {
-		if exact, ok := book.progressForAnchor(at); ok {
-			progress = exact
+	if status == "" || locked {
+		progress := current.progress
+		if at != current.start && at.Chapter != "" {
+			if exact, ok := book.progressForAnchor(at); ok {
+				progress = exact
+			}
 		}
+		status = fmt.Sprintf("%d / %d · %d%%", index+1, len(pages), progress.percent())
 	}
-	percent := fmt.Sprintf(shelfText(labels, "%d%% do livro", "%d%% of book", "%d%% del libro"), progress.percent())
-	if locked {
-		percent = fmt.Sprintf("%s · %d%%", pageText, progress.percent())
-	}
-	if !locked {
-		if status.title == "" {
-			status.title = fmt.Sprintf(labels.chapterCount, current.chapter+1, len(book.chapters))
-			status.value = percent
-		}
-		shade := lightButtons.paint(canvas, readingFooterArea, buttonReady)
-		centeredText(canvas, style.settingsDetail, readingFooterArea, status.title, 1548, shade)
-		centeredText(canvas, style.ui, readingFooterArea, status.value, 1594, shade)
-	} else {
-		position := fmt.Sprintf(labels.chapterCount, current.chapter+1, len(book.chapters))
-		write(canvas, style.settingsDetail, right-measure(style.settingsDetail, position), 1548, position, muted)
-		write(canvas, style.ui, right-measure(style.ui, percent), 1594, percent, ink)
-	}
+	paintReadingFooter(canvas, style, labels, status, pressed, locked)
 
 	return canvas
 }
@@ -786,16 +757,20 @@ func paintFooterButton(canvas *image.Gray, style *typography, area image.Rectang
 }
 
 func footerButtonRegion() image.Rectangle {
-	button := footerArea.Inset(8)
+	return alignedFooterButtonRegion(footerArea)
+}
+
+func alignedFooterButtonRegion(area image.Rectangle) image.Rectangle {
+	button := area.Inset(8)
 	// Alinhe a região para o controlador e preserve a margem branca do botão.
 	return image.Rect(button.Min.X&^7, button.Min.Y&^7, (button.Max.X+7)&^7, (button.Max.Y+7)&^7)
 }
 
 func footerButtonFrame(style *typography, label string, pressed bool) *image.Gray {
-	area := footerButtonRegion()
+	area := alignedFooterButtonRegion(readingHomeArea)
 	canvas := image.NewGray(area)
 	rect(canvas, area, white)
-	paintFooterButton(canvas, style, footerArea, label, pressed)
+	paintFooterButton(canvas, style, readingHomeArea, label, pressed)
 	return canvas
 }
 
