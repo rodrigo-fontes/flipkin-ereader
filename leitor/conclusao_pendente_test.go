@@ -39,7 +39,7 @@ func TestLinkedCompletionPersistsSeparatelyFromProgress(t *testing.T) {
 	}
 
 	r := reader{book: volume, data: local, integrationSync: client}
-	client.replaceEditionLinks(map[string]bool{link: true})
+	client.replaceEditionLinks(map[string]bool{link: true}, map[string]string{link: "vinculo-a"})
 	if err := r.saveBookCompletion(now); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestLinkedCompletionPersistsSeparatelyFromProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	records, err := loadPendingCompletions(path)
-	if err != nil || len(records) != 1 || records[volume.key].BookKey != link || !records[volume.key].CompletedAt.Equal(now) {
+	if err != nil || len(records) != 1 || records[volume.key].BookKey != link || records[volume.key].LinkRef != "vinculo-a" || records[volume.key].ID == "" || !records[volume.key].CompletedAt.Equal(now) {
 		t.Fatalf("a conclusão deve preservar a confirmação original: %v", err)
 	}
 	info, err := os.Stat(path)

@@ -10,9 +10,11 @@ import (
 )
 
 type pendingCompletion struct {
+	ID             string    `json:"id,omitempty"`
+	LinkRef        string    `json:"vinculo_ref,omitempty"`
 	BookKey        string    `json:"chave_livro"`
 	CompletedAt    time.Time `json:"concluido_em"`
-	ClockUncertain bool      `json:"relogio_incerto,omitempty"`
+	ClockUncertain bool      `json:"relogio_incerto"`
 }
 
 func completionQueuePath(statePath string, device pairedDevice) string {
@@ -65,12 +67,14 @@ func (sync *integrationSync) queueCompletion(book *book, now time.Time) error {
 		return fmt.Errorf("fila de conclusões cheia")
 	}
 	stamp, uncertain := current.deviceClock.stamp(now.UTC().Truncate(time.Millisecond), currentBootID())
-	completions[book.key] = pendingCompletion{BookKey: key, CompletedAt: stamp, ClockUncertain: uncertain}
-	// Esta fila fica na partição privada. O lote de progresso v1 continua
-	// independente até a API aceitar a conclusão explícita.
-	return writeAtomic(dir, path, func(file *os.File) error {
-		return json.NewEncoder(file).Encode(completions)
-	})
+	id, err := newCompletionID()
+	if err != nil {
+		return err
+	}
+	completions[book.key] = pendingCompletion{
+		ID: id, BookKey: key, LinkRef: sync.links.refs[key], CompletedAt: stamp, ClockUncertain: uncertain,
+	}
+	return storeCompletions(path, completions)
 }
 
 func (r *reader) bookCompletionSaved() bool {
@@ -110,8 +114,5 @@ func (r *reader) saveBookCompletion(now time.Time) error {
 }
 
 func (r *reader) writeLocalCompletion() error {
-	return writeAtomic(r.data, r.completionPath(), func(file *os.File) error {
-		_, err := file.WriteString("1\n")
-		return err
-	})
+	return ensureLocalCompletion(r.completionPath())
 }
