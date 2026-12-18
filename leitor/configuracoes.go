@@ -32,6 +32,7 @@ const (
 	settingsJump
 	settingsPairing
 	settingsDisconnectAccount
+	settingsUpdate
 )
 
 var (
@@ -170,6 +171,12 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		r.paintBluetooth(canvas, pressed)
 		footer(canvas, style, labels.lighting.back, pressed == footerArea)
 		noticeY = 640
+	case settingsUpdate:
+		write(canvas, style.shelfHeading, margin, 490, shelfText(labels, "Atualize o FlipKin Reader", "Update FlipKin Reader", "Actualiza FlipKin Reader"), ink)
+		for i, line := range wrap(style.detail, r.updateMessage(), right-margin) {
+			write(canvas, style.detail, margin, 610+i*52, line.text, ink)
+		}
+		footer(canvas, style, labels.lighting.back, pressed == footerArea)
 	case settingsAbout:
 		charge, storage := labels.lighting.unavailable, labels.lighting.unavailable
 		if r.deviceBattery >= 0 && r.batteryLevel != nil {
@@ -189,7 +196,9 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		restart := r.restartArea()
 		paintSettingsEntry(canvas, style, restart, labels.restart, "", iconRestart, pressed)
 		footer(canvas, style, labels.lighting.back, pressed == footerArea)
-		noticeY = restart.Max.Y + 66
+		export := settingsRow(storageRow + 3)
+		paintSettingsEntry(canvas, style, export, shelfText(labels, "Exportar log", "Export log", "Exportar registro"), "", iconStorage, pressed)
+		noticeY = export.Max.Y + 66
 	case settingsConfirm:
 		write(canvas, style.shelfHeading, margin, 555, labels.restartQuestion, ink)
 		centeredButton(canvas, style.action, settingsCancelButton, labels.cancel, pressed == settingsCancelButton)
@@ -286,6 +295,13 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 	case settingsAutoSync:
 		return r.touchAccount(ctx, point)
 	case settingsAbout:
+		if export := settingsRow(r.aboutStorageRow() + 3); point.In(export) {
+			if err := r.confirmSetting(ctx, export); err != nil {
+				return err
+			}
+			r.exportDiagnostics()
+			return r.show(ctx, false)
+		}
 		if restart := r.restartArea(); point.In(restart) {
 			return r.selectSettings(ctx, settingsConfirm, restart)
 		}
@@ -337,7 +353,7 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 
 func (r *reader) hasSettingsBack() bool {
 	switch r.settings {
-	case settingsReady, settingsLighting, settingsNetwork, settingsWiFiNetworks, settingsWiFiJoin, settingsBluetooth, settingsAutoSync, settingsAbout, settingsReading, settingsLanguage:
+	case settingsUpdate, settingsReady, settingsLighting, settingsNetwork, settingsWiFiNetworks, settingsWiFiJoin, settingsBluetooth, settingsAutoSync, settingsAbout, settingsReading, settingsLanguage:
 		return true
 	default:
 		return false
@@ -477,6 +493,14 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 	}
 	if r.settings == settingsSyncing {
 		r.settings, r.syncFromQuick = r.manualSyncBack, false
+	}
+	r.recordProof("sincronização manual: concluída=%t", completed.err == nil && completed.blocked == "")
+	if errors.Is(completed.err, errUpdateReader) {
+		if r.settings == r.manualSyncBack {
+			return r.showUpdate(ctx, redraw)
+		}
+		r.manualSyncNotice = r.updateMessage()
+		return nil
 	}
 	result, err, blocked := completed.result, completed.err, completed.blocked
 	notice := ""

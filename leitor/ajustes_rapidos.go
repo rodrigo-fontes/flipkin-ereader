@@ -652,6 +652,9 @@ func (r *reader) syncBlock(ctx context.Context) string {
 var wingBuildID string
 
 func wingVersion() string {
+	if readerVersion != "0.0.0" {
+		return readerVersion
+	}
 	if wingBuildID != "" {
 		return wingBuildID
 	}

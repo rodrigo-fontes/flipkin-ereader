@@ -116,9 +116,10 @@ func TestSobreExibeSaudeSomenteComValorDisponivel(t *testing.T) {
 		t.Fatal("a tela deveria ocultar uma estimativa arredondada para 0%")
 	}
 	badgeX := margin + 8
-	badgeY := settingsRow(4).Min.Y + (settingsRow(4).Dy()-90)/2
+	// Exportar log segue Reiniciar e também desce quando há saúde da bateria.
+	badgeY := settingsRow(5).Min.Y + (settingsRow(5).Dy()-90)/2
 	if without.GrayAt(badgeX, badgeY) != white {
-		t.Fatal("uma quinta linha apareceu sem a saúde da bateria")
+		t.Fatal("uma sexta linha apareceu sem a saúde da bateria")
 	}
 	r.deviceBatteryHealth = 83
 	with := r.settingsCanvas(image.Rectangle{})

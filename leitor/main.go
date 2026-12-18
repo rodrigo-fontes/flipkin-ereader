@@ -63,6 +63,7 @@ type reader struct {
 	automatic            bool
 	notice               string
 	proofLog             string
+	diagnostics          []byte
 	started              bool
 	refreshes            int
 	panel                display
@@ -221,11 +222,12 @@ func run() error {
 	var integration *integrationSync
 	var capture *progressCapture
 	if *oasisIntegration {
+		log.SetOutput(io.Discard)
 		legacy := filepath.Join(*data, "integracao")
 		if err := migrateOasisIntegration(legacy, oasisIntegrationDir); err != nil {
 			// A leitura continua disponível e não volta a gravar estado no USB.
 			log.Printf("integração do aparelho indisponível: %v", err)
-		} else {
+		} else if oasisDeviceAPI != "" {
 			api, err := newDeviceAPI(oasisDeviceAPI)
 			if err != nil {
 				return err
@@ -600,36 +602,45 @@ func (r *reader) present(ctx context.Context, canvas *image.Gray, flash bool) er
 	} else {
 		r.refreshes++
 	}
-	if r.reading {
-		log.Printf("%s · %d/%d · %d%%", r.pages[r.current].start.Chapter, r.current+1, len(r.pages), r.pages[r.current].progress.percent())
-	}
 	if !r.started {
 		r.started = true
-		r.recordProof("primeira tela: %s", r.screenPosition())
+		r.recordProof("primeira tela: %s", r.screenKind())
 	}
 	return nil
 }
 
-func (r *reader) screenPosition() string {
+func (r *reader) screenKind() string {
 	if r.settings != settingsClosed {
 		return "configurações"
 	}
 	if !r.reading {
 		return "estante"
 	}
-	position := r.pages[r.current].start
-	return fmt.Sprintf("leitura %d/%d, %s, parágrafo %d, byte %d",
-		r.current+1, len(r.pages), position.Chapter, position.Paragraph, position.Byte)
+	return "leitura"
 }
 
 func (r *reader) recordProof(format string, args ...any) {
+	line := []byte(time.Now().UTC().Format(time.RFC3339) + " · " + fmt.Sprintf(format, args...) + "\n")
+	if len(line) > diagnosticLimit {
+		return
+	}
+	if len(r.diagnostics)+len(line) > diagnosticLimit {
+		r.diagnostics = nil
+	}
+	r.diagnostics = append(r.diagnostics, line...)
 	if r.proofLog == "" {
 		return
 	}
 	file, err := os.OpenFile(r.proofLog, os.O_WRONLY|os.O_APPEND, 0600)
 	if err == nil {
-		message := fmt.Sprintf(format, args...)
-		_, err = fmt.Fprintf(file, "%s · %s\n", time.Now().Format(time.RFC3339), message)
+		var info os.FileInfo
+		info, err = file.Stat()
+		if err == nil && info.Size()+int64(len(line)) > diagnosticLimit {
+			err = file.Truncate(0)
+		}
+		if err == nil {
+			_, err = file.Write(line)
+		}
 		err = errors.Join(err, file.Sync(), file.Close())
 	}
 	if err != nil {

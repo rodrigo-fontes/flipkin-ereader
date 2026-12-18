@@ -143,12 +143,14 @@ func (r *reader) completeWingPairing(ctx context.Context, result wingPairResult,
 	words := r.pairingText
 	r.settingsNotice = ""
 	switch {
+	case errors.Is(result.err, errUpdateReader):
+		return r.showUpdate(ctx, redraw)
 	case result.err != nil:
 		stage := "gerar código"
 		if r.pairing.request.Code != "" {
 			stage = "verificar conexão"
 		}
-		r.recordProof("pareamento do FlipKin Reader (%s): %v", stage, result.err)
+		r.recordProof("pareamento do FlipKin Reader (%s): falha", stage)
 		var status deviceHTTPError
 		if errors.As(result.err, &status) {
 			r.settingsNotice = fmt.Sprintf(words("O servidor do FlipKin respondeu com erro %d. Tente de novo.", "The FlipKin server returned error %d. Try again.", "El servidor de FlipKin devolvió el error %d. Inténtalo de nuevo."), status)
@@ -156,7 +158,7 @@ func (r *reader) completeWingPairing(ctx context.Context, result wingPairResult,
 			r.settingsNotice = words("Não foi possível concluir a comunicação com o FlipKin. Verifique o Wi-Fi e tente de novo.", "Could not complete the connection to FlipKin. Check Wi-Fi and try again.", "No se pudo completar la conexión con FlipKin. Comprueba el Wi-Fi e inténtalo de nuevo.")
 		}
 	case result.request.Code != "":
-		r.recordProof("pareamento do FlipKin Reader: pedido recebido, validade %s", result.request.Expires.UTC().Format(time.RFC3339))
+		r.recordProof("pareamento do FlipKin Reader: pedido recebido")
 		r.pairing = pairingForm{request: result.request, expires: result.expires}
 	case result.exchange.Status == "pareado":
 		if err := r.installWingPairing(result.exchange); err != nil {

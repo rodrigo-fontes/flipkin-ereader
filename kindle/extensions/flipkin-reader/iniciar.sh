@@ -12,18 +12,17 @@ case "$modo" in
 esac
 
 trava=/tmp/flipkin-reader-em-execucao
-log=$trava/leitor.log
 marcos=$trava/marcos-manual.log
 destino_log=$pasta/leitor-$modo.log
-if ! mkdir "$trava" 2>> "$destino_log"; then
-    printf 'Outra execução está ativa ou deixou uma trava temporária.\n' >> "$destino_log"
+if ! mkdir "$trava" 2>/dev/null; then
+    printf 'Outra execução está ativa ou deixou uma trava temporária.\n' >&2
     exit 1
 fi
 if ! printf 'FlipKin Reader (%s): %s\n' "$modo" "$(date)" > "$destino_log"; then
     rmdir "$trava"
     exit 1
 fi
-exec > "$log" 2>&1
+exec >/dev/null 2>&1
 
 pid=
 vigia=
@@ -98,7 +97,6 @@ preparar_imagem_inicial() {
     timeout 10 /bin/sh "$rotina_boot" guardar > "$local_boot/orientacao-desligamento.txt" 2>&1 || return 1
     grep -Fxq "$quadro" "$aplicacao" || return 1
     printf '%s · imagem inicial preparada para o próximo boot.\n' "$(date)" >> "$destino_log"
-    cat "$aplicacao" >> "$destino_log"
 }
 
 atualizar_carregamento() {
@@ -161,7 +159,7 @@ vigiar_leitor() {
             inalterado=$((inalterado + 1))
         fi
         if [ "$inalterado" -ge 20 ]; then
-            printf '%s\n' 'O leitor parou de responder. Restaurando a interface.' >> "$log"
+            : > "$trava/sem-resposta" || :
             parar_leitor "$alvo"
             return 0
         fi
@@ -189,10 +187,12 @@ limpar() {
         fi
     fi
     if [ -s "$marcos" ]; then
-        cat "$marcos" >> "$destino_log" || :
+        tail -c 190000 "$marcos" >> "$destino_log" || :
     fi
-    cat "$log" >> "$destino_log" || :
-    rm -f "$trava/leitor" "$trava/awesome-pid" "$trava/pillow-oculto" "$trava/pulso-leitor" "$log" "$marcos"
+    if [ -f "$trava/sem-resposta" ]; then
+        printf '%s\n' 'O leitor parou de responder. Restaurando a interface.' >> "$destino_log" || :
+    fi
+    rm -f "$trava/leitor" "$trava/awesome-pid" "$trava/pillow-oculto" "$trava/pulso-leitor" "$trava/sem-resposta" "$marcos"
     rmdir "$trava"
 }
 trap limpar EXIT
@@ -204,25 +204,14 @@ cd /tmp
 cp "$pasta/leitor" "$trava/leitor"
 chmod 700 "$trava/leitor"
 set -- -epub "$pasta/o-mapa-das-mares.epub" -library "$pasta/livros" -data "$pasta/posicoes" -display-lease "$trava" -integracao-oasis
-for registro in orientacao-desligamento.txt tela-intermediaria-aplicacao.txt orientacao-carregamento.txt; do
-    arquivo=/var/local/flipkin-boot/$registro
-    if [ -s "$arquivo" ]; then
-        printf '\n%s (época de gravação %s)\n' "$registro" "$(stat -c '%Y' "$arquivo" || printf 'indisponível')" >> "$destino_log" || :
-        cat "$arquivo" >> "$destino_log" || :
-    fi
-done
+: > "$marcos"
 if [ "$modo" = automatico ]; then
-    set -- "$@" -automatic -launch-log "$destino_log" -boot-marker "$pasta/automatico" \
+    set -- "$@" -automatic -launch-log "$marcos" -boot-marker "$pasta/automatico" \
         -orientation-state /var/local/flipkin-boot/orientacao-leitor
-    if [ -s /tmp/flipkin-reader-boot.log ]; then
-        printf '\nGatilho da entrada automática\n' >> "$destino_log" || :
-        tail -n 12 /tmp/flipkin-reader-boot.log >> "$destino_log" || :
-    fi
     if ! atualizar_orientacao; then
         printf '%s · não foi possível atualizar a orientação de partida.\n' "$(date)" >> "$destino_log" || :
     fi
 else
-    : > "$marcos"
     set -- "$@" -volume-marker "$pasta/iniciar.sh" -launch-log "$marcos"
     if [ -f /var/local/flipkin-boot/orientacao-ativa ]; then
         set -- "$@" -orientation-state /var/local/flipkin-boot/orientacao-leitor
@@ -241,14 +230,6 @@ fi
 
 printf 'FlipKin Reader (%s): %s\n' "$modo" "$(date)"
 uname -smr
-if command -v lipc-get-prop >/dev/null 2>&1; then
-    wifi=$(timeout 2 lipc-get-prop com.lab126.wifid enable) || wifi=indisponivel
-    if [ "$modo" = automatico ]; then
-        printf 'Wi-Fi: %s\n' "$wifi" >> "$destino_log" || :
-    else
-        printf 'Wi-Fi: %s\n' "$wifi"
-    fi
-fi
 "$trava/leitor" "$@" &
 pid=$!
 if [ "$modo" = manual ]; then

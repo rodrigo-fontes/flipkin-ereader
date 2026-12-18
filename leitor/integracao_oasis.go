@@ -10,9 +10,11 @@ import (
 	"path/filepath"
 )
 
+// Configurada no empacotamento. Sem endereço, o Reader funciona só localmente.
+var oasisDeviceAPI string
+
 const (
 	oasisIntegrationDir = "/var/local/flipkin-wing/integracao"
-	oasisDeviceAPI      = "https://npdvnxhlwbwyffehnqjx.supabase.co/functions/v1/aparelho/v1"
 	integrationState    = "estado.json"
 	migrationStateLimit = 64 << 10
 )
@@ -22,11 +24,32 @@ type integrationFile struct {
 	data []byte
 }
 
+// O diretório é exclusivo da integração. Nunca restringir pastas arbitrárias da CLI.
+func prepareOasisDirectory(dir string) error {
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() {
+		return errors.New("diretório privado da integração inválido")
+	}
+	if info.Mode().Perm() != 0700 {
+		if err := os.Chmod(dir, 0700); err != nil {
+			return err
+		}
+		info, err = os.Lstat(dir)
+		if err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
+			return errors.New("diretório da integração sem proteção")
+		}
+	}
+	return nil
+}
+
 // migrateOasisIntegration moves one paired state and its associated files.
 // The private copy is published as a directory before any USB file is removed.
 func migrateOasisIntegration(legacy, private string) error {
 	parent := filepath.Dir(private)
-	if err := os.MkdirAll(parent, 0700); err != nil {
+	if err := prepareOasisDirectory(parent); err != nil {
 		return err
 	}
 	unlock, err := lockOfflineQueue(parent)
@@ -35,6 +58,11 @@ func migrateOasisIntegration(legacy, private string) error {
 	}
 	defer unlock()
 
+	if _, err := os.Lstat(private); !errors.Is(err, os.ErrNotExist) {
+		if err := prepareOasisDirectory(private); err != nil {
+			return err
+		}
+	}
 	source, err := os.Lstat(legacy)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
