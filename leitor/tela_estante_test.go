@@ -77,7 +77,7 @@ func TestEngrenagemAlinhadaAoCabecalho(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	screen := paintShelf(style, translations["pt"], &shelf{}, "", true, shelfReady)
+	screen := paintShelf(style, translations["pt"], &shelf{}, "", shelfReady)
 	button := shelfSettings
 	top, bottom := button.Max.Y, button.Min.Y
 	for y := button.Min.Y; y < button.Max.Y; y++ {
@@ -146,8 +146,8 @@ func TestVoltarAoInicioConfirmaToqueAntesDeAbrir(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &shelf{books: []shelfBook{{title: "Dom Casmurro", pages: 20, savedPage: 2}}}
-	ready := paintShelf(style, translations["pt"], s, "", false, shelfReady)
-	pressed := paintShelf(style, translations["pt"], s, "", false, shelfHomePressed)
+	ready := paintShelf(style, translations["pt"], s, "", shelfReady)
+	pressed := paintShelf(style, translations["pt"], s, "", shelfHomePressed)
 	probe := shelfHome.Min.Add(image.Pt(20, 20))
 	if ready.GrayAt(probe.X, probe.Y) == pressed.GrayAt(probe.X, probe.Y) {
 		t.Fatal("o botão deve mostrar um estado pressionado distinto")

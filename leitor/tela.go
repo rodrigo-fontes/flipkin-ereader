@@ -36,12 +36,12 @@ const (
 	deviceHeaderRuleY   = 184
 	actionHeight        = 120
 	footerActionY       = 1504
-	navigationY         = footerTop - actionHeight
+	navigationY         = 1490
 )
 
 var (
-	pageBack       = image.Rect(margin, navigationY, margin+320, footerTop)
-	pageNext       = image.Rect(right-320, navigationY, right, footerTop)
+	pageBack       = image.Rect(margin, navigationY, margin+320, navigationY+actionHeight)
+	pageNext       = image.Rect(right-320, navigationY, right, navigationY+actionHeight)
 	bodyArea       = image.Rect(margin, 109, right, 1480)
 	resumeArea     = image.Rect(margin, 1000, right, 1000+actionHeight)
 	footerArea     = image.Rect(margin, footerActionY, margin+424, footerActionY+actionHeight)

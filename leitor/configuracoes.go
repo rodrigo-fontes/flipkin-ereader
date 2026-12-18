@@ -36,6 +36,7 @@ const (
 )
 
 var (
+	aboutExitArea           = image.Rect(right-512, footerActionY, right, footerActionY+actionHeight)
 	settingsCancelButton    = image.Rect(margin, 605, 510, 727)
 	settingsConfirmButton   = image.Rect(542, 605, right, 727)
 	settingsNetworkArea     = settingsRow(0)
@@ -197,6 +198,9 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		restart := r.restartArea()
 		paintSettingsEntry(canvas, style, restart, labels.restart, "", iconRestart, pressed)
 		footer(canvas, style, labels.lighting.back, pressed == footerArea)
+		if !r.automatic {
+			centeredButton(canvas, style.ui, aboutExitArea, labels.exit, pressed == aboutExitArea)
+		}
 		noticeY = restart.Max.Y + 66
 	case settingsConfirm:
 		write(canvas, style.shelfHeading, margin, 555, labels.restartQuestion, ink)

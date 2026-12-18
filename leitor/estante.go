@@ -39,6 +39,7 @@ type shelfBook struct {
 	panelCover, slotCover               *image.Gray
 	pages, savedPage                    int
 	progress                            readingProgress
+	positionKnown                       bool
 	counted, coverLoaded, panelLoaded   bool
 	slotCacheChecked, panelCacheChecked bool
 	coverPrepared                       bool
@@ -365,7 +366,7 @@ func (r *reader) navigateShelf(ctx context.Context, delta int) error {
 		_, native := r.panel.(regionDisplay)
 		if native && !hadNotice && r.refreshes < 5 {
 			r.refreshes++
-			return r.redrawArea(ctx, image.Rect(0, 180, width, footerTop-1))
+			return r.redrawArea(ctx, image.Rect(0, deviceHeaderRuleY, width, pageNext.Max.Y+2))
 		}
 	}
 	r.notice = ""
@@ -477,6 +478,7 @@ func (r *reader) updateShelfProgress() {
 	book := &r.shelf.books[r.shelf.selected]
 	if book.path == r.bookPath && r.book != nil {
 		book.counted, book.pages, book.savedPage = true, len(r.pages), r.saved
+		book.positionKnown = r.saved >= 0
 		book.countedLayout = r.readingOptions.pageLayout()
 		book.key = r.book.key
 		if r.saved >= 0 {
@@ -549,6 +551,7 @@ func (s *shelf) loadSelectedProgress(book *shelfBook, style *typography, face fo
 		return
 	}
 	book.counted = true
+	book.positionKnown = false
 	book.countedLayout = layout
 	book.pages, book.savedPage, book.progress = 0, -1, 0
 	volume, err := openBook(book.path)
@@ -560,8 +563,11 @@ func (s *shelf) loadSelectedProgress(book *shelfBook, style *typography, face fo
 	if anchor, err := loadAnchor(filepath.Join(s.data, volume.key+".json")); err == nil {
 		book.savedPage = findPage(pages, volume.chapters, anchor)
 		if book.savedPage >= 0 {
+			book.positionKnown = true
 			book.progress = pages[book.savedPage].progress
 		}
+	} else if errors.Is(err, os.ErrNotExist) {
+		book.positionKnown = true
 	}
 }
 

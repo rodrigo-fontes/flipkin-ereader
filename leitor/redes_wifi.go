@@ -35,6 +35,11 @@ var wifiTranslations = map[string]wifiWords{
 	"es": {"Redes Wi-Fi", "Activa el Wi-Fi para buscar redes.", "Buscar de nuevo", "Buscando redes…", "Conectando…", "Conectada", "Guardada", "Nueva red", "FlipKin Reader todavía no admite agregar este tipo de red.", "No se encontraron redes.", "No se pudo buscar redes. Inténtalo de nuevo.", "No se pudo conectar a esta red. Inténtalo de nuevo.", "Desconectando…", "No se pudo desconectar de la red actual."},
 }
 
+var (
+	wifiPageBack = image.Rect(margin, 1368, margin+320, 1488)
+	wifiPageNext = image.Rect(right-320, 1368, right, 1488)
+)
+
 func (r *reader) wifiWords() wifiWords {
 	if words, ok := wifiTranslations[r.language]; ok {
 		return words
@@ -77,8 +82,8 @@ func (r *reader) wifiNetworksCanvas(pressed image.Rectangle) *image.Gray {
 		centeredButton(canvas, style.ui, wifiAgain, labels.scan, pressed == wifiAgain)
 		if totalPages := (len(r.wifiNetworks) + wifiRows - 1) / wifiRows; totalPages > 1 {
 			paintPageStatus(canvas, style, fmt.Sprintf("%d / %d", r.wifiPage+1, totalPages), muted)
-			paintNavigationButton(canvas, style, pageBack, r.labels.previousPage, true, first > 0, pressed == pageBack)
-			paintNavigationButton(canvas, style, pageNext, r.labels.nextPage, false, end < len(r.wifiNetworks), pressed == pageNext)
+			paintNavigationButton(canvas, style, wifiPageBack, r.labels.previousPage, true, first > 0, pressed == wifiPageBack)
+			paintNavigationButton(canvas, style, wifiPageNext, r.labels.nextPage, false, end < len(r.wifiNetworks), pressed == wifiPageNext)
 		}
 	}
 	footer(canvas, style, r.labels.lighting.back, pressed == footerArea)
@@ -208,14 +213,14 @@ func (r *reader) touchWiFiNetworks(ctx context.Context, point image.Point) error
 	switch {
 	case point.In(wifiAgain):
 		return r.startWiFiScan(ctx)
-	case point.In(pageBack) && r.wifiPage > 0:
-		if err := r.confirmSetting(ctx, pageBack); err != nil {
+	case point.In(wifiPageBack) && r.wifiPage > 0:
+		if err := r.confirmSetting(ctx, wifiPageBack); err != nil {
 			return err
 		}
 		r.wifiPage--
 		return r.show(ctx, false)
-	case point.In(pageNext) && (r.wifiPage+1)*wifiRows < len(r.wifiNetworks):
-		if err := r.confirmSetting(ctx, pageNext); err != nil {
+	case point.In(wifiPageNext) && (r.wifiPage+1)*wifiRows < len(r.wifiNetworks):
+		if err := r.confirmSetting(ctx, wifiPageNext); err != nil {
 			return err
 		}
 		r.wifiPage++
