@@ -58,6 +58,9 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 	}
 	api.client.Transport = server.Client().Transport
 	client := integrationSync{api: api, statePath: filepath.Join(dir, "estado.json"), device: pairedDevice{Account: "c_0123456789abcdef", DeviceID: "ACDEFGHJK7", Token: "token-ficticio", BookSecret: strings.Repeat("a", 64)}}
+	if err := storePairedDevice(client.statePath, client.device); err != nil {
+		t.Fatal(err)
+	}
 	key, _, err = client.bookMetadata(library.books[0], nil)
 	if err != nil {
 		t.Fatal(err)
