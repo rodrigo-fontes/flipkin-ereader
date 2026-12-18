@@ -17,6 +17,12 @@ go run . -epub "$destino/o-mapa-das-mares.epub" -data "$destino/posicoes" -previ
 for arquivo in config.xml menu.json testar-abertura.sh iniciar.sh configurar-entrada.sh diagnosticar-entrada.sh diagnosticar-audio.sh voltar-ao-kindle.sh flipkin-reader.conf pagina-em-voo-v2.png; do
     cp "$extensao/$arquivo" "$destino/$arquivo"
 done
+# O instalador de boot continua separado do menu do leitor, mas viaja
+# no mesmo pacote. Cópias de segurança e marcadores do aparelho ficam fora.
+telas=../kindle/extensions/flipkin-tela
+mkdir -p "$destino/flipkin-tela/wing"
+cp "$telas"/*.sh "$telas"/*.conf "$telas"/*.png "$telas"/*.svg "$telas"/*.raw.gz "$destino/flipkin-tela/"
+cp "$telas"/wing/*.sh "$telas"/wing/*.png "$telas"/wing/*.svg "$telas"/wing/*.raw.gz "$destino/flipkin-tela/wing/"
 mkdir -p "$destino/licencas-fontes"
 cp recursos/fontes/*.txt "$destino/licencas-fontes/"
 chmod 755 "$destino/leitor"
