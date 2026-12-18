@@ -1,0 +1,104 @@
+{
+  "pt": {
+    "sapo": {
+      "leitura": "Croac. Mais um pedacinho de lagoa lido.",
+      "grande": "Que mergulho! A lagoa até parou para ouvir."
+    },
+    "joaninha": {
+      "leitura": "Mais uma página, mais uma pintinha de sorte.",
+      "grande": "Quanta página! Voei sem querer."
+    },
+    "agua_viva": {
+      "leitura": "Fui boiando com você nessas páginas.",
+      "grande": "Que correnteza! Me deixei levar inteira."
+    },
+    "borboleta": {
+      "leitura": "Uma página leve, dessas de bater asa.",
+      "grande": "Quanto voo hoje! Nem pousei."
+    },
+    "mariposa": {
+      "leitura": "Nhac! Uma beiradinha de página, deliciosa.",
+      "grande": "Nhac, nhac, nhac! Hoje foi banquete."
+    },
+    "bicho_da_seda": {
+      "leitura": "Mais um fio da história enrolado.",
+      "grande": "Quanto fio hoje! Já dá um lençol."
+    },
+    "besouro": {
+      "leitura": "Passo firme. Mais um trecho carregado.",
+      "grande": "Hoje carreguei um peso enorme de páginas!"
+    },
+    "vaga_lume": {
+      "leitura": "Acendi uma luzinha para essa página.",
+      "grande": "Quanta leitura! Acendi a noite inteira."
+    }
+  },
+  "en": {
+    "sapo": {
+      "leitura": "Ribbit. Another little piece of pond read.",
+      "grande": "What a dive! The pond even stopped to listen."
+    },
+    "joaninha": {
+      "leitura": "One more page, one more lucky spot.",
+      "grande": "So many pages! I flew without meaning to."
+    },
+    "agua_viva": {
+      "leitura": "I drifted along with you through these pages.",
+      "grande": "What a current! I let it carry all of me."
+    },
+    "borboleta": {
+      "leitura": "A light page, the kind that makes wings flutter.",
+      "grande": "So much flying today! I never landed."
+    },
+    "mariposa": {
+      "leitura": "Nibble! A tasty little edge of a page.",
+      "grande": "Nibble, nibble, nibble! Today was a feast."
+    },
+    "bicho_da_seda": {
+      "leitura": "One more thread of the story wound up.",
+      "grande": "So much thread today! Enough for a bedsheet."
+    },
+    "besouro": {
+      "leitura": "Steady step. Another stretch carried.",
+      "grande": "Today I carried a huge load of pages!"
+    },
+    "vaga_lume": {
+      "leitura": "I lit a little light for this page.",
+      "grande": "So much reading! I lit up the whole night."
+    }
+  },
+  "es": {
+    "sapo": {
+      "leitura": "Croac. Otro trocito de laguna leído.",
+      "grande": "¡Qué zambullida! La laguna se detuvo a escuchar."
+    },
+    "joaninha": {
+      "leitura": "Una página más, un lunar más de suerte.",
+      "grande": "¡Cuántas páginas! Volé sin querer."
+    },
+    "agua_viva": {
+      "leitura": "Fui flotando contigo por estas páginas.",
+      "grande": "¡Qué corriente! Me dejé llevar entera."
+    },
+    "borboleta": {
+      "leitura": "Una página ligera, de las que hacen aletear.",
+      "grande": "¡Cuánto vuelo hoy! Ni me posé."
+    },
+    "mariposa": {
+      "leitura": "¡Ñam! Un bordecito de página, delicioso.",
+      "grande": "¡Ñam, ñam, ñam! Hoy fue un banquete."
+    },
+    "bicho_da_seda": {
+      "leitura": "Un hilo más de la historia enrollado.",
+      "grande": "¡Cuánto hilo hoy! Ya da para una sábana."
+    },
+    "besouro": {
+      "leitura": "Paso firme. Otro tramo cargado.",
+      "grande": "¡Hoy cargué un peso enorme de páginas!"
+    },
+    "vaga_lume": {
+      "leitura": "Encendí una lucecita para esta página.",
+      "grande": "¡Cuánta lectura! Encendí toda la noche."
+    }
+  }
+}

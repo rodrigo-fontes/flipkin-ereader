@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -453,6 +454,9 @@ func paintMark(canvas *image.Gray, style *typography) {
 }
 
 func (r *reader) sleepCanvas() *image.Gray {
+	if r.deviceOptions.restMode() == restDiscrete {
+		return r.standardSleepCanvas()
+	}
 	if r.deviceOptions.restMode() == restCover && r.reading && r.book != nil {
 		source := sleepCoverSource{r.bookPath, r.book.coverPath}
 		cover, ready := r.idleSleepCover.get(source)
@@ -470,6 +474,9 @@ func (r *reader) sleepCanvas() *image.Gray {
 	if r.integrationSync != nil {
 		if cache, canvas, key := r.integrationSync.restPet(r.bookPath, showBook); canvas != nil {
 			if r.style != nil && cache.Presentation != nil {
+				if summary, show := r.sessionRest(time.Now()); show {
+					return r.paintSessionRest(canvas, cache.Presentation, summary)
+				}
 				return r.paintPetRest(canvas, cache.Presentation, key, showBook)
 			}
 			return canvas
@@ -487,13 +494,7 @@ func (r *reader) sleepCanvas() *image.Gray {
 		}
 	}
 	if !showBook {
-		style, art := r.style, r.style.sleepArt
-		origin := image.Pt((width-art.Bounds().Dx())/2, 430)
-		draw.Draw(canvas, art.Bounds().Add(origin), art, art.Bounds().Min, draw.Src)
-		label := shelfText(r.labels, "Em descanso", "Resting", "En reposo")
-		centeredText(canvas, style.chapter, canvas.Bounds(), label, 1127, ink)
-		paintMarkAt(canvas, style, image.Pt(width/2, 1563), 428)
-		return canvas
+		return r.standardSleepCanvas()
 	}
 
 	style := r.style
@@ -520,6 +521,17 @@ func (r *reader) sleepCanvas() *image.Gray {
 	pageLabel := fmt.Sprintf(r.labels.sleepPosition, position+1, len(r.pages))
 	write(canvas, style.ui, track.Min.X, 1236, pageLabel, ink)
 	write(canvas, style.ui, track.Max.X-measure(style.ui, percentLabel), 1236, percentLabel, ink)
+	return canvas
+}
+
+func (r *reader) standardSleepCanvas() *image.Gray {
+	canvas := blank()
+	style, art := r.style, r.style.sleepArt
+	origin := image.Pt((width-art.Bounds().Dx())/2, 430)
+	draw.Draw(canvas, art.Bounds().Add(origin), art, art.Bounds().Min, draw.Src)
+	label := shelfText(r.labels, "Em descanso", "Resting", "En reposo")
+	centeredText(canvas, style.chapter, canvas.Bounds(), label, 1127, ink)
+	paintMarkAt(canvas, style, image.Pt(width/2, 1563), 428)
 	return canvas
 }
 

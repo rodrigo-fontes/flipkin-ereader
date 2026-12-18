@@ -84,10 +84,7 @@ func (r *reader) paintPetRest(art *image.Gray, data *petPresentation, key string
 	if reading {
 		area = image.Rect(232, 462, width-232, 998)
 	}
-	scale := min(float64(area.Dx())/float64(source.Dx()), float64(area.Dy())/float64(source.Dy()))
-	size := image.Pt(max(1, int(float64(source.Dx())*scale)), max(1, int(float64(source.Dy())*scale)))
-	topLeft := image.Pt((width-size.X)/2, area.Min.Y+(area.Dy()-size.Y)/2)
-	resize.NearestNeighbor.Scale(canvas, image.Rectangle{Min: topLeft, Max: topLeft.Add(size)}, art, source, resize.Src, nil)
+	paintRestSprite(canvas, art, source, area)
 	center(style.shelfHeading, 1060, data.Name, ink)
 
 	stats := data.Total
@@ -141,6 +138,16 @@ func (r *reader) paintPetRest(art *image.Gray, data *petPresentation, key string
 		center(style.detail, updatedY, fmt.Sprintf(labels.sync, date.Format(format)), muted)
 	}
 	return canvas
+}
+
+func paintRestSprite(canvas, art *image.Gray, source, area image.Rectangle) {
+	if source.Empty() {
+		return
+	}
+	scale := min(float64(area.Dx())/float64(source.Dx()), float64(area.Dy())/float64(source.Dy()))
+	size := image.Pt(max(1, int(float64(source.Dx())*scale)), max(1, int(float64(source.Dy())*scale)))
+	topLeft := image.Pt((width-size.X)/2, area.Min.Y+(area.Dy()-size.Y)/2)
+	resize.NearestNeighbor.Scale(canvas, image.Rectangle{Min: topLeft, Max: topLeft.Add(size)}, art, source, resize.Src, nil)
 }
 
 type restCard struct{ title, value string }
