@@ -9,11 +9,12 @@ import (
 const settingsFilename = "preferencias-wing.json"
 
 type deviceOptions struct {
-	Dark           bool `json:"modo_escuro"`
-	ReverseButtons bool `json:"inverter_botoes"`
-	PortraitLock   bool `json:"bloquear_orientacao"`
-	ShowClock      bool `json:"mostrar_relogio"`
-	CoverSleep     bool `json:"capa_no_descanso"`
+	Night          *nightPreferences `json:"noite,omitempty"`
+	Dark           bool              `json:"modo_escuro"`
+	ReverseButtons bool              `json:"inverter_botoes"`
+	PortraitLock   bool              `json:"bloquear_orientacao"`
+	ShowClock      bool              `json:"mostrar_relogio"`
+	CoverSleep     bool              `json:"capa_no_descanso"`
 }
 
 type wingPreferences struct {

@@ -710,6 +710,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 				return displayErr
 			}
+			if !returningFromUSB {
+				app.suggestNight(time.Now())
+			}
 			if err := app.show(ctx, true); err != nil {
 				return err
 			}

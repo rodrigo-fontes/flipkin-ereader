@@ -38,6 +38,8 @@ type reader struct {
 	fontSamples          []font.Face
 	closeSamples         []func()
 	deviceOptions        deviceOptions
+	nightHint            bool
+	nightHintDay         int
 	touchLocked          bool
 	shelf                *shelf
 	deferManualResume    bool
@@ -580,6 +582,7 @@ func (r *reader) readingCanvasBelow(pressed bool, y int) *image.Gray {
 	r.paintQuickHandle(canvas)
 	if y == 0 {
 		r.paintReaderBattery(canvas, readingBatteryArea)
+		r.paintNightHint(canvas)
 	}
 	if r.deviceOptions.ShowClock && y == 0 {
 		clock := time.Now().Format("15:04")
@@ -745,6 +748,7 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 	if next < 0 || next >= len(r.pages) {
 		return nil
 	}
+	r.nightHint = false
 	crossedChapter := r.pages[next].chapter != r.pages[r.current].chapter
 	r.current, r.viewAnchor = next, r.pages[next].start
 	return r.showAndSave(ctx, crossedChapter)
