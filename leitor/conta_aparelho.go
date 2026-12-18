@@ -377,7 +377,7 @@ func (r *reader) touchAccount(ctx context.Context, point image.Point) error {
 		if err := r.confirmSetting(ctx, accountPairButton); err != nil {
 			return err
 		}
-		return r.startWingPairing(ctx)
+		return r.startReaderPairing(ctx)
 	case point.In(accountResultCard) && device.Token != "" && r.accountResultText() != "":
 		r.accountDetailsBack = settingsAutoSync
 		r.settings = settingsQuickDetails

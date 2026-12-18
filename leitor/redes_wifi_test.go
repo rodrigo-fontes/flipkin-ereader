@@ -177,7 +177,7 @@ func TestRedesAlternativasPreservamPerfilSalvo(t *testing.T) {
 	}
 }
 
-func TestWingCadastraRedeNovaEConfirmaConexao(t *testing.T) {
+func TestReaderCadastraRedeNovaEConfirmaConexao(t *testing.T) {
 	style, err := newTypography()
 	if err != nil {
 		t.Fatal(err)

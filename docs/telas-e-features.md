@@ -28,7 +28,7 @@ Legenda: vazio, carregando, sem conexão, erro e o que a pessoa vê.
 
 | Tela | Vazio | Carregando | Sem conexão | Erro |
 |---|---|---|---|---|
-| Tela de descanso | Sem pet sincronizado: tela padrão do Wing | Não há | Mantém o último estado válido e a data dele | Sem imagem válida no cache: tela padrão do Wing |
+| Tela de descanso | Sem pet sincronizado: tela padrão do Reader | Não há | Mantém o último estado válido e a data dele | Sem imagem válida no cache: tela padrão do Reader |
 | Pareamento | Código novo aguardando digitação | "Conectando..." depois da digitação no app | "Sem Wi-Fi. Ligue o Wi-Fi para parear" e botão "Ler sem conectar" | Código inválido, expirado ou bloqueado, com a instrução do que fazer |
 | Ajustes | Fila 0, "Apagados recentemente: 0", sem "Avisos ignorados" | "Sincronizando..." no botão | Botão "Sincronizar" avisa "Sem Wi-Fi"; o resto funciona | "Falha ao sincronizar. Tentar de novo"; aviso "Conexão perdida" |
 | Estante | Nenhum livro: "Nenhum livro no aparelho" | Rótulos de estado aparecem quando chegam | Rótulos mostram o último estado conhecido; livro sem ficha e sem Wi-Fi: "aguardando ficha" | Rótulo "erro", com detalhe na caixa |
@@ -40,11 +40,11 @@ Legenda: vazio, carregando, sem conexão, erro e o que a pessoa vê.
 
 ### 1. Tela de descanso (pet)
 
-Layouts aprovados para o Wing em 16/12/2026:
+Layouts aprovados para o Reader em 16/12/2026:
 
 | Estado | Layout |
 |---|---|
-| Sem pet ativo | Tela padrão anterior do Wing. Com livro em leitura, mostra título, autor, página, barra de progresso e percentual. |
+| Sem pet ativo | Tela padrão anterior do Reader. Com livro em leitura, mostra título, autor, página, barra de progresso e percentual. |
 | Pet ativo, sem livro aberto | [Arte com dois painéis de estatísticas](../assets/tela-descanso/proposta-estatisticas.png). |
 | Pet ativo, com livro aberto | [Arte com a faixa de progresso do livro e três cartões de estatísticas](../assets/tela-descanso/proposta-estatisticas-v2.png). |
 

@@ -733,7 +733,7 @@ func (r *reader) touchQuick(ctx context.Context, point image.Point) error {
 			return err
 		}
 		if r.needsPairing() {
-			return r.startWingPairing(ctx)
+			return r.startReaderPairing(ctx)
 		}
 		if _, native := r.panel.(regionDisplay); !native || !r.syncAvailable() {
 			if notice := r.syncBlock(ctx); notice != "" {
@@ -779,14 +779,14 @@ func (r *reader) syncBlock(ctx context.Context) string {
 	return ""
 }
 
-var wingBuildID string
+var readerBuildID string
 
-func wingVersion() string {
+func displayedReaderVersion() string {
 	if readerVersion != "0.0.0" {
 		return readerVersion
 	}
-	if wingBuildID != "" {
-		return wingBuildID
+	if readerBuildID != "" {
+		return readerBuildID
 	}
 	if build, ok := debug.ReadBuildInfo(); ok {
 		for _, entry := range build.Settings {

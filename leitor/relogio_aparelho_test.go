@@ -132,7 +132,7 @@ func TestRevogacaoRemotaMantemLeitura(t *testing.T) {
 	if raw, err := os.ReadFile(position); err != nil || string(raw) != "local" {
 		t.Fatal("perdeu posição")
 	}
-	if err := r.installWingPairing(pairingExchange{Status: "pareado", Account: old.Account, Token: "nova", BookSecret: old.BookSecret}); err != nil {
+	if err := r.installReaderPairing(pairingExchange{Status: "pareado", Account: old.Account, Token: "nova", BookSecret: old.BookSecret}); err != nil {
 		t.Fatal(err)
 	}
 	if r.accountDevice().Revoked || r.needsPairing() {

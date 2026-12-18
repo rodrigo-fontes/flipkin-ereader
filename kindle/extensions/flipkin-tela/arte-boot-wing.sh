@@ -131,7 +131,7 @@ validar() {
 aplicar() {
     dest=$1
     pacote=$2
-    tmp_alvo=$(mktemp -d "${dest%/*}/.wing.XXXXXX") || return 1
+    tmp_alvo=$(mktemp -d "${dest%/*}/.reader.XXXXXX") || return 1
     if [ -f "$pacote.link" ]; then
         ln -s "$(cat "$pacote.link")" "$tmp_alvo/novo" || return 1
     elif [ "$dest" = "$fundo" ] || [ "$dest" = "$reinicio_wfm" ]; then
@@ -188,7 +188,7 @@ pacote_da_operacao() {
     fi
 }
 
-trabalho=$(mktemp -d /tmp/flipkin-wing-arte.XXXXXX)
+trabalho=$(mktemp -d /tmp/flipkin-reader-arte.XXXXXX)
 montou=0
 raiz_rw=0
 travas=

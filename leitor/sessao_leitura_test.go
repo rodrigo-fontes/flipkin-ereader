@@ -51,7 +51,7 @@ func TestSessionTimeoutPersistsAndCapsAfterInactivity(t *testing.T) {
 	if err := r.touchSettings(ctx, settingsRow(3).Min); err != nil || r.settings != settingsReading {
 		t.Fatalf("a escolha deve salvar e voltar aos controles de leitura: %v", err)
 	}
-	if prefs := loadWingPreferences(r.data); prefs.Device.sessionIdleLimit() != 10*time.Minute {
+	if prefs := loadReaderPreferences(r.data); prefs.Device.sessionIdleLimit() != 10*time.Minute {
 		t.Fatal("a escolha de dez minutos deve ser restaurada na próxima abertura")
 	}
 

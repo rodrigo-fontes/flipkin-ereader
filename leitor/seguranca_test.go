@@ -62,7 +62,7 @@ func TestAtualizacaoObrigatoriaPreservaLeitura(t *testing.T) {
 	}
 	for _, language := range []string{"pt", "en", "es"} {
 		r := reader{reading: true, current: 6, settings: settingsPairing, labels: translations[language]}
-		if err := r.completeWingPairing(context.Background(), wingPairResult{err: err}, false); err != nil {
+		if err := r.completeReaderPairing(context.Background(), readerPairResult{err: err}, false); err != nil {
 			t.Fatal(err)
 		}
 		if r.settings != settingsUpdate || r.current != 6 || !r.reading || r.updateMessage() == "" {

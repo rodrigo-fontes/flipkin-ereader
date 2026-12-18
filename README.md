@@ -108,14 +108,14 @@ Acrescente `-prever-reenvio` à conferência para obter o JSON do lote que resta
 Escolha um arquivo separado das posições e um identificador de conta fictício constante. Para acrescentar, reabrir e confirmar registros, use o executável compilado no macOS ou Linux.
 
 ```sh
-leitor -fila-offline /tmp/wing-teste/fila.json -conta-fila teste -adicionar-lote lote.json
-leitor -fila-offline /tmp/wing-teste/fila.json -conta-fila teste
-leitor -fila-offline /tmp/wing-teste/fila.json -conta-fila teste -conferir-lote lote.json -resposta-lote resposta.json
+leitor -fila-offline /tmp/reader-teste/fila.json -conta-fila teste -adicionar-lote lote.json
+leitor -fila-offline /tmp/reader-teste/fila.json -conta-fila teste
+leitor -fila-offline /tmp/reader-teste/fila.json -conta-fila teste -conferir-lote lote.json -resposta-lote resposta.json
 ```
 
 Cada comando devolve o próximo lote pendente. Guarde o JSON exato que será conferido com a resposta. Importar o mesmo registro pendente é idempotente. O FlipKin Reader verifica a conta, o aparelho e o conteúdo original de cada registro antes de aplicar uma confirmação. Um retorno parcial preserva itens sem confirmação e itens acrescentados após separar o lote. A fila de teste grava o estado de forma atômica e mantém o maior número de sequência mesmo após remover registros confirmados.
 
-Para experimentar a captura durante a leitura, inicie o FlipKin Reader com `-capturar-progresso -fila-offline /tmp/wing-teste/fila.json -conta-fila teste -aparelho-fila K7MQ3TW4XA` e os argumentos habituais da leitura. Em uma prévia, use também `-preview /tmp/wing-teste/pagina.png`. Voltar à Biblioteca, entrar em descanso ou encerrar a leitura registra somente um progresso diferente da última captura do EPUB. A sequência é reservada na mesma gravação atômica do registro. A captura é opcional e opera offline com a fila selecionada.
+Para experimentar a captura durante a leitura, inicie o FlipKin Reader com `-capturar-progresso -fila-offline /tmp/reader-teste/fila.json -conta-fila teste -aparelho-fila K7MQ3TW4XA` e os argumentos habituais da leitura. Em uma prévia, use também `-preview /tmp/reader-teste/pagina.png`. Voltar à Biblioteca, entrar em descanso ou encerrar a leitura registra somente um progresso diferente da última captura do EPUB. A sequência é reservada na mesma gravação atômica do registro. A captura é opcional e opera offline com a fila selecionada.
 
 Para repetir as provas de consulta e lote pela linha de comando, execute `python3 leitor/teste/validar_consulta.py /caminho/leitor` com um executável do FlipKin Reader compilado para a máquina local. A prova cria os EPUBs e as posições em um diretório temporário. Acrescente `--lua lua` para passar o lote que o FlipKin Reader gerou à prova de recuperação da fila do plugin.
 
@@ -130,13 +130,13 @@ No simulador, `settings` abre Configurações e `sync` aciona o botão. Para rep
 Use a URL completa da função de teste, até `/functions/v1/aparelho/v1`. Guarde o estado de pareamento em uma pasta privada e persistente do aparelho. O arquivo contém as credenciais.
 
 ```sh
-leitor -api-aparelho "$FLIPKIN_WING_API_TESTE" -estado-pareamento /caminho/privado/estado.json
+leitor -api-aparelho "$FLIPKIN_READER_API_TESTE" -estado-pareamento /caminho/privado/estado.json
 ```
 
 Digite o código no app de teste e pressione Enter no terminal para solicitar a troca. Abra a Biblioteca com a mesma URL e o mesmo arquivo de estado.
 
 ```sh
-leitor -api-aparelho "$FLIPKIN_WING_API_TESTE" -estado-pareamento /caminho/privado/estado.json -library /caminho/dos/epubs
+leitor -api-aparelho "$FLIPKIN_READER_API_TESTE" -estado-pareamento /caminho/privado/estado.json -library /caminho/dos/epubs
 ```
 
 O FlipKin Reader guarda a posição e a impressão parcial na fila do aparelho, inclusive antes de parear. Na Biblioteca, a fila padrão fica em `<data>/integracao/`. Use a mesma opção `-data` ao parear para aproveitar essa fila, ou configure `-estado-pareamento` nas duas chamadas para usar outra pasta. Em **Biblioteca → Configurações → Sincronizar**, o FlipKin Reader verifica a credencial, associa a fila à conta, deriva cada `chave_livro`, solicita as fichas dos EPUBs encontrados na Biblioteca e envia o lote. Falhas preservam os itens sem confirmação e a próxima tentativa usa os mesmos IDs. Se o aparelho for pareado a outra conta, os registros pendentes continuam associados à conta anterior.
@@ -154,7 +154,7 @@ Quando o servidor devolve `429 cota_diaria` ou retém parte do lote por cota, o 
 ## Índice
 
 - [Código do leitor independente](leitor/)
-- [Prévia da Biblioteca](assets/previas/biblioteca-wing.png)
+- [Prévia da Biblioteca](assets/previas/biblioteca-reader.png)
 - [Assinatura Editorial do FlipKin Reader](assets/marca/flipkin-reader-horizontal.svg) e [prévias aprovadas](assets/previas/)
 
 - [Escopo](docs/escopo.md): o que o produto faz e o que não faz
