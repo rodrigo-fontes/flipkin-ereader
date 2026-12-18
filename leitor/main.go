@@ -64,6 +64,8 @@ type reader struct {
 	readingAnchorPending bool
 	readingJump          jumpForm
 	chaptersScreen       int
+	foldsScreen          int
+	folds                map[string][]anchor
 	automatic            bool
 	notice               string
 	proofLog             string
@@ -377,7 +379,7 @@ func run() error {
 	if savedLabels, valid := translations[prefs.Language]; valid && !explicitLanguage && !*info {
 		language, labels = prefs.Language, savedLabels
 	}
-	app := reader{style: style, launchedAt: launchedAt, language: language, labels: labels, data: *data, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device}
+	app := reader{style: style, folds: loadFolds(*data), launchedAt: launchedAt, language: language, labels: labels, data: *data, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device}
 	if !*info {
 		if err := app.applyReadingOptions(prefs.Reading); err != nil {
 			log.Printf("tipografia salva: %v", err)
@@ -583,6 +585,9 @@ func (r *reader) readingCanvasBelow(pressed bool, y int) *image.Gray {
 	if y == 0 {
 		r.paintReaderBattery(canvas, readingBatteryArea)
 		r.paintNightHint(canvas)
+		if !r.touchLocked {
+			r.paintFold(canvas)
+		}
 	}
 	if r.deviceOptions.ShowClock && y == 0 {
 		clock := time.Now().Format("15:04")
@@ -853,6 +858,8 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 		return false, r.touchShelfSearch(ctx, point)
 	case point.In(quickHandle) && (r.reading || r.shelf == nil || !point.In(shelfSettings) && !point.In(shelfSearchButton)):
 		return false, r.openQuick(ctx)
+	case r.reading && point.In(foldTouchArea):
+		return false, r.toggleFold(ctx)
 	case r.reading && point.In(readingJumpButton):
 		r.settings = settingsJump
 		r.readingJump = jumpForm{}
