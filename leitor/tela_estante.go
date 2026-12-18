@@ -62,7 +62,7 @@ func shelfText(labels words, pt, en, es string) string {
 	}
 }
 
-func paintShelf(style *typography, labels words, shelf *shelf, notice string, feedback shelfFeedback, openingIndex ...int) *image.Gray {
+func paintShelf(style *typography, labels words, shelf *shelf, notice string, feedback shelfFeedback, openingIndex int, dark bool) *image.Gray {
 	canvas := blank()
 	paintMark(canvas, style)
 	title := labels.library
@@ -79,7 +79,7 @@ func paintShelf(style *typography, labels words, shelf *shelf, notice string, fe
 	paintShelfSearchIcon(canvas, image.Pt(1007, 111))
 	rect(canvas, image.Rect(margin, deviceHeaderRuleY, right, deviceHeaderRuleY+2), rule)
 	if detail {
-		paintShelfPanel(canvas, style, labels, shelf.books[active], shelf.routeNames(shelf.books[active]), feedback == shelfOpening && len(openingIndex) > 0 && openingIndex[0] == active)
+		paintShelfPanel(canvas, style, labels, shelf.books[active], shelf.routeNames(shelf.books[active]), feedback == shelfOpening && openingIndex == active, dark)
 		text := shelfText(labels, "Ver biblioteca", "View library", "Ver biblioteca")
 		shade := lightButtons.paint(canvas, shelfBrowse, buttonReady)
 		centeredText(canvas, style.action, shelfBrowse, text, centeredBaseline(style.action, shelfBrowse), shade)
@@ -115,8 +115,8 @@ func paintShelf(style *typography, labels words, shelf *shelf, notice string, fe
 			write(canvas, style.detail, margin, 380, shelfText(labels, "Nenhum livro com esse termo", "No books match this search", "Ningún libro coincide con la búsqueda"), ink)
 		}
 		for slot, index := range shelf.visibleBooks() {
-			opening := feedback == shelfOpening && len(openingIndex) > 0 && openingIndex[0] == index
-			paintShelfSlot(canvas, style, labels, shelf.books[index], shelfSlot(slot), index == shelf.selected, index == active, opening)
+			opening := feedback == shelfOpening && openingIndex == index
+			paintShelfSlot(canvas, style, labels, shelf.books[index], shelfSlot(slot), index == shelf.selected, index == active, opening, dark)
 		}
 		if shelf.pageCount() > 0 && (shelf.query == "" || shelf.pageCount() > 1) {
 			paintShelfNavigation(canvas, style, labels, shelf, feedback)
@@ -179,8 +179,8 @@ func paintShelfProgress(canvas *image.Gray, bar image.Rectangle, value int) {
 	rect(canvas, image.Rect(bar.Min.X, bar.Min.Y, bar.Min.X+bar.Dx()*value/100, bar.Max.Y), ink)
 }
 
-func paintShelfPanel(canvas *image.Gray, style *typography, labels words, book shelfBook, route string, opening bool) {
-	paintShelfCover(canvas, style, book.title, book.panelCover, shelfPanelCover)
+func paintShelfPanel(canvas *image.Gray, style *typography, labels words, book shelfBook, route string, opening, dark bool) {
+	paintShelfCover(canvas, style, book.title, book.panelCover, shelfPanelCover, dark)
 	title := ellipsis(style.shelfHeading, book.title, right-margin)
 	centeredText(canvas, style.shelfHeading, canvas.Bounds(), title, 1001, ink)
 	author := ellipsis(style.detail, book.author, right-margin)
@@ -202,13 +202,13 @@ func paintShelfPanel(canvas *image.Gray, style *typography, labels words, book s
 	centeredText(canvas, style.action, shelfRead, label, centeredBaseline(style.action, shelfRead), shade)
 }
 
-func paintShelfSlot(canvas *image.Gray, style *typography, labels words, book shelfBook, area image.Rectangle, selected, reading, opening bool) {
+func paintShelfSlot(canvas *image.Gray, style *typography, labels words, book shelfBook, area image.Rectangle, selected, reading, opening, dark bool) {
 	if selected {
 		roundedAction(canvas, area, 8, ink)
 		roundedAction(canvas, area.Inset(4), 4, white)
 	}
 	cover := shelfSlotCover(area)
-	paintShelfCover(canvas, style, book.title, book.slotCover, cover)
+	paintShelfCover(canvas, style, book.title, book.slotCover, cover, dark)
 	x := area.Min.X + 16
 	if reading {
 		tag := shelfText(labels, "LENDO", "READING", "LEYENDO")
@@ -260,7 +260,18 @@ func fitShelfCover(art *image.Gray, size image.Point) *image.Gray {
 	return fitted
 }
 
-func paintShelfCover(canvas *image.Gray, style *typography, title string, art *image.Gray, bounds image.Rectangle) {
+func invertCover(canvas *image.Gray, frame image.Rectangle) {
+	frame = frame.Intersect(canvas.Bounds())
+	for y := frame.Min.Y; y < frame.Max.Y; y++ {
+		start := canvas.PixOffset(frame.Min.X, y)
+		row := canvas.Pix[start : start+frame.Dx()]
+		for i := range row {
+			row[i] = 255 - row[i]
+		}
+	}
+}
+
+func paintShelfCover(canvas *image.Gray, style *typography, title string, art *image.Gray, bounds image.Rectangle, dark bool) {
 	center := (bounds.Min.X + bounds.Max.X) / 2
 	fallbackWidth := min(bounds.Dx(), bounds.Dy()*2/3)
 	fallbackHeight := fallbackWidth * 3 / 2
@@ -269,7 +280,14 @@ func paintShelfCover(canvas *image.Gray, style *typography, title string, art *i
 		size := art.Bounds().Size()
 		frame = image.Rect(center-size.X/2, bounds.Max.Y-size.Y, center-size.X/2+size.X, bounds.Max.Y)
 	}
-	rect(canvas, frame.Inset(-2), ink)
+	border := 2
+	if dark {
+		border = 3
+		// Compensa a inversão global só onde a capa foi composta, antes
+		// de sobrepor avisos. A imagem compartilhada do cache fica intacta.
+		defer invertCover(canvas, frame)
+	}
+	rect(canvas, frame.Inset(-border), ink)
 	if art != nil {
 		draw.Draw(canvas, frame, art, art.Bounds().Min, draw.Src)
 		return

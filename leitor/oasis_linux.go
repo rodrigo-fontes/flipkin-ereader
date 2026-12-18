@@ -610,7 +610,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				if (useWingSleepScreen || app.deviceOptions.CoverSleep && app.reading) && !usb && stock.stillOwnsScreen() {
 					began := time.Now()
 					applyOrientation(physicalPortrait(devices))
-					frame := app.displayFrame(app.sleepCanvas())
+					frame := app.sleepCanvas()
 					composed := time.Since(began)
 					if err := panel.show(ctx, frame, true); err == nil {
 						log.Printf("descanso: compor %d ms, exibir %d ms", composed.Milliseconds(), (time.Since(began) - composed).Milliseconds())
