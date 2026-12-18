@@ -16,6 +16,8 @@ import (
 )
 
 type pairedDevice struct {
+	deviceClock
+	Revoked        bool               `json:"pareamento_revogado,omitempty"`
 	DeviceID       string             `json:"aparelho_id"`
 	Token          string             `json:"token,omitempty"`
 	BookSecret     string             `json:"segredo_chave,omitempty"`
@@ -152,6 +154,7 @@ func pairDevice(ctx context.Context, api *deviceAPI, filename, name string, inpu
 			return errors.New("código expirado ou usado, inicie o pareamento novamente")
 		case "pareado":
 			device = result.pairedDevice(device.DeviceID, name)
+			device.observe(result.ServerTime, time.Now(), currentBootID())
 			if err := storePairedDevice(filename, device); err != nil {
 				return err
 			}

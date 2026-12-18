@@ -112,6 +112,10 @@ func (sync *integrationSync) saveAccountSync(stamp time.Time, count *int, report
 	return nil
 }
 
+func (r *reader) revokedMessage() string {
+	return r.pairingText("Pareamento revogado. Pareie com a mesma conta para enviar o progresso salvo.", "Pairing revoked. Pair again with the same account to sync saved progress.", "Vinculación revocada. Vincula la misma cuenta para enviar el progreso guardado.")
+}
+
 func (r *reader) refreshAccount() {
 	if client := r.integrationSync; client != nil && client.statePath != "" {
 		current, err := loadPairedDevice(client.statePath)
@@ -161,11 +165,22 @@ func (r *reader) cancelAccountProfile() {
 func (r *reader) finishAccountProfile(ctx context.Context, result accountProfileResult, redraw bool) error {
 	r.cancelAccountProfile()
 	client := r.integrationSync
-	if errors.Is(result.err, errUpdateReader) && r.settings == settingsAutoSync && client != nil && client.device.samePairing(result.pairing) {
+	if client == nil || !client.device.samePairing(result.pairing) {
+		return nil
+	}
+	if errors.Is(result.err, errDeviceToken) {
+		if err := client.clearPairing(true); err != nil {
+			r.refreshAccount()
+		}
+		if redraw && r.settings == settingsAutoSync {
+			return r.show(ctx, true)
+		}
+		return nil
+	}
+	if errors.Is(result.err, errUpdateReader) && r.settings == settingsAutoSync {
 		return r.showUpdate(ctx, redraw)
 	}
-	if client == nil || result.err != nil || result.profile.PairedAt.IsZero() ||
-		!client.device.samePairing(result.pairing) {
+	if result.err != nil || result.profile.PairedAt.IsZero() {
 		return nil
 	}
 	if err := client.saveAccountProfile(result); err != nil {
@@ -232,7 +247,7 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 	device := r.accountDevice()
 
 	if r.settings == settingsDisconnectAccount {
-		write(canvas, style.shelfHeading, margin, 342, word("Desparear este FlipKin Reader?", "Unpair this FlipKin Reader?", "¿Desparear este FlipKin Reader?"), ink)
+		write(canvas, style.shelfHeading, margin, 342, word("Desparear este FlipKin Reader?", "Unpair this FlipKin Reader?", "¿Desvincular este FlipKin Reader?"), ink)
 		paintSettingsText(canvas, style, word(
 			"Seus livros e seu ponto de leitura ficam no FlipKin Reader. Para retomar a sincronização, pareie com a mesma conta.",
 			"Your books and reading position stay on the FlipKin Reader. To resume syncing, pair with the same account.",
@@ -329,10 +344,15 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 		if r.integrationSync == nil {
 			detail = labels.controls.syncUnavailable
 		} else {
+			if device.Revoked {
+				detail = r.revokedMessage()
+			}
 			primaryButton(canvas, style.action, accountPairButton, word("Parear com o app", "Pair with app", "Vincular con la app"), pressed == accountPairButton)
 		}
 		paintSettingsText(canvas, style, detail, margin, 411, right-margin)
-		paintSettingsText(canvas, style, r.settingsNotice, margin, 744, right-margin)
+		if r.settingsNotice != detail {
+			paintSettingsText(canvas, style, r.settingsNotice, margin, 744, right-margin)
+		}
 	}
 	if r.settings != settingsDisconnectAccount {
 		footer(canvas, style, labels.lighting.back, pressed == footerArea)
@@ -420,7 +440,7 @@ func (sync *integrationSync) disconnectAccount(ctx context.Context) accountDisco
 	if result.remoteErr != nil {
 		return result
 	}
-	result.localErr = sync.clearRevokedDevice()
+	result.localErr = sync.clearPairing(false)
 	result.after = sync.device
 	return result
 }

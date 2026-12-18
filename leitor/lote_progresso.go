@@ -11,11 +11,12 @@ import (
 )
 
 type progressRecord struct {
-	ID       string          `json:"id"`
-	Type     string          `json:"tipo"`
-	BookKey  string          `json:"chave_livro"`
-	Created  time.Time       `json:"criado_em"`
-	Progress readingProgress `json:"pos_bp"`
+	ClockUncertain bool            `json:"relogio_incerto,omitempty"`
+	ID             string          `json:"id"`
+	Type           string          `json:"tipo"`
+	BookKey        string          `json:"chave_livro"`
+	Created        time.Time       `json:"criado_em"`
+	Progress       readingProgress `json:"pos_bp"`
 }
 
 func validDeviceID(device string) bool {
