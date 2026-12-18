@@ -1,152 +1,28 @@
-# Telas e features · fase 1 (protótipo pessoal)
+# Telas do FlipKin Reader
 
-Status: especificação. Nenhum código de produção.
-Decisões do Rodrigo em 11/12/2026 e 12/12/2026. Itens de 12/12/2026 estão decididos. Termos: ver o glossário em `docs/projeto.md`.
+A interface é renderizada pelo leitor em Go para a tela e-ink do Oasis. Os estados abaixo descrevem o código do protótipo. O desenho aprovado e as provas em e-ink são acompanhados por etapa na revisão de UX.
 
-## Base
+| Tela | O que faz |
+| --- | --- |
+| Início e Biblioteca | Oferecem retomada da última leitura e navegação pelos EPUBs locais. A busca aceita título ou autor. |
+| Biblioteca vazia | Orienta a copiar EPUBs por USB para `extensions/flipkin-reader/livros/`. |
+| Leitura | Mostra o texto, a posição no livro e a paginação local. Aceita toque e botões físicos de página e permite ir a uma página ou porcentagem. |
+| Controles rápidos e Ajustes | Reúnem controles de tela, texto, rede e sincronização disponíveis no dispositivo. |
+| Pareamento | Exibe um código de oito caracteres para usar em **Parear FlipKin Reader (eReader)**, nos Ajustes do FlipKin. |
+| Conta FlipKin | Mostra os dados de conta e sincronização disponíveis e oferece a opção de desparear. |
+| Descanso | Mostra a arte de descanso. As informações disponíveis do pet e da leitura determinam a variante. |
+| USB e abertura | Fazem parte do fluxo de inicialização e transferência do aparelho. A aparência depende da etapa instalada e da orientação. |
 
-Nota: KOReader e Kindle são nome técnico interno; não usar em produto nem em comunicação externa.
+## Biblioteca e progresso
 
-- Interface da fase 1: KOReader, com plugin Lua, no Kindle Oasis 9 com jailbreak. A UI própria do FlipKin, com os dados do app, é a fase 2.
-- Tela: e-Ink, só cinza, sem animação contínua.
-- Resolução: 1264 × 1680 px em pé, medida em 11/12/2026 (ver `assets/README.md`).
-- Primeira abertura sem pareamento (decidido em 12/12/2026): a tela de pareamento abre primeiro, com a opção "Ler sem conectar". A leitura funciona e a fila guarda tudo até o pareamento.
-- Ajuda [?] por tela: fora da regra (decisão do Rodrigo, 12/12/2026). Os textos em pt, en e es continuam.
+O app permite vincular individualmente ou em lote os arquivos que já estão no Reader. O arquivo entra no aparelho exclusivamente por USB. O Reader conserva sua posição offline e sincroniza o progresso pela rede quando está pareado.
 
-## Regras de E-Ink (valem para todas as telas)
+## Cobertura
 
-- Alvos de toque de pelo menos 9 mm.
-- Todo rótulo tem texto, nunca só ícone.
-- Nomes longos: duas linhas com reticências nas listas; na caixa de detalhe, título inteiro com rolagem por página; nome do aparelho limitado a 20 caracteres.
-- Refresco: parcial a cada mudança, completo periódico para limpar resíduo.
-- Tamanho mínimo de 28 px para "nome do pet e data" na tela de descanso.
-- Contraste alto e só cinza. Sem animação contínua.
+O leitor em Go tem progresso local e sincronização de posição. Notas, grifos e sessões de leitura presentes no protocolo ou no plugin de referência ainda não são recursos do Reader. Os estados de teste do hardware constam da revisão de UX.
 
-## Estados de cada tela
+## Dados locais e hardware
 
-Legenda: vazio, carregando, sem conexão, erro e o que a pessoa vê.
+A indicação **No roteiro** vem do arquivo local `livros.json` guardado com as posições. O Reader procura a chave do livro e usa os nomes em `roteiros` ou, para registros antigos, em `roteiro_nome`. Sem esses dados, a indicação fica ausente. A tela não consulta o roteiro online.
 
-| Tela | Vazio | Carregando | Sem conexão | Erro |
-|---|---|---|---|---|
-| Tela de descanso | Sem pet sincronizado: tela padrão do Wing | Não há | Mantém o último estado válido e a data dele | Sem imagem válida no cache: tela padrão do Wing |
-| Pareamento | Código novo aguardando digitação | "Conectando..." depois da digitação no app | "Sem Wi-Fi. Ligue o Wi-Fi para parear" e botão "Ler sem conectar" | Código inválido, expirado ou bloqueado, com a instrução do que fazer |
-| Ajustes | Fila 0, "Apagados recentemente: 0", sem "Avisos ignorados" | "Sincronizando..." no botão | Botão "Sincronizar" avisa "Sem Wi-Fi"; o resto funciona | "Falha ao sincronizar. Tentar de novo"; aviso "Conexão perdida" |
-| Estante | Nenhum livro: "Nenhum livro no aparelho" | Rótulos de estado aparecem quando chegam | Rótulos mostram o último estado conhecido; livro sem ficha e sem Wi-Fi: "aguardando ficha" | Rótulo "erro", com detalhe na caixa |
-| Progresso do livro | Livro nunca aberto: 0% | Não há | Mostra a posição local | Posição sincronizada ilegível: abre na última local |
-| Destaques e notas | "Nenhum destaque neste livro" | Não há | Guarda na fila, sem aviso bloqueante | Falha ao gravar: aviso curto, sem perder o texto |
-| Avisos de estado | Nenhum aviso: não aparece | Não há | É o próprio aviso "Sem Wi-Fi" | É o próprio aviso ("Conexão perdida", limite) |
-
-## Telas
-
-### 1. Tela de descanso (pet)
-
-Layouts aprovados para o Wing em 16/12/2026:
-
-| Estado | Layout |
-|---|---|
-| Sem pet ativo | Tela padrão anterior do Wing. Com livro em leitura, mostra título, autor, página, barra de progresso e percentual. |
-| Pet ativo, sem livro aberto | [Arte com dois painéis de estatísticas](../assets/tela-descanso/proposta-estatisticas.png). |
-| Pet ativo, com livro aberto | [Arte com a faixa de progresso do livro e três cartões de estatísticas](../assets/tela-descanso/proposta-estatisticas-v2.png). |
-
-As artes com o sapo são referências de layout. A espécie e a fase vêm do app, e os números das referências são exemplos. A API atual fornece uma única imagem pronta do pet, sem os dados de leitura necessários para preencher os cartões.
-
-- Mostra o pet no estado atual do app: mesma espécie e fase, em pose de sono estática, preto e branco.
-- Nome da fase no centro, com o pet.
-- Nome do pet e data da última sincronização em letra de no mínimo 28 px.
-- Sem sincronização por muito tempo: mantém o último estado e mostra a data dele. Sem pose de espera inventada.
-- Sem arte para a espécie ou a fase: mostra o fallback "?" com o nome "Mistério" (`assets/tela-descanso/pets/interrogacao.png`). Isso acontece nas 12 espécies pendentes do beta aberto (faixa R1 do eReader). Só 8 espécies têm arte aprovada (faixa R0 do eReader, beta fechado). Ver `assets/README.md`.
-- A espécie vem sempre do app. O aparelho não troca de espécie.
-- Formato da imagem: PNG de 8 bits em escala de cinza, no tamanho exato da tela.
-
-### 2. Pareamento
-
-Igual ao pareamento de TV e apps de streaming, sem digitar um código longo no aparelho:
-
-1. O aparelho gera o código de 8 caracteres e o mostra, com a instrução para digitá-lo no FlipKin.
-2. A pessoa digita o código no app do FlipKin, na tela "Conectar aparelho".
-3. O servidor passa a conhecer o código no momento em que o app o envia; então associa o código ao aparelho e entrega um token, guardado no aparelho.
-4. O código expira depois de 10 minutos e não pode ser reutilizado.
-
-Valores decididos pelo Rodrigo (12/12/2026):
-
-- Código de 8 caracteres, em maiúsculas e números. Alfabeto: A C D E F G H J K M N P Q R T U W X Y e 2 3 4 5 6 7 8 9 (sem 0, O, 1, I, L, S, Z, B, V). Quem gera o código é o aparelho; o app só recebe o que foi digitado.
-- Validade de 10 minutos.
-- Digitação no app do FlipKin, e não em página web, para não criar uma segunda superfície de produto.
-
-Exibição em E-Ink:
-
-- Código em tamanho grande, fonte monoespaçada, em dois blocos de 4 com espaço entre eles.
-- "Válido até HH:MM" em vez de contagem regressiva, para não atualizar a tela por tempo.
-- O alfabeto evita letras que se confundem em fonte pixel (pares 5/S, 2/Z, 8/B e U/V: ficam 5, 2, 8 e U).
-
-Decidido em 12/12/2026:
-
-- Código expirado: novo código por toque, nunca automático.
-- Limite de 5 tentativas erradas, depois bloqueio de 10 minutos.
-- Token revogado: o aparelho mostra "Conexão perdida" e volta ao pareamento. A fila local é preservada, e o que não foi enviado é enviado depois do novo pareamento.
-
-Estados da tela: aguardando código, pareado, código expirado, código inválido, bloqueado.
-
-Desparear apaga o token do aparelho. O token não aparece na tela nem em log.
-
-Esta mudança mexe na API. Entra como Issue no `flipkin`, com referência aqui (ver `docs/decisoes-api.md`).
-
-### 3. Estante
-
-- Cada livro tem um rótulo de estado, com texto. Tocar no rótulo abre uma caixa de detalhe.
-- Com arquivo: nome do aparelho, formato, título, autor, ISBN, estado e última sincronização.
-- Sem vínculo: instrução de como vincular.
-- Sem arquivo: botão "Ignorar aviso".
-- "Ignorar aviso" não apaga nada. O aviso fica escondido até o estado mudar. Se o livro for vinculado de novo, ou se o arquivo voltar e sair de novo, o aviso reaparece.
-- Livro sem ficha: o app cria uma ficha privada com os dados do EPUB e adiciona o livro à estante da pessoa automaticamente.
-- Sem ficha e sem Wi-Fi: o rótulo mostra "aguardando ficha" e o livro fica na fila até a ficha existir (regras em `docs/regras-de-sincronizacao.md`).
-- O nome do arquivo não vai ao app. Vão só título, autor, ISBN e formato do EPUB, nome do aparelho, estado e data da última sincronização.
-
-### 4. Ajustes
-
-- Sincronizar: botão que envia agora, mesmo sem dado novo, e também puxa o progresso do app. O envio automático continua só com dado novo. Fica nos Ajustes do aparelho, sempre disponível. É a única forma de puxar o progresso do app.
-- Sincronização automática: liga ou desliga o envio depois de 30 minutos na tela de descanso (um envio por período de descanso, intervalo mínimo de 15 minutos entre envios).
-- Fila offline: quantidade de registros pendentes e data do último envio. Apagar entra na fila como marca de apagado, enviada como qualquer mudança.
-- Apagados recentemente: mostra só a contagem. A lista e o restaurar ficam no app, que é a fonte da verdade.
-- Avisos ignorados: lista dos avisos escondidos na Estante, com opção de reativar.
-- Exportar log: envia o arquivo de log para conferência.
-- Desparear.
-
-### 5. Progresso do livro
-
-- Porcentagem lida, mostrada dentro do KOReader. A página é só exibição, com o total de páginas de cada pessoa.
-- Sincronizado pela porcentagem. Vale sempre a posição mais avançada (porcentagem).
-- Se uma sincronização levar para trás, o app pede confirmação e mostra os dois valores. A pessoa escolhe qual fica.
-- O aparelho abre sempre na posição sincronizada. Com a confirmação pendente (por exemplo, aparelho desligado), abre na última posição local.
-
-### 6. Destaques e notas
-
-- Criar destaque ou nota no KOReader. Vai para a fila de envio.
-- Citação acima de 280 caracteres fica só no aparelho.
-- Apagar marca o registro como apagado, sem remover de imediato (regra em `docs/regras-de-sincronizacao.md`).
-
-### 7. Avisos de estado
-
-- Sem Wi-Fi, sincronização pendente, limite diário atingido, "Conexão perdida" (token revogado), "aguardando ficha".
-- Texto curto, sem bloquear a leitura.
-
-## Features
-
-- **Sessão de leitura:** começa ao abrir um livro e termina ao sair dele ou pausar. O aparelho mede o tempo, mas não mostra cronômetro nem atualiza a tela por tempo.
-- **Pet:** alimentado pelas sessões de leitura, do mesmo jeito que o app.
-- **Fila local:** tudo o que muda fica guardado no aparelho e é enviado em lotes, pelo gatilho da tela de descanso (30 minutos, um envio por período, intervalo mínimo de 15 minutos) ou pelo botão "Sincronizar".
-- **Envio em lote:** só o que mudou. Sem capas nem imagens. Limite diário de 2 MB e 1000 registros, a revisar com o `comercial`. O envio dos vínculos fica fora desse limite.
-- **Medição:** bateria com a sincronização ligada e desligada, e log local sem dados pessoais (título, nota ou citação). Ver `docs/medicao-e-logs.md`.
-
-## Depois (fora da fase 1)
-
-- Polvo companheiro: depois.
-- Capas e imagens de livros.
-- UI própria do FlipKin, com os dados do app (fase 2).
-- Multi-aparelho (mais de um aparelho por pessoa): R2 em diante.
-- Venda ou distribuição do aparelho.
-
-## Pendências
-
-- Elementos do layout do app que entram na tela de descanso: somente os do layout aprovado do sapo, por enquanto.
-- Parecer do `advogado` e do `comercial`, conforme `docs/projeto.md`.
+O protótipo usa a tela e-ink de 1264 × 1680 px do Oasis. Ajustes que dependem de capacidades do hardware só podem ser oferecidos quando o dispositivo os reporta e a operação é validada. O brilho frontal e o brilho automático seguem o que o dispositivo expõe. O Reader não oferece controle de temperatura de cor ou reprodução de áudio nos menus ativos.

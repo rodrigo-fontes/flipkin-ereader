@@ -1,6 +1,6 @@
 # Protocolo de comunicação: plugin (aparelho) e FlipKin
 
-Status: especificação para implementação. Nenhum código de produção. Deriva de `docs/arquitetura.md` (seções 5 e 6), `docs/decisoes-api.md`, `docs/regras-de-sincronizacao.md` e `docs/pedidos-ao-flipkin.md` (PED-01 a PED-14). Termos: glossário em `docs/projeto.md`.
+Notas de comportamento do aparelho e referência histórica do protocolo. O contrato vigente é a [API do aparelho v1](https://github.com/rodrigo-fontes/flipkin/blob/main/docs/especificacoes/api_aparelho.md). A cobertura do leitor em Go está em [Telas do FlipKin Reader](telas-e-features.md).
 
 ## 0. Como ler este documento
 
@@ -91,8 +91,9 @@ Resumo (todas as chamadas do aparelho são `POST`, exceto o PNG):
 
 | # (`arquitetura.md` §6) | Método e caminho | Quem chama | Autenticação | Conta na cota |
 |---|---|---|---|---|
-| 1 e 3 | `POST /pareamento/trocar` | aparelho | nenhuma (usa o código) | não |
-| 2 | `POST /pareamento/confirmar` | app (sessão da pessoa) | sessão do app | não |
+| 1 | `POST /pareamento/iniciar` | aparelho | sem token | não |
+| 3 | `POST /pareamento/trocar` | aparelho | segredo de espera | não |
+| 2 | `aparelho_conferir` e `aparelho_confirmar` na função `plataforma` | app | sessão do app | não |
 | 4 | `POST /aparelho/verificar` | aparelho | token | não |
 | 4 | `POST /aparelho/desparear` | aparelho | token | não |
 | 4 | revogar no app (tela "Conectar aparelho") | app | sessão do app | não |
@@ -113,78 +114,15 @@ Decisões de agrupamento, `[proposta]`:
 
 Os exemplos usam `https://flipkin.example/integracao/v1`, token `fkd_EXEMPLO`, `aparelho_id` `K7MQ3TW4XA`. Nada disso é valor real.
 
-### 2.2 Pareamento: `POST /pareamento/trocar` (aparelho)
+### 2.2 Pareamento no Reader
 
-Chamada quando a pessoa toca em "Já digitei" `[decidido, D1]`. Não leva `Authorization`, porque o aparelho ainda não tem token. É a única chamada do aparelho sem token, por isso tem limite de taxa próprio (seção 6.3).
+Ao abrir o pareamento, o Reader pede um código de oito caracteres ao servidor. O servidor gera o código, associa o pedido ao aparelho e devolve o horário de expiração. A validade é de dez minutos desde a emissão. Pedir outro código invalida o anterior.
 
-Requisição:
+O Reader exibe o código e usa o segredo de espera para concluir a troca depois da confirmação no app. O código digitado no app não substitui esse segredo. Ao receber a credencial, o Reader a grava antes de mostrar o estado pareado. O contrato documenta o formato de cada resposta e o tratamento de pedidos expirados, já usados ou bloqueados.
 
-```json
-{
-  "codigo": "K7MQ3TW4",
-  "aparelho_id": "K7MQ3TW4XA",
-  "nome_aparelho": "Oasis da sala",
-  "gerado_em": "2026-12-12T14:55:10Z"
-}
-```
+### 2.3 Pareamento no app
 
-- `codigo`: 8 caracteres do alfabeto `A C D E F G H J K M N P Q R T U W X Y 2 3 4 5 6 7 8 9` (**27 símbolos**, não 32) `[decidido]`. O aparelho gera com gerador aleatório do sistema (não `os.time`), 8 posições, ao abrir o pareamento, **por amostragem com rejeição** (seção 9). São cerca de 38 bits, suficientes porque o servidor bloqueia depois de 5 erros e o código vale 10 minutos. Guarda só em memória e em `estado.json` (`pareamento`) até pareado ou expirado.
-- `gerado_em`: hora local corrigida, só informativa (o servidor não confia nela).
-
-Respostas de sucesso (HTTP 200). O campo `dados.situacao` distingue os estados que o aparelho precisa separar (PED-02):
-
-| `situacao` | Significa | Transição do aparelho |
-|---|---|---|
-| `aguardando` | O app ainda não recebeu esse código | AGUARDANDO_CODIGO, sem mudança; "Ainda não apareceu no app" |
-| `pareado` | Código confirmado no app; traz o token (uma vez) | AGUARDANDO_CODIGO -> PAREADO |
-| `expirado` | Passaram 10 minutos | AGUARDANDO_CODIGO -> EXPIRADO |
-| `bloqueado` | Limite de tentativas errado | AGUARDANDO_CODIGO -> BLOQUEADO |
-| `usado` | O código já foi trocado | tratado como `expirado` (nunca reutilizável) |
-
-Exemplo `pareado`:
-
-```json
-{
-  "ok": true,
-  "hora": "2026-12-12T14:56:40Z",
-  "dados": {
-    "situacao": "pareado",
-    "token": "fkd_EXEMPLO",
-    "conta_ref": "c_7f3a91d0",
-    "cota": { "bytes_limite": 2097152, "registros_limite": 1000 }
-  }
-}
-```
-
-Exemplo `aguardando`:
-
-```json
-{ "ok": true, "hora": "2026-12-12T14:55:30Z", "dados": { "situacao": "aguardando" } }
-```
-
-Regras:
-
-- **`conta_ref`** `[proposta, decidido B6 de 12/12/2026 para o desenho]`: texto opaco e estável da conta, sem dado pessoal (hash com sal do identificador da pessoa, igual em toda emissão de token da mesma conta, diferente entre contas). O aparelho o compara com o `conta_ref` que guarda na fila (`estrutura-dados-local.md` 8.4). Se faltar na resposta, o aparelho trata como falha de contrato e não conclui o pareamento. Pedido novo ao FlipKin (seção 11, item 13).
-- **O token só sai uma vez** `[decidido: PED-01 e PED-02]`. O servidor guarda só o hash. Se a resposta se perder no caminho, o aparelho não consegue recuperar o token: mostra "Não deu certo, gere um novo código", e o app lista o aparelho órfão para revogar. Aceito para a fase 1 (evita guardar token em claro no servidor). `[proposta]`
-- O token tem 32 bytes aleatórios, em texto com prefixo `fkd_`. O prefixo facilita varredura de segredos em log. `[proposta]`
-- O aparelho grava o token em `credencial.json` por escrita atômica **antes** de mostrar "Pareado", e só então apaga o código do `estado.json`.
-- **Validade de 10 minutos:** o servidor só conhece o código quando o app o envia (seção 2.3), de acordo com `decisoes-api.md`. Por isso o relógio de 10 minutos do servidor conta a partir da confirmação do app, e o aparelho aplica o seu próprio limite de 10 minutos desde que gerou o código, medido pelo relógio monotônico **e** pela hora local (vale o que passar de 600 s primeiro, porque o monotônico pode não contar o sono e zera se o KOReader reiniciar; `framework-codigo.md` 5.6). Vale o que vencer primeiro. `[proposta]`
-- **Divergência a resolver:** PED-02 pede uma chamada do aparelho para "registrar o código" antes da digitação. `decisoes-api.md` (12/12/2026) diz que o servidor passa a conhecer o código só quando o app o envia, e D1 evita Wi-Fi sem necessidade. Esta especificação segue `decisoes-api.md` e `D1`: não há chamada de registro. O `nome_aparelho` e o `aparelho_id` chegam no momento da troca. Pedir ao FlipKin que confirme (seção 11, item 1).
-
-### 2.3 Pareamento: `POST /pareamento/confirmar` (app)
-
-Chamada feita pelo app do FlipKin, na tela "Conectar aparelho", com a sessão da pessoa (autenticação normal do app, não do aparelho). Está aqui para o dev do plugin entender o outro lado e montar o servidor falso (seção 10).
-
-```json
-{ "codigo": "k7mq-3tw4" }
-```
-
-- O app normaliza: maiúsculas, remove espaço e hífen, aceita colagem. O servidor normaliza de novo.
-- Resultado para o app: `confirmado`, `invalido`, `expirado` ou `bloqueado`.
-- O servidor guarda o código só como hash, ligado à pessoa que o digitou, com validade de 10 minutos.
-- **Bloqueio:** 5 códigos inválidos seguidos da mesma pessoa bloqueiam novas confirmações por 10 minutos, contados no servidor `[decidido]`.
-- Depois de `confirmado`, a próxima chamada `/pareamento/trocar` com esse código devolve `pareado` e cria o aparelho (nome e `aparelho_id` vêm do aparelho).
-- A lista de aparelhos pareados, com revogar, fica na mesma tela (PED-12).
+Em **Ajustes → Parear FlipKin Reader (eReader)**, informe o código, confira o nome do aparelho e confirme o pareamento. Volte ao Reader e use o comando de verificação. O app usa a sessão da conta para conferir e confirmar. O Reader permite continuar a leitura local se a rede cair ou o código expirar.
 
 ### 2.4 Aparelho: `POST /aparelho/verificar` e `POST /aparelho/desparear`
 

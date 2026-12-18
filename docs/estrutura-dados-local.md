@@ -1,6 +1,6 @@
 # Estrutura de dados locais do plugin (aparelho)
 
-Status: decisão arquitetural, 12/12/2026. Especificação; nenhum código de produção. Deriva de `docs/arquitetura.md` (seções 2, 4, 8 e 10) e `docs/protocolo-comunicacao.md` (seções 1.4, 1.5, 3, 5.4, 5.5, 6 e 8). Termos: glossário em `docs/projeto.md`. KOReader e Kindle são nome técnico interno.
+Registro técnico do armazenamento do plugin de referência em Lua (12/12/2026).
 
 Marcas (as mesmas do protocolo): `[herdado]` já está em documento aprovado e este texto só detalha; `[proposta]` é desta especificação e precisa de aceite; `[aberto]` depende de prova no aparelho (S1 a S5) ou de decisão de outra pessoa (seção 11).
 
