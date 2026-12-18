@@ -23,6 +23,7 @@ type oasisPanel struct {
 	dir, orientation, nativeOrientation string
 	eips                                string
 	nativeRotation                      int
+	lastFrameRotated                    bool
 	rotated                             *image.Gray
 	pngBuffer                           *png.EncoderBuffer
 }
@@ -49,7 +50,8 @@ func (p *oasisPanel) show(parent context.Context, canvas *image.Gray, full bool)
 	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
 	defer cancel()
 
-	if needsRotation(p.orientation, p.nativeOrientation, p.nativeRotation, framebufferRotation()) {
+	turn := needsRotation(p.orientation, p.nativeOrientation, p.nativeRotation, framebufferRotation())
+	if turn {
 		bounds := canvas.Bounds()
 		rotatedBounds := image.Rect(width-bounds.Max.X, height-bounds.Max.Y, width-bounds.Min.X, height-bounds.Min.Y)
 		rotated := p.rotated
@@ -59,9 +61,7 @@ func (p *oasisPanel) show(parent context.Context, canvas *image.Gray, full bool)
 		if bounds.Size() == image.Pt(width, height) {
 			p.rotated = rotated
 		}
-		for i, pixel := range canvas.Pix {
-			rotated.Pix[len(rotated.Pix)-1-i] = pixel
-		}
+		rotateGray180(rotated, canvas)
 		canvas = rotated
 	}
 	frame := filepath.Join(p.dir, "quadro.png")
@@ -85,6 +85,9 @@ func (p *oasisPanel) show(parent context.Context, canvas *image.Gray, full bool)
 	output, err := exec.CommandContext(ctx, p.eips, args...).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("desenho eips: %w: %s", err, output)
+	}
+	if canvas.Bounds().Size() == image.Pt(width, height) {
+		p.lastFrameRotated = turn
 	}
 	log.Printf("eips (refresco completo=%t, preparar quadro=%d ms, comando=%d ms): %s",
 		full, frameReady.Sub(started).Milliseconds(), time.Since(frameReady).Milliseconds(), strings.TrimSpace(string(output)))
@@ -115,11 +118,6 @@ func usbFrontlightState() string {
 		return "indisponível"
 	}
 	return strings.Join(values, ", ")
-}
-
-func needsRotation(logical, native string, base, current int) bool {
-	nativeTurned := base >= 0 && current >= 0 && (current+4-base)%4 == 2
-	return (logical != native) != nativeTurned
 }
 
 func portrait(properties ...string) (string, error) {
@@ -350,13 +348,8 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		panel.orientation, origin, panel.nativeOrientation, panel.nativeRotation)
 	app.recordProof("tela própria de descanso habilitada: %t", useWingSleepScreen)
 
-	var markerCheck <-chan time.Time
-	var ticker *time.Ticker
-	if bootMarker != "" || volumeMarker != "" {
-		ticker = time.NewTicker(500 * time.Millisecond)
-		defer ticker.Stop()
-		markerCheck = ticker.C
-	}
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
 	var wake, transitionRefresh <-chan time.Time
 	var asleep, usb, returningFromUSB, wingSleepScreenShown, usbDisplayHeld bool
 	var sleepFrame *image.Gray
@@ -494,7 +487,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			if err := app.finishWiFiWork(ctx, result, !asleep && !usb && wake == nil); err != nil {
 				return err
 			}
-		case <-markerCheck:
+		case <-ticker.C:
 			available, enabled := readingVolumeStatus(bootMarker, volumeMarker)
 			if available && usbBootActionsLog != "" {
 				app.recordProof("%s", usbBootActionsLog)
@@ -569,6 +562,17 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				if !asleep {
 					transitionStart, takeoverAttempts = time.Now(), 0
 					wake = time.After(0)
+				}
+			}
+			// O sensor pode perder um evento e o firmware pode girar o framebuffer
+			// depois do desenho. Reconcilie ambos quando o Reader tiver a tela livre.
+			if !usb && !asleep && wake == nil && touchStart == nil && stock.stillOwnsScreen() {
+				changed := !app.deviceOptions.PortraitLock && applyOrientation(physicalPortrait(devices))
+				current := framebufferRotation()
+				if changed || (current >= 0 && panel.lastFrameRotated != needsRotation(panel.orientation, panel.nativeOrientation, panel.nativeRotation, current)) {
+					if err := app.show(ctx, true); err != nil {
+						return err
+					}
 				}
 			}
 		case event, open := <-power:

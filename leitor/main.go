@@ -746,7 +746,7 @@ func (r *reader) openHome(ctx context.Context, deadline time.Time) error {
 	if err := waitForButton(ctx, deadline); err != nil {
 		return err
 	}
-	return r.present(ctx, canvas, false)
+	return r.present(ctx, canvas, wasReading && r.shelf != nil && r.shelf.continueView)
 }
 
 const buttonFeedbackDuration = 120 * time.Millisecond

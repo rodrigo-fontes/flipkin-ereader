@@ -339,5 +339,5 @@ func (r *reader) touchShelf(ctx context.Context, point image.Point) error {
 		return nil
 	}
 	r.notice = ""
-	return r.showShelf(ctx, shelfReady, false)
+	return r.showShelf(ctx, shelfReady, s.continueView)
 }

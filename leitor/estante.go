@@ -349,6 +349,8 @@ func (r *reader) navigateShelf(ctx context.Context, delta int) error {
 			return nil
 		}
 		s.continueView = false
+		r.notice = ""
+		return r.showShelf(ctx, shelfReady, true)
 	} else {
 		next := s.page + delta
 		if next < 0 || next >= s.pageCount() {

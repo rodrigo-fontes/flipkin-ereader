@@ -403,7 +403,7 @@ func (r *reader) startTypography(ctx context.Context) error {
 		}
 	}
 	r.settings, r.textTab, r.settingsNotice = settingsTypography, textFonts, ""
-	return r.show(ctx, false)
+	return r.show(ctx, true)
 }
 
 type typographyResult struct {
@@ -486,7 +486,7 @@ func (r *reader) completeTypography(ctx context.Context, save bool, prepared []p
 	r.typographyDraft = nil
 	r.settings, r.settingsNotice = settingsClosed, ""
 	if redraw {
-		return r.show(ctx, false)
+		return r.show(ctx, true)
 	}
 	return nil
 }

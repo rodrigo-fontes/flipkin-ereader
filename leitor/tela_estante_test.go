@@ -157,7 +157,7 @@ func TestVoltarAoInicioConfirmaToqueAntesDeAbrir(t *testing.T) {
 	if err := r.touchShelf(context.Background(), probe); err != nil {
 		t.Fatal(err)
 	}
-	if !s.continueView || len(panel.renders) != 2 {
+	if !s.continueView || len(panel.renders) != 2 || !panel.renders[1] {
 		t.Fatalf("esperava confirmação e Início: estado %t, quadros %d", s.continueView, len(panel.renders))
 	}
 }
