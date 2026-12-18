@@ -473,9 +473,9 @@ func (r *reader) finishTypographyWork(ctx context.Context, result typographyResu
 func (r *reader) completeTypography(ctx context.Context, save bool, prepared []page, redraw bool) error {
 	draft := r.typographyDraft
 	if draft != nil && save {
-		prefs := loadWingPreferences(r.data)
+		prefs := loadReaderPreferences(r.data)
 		prefs.Reading = draft.options
-		if err := saveWingPreferences(r.data, prefs); err != nil {
+		if err := saveReaderPreferences(r.data, prefs); err != nil {
 			r.settingsNotice = r.labels.readingControls.failed
 			if redraw {
 				return r.show(ctx, false)

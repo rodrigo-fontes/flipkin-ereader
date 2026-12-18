@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Prévia do FlipKin Wing na web</title>
+<title>Prévia do FlipKin Reader na web</title>
 <style>
   :root { color-scheme: dark; font: 17px/1.5 system-ui, sans-serif; color: #faf8ff; background: #201c43; }
   * { box-sizing: border-box; }
@@ -27,27 +27,27 @@
   label { display: flex; align-items: baseline; gap: 10px; padding: 12px; margin: 0 0 14px; border: 1px solid #797398; border-radius: 12px; }
 </style>
 <main>
-  <p>Prévia de interação do FlipKin Wing</p>
+  <p>Prévia de interação do FlipKin Reader</p>
   <nav aria-label="Telas da prévia">
     <button type="button" aria-pressed="true" id="settings">Ajustes</button>
     <button type="button" aria-pressed="false" id="library">Biblioteca</button>
   </nav>
   <div id="settings-view">
-    <h1>Parear FlipKin Wing (eReader)</h1>
+    <h1>Parear FlipKin Reader</h1>
     <section>
       <div id="review">
-        <h2>Conectar FlipKin Wing?</h2>
-        <p>Confira se este é o seu aparelho. Depois de tocar em <b>Conectar</b>, volte ao Wing e toque em <b>Já confirmei no app</b>.</p>
-        <button type="button" class="primary" id="connect">Conectar</button>
+        <h2>Parear FlipKin Reader?</h2>
+        <p>Confira se este é o seu aparelho. Depois de tocar em <b>Parear</b>, volte ao Reader e toque em <b>Já confirmei no app</b>.</p>
+        <button type="button" class="primary" id="connect">Parear</button>
       </div>
       <div id="waiting" hidden>
         <h2>Confirmação enviada</h2>
-        <p>Agora, no FlipKin Wing, toque em <b>Já confirmei no app</b>. Esta tela se atualiza quando o Wing se conectar.</p>
-        <button type="button" id="simulate">Simular confirmação no Wing</button>
+        <p>Agora, no FlipKin Reader, toque em <b>Já confirmei no app</b>. Esta tela se atualiza quando o Reader concluir o pareamento.</p>
+        <button type="button" id="simulate">Simular confirmação no Reader</button>
       </div>
       <div id="connected" hidden>
-        <h2>FlipKin Wing conectado</h2>
-        <p>Sincronize a biblioteca no Wing para ver seus e-books no FlipKin.</p>
+        <h2>FlipKin Reader pareado</h2>
+        <p>Sincronize a biblioteca no Reader para ver seus e-books no FlipKin.</p>
         <button type="button" id="go-library">Abrir biblioteca</button>
       </div>
     </section>
@@ -60,11 +60,11 @@
         <p>Fiódor Dostoiévski</p>
         <p id="progress" hidden>Página 14 de 143 · total estimado</p>
       </div>
-      <button type="button" id="link-book">Vincular e-book do Wing</button>
-      <span class="badge" id="sync-badge" hidden><span class="device" aria-hidden="true"></span> Sincronizado com o FlipKin Wing</span>
+      <button type="button" id="link-book">Vincular e-book do Reader</button>
+      <span class="badge" id="sync-badge" hidden><span class="device" aria-hidden="true"></span> Sincronizado com o FlipKin Reader</span>
     </section>
     <section id="choose" hidden>
-      <h2>Vincular e-book do Wing</h2>
+      <h2>Vincular e-book do Reader</h2>
       <p>Confira a edição antes de vincular seu progresso.</p>
       <form id="book-form">
         <label><input type="radio" name="edition" checked> Noites Brancas · Fiódor Dostoiévski · Editora 34 · EPUB</label>
@@ -97,7 +97,7 @@
     show('link-book', false)
     show('sync-badge', true)
     show('progress', true)
-    element('library-notice').textContent = 'Noites Brancas foi vinculado ao e-book do FlipKin Wing.'
+    element('library-notice').textContent = 'Noites Brancas foi vinculado ao e-book do FlipKin Reader.'
   }
 </script>
 </html>

@@ -157,7 +157,7 @@ func savePortrait(filename, orientation string) error {
 	})
 }
 
-func wingSleepScreenAllowed(parent context.Context) bool {
+func readerSleepScreenAllowed(parent context.Context) bool {
 	if _, err := os.Stat("/var/local/system/userpasswdenabled"); !errors.Is(err, os.ErrNotExist) {
 		return false
 	}
@@ -238,7 +238,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		return err
 	}
 	stock := nativeDisplay{lease: lease}
-	useWingSleepScreen := wingSleepScreenAllowed(ctx)
+	useReaderSleepScreen := readerSleepScreenAllowed(ctx)
 	defer func() {
 		if err := stock.release(); err != nil {
 			log.Printf("restaurar interface nativa: %v", err)
@@ -299,7 +299,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	}
 	defer app.cancelBookOpen()
 	defer app.cancelTypographyWork()
-	defer app.cancelWingPairing()
+	defer app.cancelReaderPairing()
 	defer app.cancelAccountDisconnect()
 	defer app.cancelAccountProfile()
 	if err := app.resumePendingBook(ctx); err != nil {
@@ -329,12 +329,12 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	app.recordProof("API do aparelho configurada: %t", app.integrationSync != nil)
 	app.recordProof("orientação inicial: %s (%s), nativa=%s, framebuffer=%d",
 		panel.orientation, origin, panel.nativeOrientation, panel.nativeRotation)
-	app.recordProof("tela própria de descanso habilitada: %t", useWingSleepScreen)
+	app.recordProof("tela própria de descanso habilitada: %t", useReaderSleepScreen)
 
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	var wake, transitionRefresh <-chan time.Time
-	var asleep, usb, returningFromUSB, wingSleepScreenShown, usbDisplayHeld bool
+	var asleep, usb, returningFromUSB, readerSleepScreenShown, usbDisplayHeld bool
 	var sleepFrame *image.Gray
 	batterySamples := make(chan int, 1)
 	var nextBatterySample time.Time
@@ -463,7 +463,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				return err
 			}
 		case result := <-app.pairingWork:
-			if err := app.completeWingPairing(ctx, result, !asleep && !usb && wake == nil); err != nil {
+			if err := app.completeReaderPairing(ctx, result, !asleep && !usb && wake == nil); err != nil {
 				return err
 			}
 		case result := <-sleepSync.finished:
@@ -533,7 +533,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				app.session = localReadingSession{last: app.session.last}
 				sleepSync.stop()
 				app.cancelManualSync()
-				app.cancelWingPairing()
+				app.cancelReaderPairing()
 				app.cancelAccountDisconnect()
 				app.cancelAccountProfile()
 				if app.settings == settingsPairing || app.settings == settingsBookFinish {
@@ -549,10 +549,10 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 				app.idleSleepCover.schedule(sleepCoverSource{})
 				app.cancelQuickProbe()
-				showWingScreen := canDrawUSB && !asleep && stock.stillOwnsScreen()
+				showReaderScreen := canDrawUSB && !asleep && stock.stillOwnsScreen()
 				usbResumeStarted = time.Time{}
 				usb, returningFromUSB, wake, transitionRefresh = true, true, nil, nil
-				wingSleepScreenShown, usbDisplayHeld, retryUSBCatalog = false, false, false
+				readerSleepScreenShown, usbDisplayHeld, retryUSBCatalog = false, false, false
 				sleepFrame = nil
 				libraryPress = time.Time{}
 				settingsBackPress = settingsClosed
@@ -561,7 +561,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				ticker.Reset(100 * time.Millisecond)
 				if earlyBoot {
 					result := "FlipKin Reader sem controle da tela para desenhar o quadro USB"
-					if showWingScreen {
+					if showReaderScreen {
 						var err error
 						result, err = stopBootProgressBar(ctx, "/var/local/decanter/KPP_SPLASH_STARTED")
 						if err != nil {
@@ -571,7 +571,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					usbBootActionsLog = fmt.Sprintf("BootActions na entrada USB (%s): %s", time.Now().Format("15:04:05.000"), result)
 					log.Print(usbBootActionsLog)
 				}
-				if showWingScreen {
+				if showReaderScreen {
 					// O firmware monta a unidade enquanto o FlipKin Reader mantém o controle da tela.
 					applyOrientation(physicalPortrait(devices))
 					usbCanvas = app.usbCanvas()
@@ -603,7 +603,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 			}
 			// Reconcilie o sensor e o framebuffer só enquanto a interface é do Reader.
-			activeDisplay := !usb && !asleep || usbDisplayHeld || wingSleepScreenShown
+			activeDisplay := !usb && !asleep || usbDisplayHeld || readerSleepScreenShown
 			if activeDisplay && wake == nil && touchStart == nil && stock.stillOwnsScreen() {
 				changed := !app.deviceOptions.PortraitLock && applyOrientation(physicalPortrait(devices))
 				current := framebufferRotation()
@@ -639,7 +639,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				settingsBackPress = settingsClosed
 				touchStart = nil
 				wifiKeyPress = image.Rectangle{}
-				if (useWingSleepScreen || app.deviceOptions.restMode() == restDiscrete || app.deviceOptions.restMode() == restCover && app.reading) && !usb && stock.stillOwnsScreen() {
+				if (useReaderSleepScreen || app.deviceOptions.restMode() == restDiscrete || app.deviceOptions.restMode() == restCover && app.reading) && !usb && stock.stillOwnsScreen() {
 					began := time.Now()
 					applyOrientation(physicalPortrait(devices))
 					frame, acknowledge := app.metamorphosisCanvas(began)
@@ -649,7 +649,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					composed := time.Since(began)
 					if err := panel.show(ctx, frame, true); err == nil {
 						log.Printf("descanso: compor %d ms, exibir %d ms", composed.Milliseconds(), (time.Since(began) - composed).Milliseconds())
-						wingSleepScreenShown = true
+						readerSleepScreenShown = true
 						if acknowledge != nil {
 							acknowledge()
 						}
@@ -659,7 +659,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						log.Printf("tela de descanso do FlipKin Reader: %v", err)
 					}
 				}
-				if !wingSleepScreenShown {
+				if !readerSleepScreenShown {
 					if err := stock.release(); err != nil {
 						return err
 					}
@@ -710,7 +710,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				transitionSource = "USB"
 			}
 			var displayErr error
-			if (wingSleepScreenShown || usbDisplayHeld) && stock.stillOwnsScreen() {
+			if (readerSleepScreenShown || usbDisplayHeld) && stock.stillOwnsScreen() {
 				applyOrientation(physicalPortrait(devices))
 			} else {
 				usbDisplayHeld = false
@@ -719,7 +719,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 				displayErr = takeDisplay()
 			}
-			wingSleepScreenShown = false
+			readerSleepScreenShown = false
 			if displayErr != nil {
 				if takeoverAttempts < 4 {
 					takeoverAttempts++

@@ -28,7 +28,7 @@ pid=
 vigia=
 voltar_interface=0
 gravar_orientacao() {
-    temporario=$(mktemp "$orientacao_local/.wing-orientacao.XXXXXX") || return 1
+    temporario=$(mktemp "$orientacao_local/.reader-orientacao.XXXXXX") || return 1
     if ! cp "$1" "$temporario" || ! cmp -s "$1" "$temporario" || ! mv -f "$temporario" "$2"; then
         rm -f "$temporario"
         return 1

@@ -1,10 +1,10 @@
 # FlipKin Reader · revisão de experiência, versão 2
 
-Versão de 18 de dezembro de 2026 para a tela de 1264 × 1680 px do Kindle Oasis. Substitui a proposta de 17/12 (`docs/ux-revisao-wing.md`, no worktree `codex/1885-reader-oasis`). Parte da auditoria de 18/12 ([revisao-atual.md](revisao-atual.md)) e traz o novo desenho das telas.
+Versão de 18 de dezembro de 2026 para a tela de 1264 × 1680 px do Kindle Oasis. Substitui a proposta de 17/12 (no worktree `codex/1885-reader-oasis`). Parte da auditoria de 18/12 ([revisao-atual.md](revisao-atual.md)) e traz o novo desenho das telas.
 
 **Nada aqui foi verificado no aparelho.** Os desenhos são HTML renderizado no computador. As afirmações sobre o comportamento atual vêm do código e da auditoria. Os critérios de aceitação continuam exigindo conferência em e-ink.
 
-O nome do arquivo mantém "wing" para não quebrar referências. Nas telas, o produto se chama FlipKin Reader (ver o glossário).
+A assinatura e os textos usam FlipKin Reader. Os formatos de dados, o contrato da API e os caminhos de manutenção usados por versões instaladas preservam a compatibilidade.
 
 ## Prévias
 
@@ -19,7 +19,7 @@ Resumo da auditoria, que inventariou 43 telas e estados e avaliou 54 propostas d
 
 | Tema | Situação em 18/12 | O que esta versão faz |
 | --- | --- | --- |
-| Nome do produto | "Wing" virou "FlipKin Reader" nos textos e nas artes. Foi a principal mudança visível. | Registra a regra de nomes no glossário. |
+| Nome do produto | A marca FlipKin Reader foi aplicada aos textos e às artes. Foi a principal mudança visível. | Registra a regra de nomes no glossário. |
 | Prioridade 1 · Transições | Laço de energia e USB retrabalhado. Sem como confirmar sem o aparelho. | Uma posição, um tamanho e um tom para a assinatura em todos os quadros. |
 | Prioridade 2 · Acesso rápido | Aberta. A alça nasce oculta, pede dois toques e some em 5 s. Fechar tocando fora descarta o toque seguinte. | Alça sempre visível, um toque, painel com puxador próprio para fechar. |
 | Prioridade 3 · Conexão | Parcial. Código em corpo 52, validade sem hora, três verbos para o mesmo ato. | Código em células de corpo 104, "Válido até HH:MM", um verbo só. |
@@ -37,7 +37,7 @@ Continua valendo do documento base, sem mudança: brilho com "12 / 24", − e +,
 
 | Conceito | Português | English | Español | Regra |
 | --- | --- | --- | --- | --- |
-| O programa no aparelho | FlipKin Reader | FlipKin Reader | FlipKin Reader | Único nome de produto nas telas. "Wing" e "leitor" não aparecem. |
+| O programa no aparelho | FlipKin Reader | FlipKin Reader | FlipKin Reader | Único nome de produto nas telas. |
 | O app do celular e a conta | app FlipKin, conta FlipKin | FlipKin app, FlipKin account | app FlipKin, cuenta FlipKin | "FlipKin" sozinho nunca designa o aparelho. |
 | O equipamento | aparelho | device | dispositivo | Substantivo genérico. Não usar "Kindle". |
 | Ligar aparelho e app | Parear, Pareado com, Não pareado, Desparear | Pair, Paired with, Not paired, Unpair | Emparejar, Emparejado con, Sin emparejar, Desemparejar | Um verbo por idioma em botão, título, estado e instrução. Em espanhol, "Vincular" fica reservado para ligar o livro à edição do app (`app.vinculos_wing.vincular`). Decidido em 18/12. |
@@ -51,7 +51,6 @@ Continua valendo do documento base, sem mudança: brilho com "12 / 24", − e +,
 
 **Por que "Parear".** A instrução atual do aparelho manda escolher "Parear FlipKin Reader" no app (`leitor/tela_pareamento.go:38`). Manter o verbo do menu do app evita mudar o app, e separa o ato de "Conectar", que fica só para rede. O rótulo real do menu no app não foi conferido. Se for outro, vale o do app e o glossário muda junto. O botão final no app deveria dizer "Parear", não "Conectar".
 
-"Wing" permanece em identificadores internos (`X-FK-Cliente: wing`, `preferencias-wing.json`, `/var/local/flipkin-wing`). Trocar isso é decisão de engenharia e fica fora desta revisão.
 
 ### Escala tipográfica
 
@@ -377,11 +376,10 @@ Critérios que valem para qualquer tela:
 - **Paisagem.** Tudo foi desenhado em retrato, a única orientação que o código aceita segundo a auditoria.
 - **Telas não redesenhadas.** Ir para, Iluminação, Conexão, Leitura e tela, Sobre, Idioma, Descanso padrão e as confirmações receberam só a lista de ajustes.
 - **Bluetooth e volume** seguem ocultos no Oasis e não entraram.
-- **Identificadores internos com "wing"** e os dois menus de manutenção: decisão de engenharia.
 
 ## Referências
 
 - Auditoria de 18/12: [revisao-atual.md](revisao-atual.md), com os quadros em `telas-atuais/`.
-- Documento base de 17/12: `docs/ux-revisao-wing.md` no worktree `codex/1885-reader-oasis`.
+- Documento base de 17/12: versão anterior no worktree `codex/1885-reader-oasis`.
 - Desenhos: [desenho/index.html](desenho/index.html). O script `desenho/gerar-telas.py` gera todos os HTML; os PNG saem do Chrome em modo headless.
 - Artes usadas: `leitor/recursos/marca.png`, `leitor/recursos/descanso.png`, `kindle/extensions/flipkin-tela/carregamento-pagina-em-voo.png`, `assets/tela-descanso/pets/sapo_v2/`. Fontes Inter e Silkscreen copiadas de `leitor/recursos/`, com as licenças OFL.

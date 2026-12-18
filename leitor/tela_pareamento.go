@@ -24,7 +24,7 @@ type pairingForm struct {
 	name    string
 }
 
-type wingPairResult struct {
+type readerPairResult struct {
 	request  pairingRequest
 	expires  time.Time
 	name     string
@@ -152,15 +152,15 @@ func (r *reader) needsPairing() bool {
 	return r.integrationSync != nil && r.integrationSync.device.Token == ""
 }
 
-func (r *reader) startWingPairing(ctx context.Context) error {
+func (r *reader) startReaderPairing(ctx context.Context) error {
 	r.cancelQuickProbe()
 	r.pairingBack = r.settings
 	r.settings = settingsPairing
 	r.pairing = pairingForm{}
-	return r.requestWingPairing(ctx, false)
+	return r.requestReaderPairing(ctx, false)
 }
 
-func (r *reader) requestWingPairing(ctx context.Context, verify bool) error {
+func (r *reader) requestReaderPairing(ctx context.Context, verify bool) error {
 	if r.pairingWork != nil || !r.needsPairing() {
 		return nil
 	}
@@ -176,15 +176,15 @@ func (r *reader) requestWingPairing(ctx context.Context, verify bool) error {
 	id := r.integrationSync.device.DeviceID
 	name := pairingDeviceName(r.integrationSync.device)
 	background, cancel := context.WithCancel(ctx)
-	results := make(chan wingPairResult, 1)
+	results := make(chan readerPairResult, 1)
 	r.pairingWork, r.pairingCancel = results, cancel
 	r.settingsNotice = ""
 	if err := r.show(ctx, false); err != nil {
-		r.cancelWingPairing()
+		r.cancelReaderPairing()
 		return err
 	}
 	go func() {
-		var result wingPairResult
+		var result readerPairResult
 		if verify {
 			result.exchange, result.err = api.exchangePairing(background, id, form.request.WaitSecret)
 		} else {
@@ -200,7 +200,7 @@ func (r *reader) requestWingPairing(ctx context.Context, verify bool) error {
 	return nil
 }
 
-func (r *reader) cancelWingPairing() {
+func (r *reader) cancelReaderPairing() {
 	if r.pairingCancel != nil {
 		r.pairingCancel()
 	}
@@ -208,9 +208,9 @@ func (r *reader) cancelWingPairing() {
 	r.pairing = pairingForm{}
 }
 
-func (r *reader) touchWingPairing(ctx context.Context, point image.Point) error {
+func (r *reader) touchReaderPairing(ctx context.Context, point image.Point) error {
 	if point.In(pairBack) {
-		r.cancelWingPairing()
+		r.cancelReaderPairing()
 		r.settings, r.settingsNotice = r.pairingBack, ""
 		return r.show(ctx, false)
 	}
@@ -218,12 +218,12 @@ func (r *reader) touchWingPairing(ctx context.Context, point image.Point) error 
 		if err := r.confirmSetting(ctx, pairVerify); err != nil {
 			return err
 		}
-		return r.requestWingPairing(ctx, r.pairing.request.Code != "")
+		return r.requestReaderPairing(ctx, r.pairing.request.Code != "")
 	}
 	return nil
 }
 
-func (r *reader) completeWingPairing(ctx context.Context, result wingPairResult, redraw bool) error {
+func (r *reader) completeReaderPairing(ctx context.Context, result readerPairResult, redraw bool) error {
 	if r.pairingCancel != nil {
 		r.pairingCancel()
 	}
@@ -258,11 +258,11 @@ func (r *reader) completeWingPairing(ctx context.Context, result wingPairResult,
 		r.recordProof("pareamento do FlipKin Reader: pedido recebido")
 		r.pairing = pairingForm{request: result.request, expires: result.expires, name: result.name}
 	case result.exchange.Status == "pareado":
-		if err := r.installWingPairing(result.exchange); err != nil {
+		if err := r.installReaderPairing(result.exchange); err != nil {
 			r.settingsNotice = words("Não foi possível salvar a conexão.", "Could not save the connection.", "No se pudo guardar la conexión.")
 			r.pairing = pairingForm{}
 		} else {
-			r.cancelWingPairing()
+			r.cancelReaderPairing()
 			r.settings = r.pairingBack
 			if r.settings == settingsAutoSync {
 				r.startAccountProfile(ctx)
@@ -288,7 +288,7 @@ func (r *reader) completeWingPairing(ctx context.Context, result wingPairResult,
 	return nil
 }
 
-func (r *reader) installWingPairing(result pairingExchange) error {
+func (r *reader) installReaderPairing(result pairingExchange) error {
 	client := r.integrationSync
 	unlock, err := lockOfflineQueue(filepath.Dir(client.statePath))
 	if err != nil {

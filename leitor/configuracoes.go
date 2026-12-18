@@ -224,7 +224,7 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		}
 		storageRow := r.aboutStorageRow()
 		paintSettingsInfo(canvas, style, settingsRow(storageRow), labels.controls.storage, storage, iconStorage)
-		paintSettingsInfo(canvas, style, settingsRow(storageRow+1), labels.controls.version, wingVersion(), iconVersion)
+		paintSettingsInfo(canvas, style, settingsRow(storageRow+1), labels.controls.version, displayedReaderVersion(), iconVersion)
 		restart := r.restartArea()
 		paintSettingsEntry(canvas, style, restart, labels.restart, "", iconRestart, pressed)
 		footer(canvas, style, labels.lighting.back, pressed == footerArea)
@@ -305,8 +305,8 @@ func (r *reader) paintSettingsMenu(canvas *image.Gray, pressed image.Rectangle) 
 		}
 	}
 	row(r.autoSyncArea(), word("Conta FlipKin", "FlipKin account", "Cuenta FlipKin"), account, iconLink)
-	name := wingLanguages[0].title
-	for _, language := range wingLanguages {
+	name := readerLanguages[0].title
+	for _, language := range readerLanguages {
 		if r.language == language.code {
 			name = language.title
 		}
@@ -319,7 +319,7 @@ func (r *reader) paintSettingsMenu(canvas *image.Gray, pressed image.Rectangle) 
 	if r.deviceStorageLabel != "" {
 		about = append(about, r.storageText())
 	}
-	about = append(about, labels.controls.version+" "+wingVersion())
+	about = append(about, labels.controls.version+" "+displayedReaderVersion())
 	row(r.aboutArea(), labels.controls.about, strings.Join(about, " · "), iconBattery)
 	if r.bluetooth != nil {
 		row(settingsBluetoothArea, labels.controls.bluetooth, labels.controls.bluetoothDesc, iconBluetooth)
@@ -341,7 +341,7 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 	case settingsFolds:
 		return r.touchFolds(ctx, point)
 	case settingsPairing:
-		return r.touchWingPairing(ctx, point)
+		return r.touchReaderPairing(ctx, point)
 	case settingsDisconnectAccount:
 		return r.touchAccountDisconnect(ctx, point)
 	case settingsQuick:
