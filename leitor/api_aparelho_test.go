@@ -82,6 +82,10 @@ func TestPairDeviceContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved, err := loadPairedDevice(state)
+	if currentBootID() != "" && (saved.BootID != currentBootID() || saved.Offset == nil) {
+		t.Fatal("o pareamento não registrou a medição deste boot")
+	}
+	saved.deviceClock = deviceClock{}
 	if err != nil || saved != (pairedDevice{DeviceID: id, Token: token, BookSecret: bookSecret, Account: account, Name: "Wing teste", PairedAt: pairedAt}) || pairedAt == "" || exchanges != 2 {
 		t.Fatal("pareamento não persistido")
 	}
@@ -172,7 +176,7 @@ func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
 				return
 			}
 			record := batch.Records[0]
-			if record.BookKey != expectedKey || record.Progress != 4231 || record.Created.Nanosecond() != 987000000 {
+			if record.BookKey != expectedKey || record.Progress != 4231 || record.Created.Nanosecond() != 987000000 || !record.ClockUncertain {
 				t.Error("progresso inválido")
 			}
 			sent++

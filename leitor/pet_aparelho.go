@@ -215,7 +215,7 @@ func (sync *integrationSync) restPet(path string, reading bool) (petCache, *imag
 		key = petBookKey(path, device.BookSecret)
 	}
 	current, err := loadPairedDevice(sync.statePath)
-	if err != nil || current != device {
+	if err != nil || !current.samePairing(device) {
 		return petCache{}, nil, ""
 	}
 	return cache, canvas, key

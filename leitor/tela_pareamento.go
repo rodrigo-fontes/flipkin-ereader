@@ -203,7 +203,9 @@ func (r *reader) installWingPairing(result pairingExchange) error {
 	if current.DeviceID != client.device.DeviceID || strings.TrimSpace(current.Token) != "" {
 		return errors.New("pareamento local mudou")
 	}
+	clock := current.deviceClock
 	current = result.pairedDevice(current.DeviceID, readerProductName)
+	current.deviceClock = clock
 	if err := storePairedDevice(client.statePath, current); err != nil {
 		return err
 	}
