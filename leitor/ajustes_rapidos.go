@@ -6,7 +6,6 @@ import (
 	"image/color"
 	"log"
 	"runtime/debug"
-	"time"
 
 	"golang.org/x/image/font"
 )
@@ -34,10 +33,8 @@ const (
 	iconAccount
 )
 
-const quickHandleDuration = 5 * time.Second
-
 var (
-	quickHandle    = image.Rect(380, 0, 884, 144)
+	quickHandle    = image.Rect(528, 0, 736, bodyArea.Min.Y)
 	quickTab       = image.Rect(580, 19, 684, 65)
 	quickPanel     = image.Rect(0, 0, width, 818)
 	quickClose     = image.Rect(right-226, 14, right, 121)
@@ -211,7 +208,7 @@ func absSetting(n int) int {
 }
 
 func (r *reader) paintQuickHandle(canvas *image.Gray, expanded bool) {
-	if !expanded && (r.settings != settingsClosed || r.quickHandleUntil.IsZero()) {
+	if !expanded && (r.settings != settingsClosed || r.touchLocked) {
 		return
 	}
 	tab := quickTab
@@ -234,44 +231,9 @@ type regionDisplay interface {
 	showRegion(context.Context, *image.Gray, image.Rectangle) error
 }
 
-func (r *reader) redrawQuickHandle(ctx context.Context) error {
-	if panel, ok := r.panel.(regionDisplay); ok {
-		if err := panel.showRegion(ctx, r.displayFrame(r.baseCanvas()), quickTab); err != nil {
-			return err
-		}
-		r.refreshes++
-		return nil
-	}
-	return r.show(ctx, false)
-}
-
-func (r *reader) revealQuickHandle(ctx context.Context) error {
-	r.quickHandleUntil = time.Now().Add(quickHandleDuration)
-	return r.redrawQuickHandle(ctx)
-}
-
-func (r *reader) hideQuickHandle(ctx context.Context) error {
-	r.quickHandleUntil = time.Time{}
-	return r.redrawQuickHandle(ctx)
-}
-
-func (r *reader) expireQuickHandle(ctx context.Context, now time.Time, redraw bool) error {
-	if r.quickHandleUntil.IsZero() || now.Before(r.quickHandleUntil) {
-		return nil
-	}
-	if redraw && r.settings == settingsClosed {
-		return r.hideQuickHandle(ctx)
-	}
-	r.quickHandleUntil = time.Time{}
-	return nil
-}
-
 func (r *reader) touchQuickHandle(ctx context.Context) error {
 	if r.settings == settingsQuick {
 		return r.collapseQuick(ctx)
-	}
-	if r.quickHandleUntil.IsZero() {
-		return r.revealQuickHandle(ctx)
 	}
 	return r.openQuick(ctx)
 }
@@ -279,7 +241,6 @@ func (r *reader) touchQuickHandle(ctx context.Context) error {
 func (r *reader) collapseQuick(ctx context.Context) error {
 	r.cancelQuickProbe()
 	r.settings, r.settingsNotice = settingsClosed, ""
-	r.quickHandleUntil = time.Now().Add(quickHandleDuration)
 	return r.show(ctx, false)
 }
 
@@ -439,7 +400,6 @@ func (r *reader) startSettingsProbe(ctx context.Context, target settingsState) e
 func (r *reader) openQuick(ctx context.Context) error {
 	r.settings, r.settingsNotice = settingsQuick, r.manualSyncNotice
 	r.manualSyncNotice = ""
-	r.quickHandleUntil = time.Time{}
 	return r.startSettingsProbe(ctx, settingsQuick)
 }
 
@@ -468,6 +428,7 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 	style, labels := r.style, r.labels
 	panel, syncArea, settingsArea, textArea := r.quickActions()
 	rect(canvas, panel, white)
+	r.paintQuickHandle(canvas, true)
 	rect(canvas, image.Rect(0, panel.Max.Y-7, width, panel.Max.Y), ink)
 	if r.quickVolumeOffset() != 0 {
 		r.paintQuickVolume(canvas, pressed)
@@ -579,11 +540,7 @@ func (r *reader) paintQuickTile(canvas *image.Gray, area image.Rectangle, title,
 func (r *reader) touchQuick(ctx context.Context, point image.Point) error {
 	panel, syncArea, settingsArea, textArea := r.quickActions()
 	switch {
-	case point.In(quickClose):
-		r.cancelQuickProbe()
-		r.settings, r.settingsNotice, r.quickHandleUntil = settingsClosed, "", time.Time{}
-		return r.show(ctx, false)
-	case point.In(quickHandle) || !point.In(panel):
+	case point.In(quickClose) || point.In(quickHandle) || !point.In(panel):
 		return r.collapseQuick(ctx)
 	case r.quickVolumeOffset() != 0 && (point.In(volumeTrack()) || point.In(volumeDown) || point.In(volumeUp)):
 		r.cancelQuickProbe()
@@ -714,25 +671,29 @@ func movedBeyondQuickTap(start, end image.Point) bool {
 	return shift.X*shift.X+shift.Y*shift.Y > 36*36
 }
 
-func (r *reader) settingsGesture(ctx context.Context, start, end image.Point) (bool, error) {
-	if r.touchLocked {
+// settingsGesture handles a native touch release. A lost start must not turn a
+// release on the tab into a press, and a drag that returns to the tab is not a tap.
+func (r *reader) settingsGesture(ctx context.Context, start *image.Point, end image.Point, dragged bool) (bool, error) {
+	if r.touchLocked || (!r.reading && r.shelfSearch != nil) {
 		return false, nil
 	}
-	shift := end.Sub(start)
+	quickAvailable := r.settings == settingsClosed || r.settings == settingsQuick
+	if start == nil {
+		return quickAvailable && end.In(quickHandle), nil
+	}
+	shift := end.Sub(*start)
 	vertical := absSetting(shift.Y) > absSetting(shift.X)
-	if r.settings == settingsClosed || r.settings == settingsQuick {
+	if quickAvailable {
 		fromHandle, toHandle := start.In(quickHandle), end.In(quickHandle)
-		if fromHandle && r.settings == settingsClosed && vertical && shift.Y > 115 {
+		fromTopEdge := start.Y >= 0 && start.Y < quickTab.Max.Y
+		if r.settings == settingsClosed && (fromHandle || fromTopEdge) && vertical && shift.Y > 115 {
 			return true, r.openQuick(ctx)
 		}
 		if fromHandle || toHandle {
-			if !fromHandle || !toHandle || movedBeyondQuickTap(start, end) {
+			if !fromHandle || !toHandle || dragged || movedBeyondQuickTap(*start, end) {
 				return true, nil
 			}
 			return true, r.touchQuickHandle(ctx)
-		}
-		if r.settings == settingsClosed && !r.quickHandleUntil.IsZero() {
-			return true, r.hideQuickHandle(ctx)
 		}
 	}
 	if r.reading && r.settings == settingsClosed && start.Y >= bodyArea.Min.Y && start.Y < footerArea.Min.Y && !vertical && absSetting(shift.X) > 120 {

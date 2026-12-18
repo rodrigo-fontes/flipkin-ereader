@@ -91,7 +91,6 @@ type reader struct {
 	wifiNetworks         []wifiNetwork
 	wifiPage             int
 	wifiJoin             *wifiJoinForm
-	quickHandleUntil     time.Time
 	autoSync             bool
 	lastSyncAt           time.Time
 	bluetooth            *deviceBluetooth
@@ -703,7 +702,6 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 	if next < 0 || next >= len(r.pages) {
 		return nil
 	}
-	r.quickHandleUntil = time.Time{}
 	r.current, r.viewAnchor = next, r.pages[next].start
 	return r.showAndSave(ctx, r.deviceOptions.FullRefresh)
 }
@@ -804,8 +802,6 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 		return false, r.touchShelfSearch(ctx, point)
 	case point.In(quickHandle):
 		return false, r.touchQuickHandle(ctx)
-	case !r.quickHandleUntil.IsZero():
-		return false, r.hideQuickHandle(ctx)
 	case r.reading && point.In(readingJumpButton):
 		r.settings = settingsJump
 		r.readingJump = jumpForm{}
