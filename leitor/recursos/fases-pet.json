@@ -1,0 +1,542 @@
+{
+  "sapo": [
+    {
+      "pt": "Ovos",
+      "en": "Spawn",
+      "es": "Huevos"
+    },
+    {
+      "pt": "Girino",
+      "en": "Tadpole",
+      "es": "Renacuajo"
+    },
+    {
+      "pt": "Girino com pernas",
+      "en": "Tadpole with legs",
+      "es": "Renacuajo con patas"
+    },
+    {
+      "pt": "Sapinho",
+      "en": "Froglet",
+      "es": "Sapito"
+    },
+    {
+      "pt": "Sapo leitor",
+      "en": "Reading toad",
+      "es": "Sapo lector"
+    }
+  ],
+  "joaninha": [
+    {
+      "pt": "Ovos",
+      "en": "Eggs",
+      "es": "Huevos"
+    },
+    {
+      "pt": "Larva",
+      "en": "Larva",
+      "es": "Larva"
+    },
+    {
+      "pt": "Pupa",
+      "en": "Pupa",
+      "es": "Pupa"
+    },
+    {
+      "pt": "Joaninha amarela",
+      "en": "Young ladybug",
+      "es": "Mariquita joven"
+    },
+    {
+      "pt": "Joaninha de sete pintas",
+      "en": "Seven-spot ladybug",
+      "es": "Mariquita de siete puntos"
+    }
+  ],
+  "agua_viva": [
+    {
+      "pt": "Plânula",
+      "en": "Planula",
+      "es": "Plánula"
+    },
+    {
+      "pt": "Pólipo",
+      "en": "Polyp",
+      "es": "Pólipo"
+    },
+    {
+      "pt": "Éfira",
+      "en": "Ephyra",
+      "es": "Éfira"
+    },
+    {
+      "pt": "Medusa jovem",
+      "en": "Young jellyfish",
+      "es": "Medusa joven"
+    },
+    {
+      "pt": "Água-viva sábia",
+      "en": "Wise jellyfish",
+      "es": "Medusa sabia"
+    }
+  ],
+  "borboleta": [
+    {
+      "pt": "Ovo",
+      "en": "Egg",
+      "es": "Huevo"
+    },
+    {
+      "pt": "Lagarta",
+      "en": "Caterpillar",
+      "es": "Oruga"
+    },
+    {
+      "pt": "Crisálida",
+      "en": "Chrysalis",
+      "es": "Crisálida"
+    },
+    {
+      "pt": "Borboleta recém-saída",
+      "en": "New butterfly",
+      "es": "Mariposa recién nacida"
+    },
+    {
+      "pt": "Borboleta monarca",
+      "en": "Monarch butterfly",
+      "es": "Mariposa monarca"
+    }
+  ],
+  "mariposa": [
+    {
+      "pt": "Ovo",
+      "en": "Egg",
+      "es": "Huevo"
+    },
+    {
+      "pt": "Larvinha",
+      "en": "Little larva",
+      "es": "Larvita"
+    },
+    {
+      "pt": "Lagarta leitora",
+      "en": "Reading caterpillar",
+      "es": "Oruga lectora"
+    },
+    {
+      "pt": "Casulo",
+      "en": "Cocoon",
+      "es": "Capullo"
+    },
+    {
+      "pt": "Mariposa-atlas",
+      "en": "Atlas moth",
+      "es": "Polilla atlas"
+    }
+  ],
+  "bicho_da_seda": [
+    {
+      "pt": "Ovos",
+      "en": "Eggs",
+      "es": "Huevos"
+    },
+    {
+      "pt": "Larvinha branca",
+      "en": "Little silkworm",
+      "es": "Gusanito blanco"
+    },
+    {
+      "pt": "Lagarta de seda",
+      "en": "Silkworm caterpillar",
+      "es": "Oruga de seda"
+    },
+    {
+      "pt": "Casulo de seda",
+      "en": "Silk cocoon",
+      "es": "Capullo de seda"
+    },
+    {
+      "pt": "Mariposa-da-seda",
+      "en": "Silk moth",
+      "es": "Polilla de seda"
+    }
+  ],
+  "besouro": [
+    {
+      "pt": "Ovo",
+      "en": "Egg",
+      "es": "Huevo"
+    },
+    {
+      "pt": "Larva",
+      "en": "Grub",
+      "es": "Larva"
+    },
+    {
+      "pt": "Pupa",
+      "en": "Pupa",
+      "es": "Pupa"
+    },
+    {
+      "pt": "Besourinho",
+      "en": "Young beetle",
+      "es": "Escarabajito"
+    },
+    {
+      "pt": "Besouro-rinoceronte",
+      "en": "Rhinoceros beetle",
+      "es": "Escarabajo rinoceronte"
+    }
+  ],
+  "vaga_lume": [
+    {
+      "pt": "Ovos que brilham",
+      "en": "Glowing eggs",
+      "es": "Huevos brillantes"
+    },
+    {
+      "pt": "Larva-lanterna",
+      "en": "Lantern larva",
+      "es": "Larva linterna"
+    },
+    {
+      "pt": "Pupa",
+      "en": "Pupa",
+      "es": "Pupa"
+    },
+    {
+      "pt": "Vaga-lume jovem",
+      "en": "Young firefly",
+      "es": "Luciérnaga joven"
+    },
+    {
+      "pt": "Vaga-lume sábio",
+      "en": "Wise firefly",
+      "es": "Luciérnaga sabia"
+    }
+  ],
+  "abelha": [
+    {
+      "pt": "Ovo no favo",
+      "en": "Egg in the comb",
+      "es": "Huevo en el panal"
+    },
+    {
+      "pt": "Larva no favo",
+      "en": "Larva in the comb",
+      "es": "Larva en el panal"
+    },
+    {
+      "pt": "Pupa no favo",
+      "en": "Pupa in the comb",
+      "es": "Pupa en el panal"
+    },
+    {
+      "pt": "Abelhinha",
+      "en": "Young bee",
+      "es": "Abejita"
+    },
+    {
+      "pt": "Abelha rainha",
+      "en": "Queen bee",
+      "es": "Abeja reina"
+    }
+  ],
+  "formiga": [
+    {
+      "pt": "Ovos",
+      "en": "Eggs",
+      "es": "Huevos"
+    },
+    {
+      "pt": "Larva",
+      "en": "Larva",
+      "es": "Larva"
+    },
+    {
+      "pt": "Pupa",
+      "en": "Pupa",
+      "es": "Pupa"
+    },
+    {
+      "pt": "Formiga operária",
+      "en": "Worker ant",
+      "es": "Hormiga obrera"
+    },
+    {
+      "pt": "Formiga rainha",
+      "en": "Queen ant",
+      "es": "Hormiga reina"
+    }
+  ],
+  "libelula": [
+    {
+      "pt": "Ovos",
+      "en": "Eggs",
+      "es": "Huevos"
+    },
+    {
+      "pt": "Ninfa",
+      "en": "Nymph",
+      "es": "Ninfa"
+    },
+    {
+      "pt": "Ninfa grande",
+      "en": "Big nymph",
+      "es": "Ninfa grande"
+    },
+    {
+      "pt": "Saindo da casca",
+      "en": "Emerging",
+      "es": "Saliendo de la piel"
+    },
+    {
+      "pt": "Libélula-imperador",
+      "en": "Emperor dragonfly",
+      "es": "Libélula emperador"
+    }
+  ],
+  "efemera": [
+    {
+      "pt": "Ovos",
+      "en": "Eggs",
+      "es": "Huevos"
+    },
+    {
+      "pt": "Ninfa",
+      "en": "Nymph",
+      "es": "Ninfa"
+    },
+    {
+      "pt": "Ninfa com brânquias",
+      "en": "Nymph with gills",
+      "es": "Ninfa con branquias"
+    },
+    {
+      "pt": "Subimago",
+      "en": "Subimago",
+      "es": "Subimago"
+    },
+    {
+      "pt": "Efêmera dançarina",
+      "en": "Dancing mayfly",
+      "es": "Efímera danzante"
+    }
+  ],
+  "cigarra": [
+    {
+      "pt": "Ovos no galho",
+      "en": "Eggs in a twig",
+      "es": "Huevos en una rama"
+    },
+    {
+      "pt": "Ninfa cavadora",
+      "en": "Digging nymph",
+      "es": "Ninfa excavadora"
+    },
+    {
+      "pt": "Ninfa subindo",
+      "en": "Climbing nymph",
+      "es": "Ninfa trepadora"
+    },
+    {
+      "pt": "Saindo da casca",
+      "en": "Molting",
+      "es": "Mudando"
+    },
+    {
+      "pt": "Cigarra cantora",
+      "en": "Singing cicada",
+      "es": "Cigarra cantora"
+    }
+  ],
+  "ra": [
+    {
+      "pt": "Ovos",
+      "en": "Spawn",
+      "es": "Huevos"
+    },
+    {
+      "pt": "Girino",
+      "en": "Tadpole",
+      "es": "Renacuajo"
+    },
+    {
+      "pt": "Girino com patas",
+      "en": "Tadpole with legs",
+      "es": "Renacuajo con patas"
+    },
+    {
+      "pt": "Rãzinha",
+      "en": "Froglet",
+      "es": "Ranita"
+    },
+    {
+      "pt": "Rã saltadora",
+      "en": "Leaping frog",
+      "es": "Rana saltarina"
+    }
+  ],
+  "salamandra": [
+    {
+      "pt": "Ovos",
+      "en": "Eggs",
+      "es": "Huevos"
+    },
+    {
+      "pt": "Larva com brânquias",
+      "en": "Larva with gills",
+      "es": "Larva con branquias"
+    },
+    {
+      "pt": "Larva com patas",
+      "en": "Larva with legs",
+      "es": "Larva con patas"
+    },
+    {
+      "pt": "Salamandrinha",
+      "en": "Young salamander",
+      "es": "Salamandrita"
+    },
+    {
+      "pt": "Salamandra-de-fogo",
+      "en": "Fire salamander",
+      "es": "Salamandra de fuego"
+    }
+  ],
+  "tritao": [
+    {
+      "pt": "Ovo na folha",
+      "en": "Egg on a leaf",
+      "es": "Huevo en una hoja"
+    },
+    {
+      "pt": "Larva",
+      "en": "Larva",
+      "es": "Larva"
+    },
+    {
+      "pt": "Tritão da terra",
+      "en": "Red eft",
+      "es": "Tritón terrestre"
+    },
+    {
+      "pt": "Tritão jovem",
+      "en": "Young newt",
+      "es": "Tritón joven"
+    },
+    {
+      "pt": "Tritão-de-crista",
+      "en": "Crested newt",
+      "es": "Tritón crestado"
+    }
+  ],
+  "caranguejo": [
+    {
+      "pt": "Ovos",
+      "en": "Eggs",
+      "es": "Huevos"
+    },
+    {
+      "pt": "Zoea",
+      "en": "Zoea",
+      "es": "Zoea"
+    },
+    {
+      "pt": "Megalopa",
+      "en": "Megalopa",
+      "es": "Megalopa"
+    },
+    {
+      "pt": "Caranguejinho",
+      "en": "Young crab",
+      "es": "Cangrejito"
+    },
+    {
+      "pt": "Caranguejo-rei",
+      "en": "King crab",
+      "es": "Cangrejo rey"
+    }
+  ],
+  "lagosta": [
+    {
+      "pt": "Ovos",
+      "en": "Eggs",
+      "es": "Huevos"
+    },
+    {
+      "pt": "Larva-folha",
+      "en": "Leaf larva",
+      "es": "Larva hoja"
+    },
+    {
+      "pt": "Pós-larva",
+      "en": "Post-larva",
+      "es": "Postlarva"
+    },
+    {
+      "pt": "Lagostinha",
+      "en": "Young lobster",
+      "es": "Langostita"
+    },
+    {
+      "pt": "Lagosta-azul",
+      "en": "Blue lobster",
+      "es": "Langosta azul"
+    }
+  ],
+  "estrela": [
+    {
+      "pt": "Ovos",
+      "en": "Eggs",
+      "es": "Huevos"
+    },
+    {
+      "pt": "Larva nadadora",
+      "en": "Swimming larva",
+      "es": "Larva nadadora"
+    },
+    {
+      "pt": "Larva com bracinhos",
+      "en": "Larva with little arms",
+      "es": "Larva con bracitos"
+    },
+    {
+      "pt": "Estrelinha",
+      "en": "Little star",
+      "es": "Estrellita"
+    },
+    {
+      "pt": "Estrela-do-mar sábia",
+      "en": "Wise starfish",
+      "es": "Estrella de mar sabia"
+    }
+  ],
+  "enguia": [
+    {
+      "pt": "Ovo no mar",
+      "en": "Egg at sea",
+      "es": "Huevo en el mar"
+    },
+    {
+      "pt": "Larva-folha",
+      "en": "Leaf larva",
+      "es": "Larva hoja"
+    },
+    {
+      "pt": "Enguia-de-vidro",
+      "en": "Glass eel",
+      "es": "Angula"
+    },
+    {
+      "pt": "Enguiazinha",
+      "en": "Elver",
+      "es": "Anguilita"
+    },
+    {
+      "pt": "Enguia viajante",
+      "en": "Traveling eel",
+      "es": "Anguila viajera"
+    }
+  ]
+}
