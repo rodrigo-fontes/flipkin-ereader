@@ -617,8 +617,11 @@ func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
 		return r.shelfSearchCanvas()
 	}
 	r.shelf.loadVisibleCachedCovers()
-	canvas := paintShelf(r.style, r.labels, r.shelf, r.notice, feedback, r.shelfOpeningIndex, r.deviceOptions.Dark)
-	if i := r.shelf.activeBook(); r.shelf.continueView && i >= 0 && r.notice == "" && r.book != nil && r.bookPath == r.shelf.books[i].path && sameEPUBFile(r.book.source, r.shelf.books[i].info) {
+	totals := r.shelfReadingTotals()
+	canvas := paintShelf(r.style, r.labels, r.shelf, r.notice, feedback, r.shelfOpeningIndex, r.deviceOptions.Dark, totals != nil)
+	if totals != nil {
+		r.paintReadingTotalsBand(canvas, totals, image.Rect(margin, 1230, right, 1428))
+	} else if r.shelfShowsReadingDetails() {
 		for line, text := range r.editionLinkLines() {
 			centeredText(canvas, r.style.settingsDetail, canvas.Bounds(), text, 1532+line*44, muted)
 		}

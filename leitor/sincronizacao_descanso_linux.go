@@ -112,6 +112,7 @@ func (s *restSync) finish(app *reader, completed manualSyncResult) {
 	}
 	sync.device = current
 	sync.links = completed.client.links
+	sync.readingTotals = completed.client.readingTotals
 	sync.quotaUntil = completed.client.quotaUntil
 	app.refreshAccount()
 	if completed.err != nil || current.Token == "" {

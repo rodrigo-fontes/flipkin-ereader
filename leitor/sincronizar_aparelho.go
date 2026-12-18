@@ -15,15 +15,16 @@ import (
 )
 
 type integrationSync struct {
-	api        *deviceAPI
-	device     pairedDevice
-	statePath  string
-	queue      progressCapture
-	quotaUntil time.Time
-	workGate   chan struct{}
-	bookCache  map[string]cachedSyncBook
-	links      editionLinks
-	poseRetry  *poseRetryState
+	api           *deviceAPI
+	device        pairedDevice
+	statePath     string
+	queue         progressCapture
+	quotaUntil    time.Time
+	workGate      chan struct{}
+	bookCache     map[string]cachedSyncBook
+	links         editionLinks
+	poseRetry     *poseRetryState
+	readingTotals *readingTotals
 }
 
 func newIntegrationSync(api *deviceAPI, statePath string) (*integrationSync, error) {
@@ -299,6 +300,7 @@ func (sync *integrationSync) clearPairing(revoked bool) error {
 	sync.device = cleared
 	sync.quotaUntil = time.Time{}
 	sync.links = editionLinks{}
+	sync.readingTotals = nil
 	return errors.Join(
 		removePairingCache(petCachePath(sync.statePath, current)),
 		removePairingCache(poseCachePath(sync.statePath, current)),

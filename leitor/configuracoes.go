@@ -558,6 +558,7 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 	r.manualSync, r.manualSyncCancel = nil, nil
 	if completed.client != nil {
 		r.integrationSync.links = completed.client.links
+		r.integrationSync.readingTotals = completed.client.readingTotals
 		r.integrationSync.device = completed.client.device
 		r.integrationSync.quotaUntil = completed.client.quotaUntil
 		r.refreshAccount()
