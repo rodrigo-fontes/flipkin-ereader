@@ -6,15 +6,20 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
-var finishConfirm = image.Rect(margin, 1352, right, 1472)
-var finishReturn = image.Rect(margin, 1504, margin+552, 1624)
+var (
+	finishConfirm   = image.Rect(212, 1364, width-212, 1488)
+	finishReturn    = image.Rect(212, 1512, width-212, 1632)
+	finishCoverSize = image.Pt(366, 462)
+)
 
 type bookFinish struct {
 	confirmed bool
 	notice    string
+	cover     *image.Gray
 }
 
 func (r *reader) quickFinishArea() image.Rectangle {
@@ -35,7 +40,14 @@ func (r *reader) completionPath() string {
 
 func (r *reader) openBookFinish(ctx context.Context) error {
 	_, err := os.Stat(r.completionPath())
-	r.finishBook = bookFinish{confirmed: err == nil}
+	source := sleepCoverSource{r.bookPath, r.book.coverPath}
+	cover, ready := r.idleSleepCover.get(source)
+	if ready && cover != nil {
+		cover = fitShelfCover(cover, finishCoverSize)
+	} else {
+		cover = loadCoverContext(ctx, source.path, source.ref, finishCoverSize)
+	}
+	r.finishBook = bookFinish{confirmed: err == nil, cover: cover}
 	r.settings = settingsBookFinish
 	return r.show(ctx, true)
 }
@@ -46,91 +58,106 @@ func (r *reader) finishConfirmLabel() string {
 
 func (r *reader) bookFinishCanvas(pressed image.Rectangle) *image.Gray {
 	canvas, style := blank(), r.style
-	paintMark(canvas, style)
-	rect(canvas, image.Rect(margin, deviceHeaderRuleY, right, deviceHeaderRuleY+2), rule)
-	activePet, linked := false, r.sessionBookLinked()
-	if r.finishBook.confirmed && linked && r.deviceOptions.restMode() == restPet {
-		if cache, canvasPet, key := r.integrationSync.restPet(r.bookPath, true); canvasPet != nil && cache.Presentation != nil {
-			activePet = r.paintFinishPet(canvas, cache.Presentation, canvasPet, key)
-		}
-	}
-	if !activePet {
-		paintControlIcon(canvas, image.Rect(420, 436, 844, 860), iconReading, ink)
-		bubble := image.Rect(margin, 264, right, 400)
-		petRestPanel(canvas, bubble)
-		message := r.pairingText("Você chegou ao fim. Quer marcar este livro como terminado?",
-			"You reached the end. Mark this book as finished?", "Llegaste al final. ¿Quieres marcar este libro como terminado?")
-		if r.finishBook.confirmed {
-			message = r.pairingText("Livro marcado como terminado.", "Book marked as finished.", "Libro marcado como terminado.")
-		}
-		for i, line := range clippedLines(style.detail, message, bubble.Dx()-72) {
-			centeredText(canvas, style.detail, bubble, line, 322+i*44, ink)
-		}
-	}
-	headline := r.pairingText("Fim do livro", "End of book", "Fin del libro")
-	if r.finishBook.confirmed {
-		headline = r.pairingText("Você terminou", "You finished", "Terminaste")
-	}
-	centeredText(canvas, style.shelfHeading, canvas.Bounds(), headline, 952, ink)
-	for i, line := range clippedLines(style.action, r.book.title, right-margin) {
-		centeredText(canvas, style.action, canvas.Bounds(), line, 1020+i*48, ink)
-	}
-	centeredText(canvas, style.detail, canvas.Bounds(), ellipsis(style.detail, r.book.author, right-margin), 1128, muted)
+	paintMarkAt(canvas, style, image.Pt(width/2, 115), 388)
+	rect(canvas, image.Rect(212, 184, width-212, 187), rule)
 
+	headline := r.pairingText("Fim do livro", "End of book", "Fin del libro")
 	action := r.finishConfirmLabel()
 	if r.finishBook.confirmed {
+		headline = r.pairingText("Você terminou", "You finished", "Terminaste")
 		action = r.pairingText("Escolher o próximo", "Choose the next one", "Elegir el siguiente")
+	}
+	centeredText(canvas, style.finishTitle, canvas.Bounds(), headline, 312, ink)
+
+	linked := r.sessionBookLinked()
+	var pet *petPresentation
+	var art *image.Gray
+	var key string
+	if r.finishBook.confirmed && linked && r.deviceOptions.restMode() == restPet {
+		cache, classic, activeKey := r.integrationSync.restPet(r.bookPath, true)
+		if classic != nil && cache.Presentation != nil {
+			pet, art, key = cache.Presentation, classic, activeKey
+			if pose := r.integrationSync.cachedPetArt(pet, "feliz", "parado"); pose != nil {
+				art = pose
+			}
+		}
+	}
+	source := image.Rectangle{}
+	if art != nil {
+		source = petRestArt(art)
+	}
+	if source.Empty() {
+		r.paintFinishCover(canvas)
+	} else {
+		paintRestSprite(canvas, art, source, image.Rect(248, 382, width-248, 758))
+		if message := sessionVoices[r.language][pet.Species]["fim"]; message != "" {
+			for i, line := range clippedLines(style.detail, message, width-320) {
+				centeredText(canvas, style.detail, canvas.Bounds(), line, 806+i*47, ink)
+			}
+		}
+	}
+
+	title := clippedLines(style.finishBook, r.book.title, width-224)
+	for i, line := range title {
+		centeredText(canvas, style.finishBook, canvas.Bounds(), line, 974+i*72, ink)
+	}
+	if r.book.author != "" {
+		y := 974 + max(1, len(title))*72
+		centeredText(canvas, style.detail, canvas.Bounds(), ellipsis(style.detail, r.book.author, width-224), y, ink)
+	}
+
+	if pet != nil && key != "" && key == pet.BookKey {
+		r.paintFinishStats(canvas, pet.Book)
 	}
 	status := r.finishBook.notice
 	if status == "" && !linked {
-		status = r.pairingText("Para contar nas estatísticas, vincule o livro no FlipKin.", "Link the book in FlipKin to count it in your stats.", "Vincula el libro en FlipKin para que cuente en tus estadísticas.")
+		status = r.pairingText("Vincule o livro no FlipKin para contar nas estatísticas.", "Link the book in FlipKin to count it in your stats.", "Vincula el libro en FlipKin para que cuente en tus estadísticas.")
 	} else if status == "" && r.finishBook.confirmed {
-		status = r.pairingText("Término salvo no Reader.", "Finish saved on the Reader.", "Final guardado en el Reader.")
+		status = r.pairingText("Término salvo neste Reader.", "Finish saved on this Reader.", "Final guardado en este Reader.")
 	}
-	if status != "" {
-		centeredText(canvas, style.detail, canvas.Bounds(), ellipsis(style.detail, status, right-margin), 1335, muted)
+	lines := clippedLines(style.detail, status, width-240)
+	for i, line := range lines {
+		centeredText(canvas, style.detail, canvas.Bounds(), line, 1308-(len(lines)-1-i)*46, ink)
 	}
 	primaryButton(canvas, style.action, finishConfirm, action, pressed == finishConfirm)
-	centeredButton(canvas, style.ui, finishReturn, r.pairingText("Voltar ao livro", "Back to the book", "Volver al libro"), pressed == finishReturn)
+	shade := plainAction(canvas, finishReturn, pressed == finishReturn)
+	centeredText(canvas, style.ui, finishReturn, r.pairingText("Voltar ao livro", "Back to the book", "Volver al libro"), centeredBaseline(style.ui, finishReturn), shade)
 	return canvas
 }
 
-func (r *reader) paintFinishPet(canvas *image.Gray, pet *petPresentation, art *image.Gray, key string) bool {
-	style := r.style
-	bubble := image.Rect(margin, 264, right, 400)
-	petRestPanel(canvas, bubble)
-	message := r.pairingText("Mais uma história completa!", "Another story finished!", "¡Otra historia terminada!")
-	if speech := sessionVoices[r.language][pet.Species]["fim"]; speech != "" {
-		message = speech
+func (r *reader) paintFinishCover(canvas *image.Gray) {
+	if cover := r.finishBook.cover; cover != nil {
+		const centerY = 628
+		bottom := centerY + cover.Bounds().Dy()/2
+		paintShelfCover(canvas, r.style, r.book.title, cover, image.Rect(0, 350, width, bottom), r.deviceOptions.Dark)
+		return
 	}
-	centeredText(canvas, style.label, canvas.Bounds(), r.pairingText("PRATO LIMPO", "CLEAN PLATE", "PLATO LIMPIO"), 232, ink)
-	for i, line := range clippedLines(style.detail, message, bubble.Dx()-72) {
-		centeredText(canvas, style.detail, bubble, line, 322+i*44, ink)
-	}
-	if pose := r.integrationSync.cachedPetArt(pet, "feliz", "parado"); pose != nil {
-		art = pose
-	}
-	paintRestSprite(canvas, art, petRestArt(art), image.Rect(240, 432, 1024, 880))
-	stats := []restCard{
-		{r.pairingText("DIAS", "DAYS", "DÍAS"), "—"},
-		{r.pairingText("HORAS", "HOURS", "HORAS"), "—"},
-		{r.pairingText("PÁGINAS", "PAGES", "PÁGINAS"), "—"},
-	}
-	if key != "" && key == pet.BookKey {
-		if pet.Book.Days != nil && *pet.Book.Days >= 0 {
-			stats[0].value = fmt.Sprint(*pet.Book.Days)
+	// Livro fechado em tinta sólida, com lombada e corte das páginas.
+	const x, y, w, h = 456, 460, 350, 360
+	roundedAction(canvas, image.Rect(x, y, x+w, y+h), 17, ink)
+	roundedAction(canvas, image.Rect(x+26, y+17, x+w-15, y+h-53), 8, white)
+	rect(canvas, image.Rect(x+48, y+17, x+57, y+h-53), ink)
+	rect(canvas, image.Rect(x+82, y+87, x+w-50, y+96), ink)
+	rect(canvas, image.Rect(x+82, y+111, x+w-88, y+118), ink)
+	rect(canvas, image.Rect(x+26, y+h-39, x+w-15, y+h-13), white)
+	rect(canvas, image.Rect(x+40, y+h-28, x+w-24, y+h-24), rule)
+}
+
+func (r *reader) paintFinishStats(canvas *image.Gray, stats petReadingStats) {
+	var values []string
+	if stats.Days != nil && *stats.Days >= 0 {
+		label := r.pairingText("%d dias", "%d days", "%d días")
+		if *stats.Days == 1 {
+			label = r.pairingText("%d dia", "%d day", "%d día")
 		}
-		if pet.Book.Minutes != nil && *pet.Book.Minutes >= 0 {
-			stats[1].value = fmt.Sprintf("%.1f h", float64(*pet.Book.Minutes)/60)
-		}
+		values = append(values, fmt.Sprintf(label, *stats.Days))
 	}
-	for i, card := range stats {
-		x := margin + i*380
-		petRestPanel(canvas, image.Rect(x, 1160, x+358, 1288))
-		write(canvas, style.label, x+24, 1218, card.title, ink)
-		write(canvas, style.shelfHeading, x+24, 1268, card.value, ink)
+	if stats.Minutes != nil && *stats.Minutes >= 0 {
+		values = append(values, fmt.Sprintf("%d min", *stats.Minutes))
 	}
-	return true
+	if len(values) != 0 {
+		centeredText(canvas, r.style.ui, canvas.Bounds(), strings.Join(values, "  ·  "), 1198, ink)
+	}
 }
 
 func (r *reader) touchBookFinish(ctx context.Context, point image.Point) error {
@@ -156,7 +183,7 @@ func (r *reader) touchBookFinish(ctx context.Context, point image.Point) error {
 			r.finishBook.notice = r.pairingText("Não foi possível salvar. Tente novamente.", "Couldn't save. Try again.", "No se pudo guardar. Inténtalo de nuevo.")
 			return r.show(ctx, false)
 		}
-		r.finishBook = bookFinish{confirmed: true}
+		r.finishBook.confirmed, r.finishBook.notice = true, ""
 		r.finishReadingSession(time.Now())
 		return r.show(ctx, true)
 	}
