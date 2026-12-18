@@ -426,6 +426,7 @@ func (r *reader) refreshAfterUSB() {
 	if !r.refreshShelf() {
 		return
 	}
+	r.forgetDeletedLocalSession()
 	if r.notice == r.labels.shelfFailed {
 		r.notice = ""
 	}

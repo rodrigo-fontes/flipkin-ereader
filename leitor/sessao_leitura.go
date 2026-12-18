@@ -3,8 +3,11 @@ package main
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
+	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,6 +31,10 @@ type localReadingSession struct {
 	book              string
 	started, activity time.Time
 	pages             int
+	link              readingSessionLink
+	first, latest     readingProgress
+	lastLocalPath     string
+	lastLocalSource   fs.FileInfo
 	last              sessionSummary
 }
 
@@ -41,12 +48,18 @@ type sessionSummary struct {
 }
 
 func readSessionSummary(dir string) sessionSummary {
+	path := filepath.Join(dir, sessionFile)
+	file, err := os.Open(path)
+	if err != nil {
+		return sessionSummary{}
+	}
 	var summary sessionSummary
-	if file, err := os.Open(filepath.Join(dir, sessionFile)); err == nil {
-		defer file.Close()
-		if json.NewDecoder(file).Decode(&summary) != nil {
-			return sessionSummary{}
-		}
+	err = json.NewDecoder(file).Decode(&summary)
+	_ = file.Close()
+	if err != nil || !deviceAccount.MatchString(summary.Account) {
+		// Versões anteriores gravavam em disco a última sessão sem vínculo.
+		_ = os.Remove(path)
+		return sessionSummary{}
 	}
 	return summary
 }
@@ -61,10 +74,15 @@ func (r *reader) trackReadingSession(now time.Time) {
 	} else {
 		r.expireReadingSession(now)
 	}
+	var progress readingProgress
+	if r.current >= 0 && r.current < len(r.pages) {
+		progress = r.pages[r.current].progress
+	}
 	if session.started.IsZero() {
 		session.started, session.book = now, r.book.key
+		session.link, session.first = r.currentSessionLink(), progress
 	}
-	session.activity = now
+	session.activity, session.latest = now, progress
 }
 
 func (r *reader) expireReadingSession(now time.Time) {
@@ -90,7 +108,10 @@ func (r *reader) finishReadingSession(end time.Time) {
 		return
 	}
 	result := sessionSummary{Book: book, Ended: end, Minutes: int(duration / time.Minute)}
-	if r.book != nil && book == r.book.key && r.sessionBookLinked() {
+	if session.link.ref != "" && session.link == r.currentSessionLink() {
+		if err := r.integrationSync.queueReadingSession(session.link, start, end, session.first, session.latest); err != nil {
+			log.Print("não foi possível preparar uma sessão local")
+		}
 		result.Account = r.integrationSync.device.Account
 		result.Pages = pages
 		begin := time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, end.Location())
@@ -103,10 +124,31 @@ func (r *reader) finishReadingSession(end time.Time) {
 		}
 	}
 	session.last = result
-	// Esta referência é exclusiva da leitura local. Nunca entra no diagnóstico ou na fila.
+	session.lastLocalPath, session.lastLocalSource = "", nil
+	if result.Account == "" {
+		// O tempo sem vínculo existe só em memória, inclusive antes de parear.
+		session.lastLocalPath = r.bookPath
+		if r.book != nil && book == r.book.key {
+			session.lastLocalSource = r.book.source
+		}
+		return
+	}
 	_ = writeAtomic(r.data, filepath.Join(r.data, sessionFile), func(file *os.File) error {
 		return json.NewEncoder(file).Encode(result)
 	})
+}
+
+func (r *reader) forgetDeletedLocalSession() {
+	session := &r.session
+	if session.lastLocalPath == "" {
+		return
+	}
+	info, err := os.Stat(session.lastLocalPath)
+	if errors.Is(err, os.ErrNotExist) ||
+		err == nil && session.lastLocalSource != nil && !sameEPUBFile(session.lastLocalSource, info) {
+		session.last = sessionSummary{}
+		session.lastLocalPath, session.lastLocalSource = "", nil
+	}
 }
 
 func (r *reader) sessionBookLinked() bool {

@@ -69,6 +69,7 @@ func (sync *integrationSync) replaceEditionLinks(books map[string]bool, refs map
 	}); err != nil {
 		_ = removePairingCache(path)
 	}
+	_ = discardSessionsWithChangedLinks(readingSessionsPath(sync.statePath, current), books, refs)
 }
 
 func (r *reader) editionLinkLines() []string {

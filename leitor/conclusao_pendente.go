@@ -67,7 +67,7 @@ func (sync *integrationSync) queueCompletion(book *book, now time.Time) error {
 		return fmt.Errorf("fila de conclusões cheia")
 	}
 	stamp, uncertain := current.deviceClock.stamp(now.UTC().Truncate(time.Millisecond), currentBootID())
-	id, err := newCompletionID()
+	id, err := newReadingEventID()
 	if err != nil {
 		return err
 	}
