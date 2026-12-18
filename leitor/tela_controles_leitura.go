@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"image"
+	"strconv"
 )
 
 func deviceControlArea(index int) image.Rectangle {
-	return settingsRow(index)
+	top := 220 + index*146
+	return image.Rect(margin, top, right, top+138)
 }
 
 func (r *reader) deviceControlsCanvas(canvas *image.Gray, pressed image.Rectangle) {
@@ -31,8 +33,10 @@ func (r *reader) deviceControlsCanvas(canvas *image.Gray, pressed image.Rectangl
 		}
 		paintSettingsSwitch(canvas, r.style, deviceControlArea(i), option.label, option.icon, option.enabled, true, pressed)
 	}
+	minutes := strconv.Itoa(r.deviceOptions.sessionIdleMinutes()) + " min"
+	paintSettingsEntry(canvas, r.style, deviceControlArea(6), r.sessionIdleTitle()+" · "+minutes, "", iconClock, pressed)
 	if r.reading {
-		paintSettingsEntry(canvas, r.style, deviceControlArea(6), words.lockTouch, "", iconTouchLock, pressed)
+		paintSettingsEntry(canvas, r.style, deviceControlArea(7), words.lockTouch, "", iconTouchLock, pressed)
 	}
 	footer(canvas, r.style, r.labels.lighting.back, pressed == footerArea)
 }
@@ -85,7 +89,13 @@ func (r *reader) touchDeviceControls(ctx context.Context, point image.Point) err
 		}
 		return r.show(ctx, i == 0)
 	}
-	if r.reading && point.In(deviceControlArea(6)) {
+	if area := deviceControlArea(6); point.In(area) {
+		if err := r.confirmSetting(ctx, area); err != nil {
+			return err
+		}
+		return r.selectSettings(ctx, settingsSessionIdle, area)
+	}
+	if r.reading && point.In(deviceControlArea(7)) {
 		r.touchLocked = true
 		r.settings = settingsClosed
 		return r.show(ctx, false)

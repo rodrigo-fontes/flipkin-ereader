@@ -14,6 +14,7 @@ type deviceOptions struct {
 	ReverseButtons bool              `json:"inverter_botoes"`
 	PortraitLock   bool              `json:"bloquear_orientacao"`
 	ShowClock      bool              `json:"mostrar_relogio"`
+	SessionIdleMin int               `json:"inatividade_sessao_min,omitempty"`
 	RestMode       string            `json:"modo_descanso,omitempty"`
 	CoverSleep     bool              `json:"capa_no_descanso"`
 }
