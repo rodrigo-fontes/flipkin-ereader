@@ -503,7 +503,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		case <-ticker.C:
 			available, enabled := readingVolumeStatus(bootMarker, volumeMarker)
 			if available && usbBootActionsLog != "" {
-				app.recordProof("%s", usbBootActionsLog)
+				app.recordProof("BootActions na entrada USB")
 				usbBootActionsLog = ""
 			}
 			switch {
@@ -541,7 +541,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						var err error
 						result, err = stopBootProgressBar(ctx, "/var/local/decanter/KPP_SPLASH_STARTED")
 						if err != nil {
-							result = err.Error()
+							result = "falha"
 						}
 					}
 					usbBootActionsLog = fmt.Sprintf("BootActions na entrada USB (%s): %s", time.Now().Format("15:04:05.000"), result)
@@ -616,7 +616,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						log.Printf("descanso: compor %d ms, exibir %d ms", composed.Milliseconds(), (time.Since(began) - composed).Milliseconds())
 						wingSleepScreenShown = true
 						sleepFrame = frame
-						app.recordProof("tela de descanso do FlipKin Reader exibida: %s", app.screenPosition())
+						app.recordProof("tela de descanso do FlipKin Reader exibida: %s", app.screenKind())
 					} else {
 						log.Printf("tela de descanso do FlipKin Reader: %v", err)
 					}
@@ -734,7 +734,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			elapsed := time.Since(transitionStart)
 			app.recordProof("retorno após %s (%s, primeiro quadro em %d ms, refresco em %d ms): %s",
-				transitionSource, panel.orientation, firstFrameElapsed.Milliseconds(), elapsed.Milliseconds(), app.screenPosition())
+				transitionSource, panel.orientation, firstFrameElapsed.Milliseconds(), elapsed.Milliseconds(), app.screenKind())
 			if transitionSource == "USB" {
 				log.Printf("refresco completo após USB em %d ms (final=%t)", elapsed.Milliseconds(), !usbFinalRefresh)
 				traceUSBFrame("refresco completo após USB")
@@ -779,7 +779,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				if err := app.show(ctx, true); err != nil {
 					return err
 				}
-				app.recordProof("rotação (%s): %s", panel.orientation, app.screenPosition())
+				app.recordProof("rotação (%s): %s", panel.orientation, app.screenKind())
 			}
 			if asleep || usb || wake != nil {
 				continue
@@ -810,31 +810,15 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				if !libraryPress.IsZero() {
 					continue
 				}
-				started := time.Now()
 				direction := pageDirection(event.key, panel.orientation)
 				if app.deviceOptions.ReverseButtons {
 					direction = -direction
 				}
-				wasReading, previous := app.reading, app.current
-				wasLibrary := !wasReading && app.shelf != nil && app.settings == settingsClosed && app.shelfSearch == nil
 				if err := app.turn(ctx, direction); err != nil {
 					return err
 				}
-				if !usbResumeStarted.IsZero() && started.Sub(usbResumeStarted) <= usbResumeTraceWindow {
-					app.recordProof("USB +%d ms: botão físico %d, direção=%+d, orientação=%s",
-						started.Sub(usbResumeStarted).Milliseconds(), event.key, direction, panel.orientation)
-				}
-				if wasLibrary {
-					log.Printf("Biblioteca: botão físico %d, direção=%+d, tela=%d/%d, início=%t, %d ms de fila, %d ms de tratamento", event.key, direction, app.shelf.page+1, app.shelf.pageCount(), app.shelf.continueView, started.Sub(event.enqueuedAt).Milliseconds(), time.Since(started).Milliseconds())
-				}
-				log.Printf("botão físico %d: %d ms", event.key, time.Since(started).Milliseconds())
-				if wasReading && app.saved == app.current && app.pages[previous].chapter != app.pages[app.current].chapter {
-					app.recordProof("botão %d (%s): %d/%d → %s", event.key, panel.orientation,
-						previous+1, len(app.pages), app.screenPosition())
-				}
 			}
 			if event.tap != nil && !app.touchLocked {
-				started := time.Now()
 				point := logicalTouch(*event.tap, *event.rawTouch, panel.orientation)
 				isLibrary := app.reading && app.settings == settingsClosed && point.In(footerArea)
 				if event.touchDown {
@@ -860,7 +844,6 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						} else {
 							app.refreshes++
 							libraryPress = time.Now().Add(buttonFeedbackDuration)
-							log.Printf("confirmação da Biblioteca no toque: %d ms", time.Since(started).Milliseconds())
 						}
 					}
 					continue
@@ -914,7 +897,6 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						if err := app.openHome(ctx, deadline); err != nil {
 							return err
 						}
-						log.Printf("abertura da Biblioteca após soltar: %d ms", time.Since(started).Milliseconds())
 						continue
 					}
 					if err := panel.show(ctx, app.displayFrame(footerButtonFrame(app.style, app.readingDestination(), false)), false); err != nil {
@@ -925,14 +907,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						app.refreshes++
 					}
 				}
-				inWiFiForm := app.settings == settingsWiFiJoin
-				if !inWiFiForm {
-					log.Printf("toque: %d,%d", point.X, point.Y)
-				}
 				exit, err := app.touch(ctx, point)
-				if !inWiFiForm {
-					log.Printf("tempo de resposta ao toque: %d ms (fila %d ms)", time.Since(started).Milliseconds(), started.Sub(event.enqueuedAt).Milliseconds())
-				}
 				if err != nil || exit {
 					return err
 				}

@@ -93,7 +93,11 @@ func TestDesconectarWingPreservaFilaEPosicao(t *testing.T) {
 				t.Fatalf("desconexão inesperada: local=%v remoto=%v", result.localErr, result.remoteErr)
 			}
 			got, err := loadPairedDevice(state)
-			if err != nil || got != (pairedDevice{DeviceID: device.DeviceID}) || result.after != got {
+			want := pairedDevice{DeviceID: device.DeviceID}
+			if scenario.status == http.StatusServiceUnavailable {
+				want = device
+			}
+			if err != nil || got != want || result.after != got {
 				t.Fatalf("estado local de desconexão inválido: %v", err)
 			}
 			for _, file := range []string{queue, anchor} {

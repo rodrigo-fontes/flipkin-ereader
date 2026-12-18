@@ -161,6 +161,9 @@ func (r *reader) cancelAccountProfile() {
 func (r *reader) finishAccountProfile(ctx context.Context, result accountProfileResult, redraw bool) error {
 	r.cancelAccountProfile()
 	client := r.integrationSync
+	if errors.Is(result.err, errUpdateReader) && r.settings == settingsAutoSync && client != nil && client.device.samePairing(result.pairing) {
+		return r.showUpdate(ctx, redraw)
+	}
 	if client == nil || result.err != nil || result.profile.PairedAt.IsZero() ||
 		!client.device.samePairing(result.pairing) {
 		return nil
@@ -236,9 +239,9 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 			"Tus libros y tu posición de lectura se quedan en el FlipKin Reader. Para volver a sincronizar, vincula el dispositivo con la misma cuenta."), margin, 448, right-margin)
 		if r.network != nil && r.network.connected == 0 {
 			paintSettingsText(canvas, style, word(
-				"Sem Wi-Fi, conclua a remoção nos Ajustes do FlipKin.",
-				"Without Wi-Fi, finish removing the FlipKin Reader in FlipKin settings.",
-				"Sin Wi-Fi, termina de eliminar el FlipKin Reader en los ajustes de FlipKin."), margin, 609, right-margin)
+				"Conecte-se ao Wi-Fi para desparear.",
+				"Connect to Wi-Fi to unpair.",
+				"Conéctate a la red Wi-Fi para desvincular."), margin, 609, right-margin)
 		}
 		if r.disconnectWork != nil {
 			paintSettingsText(canvas, style, word("Despareando…", "Unpairing…", "Desvinculando…"), margin, 766, right-margin)
@@ -414,8 +417,7 @@ func (sync *integrationSync) disconnectAccount(ctx context.Context) accountDisco
 	} else if result.remoteErr == nil && !response.Revoked {
 		result.remoteErr = errors.New("a API não confirmou a desconexão")
 	}
-	if err := ctx.Err(); err != nil {
-		result.localErr = err
+	if result.remoteErr != nil {
 		return result
 	}
 	result.localErr = sync.clearRevokedDevice()
@@ -473,10 +475,12 @@ func (r *reader) finishAccountDisconnect(ctx context.Context, result accountDisc
 	r.settings = settingsAutoSync
 	labels := r.labels
 	switch {
-	case result.after.Token != "":
-		r.settingsNotice = shelfText(labels, "Não foi possível desconectar no FlipKin Reader. Tente novamente.", "FlipKin Reader could not disconnect. Try again.", "No se pudo desconectar el FlipKin Reader. Inténtalo de nuevo.")
+	case errors.Is(result.remoteErr, errUpdateReader):
+		return r.showUpdate(ctx, redraw)
 	case result.remoteErr != nil:
-		r.settingsNotice = shelfText(labels, "FlipKin Reader desconectado. Para concluir, remova o aparelho nos Ajustes do FlipKin.", "FlipKin Reader disconnected. To finish, remove the device in FlipKin settings.", "FlipKin Reader desconectado. Para finalizar, elimina el dispositivo en los ajustes de FlipKin.")
+		r.settingsNotice = shelfText(labels, "Pareamento mantido. Confira o Wi-Fi e tente desparear de novo.", "Still paired. Check Wi-Fi and try unpairing again.", "Sigue vinculado. Comprueba la red Wi-Fi e intenta desvincular de nuevo.")
+	case result.after.Token != "":
+		r.settingsNotice = shelfText(labels, "Não foi possível apagar a credencial. Tente novamente.", "Could not remove the credential. Try again.", "No se pudo borrar la credencial. Inténtalo de nuevo.")
 	default:
 		r.settingsNotice = shelfText(labels, "FlipKin Reader desconectado da conta FlipKin.", "FlipKin Reader disconnected from your FlipKin account.", "FlipKin Reader desconectado de la cuenta FlipKin.")
 	}

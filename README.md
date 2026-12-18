@@ -32,6 +32,8 @@ Com Go 1.24 ou superior e Python 3 instalados, execute a partir da raiz do repos
 sh leitor/empacotar.sh /tmp/flipkin-reader-pacote
 ```
 
+Por padrão, o pacote permite leitura local. Para distribuir com sincronização, defina `FLIPKIN_DEVICE_API` com a URL HTTPS completa do ambiente e `FLIPKIN_READER_VERSION` com a versão numérica do Reader antes de empacotar. Na ausência da versão explícita, o script procura a tag numérica mais recente alcançável, com prefixo `v`. O servidor pode pedir atualização por HTTP 426. Nessa situação, o Reader mantém a fila e permite continuar a leitura.
+
 O pacote contém o executável ARM, o EPUB de prova e a extensão KUAL `flipkin-reader`. As artes e os scripts de instalação do boot ficam em `kindle/extensions/flipkin-tela`. Os backups das imagens originais do firmware são obtidos no aparelho e ficam fora do controle de versão. Na atualização por USB, mescle as pastas das extensões com as já instaladas, preservando livros, posições e backups. No KUAL, use **Atualizar telas do FlipKin Reader** para aplicar as artes de boot no Oasis com firmware 5.16.2.1.1.
 
 Para adicionar livros à Biblioteca do FlipKin Reader, copie os EPUBs sem DRM para a pasta `extensions/flipkin-reader/livros/` do aparelho enquanto ele estiver conectado por USB. Crie a pasta se ela ainda não existir.
@@ -137,7 +139,9 @@ leitor -api-aparelho "$FLIPKIN_WING_API_TESTE" -estado-pareamento /caminho/priva
 
 O FlipKin Reader guarda a posição e a impressão parcial na fila do aparelho, inclusive antes de parear. Na Biblioteca, a fila padrão fica em `<data>/integracao/`. Use a mesma opção `-data` ao parear para aproveitar essa fila, ou configure `-estado-pareamento` nas duas chamadas para usar outra pasta. Em **Biblioteca → Configurações → Sincronizar**, o FlipKin Reader verifica a credencial, associa a fila à conta, deriva cada `chave_livro`, solicita as fichas dos EPUBs encontrados na Biblioteca e envia o lote. Falhas preservam os itens sem confirmação e a próxima tentativa usa os mesmos IDs. Se o aparelho for pareado a outra conta, os registros pendentes continuam associados à conta anterior.
 
-Ao abrir pelo KUAL ou pela entrada automática, o FlipKin Reader usa somente o endereço oficial da API. O pareamento, a fila e o cache do vínculo ficam em `/var/local/flipkin-wing/integracao/`. Na primeira abertura após atualizar, o FlipKin Reader compara a cópia interna com os arquivos anteriores antes de remover os originais do USB. Se a migração falhar, a leitura continua disponível, com a integração pausada até a próxima tentativa. A remoção do arquivo antigo não revoga credenciais que já tenham sido copiadas.
+Ao abrir pelo KUAL ou pela entrada automática, o FlipKin Reader usa o endereço HTTPS definido na compilação. O pareamento, a fila e o cache do vínculo ficam em `/var/local/flipkin-wing/integracao/`. Na primeira abertura após atualizar, o FlipKin Reader compara a cópia interna com os arquivos anteriores antes de remover os originais do USB. Se a migração falhar, a leitura continua disponível, com a integração pausada até a próxima tentativa. A remoção do arquivo antigo não revoga credenciais que já tenham sido copiadas. Para desparear, conecte-se ao Wi-Fi. O Reader apaga a credencial local após a confirmação do servidor ou a resposta de token inválido. Se a comunicação falhar, o pareamento é mantido para tentar novamente.
+
+Em **Ajustes → Sobre o aparelho → Exportar log**, o Reader grava os eventos técnicos da execução atual em `extensions/flipkin-reader/diagnostico-reader.txt`. O registro recomeça ao atingir 200 KB. O arquivo fica disponível por USB.
 
 O KUAL permite sessões de leitura sem prazo fixo. Se o processo deixar de atualizar seu sinal de atividade por cerca de dez minutos de amostragem, o lançador encerra o leitor e tenta devolver a tela à interface nativa.
 
