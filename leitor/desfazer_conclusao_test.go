@@ -108,4 +108,21 @@ func TestRemoteCompletionUndoRequiresReceiptAndCurrentLink(t *testing.T) {
 	if r.bookCompletionSaved() {
 		t.Fatal("resposta anterior recriou a conclusão revertida")
 	}
+
+	// O servidor aceitou a fila anterior sem referência e a consulta
+	// provou o vínculo vigente pelo mesmo recibo.
+	if err := applyCompletionReceipt(marker, filepath.Base(queue), pendingCompletion{ID: "intencao-legada"}, completionResponse{
+		Status: "aplicado", CompletionID: "conclusao-legada", State: "concluido",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	remoteID, state, link = "conclusao-legada", "desfeito", ""
+	read()
+	if !r.bookCompletionSaved() {
+		t.Fatal("uma consulta sem referência vigente apagou o recibo legado")
+	}
+	link = "vinculo-a"
+	if moves := read(); len(moves) != 0 || r.bookCompletionSaved() {
+		t.Fatal("o recibo legado deve reabrir somente após a consulta comprovar o vínculo vigente")
+	}
 }

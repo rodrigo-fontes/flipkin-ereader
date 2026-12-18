@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +19,8 @@ import (
 func TestCompletionTransportRetriesSameIntentAndAppliesReceipts(t *testing.T) {
 	const token = "fkd_teste"
 	now := time.Date(2026, 12, 18, 19, 20, 21, 123000000, time.UTC)
+	uuid := regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`)
+	utc := regexp.MustCompile(`^2026-12-18T19:20:[0-5][0-9]\.123Z$`)
 	firstIDs := make(map[string]string)
 	requests := 0
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -29,8 +33,9 @@ func TestCompletionTransportRetriesSameIntentAndAppliesReceipts(t *testing.T) {
 		var request struct {
 			Records []pendingCompletion `json:"registros"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-			t.Error(err)
+		raw, err := io.ReadAll(r.Body)
+		if err != nil || len(raw) > 8192 || json.Unmarshal(raw, &request) != nil {
+			t.Error("corpo inválido ou maior que 8 KiB")
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
@@ -43,8 +48,9 @@ func TestCompletionTransportRetriesSameIntentAndAppliesReceipts(t *testing.T) {
 		}
 		results := make([]completionResponse, len(request.Records))
 		for i, item := range request.Records {
-			if item.ID == "" || item.CompletedAt.Nanosecond() != 123000000 {
-				t.Error("a conclusão deve ter identificador e preservar milissegundos")
+			if !uuid.MatchString(item.ID) || !utc.MatchString(item.CompletedAt.Format(time.RFC3339Nano)) ||
+				item.LinkRef != "" && !uuid.MatchString(item.LinkRef) {
+				t.Error("o pedido deve usar UUIDs e milissegundos em UTC com Z")
 			}
 			if id := firstIDs[item.BookKey]; id != "" && id != item.ID {
 				t.Error("reenvio trocou a chave idempotente")
@@ -66,6 +72,7 @@ func TestCompletionTransportRetriesSameIntentAndAppliesReceipts(t *testing.T) {
 			results[0].Status = "ja_aplicado"
 			results[1].Status = "retido"
 			results[2].Status = "rejeitado"
+			results[3].Status, results[3].State = "ja_aplicado", "desfeito"
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"resultados": results, "hora_servidor": now})
 	}))
@@ -94,8 +101,17 @@ func TestCompletionTransportRetriesSameIntentAndAppliesReceipts(t *testing.T) {
 	for i := range 21 {
 		key := fmt.Sprintf("epub-%02d", i)
 		entries[key] = pendingCompletion{BookKey: fmt.Sprintf("k1:%032x", i), CompletedAt: now.Add(time.Duration(i) * time.Second)}
+		if i != 0 {
+			entry := entries[key]
+			entry.LinkRef = "9b1c4e8a-55f2-4d0e-8a51-3f0c2b7d6e11"
+			entries[key] = entry
+		}
 	}
 	if err := storeCompletions(queue, entries); err != nil {
+		t.Fatal(err)
+	}
+	undone := filepath.Join(data, "epub-03.terminado")
+	if err := ensureLocalCompletion(undone); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
@@ -107,6 +123,9 @@ func TestCompletionTransportRetriesSameIntentAndAppliesReceipts(t *testing.T) {
 	left, err := loadPendingCompletions(queue)
 	if err != nil || len(left) != 1 || left["epub-01"].ID == "" {
 		t.Fatalf("somente o término retido deve continuar na fila: %v", err)
+	}
+	if _, err := os.Stat(undone); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("um recibo já desfeito não pode recriar o término: %v", err)
 	}
 	if receipt := readCompletionReceipt(filepath.Join(data, "epub-00.terminado")); receipt.CompletionID == "" || receipt.IntentID == "" {
 		t.Fatal("o recibo não ficou no marcador")
