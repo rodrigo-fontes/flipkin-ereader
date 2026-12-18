@@ -58,7 +58,7 @@ func (r *reader) touchDeviceControls(ctx context.Context, point image.Point) err
 }
 
 func (r *reader) displayFrame(frame *image.Gray) *image.Gray {
-	if !r.deviceOptions.Dark {
+	if !r.deviceOptions.Dark || r.settings == settingsRestarting {
 		return frame
 	}
 	inverted := image.NewGray(frame.Bounds())

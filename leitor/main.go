@@ -603,7 +603,7 @@ func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
 		return r.shelfSearchCanvas()
 	}
 	r.shelf.loadVisibleCachedCovers()
-	canvas := paintShelf(r.style, r.labels, r.shelf, r.notice, feedback, r.shelfOpeningIndex)
+	canvas := paintShelf(r.style, r.labels, r.shelf, r.notice, feedback, r.shelfOpeningIndex, r.deviceOptions.Dark)
 	if i := r.shelf.activeBook(); r.shelf.continueView && i >= 0 && r.notice == "" && r.book != nil && r.bookPath == r.shelf.books[i].path && sameEPUBFile(r.book.source, r.shelf.books[i].info) {
 		for line, text := range r.editionLinkLines() {
 			centeredText(canvas, r.style.settingsDetail, canvas.Bounds(), text, 1532+line*44, muted)
@@ -906,7 +906,7 @@ func (r *reader) simulate(ctx context.Context) error {
 			}
 		case "sleep":
 			r.captureReading()
-			err = r.panel.show(ctx, r.displayFrame(r.sleepCanvas()), true)
+			err = r.panel.show(ctx, r.sleepCanvas(), true)
 		case "exit":
 			return nil
 		default:
