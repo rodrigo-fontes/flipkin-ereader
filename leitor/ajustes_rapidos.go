@@ -505,7 +505,7 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 	write(canvas, style.groupLabel, margin, syncArea.Min.Y-15, r.pairingText("AÇÕES", "ACTIONS", "ACCIONES"), muted)
 	syncLabel, syncIcon, opens := labels.sync, iconSync, false
 	if r.needsPairing() {
-		syncLabel, syncIcon, opens = r.pairingText("Parear", "Pair", "Vincular"), iconLink, true
+		syncLabel, syncIcon, opens = r.pairingText("Parear", "Pair", "Emparejar"), iconLink, true
 	}
 	if r.settings == settingsSyncing || r.manualSync != nil {
 		syncLabel, syncIcon, opens = labels.syncing, iconSync, false

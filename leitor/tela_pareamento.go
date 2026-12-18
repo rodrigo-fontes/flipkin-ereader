@@ -38,11 +38,11 @@ func (r *reader) pairCanvas(pressed image.Rectangle) *image.Gray {
 	canvas := blank()
 	words := r.pairingText
 	style := r.style
-	paintSettingsHeader(canvas, style, words("Parear com o app", "Pair with app", "Vincular con la app"))
+	paintSettingsHeader(canvas, style, words("Parear com o app", "Pair with app", "Emparejar con la app"))
 	paintPairStep(canvas, style, 1, 232, words(
 		"No app FlipKin, abra Ajustes e escolha Parear FlipKin Reader.",
 		"On your phone, open the FlipKin app and go to Settings, Pair FlipKin Reader.",
-		"En el móvil, abre la app FlipKin y ve a Ajustes, Vincular FlipKin Reader."), false)
+		"En el móvil, abre la app FlipKin y ve a Ajustes, Emparejar FlipKin Reader."), false)
 	form := r.pairing
 	hasCode := len(form.request.Code) == 8 && !form.expired
 	paintPairStep(canvas, style, 2, 388, words("Digite este código no app:", "Enter this code in the app:", "Introduce este código en la app:"), !hasCode)
@@ -87,8 +87,8 @@ func (r *reader) pairCanvas(pressed image.Rectangle) *image.Gray {
 		paintControlIcon(canvas, image.Rect(88, 778, 144, 834), iconVersion, ink)
 		write(canvas, style.settingsDetail, 164, 790, words("Este aparelho aparece no app como", "This device shows up in the app as", "Este dispositivo aparece en la app como"), muted)
 		write(canvas, style.ui, 164, 834, ellipsis(style.ui, form.name, right-188), ink)
-		paintPairStep(canvas, style, 3, 904, words("Confirme no app e toque em Verificar pareamento.", "Confirm in the app, then tap Check pairing.", "Confirma en la app y toca Comprobar vinculación."), false)
-		label = words("Verificar pareamento", "Check pairing", "Comprobar vinculación")
+		paintPairStep(canvas, style, 3, 904, words("Confirme no app e toque em Verificar pareamento.", "Confirm in the app, then tap Check pairing.", "Confirma en la app y toca Comprobar emparejamiento."), false)
+		label = words("Verificar pareamento", "Check pairing", "Comprobar emparejamiento")
 	}
 	if r.pairingWork != nil {
 		if hasCode {
@@ -169,7 +169,7 @@ func (r *reader) requestWingPairing(ctx context.Context, verify bool) error {
 		return r.expirePairing(ctx, time.Now(), true)
 	}
 	if r.network != nil && (r.airplane() || r.network.state[wifiRadio] == 0) {
-		r.settingsNotice = r.pairingText("Ligue o Wi-Fi para parear.", "Turn on Wi-Fi to pair.", "Activa el Wi-Fi para vincular.")
+		r.settingsNotice = r.pairingText("Ligue o Wi-Fi para parear.", "Turn on Wi-Fi to pair.", "Activa el Wi-Fi para emparejar.")
 		return r.show(ctx, false)
 	}
 	api := r.integrationSync.api
@@ -265,7 +265,7 @@ func (r *reader) completeWingPairing(ctx context.Context, result wingPairResult,
 			if r.settings == settingsAutoSync {
 				r.startAccountProfile(ctx)
 			}
-			r.settingsNotice = words("Aparelho pareado. Toque em Sincronizar.", "Device paired. Tap Sync.", "Dispositivo vinculado. Toca Sincronizar.")
+			r.settingsNotice = words("Aparelho pareado. Toque em Sincronizar.", "Device paired. Tap Sync.", "Dispositivo emparejado. Toca Sincronizar.")
 		}
 	case result.exchange.Status == "aguardando":
 		r.recordProof("pareamento do FlipKin Reader: API confirmou pedido aguardando o app")

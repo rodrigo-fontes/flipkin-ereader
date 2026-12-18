@@ -86,7 +86,7 @@ var controlTranslations = map[string]controlWords{
 	"es": {
 		"Sincronizar ahora", "Cuenta y sincronización",
 		"Gestiona el Wi-Fi y el modo avión.", "Ajusta la luz frontal y el brillo automático.",
-		"Activa o desactiva el Bluetooth.", "Consulta la cuenta vinculada y la última sincronización.",
+		"Activa o desactiva el Bluetooth.", "Consulta la cuenta del dispositivo emparejado y la última sincronización.",
 		"Acerca del dispositivo", "Consulta la batería, la versión y las opciones de reinicio.",
 		"Bluetooth", "Carga de la batería", "Salud de la batería", "Versión de FlipKin Reader", "Espacio libre",
 		"El brillo automático sigue activo después del ajuste manual.",
