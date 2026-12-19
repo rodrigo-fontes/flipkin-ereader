@@ -7,6 +7,8 @@ import (
 	"image/color"
 	"image/png"
 	"os"
+	"slices"
+
 	"testing"
 )
 
@@ -188,5 +190,45 @@ func TestModoEscuroPreservaCapaEReinicio(t *testing.T) {
 	frame := blank()
 	if r.displayFrame(frame) != frame {
 		t.Fatal("reinício invertido")
+	}
+}
+
+func TestInterfaceMaiorPreservaLivroVisivelEPreferencia(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := t.TempDir()
+	s := &shelf{page: 1, books: make([]shelfBook, 12)}
+	r := reader{style: style, labels: translations["pt"], data: data, shelf: s,
+		saved: -1, settings: settingsReading, panel: &testDisplay{}}
+	reading := readingOptions{Size: 74, Align: alignRight}
+	if err := saveReaderPreferences(data, readerPreferences{Reading: reading}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := r.touchDeviceControls(ctx, deviceControlArea(7).Min); err != nil {
+		t.Fatal(err)
+	}
+	if prefs := loadReaderPreferences(data); !prefs.Device.LargeInterface || prefs.Reading != reading {
+		t.Fatal("a preferência da interface deve persistir sem alterar a tipografia do livro")
+	}
+	for i := range s.visibleBooks() {
+		area := s.bookArea(i)
+		if !s.coverArea(i).Inset(-3).In(area) || area.Overlaps(pageBack) || area.Overlaps(pageNext) {
+			t.Fatalf("a linha %d não reserva áreas separadas para capa e navegação: %v", i, area)
+		}
+	}
+	if got := s.visibleBooks(); !slices.Equal(got, []int{6, 7, 8}) {
+		t.Fatalf("a Biblioteca deve continuar no mesmo trecho com três livros por tela: %v", got)
+	}
+	if err := r.touchDeviceControls(ctx, deviceControlArea(7).Min); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.visibleBooks(); !slices.Equal(got, []int{6, 7, 8, 9, 10, 11}) || s.page != 1 {
+		t.Fatalf("restaurar a grade deve voltar à página 2: %v, página %d", got, s.page)
+	}
+	if loadReaderPreferences(data).Device.LargeInterface {
+		t.Fatal("desligar a interface maior deve ficar salvo")
 	}
 }

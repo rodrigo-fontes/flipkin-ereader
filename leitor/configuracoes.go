@@ -249,6 +249,7 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		noticeY = 1130
 	case settingsReading:
 		r.deviceControlsCanvas(canvas, pressed)
+		noticeY = 1494
 		noticeY = 1430
 	case settingsRestarting:
 		return r.restartingCanvas()
@@ -280,8 +281,9 @@ func (r *reader) languageArea() image.Rectangle        { return settingsMenuRow(
 
 func (r *reader) paintSettingsMenu(canvas *image.Gray, pressed image.Rectangle) {
 	labels, word := r.labels, r.pairingText
+	style := r.listTypography()
 	row := func(area image.Rectangle, title, detail string, icon settingsIcon) {
-		paintSettingsEntry(canvas, r.style, area, title, ellipsis(r.style.settingsDetail, detail, area.Dx()-205), icon, pressed)
+		paintSettingsEntry(canvas, style, area, title, ellipsis(style.settingsDetail, detail, area.Dx()-205), icon, pressed)
 	}
 	state := func(value bool) string { return strings.ToLower(r.settingState(true, value)) }
 	reading := labels.readingControls.dark + " " + state(r.deviceOptions.Dark) + " · " + labels.readingControls.clock + " " + state(r.deviceOptions.ShowClock)

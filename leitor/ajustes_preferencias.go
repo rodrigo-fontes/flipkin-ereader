@@ -9,6 +9,7 @@ import (
 const settingsFilename = "preferencias-wing.json"
 
 type deviceOptions struct {
+	LargeInterface bool              `json:"interface_maior,omitempty"`
 	QuickHintShown bool              `json:"dica_controles_rapidos_vista,omitempty"`
 	Night          *nightPreferences `json:"noite,omitempty"`
 	Dark           bool              `json:"modo_escuro"`
@@ -70,5 +71,8 @@ func (r *reader) setDeviceOptions(value deviceOptions) error {
 		return err
 	}
 	r.deviceOptions = value
+	if r.shelf != nil {
+		r.shelf.setLargeRows(value.LargeInterface)
+	}
 	return nil
 }

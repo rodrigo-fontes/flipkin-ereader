@@ -95,14 +95,14 @@ func (r *reader) visibleFolds() []visibleFold {
 
 func (r *reader) foldsCanvas(pressed image.Rectangle) *image.Gray {
 	canvas := blank()
-	style := r.style
+	style := r.listTypography()
 	paintSettingsHeader(canvas, style, r.pairingText("Dobras", "Bookmarks", "Marcadores"))
 	items := r.visibleFolds()
 	if len(items) == 0 {
 		write(canvas, style.detail, margin, 344, r.pairingText("Nenhuma dobra neste livro.", "No bookmarks in this book.", "Este libro no tiene marcadores."), ink)
 	}
-	start := r.foldsScreen * chaptersPerScreen
-	for i := start; i < min(start+chaptersPerScreen, len(items)); i++ {
+	start := r.foldsScreen * r.chaptersPerPage()
+	for i := start; i < min(start+r.chaptersPerPage(), len(items)); i++ {
 		item := items[i]
 		page := r.pages[item.page]
 		title := r.book.chapters[page.chapter].title
@@ -110,13 +110,13 @@ func (r *reader) foldsCanvas(pressed image.Rectangle) *image.Gray {
 			title = fmt.Sprintf(r.labels.chapter, page.chapter+1)
 		}
 		progress, _ := r.book.progressForAnchor(item.at)
-		paintSettingsEntry(canvas, style, settingsRow(i-start), title, fmt.Sprintf("%d%%", progress.percent()), iconCover, pressed)
+		paintSettingsEntry(canvas, style, r.chapterListRow(i-start), title, fmt.Sprintf("%d%%", progress.percent()), iconCover, pressed)
 	}
 	footer(canvas, style, jumpLabel(r.labels), pressed == footerArea)
 	if r.foldsScreen > 0 {
 		centeredButton(canvas, style.ui, chaptersPrevious, r.labels.previousPage, false)
 	}
-	if start+chaptersPerScreen < len(items) {
+	if start+r.chaptersPerPage() < len(items) {
 		centeredButton(canvas, style.ui, chaptersNext, r.labels.nextPage, false)
 	}
 	return canvas
@@ -124,7 +124,7 @@ func (r *reader) foldsCanvas(pressed image.Rectangle) *image.Gray {
 
 func (r *reader) touchFolds(ctx context.Context, point image.Point) error {
 	items := r.visibleFolds()
-	start := r.foldsScreen * chaptersPerScreen
+	start := r.foldsScreen * r.chaptersPerPage()
 	switch {
 	case point.In(footerArea):
 		r.settings = settingsJump
@@ -132,12 +132,12 @@ func (r *reader) touchFolds(ctx context.Context, point image.Point) error {
 	case point.In(chaptersPrevious) && r.foldsScreen > 0:
 		r.foldsScreen--
 		return r.show(ctx, false)
-	case point.In(chaptersNext) && start+chaptersPerScreen < len(items):
+	case point.In(chaptersNext) && start+r.chaptersPerPage() < len(items):
 		r.foldsScreen++
 		return r.show(ctx, false)
 	}
-	for i := start; i < min(start+chaptersPerScreen, len(items)); i++ {
-		if point.In(settingsRow(i - start)) {
+	for i := start; i < min(start+r.chaptersPerPage(), len(items)); i++ {
+		if point.In(r.chapterListRow(i - start)) {
 			item := items[i]
 			r.readingAnchorPending = r.readingAnchorPending || r.activeAnchor() != item.at
 			r.current, r.viewAnchor = item.page, item.at
