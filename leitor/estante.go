@@ -35,6 +35,8 @@ const shelfPageSize = 6
 type shelfBook struct {
 	path, title, author, coverPath, key string
 	coverTag                            string
+	collectionKey                       string
+	completed                           bool
 	info                                fs.FileInfo
 	readAt                              time.Time
 	panelCover, slotCover               *image.Gray
@@ -61,6 +63,10 @@ type shelf struct {
 	matchedQuery           string
 	matchedCount           int
 	recentDirty            bool
+	collections            []localCollection
+	collectionsError       error
+	collectionFilter       string
+	statusFilter           shelfStatus
 }
 
 type lastBook struct {
@@ -79,17 +85,20 @@ func (s *shelf) refresh() error {
 		old[book.path] = book
 	}
 	recent := s.readRecentShelf()
+	s.loadCollections()
 	var books []shelfBook
 	add := func(filename string, info fs.FileInfo) {
 		if previous, ok := old[filename]; ok && previous.info.Size() == info.Size() &&
 			previous.info.ModTime().Equal(info.ModTime()) {
+			previous.completed = s.completionOnDisk(previous.key)
 			books = append(books, previous)
 			return
 		}
-		book := shelfBook{path: filename, title: strings.TrimSuffix(filepath.Base(filename), filepath.Ext(filename)), info: info, savedPage: -1}
+		book := shelfBook{path: filename, title: strings.TrimSuffix(filepath.Base(filename), filepath.Ext(filename)), info: info, savedPage: -1, collectionKey: "arquivo:" + filepath.Base(filename)}
 		if archive, err := zip.OpenReader(filename); err == nil {
 			files, packagePath, opf, err := epubPackage(&archive.Reader)
 			if err == nil {
+				book.collectionKey = collectionBookKey(archive.File)
 				if title := epubTitle(opf); title != "" {
 					book.title = title
 				}
@@ -102,7 +111,8 @@ func (s *shelf) refresh() error {
 			archive.Close()
 		}
 		if entry := recent[filename]; entry.matches(info) {
-			book.readAt, book.progress = entry.ReadAt, entry.Progress
+			book.readAt, book.progress, book.key = entry.ReadAt, entry.Progress, entry.Key
+			book.completed = s.completionOnDisk(book.key)
 		}
 		books = append(books, book)
 	}
@@ -138,6 +148,9 @@ func (s *shelf) refresh() error {
 		if json.Unmarshal(data, &metadata) == nil {
 			s.metadata = metadata
 		}
+	}
+	if s.collectionFilter != "" && s.collectionNamed(s.collectionFilter) < 0 {
+		s.setShelfFilter(shelfAll, "")
 	}
 	s.page = min(s.page, max(0, s.pageCount()-1))
 	return nil
@@ -500,6 +513,8 @@ func (r *reader) updateShelfProgress() {
 		book.positionKnown = r.saved >= 0
 		book.countedLayout = r.readingOptions.pageLayout()
 		book.key = r.book.key
+		book.completed = r.shelf.completionOnDisk(book.key)
+		r.shelf.matched = nil
 		if r.saved >= 0 {
 			book.readAt = time.Now()
 			r.shelf.recentDirty = true
@@ -542,7 +557,17 @@ func (s *shelf) matchingBooks() []int {
 	}
 	terms := strings.Fields(shelfSearchText(s.query))
 	indices := make([]int, 0, len(s.books))
+	var members []string
+	if s.collectionFilter != "" {
+		if index := s.collectionNamed(s.collectionFilter); index >= 0 {
+			members = s.collections[index].Books
+		}
+	}
 	for index, book := range s.books {
+		if s.statusFilter != shelfAll && book.readingState() != s.statusFilter ||
+			s.collectionFilter != "" && !slices.Contains(members, book.collectionKey) {
+			continue
+		}
 		if len(terms) > 0 {
 			searchable := shelfSearchText(book.title + " " + book.author)
 			if !slices.ContainsFunc(terms, func(term string) bool { return !strings.Contains(searchable, term) }) {

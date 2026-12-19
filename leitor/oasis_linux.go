@@ -549,6 +549,11 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 				app.cancelWiFiWork()
 				app.cancelBookOpen()
+				switch app.settings {
+				case settingsShelfOrganization, settingsCollectionName, settingsCollectionMembers:
+					app.shelfOrganization = shelfOrganization{}
+					app.settings = settingsClosed
+				}
 				if app.settings == settingsDictionary || app.settings == settingsHighlight {
 					app.cancelDictionary()
 					app.highlightDraft = highlightSelection{}

@@ -129,6 +129,7 @@ func paintShelf(style *typography, labels words, shelf *shelf, notice string, fe
 	} else if len(shelf.books) == 0 {
 		paintEmptyShelf(canvas, style, labels)
 	} else {
+		centeredButton(canvas, style.ui, shelfOrganize, shelf.organizationLabel(labels), false)
 		if shelf.query == "" {
 			if active >= 0 {
 				label := labels.home
@@ -137,15 +138,15 @@ func paintShelf(style *typography, labels words, shelf *shelf, notice string, fe
 				arrow(canvas, x, shelfHome.Min.Y+(shelfHome.Dy()-21)/2, true, shade, 3)
 				write(canvas, style.ui, x+43, centeredBaseline(style.ui, shelfHome), label, shade)
 			}
-			count := fmt.Sprintf(shelfText(labels, "%d livros", "%d books", "%d libros"), len(shelf.books))
-			if len(shelf.books) == 1 {
+			count := fmt.Sprintf(shelfText(labels, "%d livros", "%d books", "%d libros"), len(shelf.matchingBooks()))
+			if len(shelf.matchingBooks()) == 1 {
 				count = shelfText(labels, "1 livro", "1 book", "1 libro")
 			}
 			write(canvas, style.settingsDetail, right-measure(style.settingsDetail, count), 258, count, muted)
 		} else {
 			query := "“" + shelf.query + "”"
 			paintShelfSearchIcon(canvas, image.Pt(margin+15, 250))
-			write(canvas, style.ui, margin+52, 244, ellipsis(style.ui, query, shelfClear.Min.X-margin-72), ink)
+			write(canvas, style.ui, margin+52, 244, ellipsis(style.ui, query, shelfOrganize.Min.X-margin-72), ink)
 			count := fmt.Sprintf(shelfText(labels, "%d resultados", "%d results", "%d resultados"), len(shelf.matchingBooks()))
 			if len(shelf.matchingBooks()) == 1 {
 				count = shelfText(labels, "1 resultado", "1 result", "1 resultado")
@@ -154,7 +155,11 @@ func paintShelf(style *typography, labels words, shelf *shelf, notice string, fe
 			centeredButton(canvas, style.ui, shelfClear, shelfText(labels, "Limpar busca", "Clear search", "Borrar búsqueda"), false)
 		}
 		if shelf.pageCount() == 0 {
-			write(canvas, style.detail, margin, 380, shelfText(labels, "Nenhum livro com esse termo", "No books match this search", "Ningún libro coincide con la búsqueda"), ink)
+			message := shelfText(labels, "Nenhum livro com esse termo", "No books match this search", "Ningún libro coincide con la búsqueda")
+			if shelf.query == "" {
+				message = shelfText(labels, "Nenhum livro nesta seleção", "No books in this selection", "No hay libros en esta selección")
+			}
+			write(canvas, style.detail, margin, 380, message, ink)
 		}
 		for slot, index := range shelf.visibleBooks() {
 			opening := feedback == shelfOpening && openingIndex == index
@@ -422,6 +427,8 @@ func (r *reader) touchShelf(ctx context.Context, point image.Point) error {
 		return nil
 	}
 	switch {
+	case point.In(shelfOrganize) && len(s.books) > 0:
+		return r.openShelfOrganization(ctx)
 	case point.In(shelfHome) && active >= 0:
 		r.cancelBookOpen()
 		if err := r.confirmButton(ctx, r.shelfCanvas(shelfHomePressed)); err != nil {
