@@ -624,7 +624,9 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 	if r.settings == r.manualSyncBack {
 		r.settingsNotice = notice
 		if redraw {
-			return r.show(ctx, false)
+			// No Oasis, o resultado também precisa limpar pixels da interface nativa.
+			_, native := r.panel.(regionDisplay)
+			return r.show(ctx, native)
 		}
 	} else {
 		r.manualSyncNotice = notice
