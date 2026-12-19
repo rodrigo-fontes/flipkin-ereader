@@ -478,12 +478,17 @@ func (r *reader) sleepBookPosition() (int, bool) {
 	return 0, false
 }
 
-func (r *reader) sleepCoverCanvas() *image.Gray {
+func (r *reader) sleepCover() *image.Gray {
 	source := sleepCoverSource{r.bookPath, r.book.coverPath}
 	cover, ready := r.idleSleepCover.get(source)
 	if !ready {
 		cover = loadCover(source.path, source.ref, image.Pt(width, height))
 	}
+	return cover
+}
+
+func (r *reader) sleepCoverCanvas() *image.Gray {
+	cover := r.sleepCover()
 	if cover == nil {
 		return nil
 	}
@@ -500,7 +505,7 @@ func (r *reader) sleepCanvas() *image.Gray {
 	}
 	position, showBook := r.sleepBookPosition()
 	unlinked := showBook && !r.sessionBookLinked()
-	if showBook && (mode == restCover || unlinked) {
+	if mode == restCover && showBook {
 		if canvas := r.sleepCoverCanvas(); canvas != nil {
 			return canvas
 		}
@@ -508,7 +513,7 @@ func (r *reader) sleepCanvas() *image.Gray {
 	if mode == restCover {
 		return r.standardSleepCanvas()
 	}
-	if !unlinked && r.integrationSync != nil {
+	if mode == restPet && !unlinked && r.integrationSync != nil {
 		if cache, canvas, key := r.integrationSync.restPet(r.bookPath, r.reading && showBook); canvas != nil {
 			if r.style != nil && cache.Presentation != nil {
 				now := time.Now()
@@ -537,37 +542,10 @@ func (r *reader) sleepCanvas() *image.Gray {
 			return canvas
 		}
 	}
-	const markWidth = 838
-	canvas := blank()
 	if !showBook {
 		return r.standardSleepCanvas()
 	}
-
-	style := r.style
-	paintMarkAt(canvas, style, image.Pt(width/2, 320), markWidth)
-	label := r.labels.sleepReading
-	write(canvas, style.label, (width-measure(style.label, label))/2, 713, label, muted)
-	title := clippedLines(style.chapter, r.book.title, right-margin)
-	for i, row := range title {
-		write(canvas, style.chapter, (width-measure(style.chapter, row))/2, 830+i*92, row, ink)
-	}
-	author := ellipsis(style.detail, r.book.author, right-margin)
-	write(canvas, style.detail, (width-measure(style.detail, author))/2, 812+len(title)*92, author, muted)
-
-	const trackWidth = 838
-	track := image.Rect((width-trackWidth)/2, 1162, (width+trackWidth)/2, 1171)
-	percent := r.pages[position].progress.percent()
-	percentLabel := fmt.Sprintf("%d%%", percent)
-	progress := track.Dx() * percent / 100
-	if percent == 0 && position > 0 {
-		percentLabel, progress = "<1%", track.Dx()/200
-	}
-	rect(canvas, track, rule)
-	rect(canvas, image.Rect(track.Min.X, track.Min.Y, track.Min.X+progress, track.Max.Y), ink)
-	pageLabel := fmt.Sprintf(r.labels.sleepPosition, position+1, len(r.pages))
-	write(canvas, style.ui, track.Min.X, 1236, pageLabel, ink)
-	write(canvas, style.ui, track.Max.X-measure(style.ui, percentLabel), 1236, percentLabel, ink)
-	return canvas
+	return r.paintBookRest(position, time.Now())
 }
 
 func (r *reader) standardSleepCanvas() *image.Gray {
