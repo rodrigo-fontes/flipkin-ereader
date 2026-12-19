@@ -40,6 +40,7 @@ const (
 	settingsSessionIdle
 	settingsQuickPending
 	settingsHighlight
+	settingsDictionary
 )
 
 var (
@@ -142,6 +143,9 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	if r.settings == settingsAutoSync || r.settings == settingsDisconnectAccount ||
 		r.settings == settingsSyncing && r.manualSyncBack == settingsAutoSync {
 		return r.accountCanvas(pressed)
+	}
+	if r.settings == settingsDictionary {
+		return r.dictionaryCanvas()
 	}
 	if r.settings == settingsHighlight {
 		return r.highlightCanvas()
@@ -341,6 +345,8 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 	switch r.settings {
 	case settingsHighlight:
 		return r.touchHighlight(ctx, point)
+	case settingsDictionary:
+		return r.touchDictionary(ctx, point)
 	case settingsBookFinish:
 		return r.touchBookFinish(ctx, point)
 	case settingsJump:
