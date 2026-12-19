@@ -371,6 +371,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	var usbFinalRefresh bool
 	var libraryPress time.Time
 	var touchStart *image.Point
+	var touchStartedAt time.Time
 	var wifiKeyPress image.Rectangle
 	var settingsBackPress settingsState
 	paintSettingsBack := func(pressed bool) error {
@@ -868,6 +869,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				isLibrary := app.reading && app.settings == settingsClosed && point.In(readingHomeArea)
 				if event.touchDown {
 					touchStart = &point
+					touchStartedAt = event.enqueuedAt
 					if app.settings == settingsWiFiJoin {
 						pressed, err := app.pressWiFiJoinKey(ctx, point)
 						if err != nil {
@@ -927,6 +929,12 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					continue
 				}
 				if start != nil && libraryPress.IsZero() {
+					if consumed, err := app.holdReading(ctx, *start, point, event.enqueuedAt.Sub(touchStartedAt), event.touchDragged); consumed || err != nil {
+						if err != nil {
+							return err
+						}
+						continue
+					}
 					consumed, err := app.settingsGesture(ctx, *start, point)
 					if err != nil {
 						return err

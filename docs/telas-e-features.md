@@ -124,7 +124,7 @@ Esta mudança mexe na API. Entra como Issue no `flipkin`, com referência aqui (
 - Criar destaque ou nota no KOReader. Vai para a fila de envio.
 - Citação acima de 280 caracteres fica só no aparelho.
 - Apagar marca o registro como apagado, sem remover de imediato (regra em `docs/regras-de-sincronizacao.md`).
-- No FlipKin Reader, o grifo local é guardado por livro. A marcação usa a posição do trecho no EPUB e reaparece após reabrir o livro ou alterar a tipografia. O gesto de seleção e a estrela são tratados em #1962.
+- No FlipKin Reader, o grifo local é guardado por livro. A marcação usa a posição do trecho no EPUB e reaparece após reabrir o livro ou alterar a tipografia. Durante a leitura, segure um trecho e solte para selecionar a frase. **+ Frase** acrescenta a próxima, quando a seleção total cabe em 280 caracteres. Use **Grifar** para guardar a seleção ou segure um grifo para removê-lo. A estrela para enviar uma citação segue separadamente.
 
 ### 7. Avisos de estado
 
