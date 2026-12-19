@@ -637,6 +637,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				if asleep {
 					continue
 				}
+				if app.settings == settingsQuickPending {
+					app.cancelQuickProbe()
+				}
 				if !usb {
 					app.finishReadingSession(time.Now())
 					app.saveRecentShelf()

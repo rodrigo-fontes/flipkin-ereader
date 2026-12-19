@@ -40,6 +40,7 @@ const (
 	settingsSessionIdle
 	settingsBookSearch
 	settingsFocus
+	settingsQuickPending
 )
 
 var (
@@ -356,6 +357,11 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.touchReaderPairing(ctx, point)
 	case settingsDisconnectAccount:
 		return r.touchAccountDisconnect(ctx, point)
+	case settingsQuickPending:
+		if point.In(quickHandle) {
+			r.cancelQuickProbe()
+		}
+		return nil
 	case settingsQuick:
 		return r.touchQuick(ctx, point)
 	case settingsQuickDetails:
