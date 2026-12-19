@@ -75,6 +75,12 @@ func textOptionArea(row, col, count int) image.Rectangle {
 	return image.Rect(x, y, x+w, y+110)
 }
 
+func textCompositionArea(row, col, count int) image.Rectangle {
+	area := textOptionArea(0, col, count).Add(image.Pt(0, row*118))
+	area.Max.Y -= 6
+	return area
+}
+
 func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
 	canvas := r.typographyPreview()
 	style, words := r.style, r.labels.readingControls
@@ -152,14 +158,18 @@ func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
 		}
 		for i, row := range rows {
 			lines := clippedLines(style.settingsDetail, row.title, 260)
-			center := textOptionArea(i, 0, 3).Min.Y + 67 - (len(lines)-1)*17
+			center := textCompositionArea(i, 0, 3).Min.Y + 67 - (len(lines)-1)*17
 			for line, text := range lines {
 				write(canvas, style.settingsDetail, margin, center+line*34, text, ink)
 			}
 			for j, name := range row.labels {
-				paintTextChoice(canvas, style, textOptionArea(i, j, 3), name, j == row.selected, pressed)
+				paintTextChoice(canvas, style, textCompositionArea(i, j, 3), name, j == row.selected, pressed)
 			}
 		}
+		hyphenation := textCompositionArea(3, 0, 2)
+		write(canvas, style.settingsDetail, margin, hyphenation.Min.Y+63, label("Hifenização", "Hyphenation", "Guiones"), ink)
+		paintTextChoice(canvas, style, hyphenation, label("Automática", "Automatic", "Automática"), !p.NoHyphenation, pressed)
+		paintTextChoice(canvas, style, textCompositionArea(3, 1, 2), label("Desligada", "Off", "Desactivada"), p.NoHyphenation, pressed)
 	}
 	if r.textTab == textWeight {
 		paintControlIcon(canvas, image.Rect(64, 1306, 108, 1350), iconInfo, muted)
@@ -263,7 +273,7 @@ func (r *reader) touchTypography(ctx context.Context, point image.Point) error {
 	case textComposition:
 		for row := range 3 {
 			for index := range 3 {
-				if !point.In(textOptionArea(row, index, 3)) {
+				if !point.In(textCompositionArea(row, index, 3)) {
 					continue
 				}
 				switch row {
@@ -276,6 +286,11 @@ func (r *reader) touchTypography(ctx context.Context, point image.Point) error {
 				}
 				return r.changeReadingOptions(ctx, p)
 			}
+		}
+		automatic := point.In(textCompositionArea(3, 0, 2))
+		if automatic || point.In(textCompositionArea(3, 1, 2)) {
+			p.NoHyphenation = !automatic
+			return r.changeReadingOptions(ctx, p)
 		}
 	}
 	return nil
