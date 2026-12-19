@@ -104,7 +104,7 @@ Na primeira execução da versão publicada `96c52a7`, o Reader abriu na página
 
 Rodrigo validou a proporção das capas, o botão **Voltar** e o alinhamento da engrenagem da Biblioteca. Em **Sobre o aparelho**, o Reader oculta a saúde da bateria quando o firmware não fornece uma medição válida.
 
-Nos **Ajustes rápidos**, um toque no centro da borda superior revela a alça triangular. Tocar na alça expande ou recolhe o painel. O leitor oferece tamanho, intensidade, alinhamento e fontes da seleção do Reader. Os controles de aparelho consultam os serviços do firmware.
+Durante a leitura, um toque na margem superior revela a alça dos **Controles rápidos**. Toque na alça para abrir o painel e use **Fechar** para voltar à página. O leitor oferece tamanho, intensidade, alinhamento e fontes da seleção do Reader. Os controles de aparelho consultam os serviços do firmware.
 
 Rodrigo confirmou no Oasis a conexão a uma rede salva, o cadastro de uma rede nova pelo Reader, o feedback das teclas, o olho de senha e a reconexão sem digitar a senha novamente. O Reader consulta os perfis do firmware e guarda a chave derivada de redes cadastradas nele em um diretório privado do armazenamento interno. As telas de conectividade permanecem no Reader durante o cadastro. O pareamento inicial de fones dentro do Reader e a validação física de Bluetooth e volume seguem pendentes.
 

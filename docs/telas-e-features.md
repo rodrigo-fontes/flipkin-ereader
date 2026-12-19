@@ -169,4 +169,6 @@ Durante a leitura, abra **Ir para → Foco** e escolha um alvo local de 10, 20 o
 
 ## Abertura dos Controles rápidos
 
-Ao tocar na alça superior, o FlipKin Reader consulta o estado do aparelho antes de desenhar os Controles rápidos. Luz, rede e Bluetooth mostram a leitura atual no primeiro quadro. Um segundo toque na mesma alça cancela a abertura.
+Durante a leitura, a alça fica oculta. Toque na margem acima do texto para revelá-la e depois toque na alça para abrir os Controles rápidos. Na primeira leitura, uma dica mostra o caminho. Fechar o painel ou virar a página oculta a alça novamente. Na Biblioteca e no Início, ela fica visível.
+
+Ao abrir os Controles rápidos, o FlipKin Reader consulta luz, rede e Bluetooth antes de desenhar o painel. Um toque no topo durante a consulta cancela a abertura.

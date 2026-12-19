@@ -98,6 +98,8 @@ type reader struct {
 	manualSyncNotice     string
 	wifiRadioBusy        bool
 	manualSyncBack       settingsState
+	readingQuickRevealed bool
+	readingQuickHint     bool
 	quickProbe           <-chan quickDeviceSnapshot
 	quickProbeCancel     context.CancelFunc
 	wifiWork             <-chan wifiResult
@@ -384,7 +386,7 @@ func run() error {
 	if savedLabels, valid := translations[prefs.Language]; valid && !explicitLanguage && !*info {
 		language, labels = prefs.Language, savedLabels
 	}
-	app := reader{style: style, folds: loadFolds(*data), launchedAt: launchedAt, language: language, labels: labels, data: *data, session: localReadingSession{last: readSessionSummary(*data)}, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device}
+	app := reader{style: style, folds: loadFolds(*data), launchedAt: launchedAt, language: language, labels: labels, data: *data, session: localReadingSession{last: readSessionSummary(*data)}, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device, readingQuickHint: !prefs.Device.QuickHintShown}
 	if !*info {
 		if err := app.applyReadingOptions(prefs.Reading); err != nil {
 			log.Printf("tipografia salva: %v", err)
@@ -646,6 +648,13 @@ func (r *reader) present(ctx context.Context, canvas *image.Gray, flash bool) er
 	} else {
 		r.refreshes++
 	}
+	if r.reading && r.settings == settingsClosed && !r.touchLocked && r.readingQuickHint && !r.deviceOptions.QuickHintShown {
+		options := r.deviceOptions
+		options.QuickHintShown = true
+		if err := r.setDeviceOptions(options); err != nil {
+			log.Printf("salvar dica dos Controles rápidos: %v", err)
+		}
+	}
 	if !r.started {
 		r.started = true
 		r.recordProof("primeira tela: %s", r.screenKind())
@@ -768,6 +777,7 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 	if next < 0 || next >= len(r.pages) {
 		return nil
 	}
+	r.hideReadingQuick()
 	r.nightHint = false
 	now := time.Now()
 	r.expireReadingSession(now)
@@ -802,6 +812,9 @@ func (r *reader) openHome(ctx context.Context, deadline time.Time, showLibrary b
 	r.captureReading()
 	r.finishReadingSession(time.Now())
 	wasReading := r.reading
+	if wasReading {
+		r.hideReadingQuick()
+	}
 	r.reading = false
 	r.flushReading()
 	r.saveRecentShelf()
@@ -886,7 +899,9 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 		return false, nil
 	case !r.reading && r.shelfSearch != nil:
 		return false, r.touchShelfSearch(ctx, point)
-	case point.In(quickHandle) && (r.reading || r.shelf == nil || !point.In(shelfSettings) && !point.In(shelfSearchButton)):
+	case r.reading && point.In(readingQuickStrip):
+		return false, r.touchReadingQuick(ctx, point)
+	case !r.reading && point.In(quickHandle) && (r.shelf == nil || !point.In(shelfSettings) && !point.In(shelfSearchButton)):
 		return false, r.openQuick(ctx)
 	case r.reading && point.In(foldTouchArea):
 		return false, r.toggleFold(ctx)

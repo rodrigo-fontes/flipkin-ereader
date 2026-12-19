@@ -58,6 +58,9 @@ var (
 	quickSync      = image.Rect(margin, 660, 624, 780)
 	quickSettings  = image.Rect(640, 660, right, 780)
 	quickBluetooth = image.Rect(margin, 796, 624, 936)
+
+	readingQuickStrip = image.Rect(0, 0, width, bodyArea.Min.Y)
+	readingQuickTab   = image.Rect(quickTab.Min.X-24, 0, quickTab.Max.X+24, readingQuickStrip.Max.Y)
 )
 
 func paintSettingsText(canvas *image.Gray, style *typography, text string, x, baseline, maxWidth int) {
@@ -260,12 +263,31 @@ func absSetting(n int) int {
 }
 
 func (r *reader) paintQuickHandle(canvas *image.Gray) {
-	if r.settings != settingsClosed || r.touchLocked {
+	if r.settings != settingsClosed || r.touchLocked || r.reading && !r.readingQuickRevealed && !r.readingQuickHint {
 		return
 	}
 	roundedAction(canvas, quickTab, 20, ink)
 	roundedAction(canvas, quickTab.Inset(3), 17, white)
 	paintQuickChevron(canvas, quickTab, ink, false)
+	if r.reading && r.readingQuickHint {
+		message := r.pairingText("Toque no topo, depois na alça para abrir.", "Tap the top margin, then tap the handle to open.", "Toca el margen superior y luego el control para abrir.")
+		centeredText(canvas, r.style.settingsDetail, readingQuickStrip, message, 96, muted)
+	}
+}
+
+func (r *reader) touchReadingQuick(ctx context.Context, point image.Point) error {
+	if r.readingQuickRevealed || r.readingQuickHint {
+		if point.In(readingQuickTab) {
+			return r.openQuick(ctx)
+		}
+		return nil
+	}
+	r.readingQuickRevealed = true
+	return r.redrawArea(ctx, readingQuickStrip)
+}
+
+func (r *reader) hideReadingQuick() {
+	r.readingQuickRevealed, r.readingQuickHint = false, false
 }
 
 func paintQuickChevron(canvas *image.Gray, area image.Rectangle, shade color.Gray, up bool) {
@@ -485,6 +507,9 @@ func (r *reader) startSettingsProbe(ctx context.Context, target settingsState) e
 }
 
 func (r *reader) openQuick(ctx context.Context) error {
+	if r.reading {
+		r.hideReadingQuick()
+	}
 	r.refreshAccount()
 	r.settings, r.settingsNotice = settingsQuick, r.manualSyncNotice
 	r.manualSyncNotice = ""
@@ -883,10 +908,14 @@ func (r *reader) settingsGesture(ctx context.Context, start, end image.Point) (b
 	shift := end.Sub(start)
 	vertical := absSetting(shift.Y) > absSetting(shift.X)
 	if r.settings == settingsClosed && r.shelfSearch == nil {
-		if start.In(quickHandle) && vertical && shift.Y > 115 {
+		area := quickHandle
+		if r.reading {
+			area = readingQuickStrip
+		}
+		if !r.reading && start.In(area) && vertical && shift.Y > 115 {
 			return true, r.openQuick(ctx)
 		}
-		if (start.In(quickHandle) || end.In(quickHandle)) && movedBeyondQuickTap(start, end) {
+		if (start.In(area) || end.In(area)) && movedBeyondQuickTap(start, end) {
 			return true, nil
 		}
 	}

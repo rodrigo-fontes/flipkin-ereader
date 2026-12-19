@@ -9,6 +9,7 @@ import (
 const settingsFilename = "preferencias-wing.json"
 
 type deviceOptions struct {
+	QuickHintShown bool              `json:"dica_controles_rapidos_vista,omitempty"`
 	Night          *nightPreferences `json:"noite,omitempty"`
 	Dark           bool              `json:"modo_escuro"`
 	ReverseButtons bool              `json:"inverter_botoes"`
