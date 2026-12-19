@@ -229,10 +229,10 @@ func wrapStyled(face font.Face, text string, limit, indent int, spaceDelta fixed
 }
 
 type paragraphFormat struct {
-	breaks     paragraphBreaks
-	base       int
-	portuguese bool
-	justify    bool
+	breaks      paragraphBreaks
+	base        int
+	hyphenation *hyphenDictionary
+	justify     bool
 }
 
 func wrapParagraph(face font.Face, text string, limit, indent int, spaceDelta fixed.Int26_6, format paragraphFormat) []line {
@@ -293,8 +293,8 @@ func wrapParagraph(face font.Face, text string, limit, indent int, spaceDelta fi
 		}
 		resume := end
 		showHyphen := false
-		if !forced && format.portuguese && end < len(text) && wordStart < end && hyphenatedLines < 2 {
-			if at := fitPortugueseBreak(face, text, start, wordStart, end, lineWidth, spaceDelta); at > breakAt && at > start {
+		if !forced && format.hyphenation != nil && end < len(text) && wordStart < end && hyphenatedLines < 2 {
+			if at := format.hyphenation.fitBreak(face, text, start, wordStart, end, lineWidth, spaceDelta); at > breakAt && at > start {
 				breakAt, nextStart, hyphen = at, at, true
 			}
 		}
@@ -349,7 +349,7 @@ func buildPageMapContext(ctx context.Context, book *book, style *typography, fac
 	metrics := &layoutMetrics{Face: face, advances: make(map[rune]glyphWidth), kerns: make(map[[2]rune]fixed.Int26_6)}
 	spaceDelta := options.wordSpacingDelta(metrics)
 	for index, chapter := range book.chapters {
-		portuguese := book.hyphenate(chapter)
+		hyphenation := book.hyphenation(chapter, options)
 		current := page{chapter: index, heading: true}
 		hasLines := false
 		y := 275
@@ -361,7 +361,7 @@ func buildPageMapContext(ctx context.Context, book *book, style *typography, fac
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			format := paragraphFormat{breaks: chapter.layout[p], portuguese: portuguese, justify: options.Align == alignJustified}
+			format := paragraphFormat{breaks: chapter.layout[p], hyphenation: hyphenation, justify: options.Align == alignJustified}
 			var overhang int
 			emphasis := chapter.emphasis[p]
 			for _, span := range emphasis {

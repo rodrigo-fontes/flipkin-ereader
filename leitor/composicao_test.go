@@ -87,7 +87,7 @@ func TestHifenizacaoConformeIdioma(t *testing.T) {
 	text := "Uma composição cuidadosa."
 	section := chapter{language: "pt-BR"}
 	volume := book{language: "en"}
-	format := paragraphFormat{portuguese: volume.hyphenate(section)}
+	format := paragraphFormat{hyphenation: volume.hyphenation(section, defaultReadingOptions)}
 	rows := wrapParagraph(basicfont.Face7x13, text, 70, 0, 0, format)
 	if rows[0].text != "Uma compo-" || text[rows[1].at.Byte:] != "sição cuidadosa." {
 		t.Fatalf("hifenização ou offset inesperado: %+v", rows)
@@ -95,7 +95,7 @@ func TestHifenizacaoConformeIdioma(t *testing.T) {
 	if english := wrapStyled(basicfont.Face7x13, text, 70, 0, 0); english[0].text != "Uma" {
 		t.Fatalf("a quebra automática vazou para o layout genérico: %+v", english)
 	}
-	if got := portugueseBreaks("transparência"); !slices.Equal(got, []int{5, 7, 11}) {
+	if got := hyphenDictionaries["pt"]().breaks("transparência"); !slices.Equal(got, []int{5, 7, 11}) {
 		t.Fatalf("padrões para palavra acentuada: %v", got)
 	}
 }
