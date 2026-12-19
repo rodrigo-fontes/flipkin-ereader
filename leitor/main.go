@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -69,6 +70,7 @@ type reader struct {
 	foldsScreen          int
 	folds                map[string][]anchor
 	highlights           []readingHighlight
+	highlightDraft       highlightSelection
 	session              localReadingSession
 	finishBook           bookFinish
 	bookSearch           bookSearch
@@ -588,7 +590,11 @@ func (r *reader) readingCanvas(pressed bool) *image.Gray {
 func (r *reader) readingCanvasBelow(pressed bool, y int) *image.Gray {
 	labels := r.labels
 	labels.home = r.readingDestination()
-	canvas := paintPage(r.style, labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), y, r.touchLocked, r.readingFooter(), r.highlights)
+	highlights := r.highlights
+	if r.settings == settingsHighlight && !r.highlightDraft.existing {
+		highlights = append(slices.Clone(highlights), r.highlightDraft.value)
+	}
+	canvas := paintPage(r.style, labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), y, r.touchLocked, r.readingFooter(), highlights)
 	r.paintQuickHandle(canvas)
 	if y == 0 {
 		r.paintReaderBattery(canvas, readingBatteryArea)
