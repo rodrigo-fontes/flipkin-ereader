@@ -18,7 +18,7 @@ Nota: KOReader e Kindle são nome técnico interno; não usar em produto nem em 
 - Alvos de toque de pelo menos 9 mm.
 - Todo rótulo tem texto, nunca só ícone.
 - Nomes longos: duas linhas com reticências nas listas; na caixa de detalhe, título inteiro com rolagem por página; nome do aparelho limitado a 20 caracteres.
-- Refresco parcial nas viradas comuns e completo periodicamente. Ao abrir um livro pela Biblioteca, o primeiro quadro da leitura recebe um refresco completo para limpar resíduos das capas.
+- Refresco parcial nas viradas comuns e completo periodicamente. Ao abrir um livro pela Biblioteca, o primeiro quadro da leitura recebe um refresco completo para limpar resíduos das capas. No Oasis, o resultado da sincronização manual também recebe um refresco completo para limpar resíduos da interface do Kindle.
 - Tamanho mínimo de 28 px para "nome do pet e data" na tela de descanso.
 - Contraste alto e só cinza. Sem animação contínua.
 

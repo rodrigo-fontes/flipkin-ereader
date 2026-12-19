@@ -170,3 +170,22 @@ func TestSincronizacaoNativaPermiteFecharAjustesECancelar(t *testing.T) {
 		t.Fatal("cancelar não deve reabrir os ajustes nem exibir erro de rede")
 	}
 }
+
+func TestResultadoDaSincronizacaoNativaLimpaQuadro(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &performanceTestDisplay{}
+	r := reader{
+		style: style, labels: translations["pt"], panel: panel, shelf: &shelf{},
+		settings: settingsQuick, manualSyncBack: settingsQuick,
+	}
+	result := manualSyncResult{result: syncResult{confirmed: 1}}
+	if err := r.finishManualSync(context.Background(), result, true); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(panel.renders, []bool{true}) || r.settingsNotice == "" || r.settings != settingsQuick {
+		t.Fatalf("o resultado deve substituir o quadro inteiro sem sair do painel: refrescos=%v", panel.renders)
+	}
+}
