@@ -51,6 +51,7 @@ type reader struct {
 	launchedAt           time.Time
 	bookOpenCancel       context.CancelFunc
 	shelfSearch          *string
+	shelfOrganization    shelfOrganization
 	searchKeyboard       keyboard
 	shelfOpeningIndex    int
 	bookPath             string
