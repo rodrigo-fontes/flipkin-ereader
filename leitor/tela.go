@@ -53,7 +53,7 @@ var (
 	white          = color.Gray{Y: 255}
 )
 
-//go:embed recursos/*.ttf recursos/marca.png recursos/descanso.png
+//go:embed recursos/*.ttf recursos/marca.png recursos/descanso.png recursos/tela-usb.png
 var resources embed.FS
 
 type words struct {
@@ -90,8 +90,9 @@ var translations = map[string]words{
 
 type typography struct {
 	book, title, chapter, detail, ui, action, label, groupLabel, shelfTitle, shelfHeading, settingsDetail font.Face
+	shelfCoverTitle, shelfCardAuthor, shelfCardStatus                                                     font.Face
 	finishTitle, finishBook                                                                               font.Face
-	mark, sleepArt                                                                                        image.Image
+	mark, sleepArt, usbArt                                                                                image.Image
 	bookFont                                                                                              *opentype.Font
 	marks                                                                                                 map[int]*image.Gray
 }
@@ -112,6 +113,9 @@ func newTypography() (*typography, error) {
 		{&result.action, "Inter-SemiBold", 45},
 		{&result.shelfTitle, "Inter-SemiBold", 36},
 		{&result.shelfHeading, "Inter-Bold", 52},
+		{&result.shelfCoverTitle, "fontes/sourceserif4-bold", 48},
+		{&result.shelfCardAuthor, "Inter-Regular", 27},
+		{&result.shelfCardStatus, "Inter-SemiBold", 31},
 		{&result.label, "Silkscreen-Regular", 35},
 		{&result.groupLabel, "Silkscreen-Regular", 28},
 		{&result.finishTitle, "fontes/sourceserif4-bold", 96},
@@ -151,6 +155,14 @@ func newTypography() (*typography, error) {
 		return nil, err
 	}
 	result.sleepArt, err = png.Decode(bytes.NewReader(sleepArt))
+	if err != nil {
+		return nil, err
+	}
+	usbArt, err := resources.ReadFile("recursos/tela-usb.png")
+	if err != nil {
+		return nil, err
+	}
+	result.usbArt, err = png.Decode(bytes.NewReader(usbArt))
 	if err != nil {
 		return nil, err
 	}
