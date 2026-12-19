@@ -254,7 +254,7 @@ func (r *reader) installReadingLayout(options readingOptions, face font.Face, in
 	r.updateShelfProgress()
 }
 
-func writeReadingLine(canvas *image.Gray, face font.Face, row line, options readingOptions, stroke int, shade color.Gray) {
+func readingLineLayout(face font.Face, row line, options readingOptions, stroke int) (int, fixed.Int26_6, fixed.Int26_6, int) {
 	left := options.margin()
 	maxWidth := width - 2*left - stroke - row.indent - row.overhang
 	if options.Align != alignRight {
@@ -276,6 +276,11 @@ func writeReadingLine(canvas *image.Gray, face font.Face, row line, options read
 			stretch = leftover
 		}
 	}
+	return left, spacing, stretch, gaps
+}
+
+func writeReadingLine(canvas *image.Gray, face font.Face, row line, options readingOptions, stroke int, shade color.Gray) {
+	left, spacing, stretch, gaps := readingLineLayout(face, row, options, stroke)
 	if len(row.emphasis) > 0 {
 		writeEmphasizedLine(canvas, face, left, row, stroke, spacing, stretch, gaps, shade)
 		return
@@ -336,7 +341,7 @@ func (r *reader) typographyPreview() *image.Gray {
 				break
 			}
 		}
-		return paintPage(r.style, r.labels, r.book, []page{current}, 0, false, face, r.typographyOptions(), r.bookStroke, r.activeAnchor(), 0, r.touchLocked, "")
+		return paintPage(r.style, r.labels, r.book, []page{current}, 0, false, face, r.typographyOptions(), r.bookStroke, r.activeAnchor(), 0, r.touchLocked, "", r.highlights)
 	}
 	canvas := blank()
 	at := r.activeAnchor()

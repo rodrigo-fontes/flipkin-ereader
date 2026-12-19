@@ -180,6 +180,7 @@ func newTypography() (*typography, error) {
 type line struct {
 	text            string
 	at              anchor
+	sourceEnd       int
 	y               int
 	lastInParagraph bool
 	emphasis        []emphasisSpan
@@ -321,7 +322,7 @@ func wrapParagraph(face font.Face, text string, limit, indent int, spaceDelta fi
 		} else {
 			hyphenatedLines = 0
 		}
-		lines = append(lines, line{text: content, at: anchor{Byte: start}, indent: indent, lastInParagraph: forced})
+		lines = append(lines, line{text: content, at: anchor{Byte: start}, sourceEnd: end, indent: indent, lastInParagraph: forced})
 		indent = 0
 		start = resume
 		for start < len(text) && text[start] == ' ' {
@@ -667,7 +668,7 @@ func paintHome(style *typography, labels words, book *book, progress *page, noti
 	return canvas
 }
 
-func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool, face font.Face, options readingOptions, stroke int, at anchor, minY int, locked bool, status string) *image.Gray {
+func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool, face font.Face, options readingOptions, stroke int, at anchor, minY int, locked bool, status string, highlights []readingHighlight) *image.Gray {
 	canvas := blank()
 	current := pages[index]
 	if current.heading && minY == 0 {
@@ -677,6 +678,13 @@ func paintPage(style *typography, labels words, book *book, pages []page, index 
 		}
 	}
 	lineTop := face.Metrics().Ascent.Ceil() + stroke
+	if len(highlights) > 0 && current.chapter < len(book.chapters) {
+		for _, row := range current.lines {
+			if row.y-lineTop >= minY {
+				paintLineHighlights(canvas, face, options, stroke, row, book.chapters[current.chapter], highlights)
+			}
+		}
+	}
 	for i, line := range current.lines {
 		if line.y-lineTop < minY {
 			continue
