@@ -150,3 +150,7 @@ Esta mudança mexe na API. Entra como Issue no `flipkin`, com referência aqui (
 
 - Elementos do layout do app que entram na tela de descanso: somente os do layout aprovado do sapo, por enquanto.
 - Parecer do `advogado` e do `comercial`, conforme `docs/projeto.md`.
+
+## Abertura dos Controles rápidos
+
+Ao tocar na alça superior, o FlipKin Reader consulta o estado do aparelho antes de desenhar os Controles rápidos. Luz, rede e Bluetooth mostram a leitura atual no primeiro quadro. Um segundo toque na mesma alça cancela a abertura.
