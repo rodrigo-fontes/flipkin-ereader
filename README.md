@@ -38,6 +38,14 @@ O pacote contém o executável ARM, o EPUB de prova e os arquivos da extensão K
 
 Após ejetar e retirar o cabo, escolha **Abrir FlipKin Reader** no menu principal do KUAL para iniciar a leitura. Para aplicar as artes de boot, abra **Manutenção do FlipKin Reader → Atualizar telas de reinício** no KUAL, com o Oasis em retrato. O instalador confere os arquivos de firmware reconhecidos e guarda cópias de recuperação antes de aplicar as artes no firmware 5.16.2.1.1.
 
+Para atualizar só o executável da extensão já instalada, conecte o Kindle por USB e rode:
+
+```sh
+python3 leitor/instalar_usb.py /tmp/flipkin-reader-pacote /Volumes/Kindle
+```
+
+O instalador verifica o executável com o checksum do pacote, guarda o anterior como `leitor.backup-<checksum>` e confere o novo arquivo. Livros, posições, pareamento e telas de boot permanecem no lugar. Ejete a unidade e reinicie o aparelho para carregar a nova versão. Para voltar, copie o backup informado sobre `extensions/flipkin-reader/leitor` com o Kindle montado. Se o computador desligar durante a cópia e a trava persistir, remova a pasta vazia `.atualizacao-leitor` da extensão antes de repetir, com o instalador anterior encerrado.
+
 Para adicionar livros à Biblioteca do FlipKin Reader, copie os EPUBs sem DRM para a pasta `extensions/flipkin-reader/livros/` do aparelho enquanto ele estiver conectado por USB. Crie a pasta se ela ainda não existir.
 
 A contagem no painel da Biblioteca usa a mesma fonte, tamanho, margem e entrelinha da tela de leitura. Se esses ajustes mudarem, o FlipKin Reader recalcula o total ao selecionar o livro. A posição salva continua ligada a um trecho do texto, e o total de uma edição impressa continua separado.
