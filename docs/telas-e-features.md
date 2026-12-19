@@ -178,3 +178,9 @@ Ao abrir os Controles rápidos, o FlipKin Reader consulta luz, rede e Bluetooth 
 ## Interface maior
 
 Em **Ajustes → Leitura e tela**, ative **Interface maior**. A Biblioteca passa a mostrar três livros por tela, com linhas que podem ser tocadas de ponta a ponta. O Sumário e as Dobras mostram cinco itens por tela, com letras maiores. As listas de Ajustes também ganham rótulos maiores. O tamanho do texto dos livros e as posições de leitura são preservados.
+
+## Dicionário offline
+
+Durante a leitura, segure uma palavra e toque em **Dicionário**. **Voltar** retorna à mesma seleção. Definições longas ocupam mais de uma tela.
+
+Copie o arquivo do idioma para `dicionarios/` dentro da extensão `flipkin-reader` pelo USB. Use `pt.tsv`, `en.tsv` ou `es.tsv`, conforme o idioma do EPUB. Se o livro não indicar um desses idiomas, o Reader usa o idioma da interface. Cada linha do arquivo UTF-8 tem um verbete, um tabulador e uma definição. Repita o verbete em outra linha para acrescentar uma acepção. A busca preserva os acentos e aceita maiúsculas e minúsculas.

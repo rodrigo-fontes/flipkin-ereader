@@ -298,6 +298,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		return nil
 	}
 	defer app.cancelBookOpen()
+	defer app.cancelDictionary()
 	defer app.cancelTypographyWork()
 	defer app.cancelReaderPairing()
 	defer app.cancelAccountDisconnect()
@@ -454,6 +455,10 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			if err := app.finishTypographyWork(ctx, result, !asleep && !usb && wake == nil); err != nil {
 				return err
 			}
+		case result := <-app.dictionaryWork:
+			if err := app.finishDictionary(ctx, result, !asleep && !usb && wake == nil); err != nil {
+				return err
+			}
 		case result := <-app.bookOpen:
 			if err := app.finishBookOpen(ctx, result, !asleep && !usb && wake == nil); err != nil {
 				return err
@@ -564,6 +569,11 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 				app.cancelWiFiWork()
 				app.cancelBookOpen()
+				if app.settings == settingsDictionary || app.settings == settingsHighlight {
+					app.cancelDictionary()
+					app.highlightDraft = highlightSelection{}
+					app.settings, app.settingsNotice = settingsClosed, ""
+				}
 				if app.typographyWork != nil {
 					app.cancelTypographyWork()
 					app.settingsNotice = ""

@@ -16,14 +16,16 @@ const (
 )
 
 var (
-	highlightCancel = image.Rect(margin, readingFooterTop+8, 328, height-8)
-	highlightExtend = image.Rect(360, readingFooterTop+8, 720, height-8)
-	highlightSave   = image.Rect(752, readingFooterTop+8, right, height-8)
+	highlightCancel     = image.Rect(margin, readingFooterTop+8, 292, height-8)
+	highlightDictionary = image.Rect(312, readingFooterTop+8, 572, height-8)
+	highlightExtend     = image.Rect(592, readingFooterTop+8, 832, height-8)
+	highlightSave       = image.Rect(852, readingFooterTop+8, right, height-8)
 )
 
 type highlightSelection struct {
 	value    readingHighlight
 	existing bool
+	word     string
 }
 
 func (r *reader) holdReading(ctx context.Context, start, end image.Point, elapsed time.Duration, dragged bool) (bool, error) {
@@ -47,6 +49,7 @@ func (r *reader) holdReading(ctx context.Context, start, end image.Point, elapse
 	if !selected.value.validFor(r.book) {
 		return true, nil
 	}
+	selected.word = dictionaryWordAt(section, at)
 	r.hideReadingQuick()
 	r.highlightDraft = selected
 	r.settings, r.settingsNotice = settingsHighlight, ""
@@ -171,6 +174,9 @@ func (r *reader) highlightCanvas() *image.Gray {
 	face := r.style.ui
 	section := r.book.chapters[r.pages[r.current].chapter]
 	centeredButton(canvas, face, highlightCancel, r.labels.cancel, false)
+	if r.highlightDraft.word != "" {
+		centeredButton(canvas, face, highlightDictionary, r.pairingText("Dicionário", "Dictionary", "Diccionario"), false)
+	}
 	if r.highlightDraft.existing {
 		primaryButton(canvas, face, highlightSave, r.pairingText("Remover grifo", "Remove highlight", "Quitar resaltado"), false)
 	} else {
@@ -190,6 +196,8 @@ func (r *reader) highlightCanvas() *image.Gray {
 
 func (r *reader) touchHighlight(ctx context.Context, point image.Point) error {
 	switch {
+	case point.In(highlightDictionary):
+		return r.openDictionary(ctx)
 	case point.In(highlightSave):
 		if err := r.setHighlight(r.highlightDraft.value, !r.highlightDraft.existing); err != nil {
 			r.settingsNotice = r.pairingText("Não foi possível salvar a alteração do grifo.", "Could not save the highlight change.", "No se pudo guardar el cambio del resaltado.")
