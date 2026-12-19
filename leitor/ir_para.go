@@ -152,7 +152,7 @@ func (r *reader) touchJump(ctx context.Context, point image.Point) error {
 		r.settings = settingsFolds
 		return r.show(ctx, true)
 	case point.In(jumpChapters) && len(r.pages) > 0:
-		r.chaptersScreen = r.pages[r.current].chapter / chaptersPerScreen
+		r.chaptersScreen = r.pages[r.current].chapter / r.chaptersPerPage()
 		r.settings = settingsChapters
 		return r.show(ctx, true)
 	case point.In(jumpPageMode), point.In(jumpPercentMode):

@@ -172,3 +172,8 @@ Durante a leitura, abra **Ir para → Foco** e escolha um alvo local de 10, 20 o
 Durante a leitura, a alça fica oculta. Toque na margem acima do texto para revelá-la e depois toque na alça para abrir os Controles rápidos. Na primeira leitura, uma dica mostra o caminho. Fechar o painel ou virar a página oculta a alça novamente. Na Biblioteca e no Início, ela fica visível.
 
 Ao abrir os Controles rápidos, o FlipKin Reader consulta luz, rede e Bluetooth antes de desenhar o painel. Um toque no topo durante a consulta cancela a abertura.
+
+
+## Interface maior
+
+Em **Ajustes → Leitura e tela**, ative **Interface maior**. A Biblioteca passa a mostrar três livros por tela, com linhas que podem ser tocadas de ponta a ponta. O Sumário e as Dobras mostram cinco itens por tela, com letras maiores. As listas de Ajustes também ganham rótulos maiores. O tamanho do texto dos livros e as posições de leitura são preservados.

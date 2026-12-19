@@ -414,7 +414,7 @@ func run() error {
 		return app.writeEPUBInfo(os.Stdout, *epub, diagnostic)
 	}
 	if *library != "" {
-		app.shelf = &shelf{dir: filepath.Clean(*library), sample: filepath.Clean(*epub), data: *data}
+		app.shelf = &shelf{dir: filepath.Clean(*library), sample: filepath.Clean(*epub), data: *data, largeRows: prefs.Device.LargeInterface}
 		app.deferManualResume = *preview == ""
 		app.restoreLibrary()
 	} else {
