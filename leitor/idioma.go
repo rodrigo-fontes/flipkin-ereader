@@ -5,7 +5,7 @@ import (
 	"image"
 )
 
-var wingLanguages = [...]struct{ code, title string }{
+var readerLanguages = [...]struct{ code, title string }{
 	{"pt", "Português"}, {"en", "English"}, {"es", "Español"},
 }
 
@@ -23,7 +23,7 @@ func (r *reader) languageWords() [3]string {
 }
 
 func (r *reader) paintLanguages(canvas *image.Gray, pressed image.Rectangle) {
-	for i, language := range wingLanguages {
+	for i, language := range readerLanguages {
 		area := settingsRow(i)
 		paintTextChoice(canvas, r.style, area, language.title, language.code == r.language, pressed)
 	}
@@ -34,14 +34,14 @@ func (r *reader) touchLanguages(ctx context.Context, point image.Point) error {
 	if point.In(footerArea) {
 		return r.selectSettings(ctx, settingsReady, footerArea)
 	}
-	for i, language := range wingLanguages {
+	for i, language := range readerLanguages {
 		if !point.In(settingsRow(i)) {
 			continue
 		}
-		prefs := loadWingPreferences(r.data)
+		prefs := loadReaderPreferences(r.data)
 		prefs.Language = language.code
 		r.settingsNotice = ""
-		if err := saveWingPreferences(r.data, prefs); err != nil {
+		if err := saveReaderPreferences(r.data, prefs); err != nil {
 			r.settingsNotice = r.languageWords()[2]
 		} else {
 			r.language, r.labels = language.code, translations[language.code]

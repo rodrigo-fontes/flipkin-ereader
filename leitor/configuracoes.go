@@ -185,7 +185,7 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		}
 		storageRow := r.aboutStorageRow()
 		paintSettingsInfo(canvas, style, settingsRow(storageRow), labels.controls.storage, storage, iconStorage)
-		paintSettingsInfo(canvas, style, settingsRow(storageRow+1), labels.controls.version, wingVersion(), iconVersion)
+		paintSettingsInfo(canvas, style, settingsRow(storageRow+1), labels.controls.version, readerVersion(), iconVersion)
 		restart := r.restartArea()
 		paintSettingsEntry(canvas, style, restart, labels.restart, "", iconRestart, pressed)
 		footer(canvas, style, labels.lighting.back, pressed == footerArea)
@@ -260,7 +260,7 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 	case settingsJump:
 		return r.touchJump(ctx, point)
 	case settingsPairing:
-		return r.touchWingPairing(ctx, point)
+		return r.touchReaderPairing(ctx, point)
 	case settingsDisconnectAccount:
 		return r.touchAccountDisconnect(ctx, point)
 	case settingsQuick:

@@ -70,7 +70,7 @@ type reader struct {
 	settingsNotice       string
 	syncFromQuick        bool
 	pairing              pairingForm
-	pairingWork          <-chan wingPairResult
+	pairingWork          <-chan pairingResult
 	pairingCancel        context.CancelFunc
 	pairingBack          settingsState
 	accountProfileWork   <-chan accountProfileResult
@@ -363,7 +363,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	prefs := loadWingPreferences(*data)
+	prefs := loadReaderPreferences(*data)
 	explicitLanguage := false
 	flag.Visit(func(f *flag.Flag) { explicitLanguage = explicitLanguage || f.Name == "lang" })
 	if savedLabels, valid := translations[prefs.Language]; valid && !explicitLanguage && !*info {

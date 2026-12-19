@@ -110,7 +110,7 @@ func TestAparelhoSalvaPareamentoSemPerderFila(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := reader{integrationSync: client}
-	if err := r.installWingPairing(pairingExchange{Status: "pareado", Token: "token-ficticio", BookSecret: strings.Repeat("a", 64), Account: "c_0123456789abcdef"}); err != nil {
+	if err := r.installReaderPairing(pairingExchange{Status: "pareado", Token: "token-ficticio", BookSecret: strings.Repeat("a", 64), Account: "c_0123456789abcdef"}); err != nil {
 		t.Fatal(err)
 	}
 	if r.needsPairing() || client.device.DeviceID != original {

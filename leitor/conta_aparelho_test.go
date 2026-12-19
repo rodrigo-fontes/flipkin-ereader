@@ -46,7 +46,7 @@ func TestContaGuardaDataEZeroDeLivrosConfirmados(t *testing.T) {
 	}
 }
 
-func TestDesconectarWingPreservaFilaEPosicao(t *testing.T) {
+func TestDesconectarReaderPreservaFilaEPosicao(t *testing.T) {
 	for _, scenario := range []struct {
 		name   string
 		status int

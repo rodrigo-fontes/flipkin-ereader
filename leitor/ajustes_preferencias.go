@@ -17,31 +17,31 @@ type deviceOptions struct {
 	CoverSleep     bool `json:"capa_no_descanso"`
 }
 
-type wingPreferences struct {
+type readerPreferences struct {
 	Language string         `json:"idioma,omitempty"`
 	AutoSync bool           `json:"sincronizacao_automatica"`
 	Reading  readingOptions `json:"leitura"`
 	Device   deviceOptions  `json:"aparelho"`
 }
 
-func loadWingPreferences(data string) wingPreferences {
-	prefs := wingPreferences{Reading: defaultReadingOptions}
+func loadReaderPreferences(data string) readerPreferences {
+	prefs := readerPreferences{Reading: defaultReadingOptions}
 	raw, err := os.ReadFile(filepath.Join(data, settingsFilename))
 	if err != nil {
 		return prefs
 	}
 	if err := json.Unmarshal(raw, &prefs); err != nil {
-		return wingPreferences{Reading: defaultReadingOptions}
+		return readerPreferences{Reading: defaultReadingOptions}
 	}
 	prefs.Reading = prefs.Reading.normalized()
 	return prefs
 }
 
 func readAutoSync(data string) bool {
-	return loadWingPreferences(data).AutoSync
+	return loadReaderPreferences(data).AutoSync
 }
 
-func saveWingPreferences(data string, prefs wingPreferences) error {
+func saveReaderPreferences(data string, prefs readerPreferences) error {
 	if err := os.MkdirAll(data, 0700); err != nil {
 		return err
 	}
@@ -51,9 +51,9 @@ func saveWingPreferences(data string, prefs wingPreferences) error {
 }
 
 func (r *reader) setAutoSync(value bool) error {
-	prefs := loadWingPreferences(r.data)
+	prefs := loadReaderPreferences(r.data)
 	prefs.AutoSync = value
-	if err := saveWingPreferences(r.data, prefs); err != nil {
+	if err := saveReaderPreferences(r.data, prefs); err != nil {
 		return err
 	}
 	r.autoSync = value
@@ -61,9 +61,9 @@ func (r *reader) setAutoSync(value bool) error {
 }
 
 func (r *reader) setDeviceOptions(value deviceOptions) error {
-	prefs := loadWingPreferences(r.data)
+	prefs := loadReaderPreferences(r.data)
 	prefs.Device = value
-	if err := saveWingPreferences(r.data, prefs); err != nil {
+	if err := saveReaderPreferences(r.data, prefs); err != nil {
 		return err
 	}
 	r.deviceOptions = value
