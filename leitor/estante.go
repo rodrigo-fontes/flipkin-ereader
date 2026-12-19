@@ -182,6 +182,11 @@ func (r *reader) loadBook(path string, volume *book) {
 
 func (r *reader) useBookPages(path string, volume *book, pages []page) {
 	r.bookPath, r.book, r.pages = path, volume, pages
+	highlights, err := loadHighlights(r.data, volume)
+	if err != nil {
+		log.Print("não foi possível ler os grifos locais")
+	}
+	r.highlights = highlights
 	r.captureKey = ""
 	r.readingAnchorPending = false
 	r.position = filepath.Join(r.data, volume.key+".json")
