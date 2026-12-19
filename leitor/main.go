@@ -69,6 +69,7 @@ type reader struct {
 	folds                map[string][]anchor
 	session              localReadingSession
 	finishBook           bookFinish
+	bookSearch           bookSearch
 	automatic            bool
 	notice               string
 	proofLog             string

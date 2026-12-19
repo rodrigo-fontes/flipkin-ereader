@@ -38,6 +38,7 @@ const (
 	settingsUpdate
 	settingsBookFinish
 	settingsSessionIdle
+	settingsBookSearch
 )
 
 var (
@@ -146,6 +147,9 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	if r.settings == settingsChapters {
 		return r.chaptersCanvas(pressed)
+	}
+	if r.settings == settingsBookSearch {
+		return r.bookSearchCanvas(pressed)
 	}
 	if r.settings == settingsJump {
 		return r.jumpCanvas()
@@ -340,6 +344,8 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.touchChapters(ctx, point)
 	case settingsFolds:
 		return r.touchFolds(ctx, point)
+	case settingsBookSearch:
+		return r.touchBookSearch(ctx, point)
 	case settingsPairing:
 		return r.touchReaderPairing(ctx, point)
 	case settingsDisconnectAccount:

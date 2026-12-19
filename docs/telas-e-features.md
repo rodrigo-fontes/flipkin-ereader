@@ -154,3 +154,7 @@ Esta mudança mexe na API. Entra como Issue no `flipkin`, com referência aqui (
 ## Hifenização
 
 Em **Texto da leitura → Composição → Hifenização**, selecione **Automática** ou **Desligada**. A opção automática usa o idioma declarado no trecho ou no EPUB, com padrões para português, inglês e espanhol. Depois de confirmar uma mudança, o Reader recalcula as páginas e mantém o trecho em leitura.
+
+## Buscar no livro
+
+Durante a leitura, abra **Ir para → Sumário → Buscar**. Digite uma palavra ou expressão do EPUB. A busca ignora maiúsculas e acentos, apresenta cada ocorrência com o capítulo e o trecho, e só altera a posição ao abrir um resultado. Use **Anterior** e **Próximo** quando houver mais de uma página de resultados.
