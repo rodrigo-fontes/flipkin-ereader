@@ -43,6 +43,9 @@ const (
 	settingsQuickPending
 	settingsHighlight
 	settingsDictionary
+	settingsShelfOrganization
+	settingsCollectionName
+	settingsCollectionMembers
 )
 
 var (
@@ -136,6 +139,14 @@ func paintSettingsHeader(canvas *image.Gray, style *typography, title string) {
 }
 
 func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
+	switch r.settings {
+	case settingsShelfOrganization:
+		return r.shelfOrganizationCanvas()
+	case settingsCollectionName:
+		return r.collectionNameCanvas()
+	case settingsCollectionMembers:
+		return r.collectionMembersCanvas()
+	}
 	if r.settings == settingsBookFinish {
 		return r.bookFinishCanvas(pressed)
 	}
@@ -351,6 +362,12 @@ func (r *reader) syncAvailable() bool {
 
 func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 	switch r.settings {
+	case settingsShelfOrganization:
+		return r.touchShelfOrganization(ctx, point)
+	case settingsCollectionName:
+		return r.touchCollectionName(ctx, point)
+	case settingsCollectionMembers:
+		return r.touchCollectionMembers(ctx, point)
 	case settingsHighlight:
 		return r.touchHighlight(ctx, point)
 	case settingsDictionary:

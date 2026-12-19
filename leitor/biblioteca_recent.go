@@ -16,6 +16,7 @@ type recentShelfBook struct {
 	Modified time.Time       `json:"modificado"`
 	ReadAt   time.Time       `json:"lido_em"`
 	Progress readingProgress `json:"progresso"`
+	Key      string          `json:"chave,omitempty"`
 }
 
 func (s *shelf) readRecentShelf() map[string]recentShelfBook {
@@ -46,7 +47,7 @@ func (r *reader) saveRecentShelf() {
 		if book.readAt.IsZero() || book.info == nil {
 			continue
 		}
-		books[book.path] = recentShelfBook{book.info.Size(), book.info.ModTime(), book.readAt, book.progress}
+		books[book.path] = recentShelfBook{Size: book.info.Size(), Modified: book.info.ModTime(), ReadAt: book.readAt, Progress: book.progress, Key: book.key}
 	}
 	if err := writeAtomic(s.data, filepath.Join(s.data, recentShelfFile), func(file *os.File) error {
 		return json.NewEncoder(file).Encode(books)
