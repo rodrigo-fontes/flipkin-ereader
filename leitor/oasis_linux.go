@@ -518,7 +518,14 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		case <-ticker.C:
 			now := time.Now()
 			if !asleep && !usb {
+				hadFocus := app.focus.active()
 				app.expireReadingSession(now)
+				if hadFocus && app.reading && !app.touchLocked && app.settings == settingsClosed && wake == nil &&
+					!returningFromUSB && stock.stillOwnsScreen() {
+					if err := app.refreshFocusFooter(ctx, now); err != nil {
+						return err
+					}
+				}
 			}
 			if !asleep && !usb && !batterySampling && !now.Before(nextBatterySample) {
 				batterySampling = true
@@ -536,6 +543,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			switch {
 			case !available && !usb:
+				app.focus = readingFocus{}
 				app.session = localReadingSession{last: app.session.last, lastLocalPath: app.session.lastLocalPath, lastLocalSource: app.session.lastLocalSource}
 				sleepSync.stop()
 				app.cancelManualSync()
