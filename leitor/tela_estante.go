@@ -262,11 +262,13 @@ func paintShelfSlot(canvas *image.Gray, style *typography, labels words, book sh
 		cover := shelfSlotCover(area)
 		paintShelfCover(canvas, style, book.title, book.slotCover, cover, dark)
 		badgeOrigin = cover.Min.Add(image.Pt(12, 12))
-		for i, line := range clippedLines(style.shelfCardStatus, book.title, card.Dx()) {
-			centeredText(canvas, style.shelfCardStatus, card, line, area.Min.Y+400+i*34, ink)
+		baseline := area.Min.Y + 400
+		for _, line := range clippedLines(style.shelfCardStatus, book.title, card.Dx()) {
+			centeredText(canvas, style.shelfCardStatus, card, line, baseline, ink)
+			baseline += 34
 		}
 		author := ellipsis(style.shelfCardAuthor, book.author, card.Dx())
-		centeredText(canvas, style.shelfCardAuthor, card, author, area.Min.Y+473, ink)
+		centeredText(canvas, style.shelfCardAuthor, card, author, baseline, ink)
 	}
 	if reading {
 		tag := shelfText(labels, "LENDO", "READING", "LEYENDO")
@@ -304,11 +306,14 @@ func paintShelfTextCover(canvas *image.Gray, style *typography, book shelfBook, 
 	rect(canvas, image.Rect(cover.Min.X+13, cover.Min.Y+3, cover.Max.X-3, cover.Max.Y-3), white)
 	x := cover.Min.X + 32
 	textWidth := cover.Max.X - x - 18
-	for i, line := range clippedLines(style.shelfCoverTitle, book.title, textWidth) {
-		write(canvas, style.shelfCoverTitle, x, cover.Min.Y+128+i*55, line, ink)
+	titleLines := clippedLines(style.shelfCoverTitle, book.title, textWidth)
+	baseline := cover.Min.Y + 128
+	for i, line := range titleLines {
+		write(canvas, style.shelfCoverTitle, x, baseline+i*55, line, ink)
 	}
 	author := ellipsis(style.shelfCardAuthor, book.author, textWidth)
-	write(canvas, style.shelfCardAuthor, x, cover.Max.Y-41, author, ink)
+	authorBaseline := baseline + (max(len(titleLines), 1)-1)*55 + 43
+	write(canvas, style.shelfCardAuthor, x, authorBaseline, author, ink)
 	if dark {
 		invertCover(canvas, cover)
 	}
