@@ -111,6 +111,13 @@ func TestPaginacaoComposicaoMantemParagrafoNaVirada(t *testing.T) {
 	if len(full) != 2 || len(full[1].lines) != 2 || full[1].start.Paragraph != 1 || full[1].start.Byte != 0 {
 		t.Fatalf("parágrafo dividido antes de uma linha isolada: %+v", full)
 	}
+	lastOnFirstPage := full[0].lines[len(full[0].lines)-1].y
+	if gap := readingFooterTop - lastOnFirstPage - style.book.Metrics().Descent.Ceil(); gap > options.lineSpacing() {
+		t.Fatalf("página cheia deixou %d px entre o texto e o rodapé", gap)
+	}
+	if firstLine, lastLine := full[1].lines[0], full[1].lines[1]; lastLine.y-firstLine.y != options.lineSpacing() {
+		t.Fatal("o fim curto de capítulo deve preservar a entrelinha escolhida")
+	}
 	for i := range full {
 		if full[i].start != light[i].start || full[i].progress != light[i].progress {
 			t.Fatalf("mapas divergentes na página %d", i+1)

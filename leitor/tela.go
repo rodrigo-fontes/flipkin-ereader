@@ -357,6 +357,19 @@ func buildPageMapContext(ctx context.Context, book *book, style *typography, fac
 	firstBaseline := bodyArea.Min.Y + max(40, options.Size-4)
 	indent := options.firstLineIndent()
 	var pages []page
+	bottom := min(lastBaseline, readingFooterTop-28-face.Metrics().Descent.Ceil()-options.strokeWidth())
+	appendContinuedPage := func(current page) {
+		intervals := len(current.lines) - 1
+		if intervals > 0 {
+			// Distribute unused space without changing where any line or page breaks.
+			room := bottom - current.lines[intervals].y
+			spread := min(max(room, 0), intervals*(spacing/16))
+			for i := range current.lines {
+				current.lines[i].y += i * spread / intervals
+			}
+		}
+		pages = append(pages, current)
+	}
 	metrics := &layoutMetrics{Face: face, advances: make(map[rune]glyphWidth), kerns: make(map[[2]rune]fixed.Int26_6)}
 	spaceDelta := options.wordSpacingDelta(metrics)
 	for index, chapter := range book.chapters {
@@ -400,7 +413,7 @@ func buildPageMapContext(ctx context.Context, book *book, style *typography, fac
 					fits = 1 + (lastBaseline-y)/spacing
 				}
 				if hasLines && (fits == 0 || fits == 1 && len(rows) > 1 || len(rows) == 3 && fits == 2) {
-					pages = append(pages, current)
+					appendContinuedPage(current)
 					current = page{chapter: index}
 					hasLines = false
 					y = firstBaseline
@@ -424,7 +437,7 @@ func buildPageMapContext(ctx context.Context, book *book, style *typography, fac
 				y += count * spacing
 				rows = rows[count:]
 				if len(rows) > 0 {
-					pages = append(pages, current)
+					appendContinuedPage(current)
 					current = page{chapter: index}
 					hasLines = false
 					y = firstBaseline
