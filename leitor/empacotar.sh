@@ -12,6 +12,15 @@ extensao=../kindle/extensions/flipkin-reader
 mkdir -p "$destino"
 
 GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "$destino/leitor" .
+python3 - "$destino/leitor" <<'HASH'
+import hashlib
+from pathlib import Path
+import sys
+
+binary = Path(sys.argv[1])
+digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+binary.with_name("leitor.sha256").write_text(digest + "\n", encoding="ascii")
+HASH
 python3 teste/gerar_epub.py "$destino/o-mapa-das-mares.epub"
 go run . -epub "$destino/o-mapa-das-mares.epub" -data "$destino/posicoes" -preview "$destino/abertura-teste.png" </dev/null
 for arquivo in config.xml menu.json testar-abertura.sh iniciar.sh configurar-entrada.sh diagnosticar-entrada.sh diagnosticar-audio.sh voltar-ao-kindle.sh flipkin-reader.conf pagina-em-voo-v2.png; do
