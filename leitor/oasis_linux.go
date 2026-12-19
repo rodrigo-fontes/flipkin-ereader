@@ -522,9 +522,10 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				app.cancelWingPairing()
 				app.cancelAccountDisconnect()
 				app.cancelAccountProfile()
-				if app.settings == settingsPairing {
+				if app.settings == settingsPairing || app.settings == settingsBookSearch {
 					app.settings = settingsClosed
 					app.settingsNotice = ""
+					app.bookSearch = bookSearch{}
 				}
 				app.cancelWiFiWork()
 				app.cancelBookOpen()
