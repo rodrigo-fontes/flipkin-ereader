@@ -37,7 +37,7 @@ func TestEPUBInlineEmphasisPreservesReadingCoordinates(t *testing.T) {
 	}
 	labels := translations["pt"]
 	paint := func(book *book, pages []page) []byte {
-		return paintPage(style, labels, book, pages, 0, false, style.book, defaultReadingOptions, 0, anchor{}, 0, false, "").Pix
+		return paintPage(style, labels, book, pages, 0, false, style.book, defaultReadingOptions, 0, anchor{}, 0, false, "", nil).Pix
 	}
 	if bytes.Equal(paint(withStyle, formatted), paint(withoutStyle, regular)) {
 		t.Fatal("negrito e itálico precisam aparecer no raster")
