@@ -44,4 +44,6 @@ cp "$telas"/*.sh "$telas"/*.conf "$telas"/*.png "$telas"/*.svg "$telas"/*.raw.gz
 cp "$telas"/wing/*.sh "$telas"/wing/*.png "$telas"/wing/*.svg "$telas"/wing/*.raw.gz "$destino/flipkin-tela/wing/"
 mkdir -p "$destino/licencas-fontes"
 cp recursos/fontes/*.txt "$destino/licencas-fontes/"
+mkdir -p "$destino/licencas-hifenizacao"
+cp recursos/hyph-*.tex "$destino/licencas-hifenizacao/"
 chmod 755 "$destino/leitor"

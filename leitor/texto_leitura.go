@@ -20,15 +20,16 @@ import (
 var readingFonts embed.FS
 
 type readingOptions struct {
-	Family          int `json:"fonte"`
-	Size            int `json:"tamanho"`
-	Intensity       int `json:"intensidade"`
-	Align           int `json:"alinhamento"`
-	Spacing         int `json:"entrelinha"`
-	Margins         int `json:"margens"`
-	WordSpacing     int `json:"espaco_palavras,omitempty"`
-	ParagraphGap    int `json:"espaco_paragrafos,omitempty"`
-	ParagraphIndent int `json:"recuo_paragrafo,omitempty"`
+	Family          int  `json:"fonte"`
+	Size            int  `json:"tamanho"`
+	Intensity       int  `json:"intensidade"`
+	Align           int  `json:"alinhamento"`
+	Spacing         int  `json:"entrelinha"`
+	Margins         int  `json:"margens"`
+	WordSpacing     int  `json:"espaco_palavras,omitempty"`
+	ParagraphGap    int  `json:"espaco_paragrafos,omitempty"`
+	ParagraphIndent int  `json:"recuo_paragrafo,omitempty"`
+	NoHyphenation   bool `json:"sem_hifenizacao,omitempty"`
 }
 
 type readingFont struct {
@@ -340,7 +341,7 @@ func (r *reader) typographyPreview() *image.Gray {
 	canvas := blank()
 	at := r.activeAnchor()
 	chapter := r.book.chapters[r.pages[r.current].chapter]
-	portuguese := r.book.hyphenate(chapter)
+	hyphenation := r.book.hyphenation(chapter, draft.options)
 	y := bodyArea.Min.Y + max(40, draft.options.Size-4)
 	limit := width - 2*draft.options.margin() - draft.stroke
 	for index := at.Paragraph; index < len(chapter.paragraphs) && y < textPanel.Min.Y; index++ {
@@ -361,7 +362,7 @@ func (r *reader) typographyPreview() *image.Gray {
 		if index == at.Paragraph && at.Byte != 0 {
 			indent = 0
 		}
-		format := paragraphFormat{breaks: chapter.layout[index], base: start, portuguese: portuguese, justify: draft.options.Align == alignJustified}
+		format := paragraphFormat{breaks: chapter.layout[index], base: start, hyphenation: hyphenation, justify: draft.options.Align == alignJustified}
 		for _, row := range wrapParagraph(draft.face, paragraph, limit, indent, draft.options.wordSpacingDelta(draft.face), format) {
 			if y+draft.face.Metrics().Descent.Ceil()+draft.stroke > textPanel.Min.Y-30 {
 				break
