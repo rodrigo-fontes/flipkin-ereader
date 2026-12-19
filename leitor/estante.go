@@ -56,6 +56,7 @@ type shelf struct {
 	page, pageBeforeSearch int
 	query                  string
 	continueView           bool
+	largeRows              bool
 	matched                []int
 	matchedQuery           string
 	matchedCount           int
@@ -550,14 +551,33 @@ func (s *shelf) matchingBooks() []int {
 	return indices
 }
 
+func (s *shelf) booksPerPage() int {
+	if s.largeRows {
+		return 3
+	}
+	return shelfPageSize
+}
+
+func (s *shelf) setLargeRows(large bool) {
+	if s.largeRows == large {
+		return
+	}
+	previousSize := s.booksPerPage()
+	s.largeRows = large
+	s.page = s.page * previousSize / s.booksPerPage()
+	s.pageBeforeSearch = s.pageBeforeSearch * previousSize / s.booksPerPage()
+}
+
 func (s *shelf) pageCount() int {
-	return (len(s.matchingBooks()) + shelfPageSize - 1) / shelfPageSize
+	size := s.booksPerPage()
+	return (len(s.matchingBooks()) + size - 1) / size
 }
 
 func (s *shelf) visibleBooks() []int {
 	indices := s.matchingBooks()
-	first := min(s.page*shelfPageSize, len(indices))
-	return indices[first:min(first+shelfPageSize, len(indices))]
+	size := s.booksPerPage()
+	first := min(s.page*size, len(indices))
+	return indices[first:min(first+size, len(indices))]
 }
 
 func (s *shelf) loadSelectedProgress(book *shelfBook, style *typography, face font.Face, options readingOptions) {

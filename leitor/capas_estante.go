@@ -59,13 +59,14 @@ func (s *shelf) pendingCovers() []shelfCoverJob {
 
 func (s *shelf) prefetchCovers() []shelfCoverJob {
 	indices := s.matchingBooks()
-	pages := (len(indices) + shelfPageSize - 1) / shelfPageSize
+	size := s.booksPerPage()
+	pages := (len(indices) + size - 1) / size
 	tryPage := func(page int) []shelfCoverJob {
 		if page < 0 || page >= pages {
 			return nil
 		}
-		first := page * shelfPageSize
-		for _, index := range indices[first:min(first+shelfPageSize, len(indices))] {
+		first := page * size
+		for _, index := range indices[first:min(first+size, len(indices))] {
 			book := s.books[index]
 			if book.coverPath != "" && !book.coverPrepared && !book.coverLoaded {
 				return []shelfCoverJob{{book: book, prefetch: true, cacheDir: s.coverCacheDir()}}
@@ -192,7 +193,7 @@ func (l *shelfCoverLoader) finish(s *shelf, results []shelfCoverResult) image.Re
 		} else {
 			book.coverPrepared, book.coverLoaded, book.slotCover = true, true, result.art
 			if slot := slices.Index(visible, index); !detail && slot >= 0 && result.art != nil {
-				changed = changed.Union(shelfSlotCover(shelfSlot(slot)).Inset(-2))
+				changed = changed.Union(s.coverArea(slot).Inset(-3))
 			}
 		}
 	}

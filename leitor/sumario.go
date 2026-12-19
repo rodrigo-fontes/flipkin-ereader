@@ -15,20 +15,35 @@ var (
 	chaptersNext     = image.Rect(968, footerActionY, right, footerActionY+actionHeight)
 )
 
+func (r *reader) chaptersPerPage() int {
+	if r.deviceOptions.LargeInterface {
+		return 5
+	}
+	return chaptersPerScreen
+}
+
+func (r *reader) chapterListRow(index int) image.Rectangle {
+	if !r.deviceOptions.LargeInterface {
+		return settingsRow(index)
+	}
+	y := 236 + index*198
+	return image.Rect(margin, y, right, y+182)
+}
+
 func (r *reader) chaptersCanvas(pressed image.Rectangle) *image.Gray {
 	canvas := blank()
-	style := r.style
+	style := r.listTypography()
 	paintSettingsHeader(canvas, style, r.pairingText("Sumário", "Contents", "Índice"))
 	if r.book != nil {
-		start := r.chaptersScreen * chaptersPerScreen
-		end := min(start+chaptersPerScreen, len(r.book.chapters))
+		start := r.chaptersScreen * r.chaptersPerPage()
+		end := min(start+r.chaptersPerPage(), len(r.book.chapters))
 		for index := start; index < end; index++ {
 			ch := r.book.chapters[index]
 			title := strings.TrimSpace(ch.title)
 			if title == "" {
 				title = fmt.Sprintf(r.labels.chapter, index+1)
 			}
-			area := settingsRow(index - start)
+			area := r.chapterListRow(index - start)
 			paintSettingsEntry(canvas, style, area, title, "", iconReading, pressed)
 		}
 	}
@@ -50,7 +65,7 @@ func (r *reader) chaptersScreens() int {
 	if r.book == nil {
 		return 1
 	}
-	return max(1, (len(r.book.chapters)+chaptersPerScreen-1)/chaptersPerScreen)
+	return max(1, (len(r.book.chapters)+r.chaptersPerPage()-1)/r.chaptersPerPage())
 }
 
 func (r *reader) moveChapters(ctx context.Context, direction int) error {
@@ -75,10 +90,10 @@ func (r *reader) touchChapters(ctx context.Context, point image.Point) error {
 	if r.book == nil {
 		return nil
 	}
-	start := r.chaptersScreen * chaptersPerScreen
-	end := min(start+chaptersPerScreen, len(r.book.chapters))
+	start := r.chaptersScreen * r.chaptersPerPage()
+	end := min(start+r.chaptersPerPage(), len(r.book.chapters))
 	for index := start; index < end; index++ {
-		if !point.In(settingsRow(index - start)) {
+		if !point.In(r.chapterListRow(index - start)) {
 			continue
 		}
 		page := sort.Search(len(r.pages), func(i int) bool { return r.pages[i].chapter >= index })

@@ -7,11 +7,25 @@ import (
 )
 
 func deviceControlArea(index int) image.Rectangle {
-	top := 220 + index*146
-	return image.Rect(margin, top, right, top+138)
+	top := 220 + index*139
+	return image.Rect(margin, top, right, top+130)
+}
+
+func (r *reader) listTypography() *typography {
+	if !r.deviceOptions.LargeInterface {
+		return r.style
+	}
+	style := *r.style
+	style.ui, style.settingsDetail = style.action, style.detail
+	return &style
+}
+
+func (r *reader) largeInterfaceLabel() string {
+	return r.pairingText("Interface maior", "Larger interface", "Interfaz más grande")
 }
 
 func (r *reader) deviceControlsCanvas(canvas *image.Gray, pressed image.Rectangle) {
+	style := r.listTypography()
 	words := r.labels.readingControls
 	p := r.deviceOptions
 	for i, option := range []struct {
@@ -24,21 +38,22 @@ func (r *reader) deviceControlsCanvas(canvas *image.Gray, pressed image.Rectangl
 	} {
 		if i == 5 {
 			label := option.label + " · " + r.restModeLabel()
-			paintSettingsEntry(canvas, r.style, deviceControlArea(i), label, "", option.icon, pressed)
+			paintSettingsEntry(canvas, style, deviceControlArea(i), label, "", option.icon, pressed)
 			continue
 		}
 		if i == 1 {
-			paintSettingsEntry(canvas, r.style, deviceControlArea(i), option.label, "", option.icon, pressed)
+			paintSettingsEntry(canvas, style, deviceControlArea(i), option.label, "", option.icon, pressed)
 			continue
 		}
-		paintSettingsSwitch(canvas, r.style, deviceControlArea(i), option.label, option.icon, option.enabled, true, pressed)
+		paintSettingsSwitch(canvas, style, deviceControlArea(i), option.label, option.icon, option.enabled, true, pressed)
 	}
 	minutes := strconv.Itoa(r.deviceOptions.sessionIdleMinutes()) + " min"
-	paintSettingsEntry(canvas, r.style, deviceControlArea(6), r.sessionIdleTitle()+" · "+minutes, "", iconClock, pressed)
+	paintSettingsEntry(canvas, style, deviceControlArea(6), r.sessionIdleTitle()+" · "+minutes, "", iconClock, pressed)
+	paintSettingsSwitch(canvas, style, deviceControlArea(7), r.largeInterfaceLabel(), iconSettings, p.LargeInterface, true, pressed)
 	if r.reading {
-		paintSettingsEntry(canvas, r.style, deviceControlArea(7), words.lockTouch, "", iconTouchLock, pressed)
+		paintSettingsEntry(canvas, style, deviceControlArea(8), words.lockTouch, "", iconTouchLock, pressed)
 	}
-	footer(canvas, r.style, r.labels.lighting.back, pressed == footerArea)
+	footer(canvas, style, r.labels.lighting.back, pressed == footerArea)
 }
 
 func (r *reader) touchDeviceControls(ctx context.Context, point image.Point) error {
@@ -95,7 +110,18 @@ func (r *reader) touchDeviceControls(ctx context.Context, point image.Point) err
 		}
 		return r.selectSettings(ctx, settingsSessionIdle, area)
 	}
-	if r.reading && point.In(deviceControlArea(7)) {
+	if area := deviceControlArea(7); point.In(area) {
+		if err := r.confirmSetting(ctx, area); err != nil {
+			return err
+		}
+		p.LargeInterface = !p.LargeInterface
+		r.settingsNotice = ""
+		if err := r.setDeviceOptions(p); err != nil {
+			r.settingsNotice = r.labels.readingControls.failed
+		}
+		return r.show(ctx, true)
+	}
+	if r.reading && point.In(deviceControlArea(8)) {
 		r.touchLocked = true
 		r.settings = settingsClosed
 		return r.show(ctx, false)
