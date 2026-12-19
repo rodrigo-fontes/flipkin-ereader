@@ -25,6 +25,9 @@ func (r *reader) metamorphosisCanvas(now time.Time) (*image.Gray, func()) {
 	if r.deviceOptions.restMode() != restPet || client == nil || r.style == nil {
 		return nil, nil
 	}
+	if _, showBook := r.sleepBookPosition(); showBook && !r.sessionBookLinked() {
+		return nil, nil
+	}
 	device, err := loadPairedDevice(client.statePath)
 	if err != nil || device.Token == "" {
 		return nil, nil
