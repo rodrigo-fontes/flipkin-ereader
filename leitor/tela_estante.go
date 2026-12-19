@@ -263,10 +263,10 @@ func paintShelfSlot(canvas *image.Gray, style *typography, labels words, book sh
 		paintShelfCover(canvas, style, book.title, book.slotCover, cover, dark)
 		badgeOrigin = cover.Min.Add(image.Pt(12, 12))
 		for i, line := range clippedLines(style.shelfCardStatus, book.title, card.Dx()) {
-			write(canvas, style.shelfCardStatus, card.Min.X, area.Min.Y+400+i*34, line, ink)
+			centeredText(canvas, style.shelfCardStatus, card, line, area.Min.Y+400+i*34, ink)
 		}
 		author := ellipsis(style.shelfCardAuthor, book.author, card.Dx())
-		write(canvas, style.shelfCardAuthor, card.Min.X, area.Min.Y+461, author, ink)
+		centeredText(canvas, style.shelfCardAuthor, card, author, area.Min.Y+473, ink)
 	}
 	if reading {
 		tag := shelfText(labels, "LENDO", "READING", "LEYENDO")
@@ -276,7 +276,7 @@ func paintShelfSlot(canvas *image.Gray, style *typography, labels words, book sh
 		centeredText(canvas, style.shelfCardStatus, badge, tag, centeredBaseline(style.shelfCardStatus, badge), white)
 	}
 
-	status := image.Rect(card.Min.X, area.Min.Y+469, card.Max.X, area.Min.Y+506)
+	status := image.Rect(card.Min.X, area.Min.Y+485, card.Max.X, area.Min.Y+522)
 	if opening {
 		rect(canvas, status, ink)
 		centeredText(canvas, style.shelfCardStatus, status, labels.shelfOpening, centeredBaseline(style.shelfCardStatus, status), white)
@@ -289,9 +289,10 @@ func paintShelfSlot(canvas *image.Gray, style *typography, labels words, book sh
 		centeredText(canvas, style.shelfCardStatus, status, shelfText(labels, "Lido", "Read", "Leído"), baseline, ink)
 	case value > 0 || book.positionKnown && book.savedPage >= 0:
 		label := fmt.Sprintf("%d%%", value)
-		x := status.Max.X - measure(style.shelfCardStatus, label)
+		progress := shelfSlotCover(area)
+		x := progress.Max.X - measure(style.shelfCardStatus, label)
 		y := (status.Min.Y + status.Max.Y) / 2
-		paintShelfProgress(canvas, image.Rect(status.Min.X, y-7, x-24, y+7), value)
+		paintShelfProgress(canvas, image.Rect(progress.Min.X, y-7, x-16, y+7), value)
 		write(canvas, style.shelfCardStatus, x, baseline, label, ink)
 	case book.readAt.IsZero():
 		centeredText(canvas, style.shelfCardStatus, status, shelfText(labels, "Novo", "New", "Nuevo"), baseline, ink)

@@ -53,7 +53,7 @@ var (
 	white          = color.Gray{Y: 255}
 )
 
-//go:embed recursos/*.ttf recursos/marca.png recursos/descanso.png
+//go:embed recursos/*.ttf recursos/marca.png recursos/descanso.png recursos/tela-usb.png
 var resources embed.FS
 
 type words struct {
@@ -155,6 +155,14 @@ func newTypography() (*typography, error) {
 		return nil, err
 	}
 	result.sleepArt, err = png.Decode(bytes.NewReader(sleepArt))
+	if err != nil {
+		return nil, err
+	}
+	usbArt, err := resources.ReadFile("recursos/tela-usb.png")
+	if err != nil {
+		return nil, err
+	}
+	result.usbArt, err = png.Decode(bytes.NewReader(usbArt))
 	if err != nil {
 		return nil, err
 	}
