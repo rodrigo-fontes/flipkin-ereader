@@ -9,7 +9,7 @@ import (
 	"golang.org/x/image/math/fixed"
 )
 
-func TestFontesDoWingAbremEmTodosOsTamanhos(t *testing.T) {
+func TestFontesDoReaderAbremEmTodosOsTamanhos(t *testing.T) {
 	style, err := newTypography()
 	if err != nil {
 		t.Fatal(err)
@@ -110,7 +110,7 @@ func TestTipografiaPreservaAncoraEPreferencias(t *testing.T) {
 	if err != nil || string(after) != string(before) {
 		t.Fatalf("alteração do arquivo de posição: %v", err)
 	}
-	if prefs := loadWingPreferences(r.data); prefs.Reading != options || !prefs.AutoSync || !prefs.Device.ShowClock {
+	if prefs := loadReaderPreferences(r.data); prefs.Reading != options || !prefs.AutoSync || !prefs.Device.ShowClock {
 		t.Fatalf("preferências salvas incorretamente: %+v", prefs)
 	}
 }

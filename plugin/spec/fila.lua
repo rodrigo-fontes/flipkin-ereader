@@ -54,7 +54,7 @@ end
 
 print("OK: CRC32, reserva, FIFO, ACK, compactação e recuperação em 16 pontos")
 
-local function provar_lote_wing(chave, pos_bp, criado_em, id_wing, lote_wing)
+local function provar_lote_reader(chave, pos_bp, criado_em, id_reader, lote_reader)
     local disco, codec, reservado = {}, fakes.codec(), 119
     local fs = fakes.fs(disco)
     local deps = {
@@ -73,12 +73,12 @@ local function provar_lote_wing(chave, pos_bp, criado_em, id_wing, lote_wing)
     }))
     local b = assert(fila:acrescentar(progresso("outro_livro")))
     local lote = assert(fila:lote(100, 256 * 1024, {}))
-    assert(a == id_wing and lote.lote_id == lote_wing)
+    assert(a == id_reader and lote.lote_id == lote_reader)
 
     -- Reabra sem a confirmação, como após uma queda entre o envio e a resposta.
     fila = abrir()
     local reenvio = assert(fila:lote(100, 256 * 1024, {}))
-    assert(reenvio.lote_id == lote_wing and #reenvio.registros == 2)
+    assert(reenvio.lote_id == lote_reader and #reenvio.registros == 2)
     assert(reenvio.registros[1].id == a and reenvio.registros[2].id == b)
     assert(reenvio.registros[1].chave_livro == chave and reenvio.registros[1].pos_bp == pos_bp)
     assert(reenvio.registros[1].criado_em == criado_em)
@@ -114,8 +114,8 @@ local function provar_lote_wing(chave, pos_bp, criado_em, id_wing, lote_wing)
 end
 
 if arg[1] then
-    provar_lote_wing(arg[1], assert(tonumber(arg[2])), assert(arg[3]), assert(arg[4]), assert(arg[5]))
+    provar_lote_reader(arg[1], assert(tonumber(arg[2])), assert(arg[3]), assert(arg[4]), assert(arg[5]))
 else
-    provar_lote_wing("sha256:epub-de-teste", 4231, "2026-12-12T14:20:00Z", "K7MQ3TW4XA-000120", "K7MQ3TW4XA-b-000120")
+    provar_lote_reader("sha256:epub-de-teste", 4231, "2026-12-12T14:20:00Z", "K7MQ3TW4XA-000120", "K7MQ3TW4XA-b-000120")
 end
-print("OK: reenvio com os IDs do Wing, resposta parcial, rejeição definitiva e validação dos IDs")
+print("OK: reenvio com os IDs do FlipKin Reader, resposta parcial, rejeição definitiva e validação dos IDs")

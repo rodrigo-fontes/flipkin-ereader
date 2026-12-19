@@ -603,7 +603,7 @@ func (r *reader) touchQuick(ctx context.Context, point image.Point) error {
 			return err
 		}
 		if r.needsPairing() {
-			return r.startWingPairing(ctx)
+			return r.startReaderPairing(ctx)
 		}
 		if _, native := r.panel.(regionDisplay); !native || !r.syncAvailable() {
 			if notice := r.syncBlock(ctx); notice != "" {
@@ -649,9 +649,13 @@ func (r *reader) syncBlock(ctx context.Context) string {
 	return ""
 }
 
-var wingBuildID string
+var readerBuildID string
+var wingBuildID string // Mantém a opção -X usada em scripts anteriores de compilação.
 
-func wingVersion() string {
+func readerVersion() string {
+	if readerBuildID != "" {
+		return readerBuildID
+	}
 	if wingBuildID != "" {
 		return wingBuildID
 	}

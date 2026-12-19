@@ -256,7 +256,7 @@ func (r *reader) touchAccount(ctx context.Context, point image.Point) error {
 			return err
 		}
 		if r.needsPairing() {
-			return r.startWingPairing(ctx)
+			return r.startReaderPairing(ctx)
 		}
 		r.captureReading()
 		return r.syncFromSettings(ctx)
