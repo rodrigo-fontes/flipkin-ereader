@@ -40,9 +40,14 @@ Legenda: vazio, carregando, sem conexão, erro e o que a pessoa vê.
 
 ### 1. Tela de descanso
 
-No aparelho, abra **Configurações → Leitura e tela**. Toque em **Tela de descanso** até aparecer **Capa**. Esse modo mostra apenas a capa do livro atual ou do último livro confirmado na Biblioteca. Se não houver capa disponível, aparece a tela **Em descanso**. O modo **Discreta** sempre mostra essa tela.
+Em **Ajustes → Leitura e tela → Tela de descanso**, escolha uma das quatro opções:
 
-No modo **Pet**, um livro sem vínculo usa sua capa ou uma tela local com a posição de leitura. O balão da sessão aparece apenas quando a sessão pertence a um livro vinculado à conta atual.
+| Opção | O que aparece |
+|---|---|
+| Pet e leitura | O pet e os dados de leitura quando disponíveis. Se faltar pareamento ou vínculo para o livro aberto, aparece Livro e estatísticas. |
+| Livro e estatísticas | Capa, título, autor, página e progresso do livro atual ou último confirmado. A última sessão recente e os dados válidos da conta aparecem quando disponíveis. |
+| Somente capa | Apenas a capa do livro. Se não houver capa disponível, aparece Em descanso. |
+| Discreta | Tela Em descanso. |
 
 Layouts aprovados para o Reader em 16/12/2026:
 
