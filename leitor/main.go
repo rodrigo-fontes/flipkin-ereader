@@ -546,7 +546,7 @@ func (r *reader) redrawArea(ctx context.Context, area image.Rectangle) error {
 }
 
 func (r *reader) screenCanvas() *image.Gray {
-	if r.settings != settingsClosed {
+	if r.settings != settingsClosed && r.settings != settingsQuickPending {
 		return r.settingsCanvas(image.Rectangle{})
 	}
 	return r.baseCanvas()

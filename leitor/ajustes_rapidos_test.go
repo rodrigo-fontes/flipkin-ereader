@@ -193,7 +193,7 @@ func (d *quickTestDisplay) showRegion(_ context.Context, _ *image.Gray, area ima
 	return nil
 }
 
-func TestPainelRapidoInverteIndicadorJuntoComControles(t *testing.T) {
+func TestPainelRapidoPodeCancelarAntesDeAbrir(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	style, err := newTypography()
@@ -215,14 +215,72 @@ func TestPainelRapidoInverteIndicadorJuntoComControles(t *testing.T) {
 	if err := r.openQuick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(panel.regions) != 0 || len(panel.renders) != 1 || r.settings != settingsQuick {
-		t.Fatal("o painel deveria abrir no mesmo quadro que inverte o indicador")
+	if len(panel.regions) != 0 || len(panel.renders) != 0 || r.settings != settingsQuickPending {
+		t.Fatal("a sondagem não deve abrir o painel antes da resposta")
 	}
-	if err := r.collapseQuick(ctx); err != nil {
+	pending := r.quickProbe
+	if err := r.touchSettings(ctx, quickHandle.Min); err != nil {
 		t.Fatal(err)
 	}
-	if r.settings != settingsClosed || r.quickProbe != nil || len(panel.renders) != 2 {
-		t.Fatal("fechar dependia da consulta ao aparelho")
-	}
 	close(lookup)
+	select {
+	case result := <-pending:
+		if err := r.finishQuickProbe(ctx, result, true); err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("sondagem cancelada não encerrou")
+	}
+	if r.settings != settingsClosed || r.quickProbe != nil || len(panel.renders) != 0 {
+		t.Fatal("uma sondagem cancelada não deve reabrir os controles")
+	}
+}
+
+func TestPainelRapidoPrimeiroQuadroUsaEstadoAtual(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &quickTestDisplay{}
+	release := make(chan struct{})
+	r := reader{style: style, labels: translations["pt"], panel: panel, shelf: &shelf{},
+		network: &deviceNetwork{state: [2]int{-1, -1}, read: func(ctx context.Context, _ networkRadio) (int, error) {
+			select {
+			case <-release:
+				return 1, nil
+			case <-ctx.Done():
+				return 0, ctx.Err()
+			}
+		}},
+	}
+	if err := r.openQuick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(panel.renders) != 0 {
+		t.Fatal("os controles apareceram antes de ler o estado atual")
+	}
+	close(release)
+	select {
+	case result := <-r.quickProbe:
+		if err := r.finishQuickProbe(ctx, result, true); err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("sondagem não respondeu")
+	}
+	if len(panel.renders) != 1 || r.settings != settingsQuick || r.network.state != [2]int{1, 1} {
+		t.Fatalf("primeiro quadro sem o estado da sondagem: telas=%d, estado=%v", len(panel.renders), r.network.state)
+	}
+}
+
+func TestPainelRapidoNaoAbreQuandoTelaEstaIndisponivel(t *testing.T) {
+	r := reader{settings: settingsQuickPending}
+	if err := r.finishQuickProbe(context.Background(), quickDeviceSnapshot{target: settingsQuick}, false); err != nil {
+		t.Fatal(err)
+	}
+	if r.settings != settingsClosed {
+		t.Fatal("a sondagem não deve abrir os controles com a tela indisponível")
+	}
 }

@@ -7,6 +7,8 @@ import (
 	"log"
 	"runtime/debug"
 	"strings"
+	"sync"
+	"time"
 
 	"golang.org/x/image/font"
 )
@@ -322,20 +324,32 @@ func (r *reader) quickSnapshot() quickDeviceSnapshot {
 }
 
 func (s *quickDeviceSnapshot) refresh(ctx context.Context) {
+	var reads sync.WaitGroup
 	if s.lighting != nil {
-		s.lighting.refresh(ctx)
+		reads.Add(1)
+		go func() {
+			defer reads.Done()
+			s.lighting.refresh(ctx)
+		}()
+	}
+	if s.bluetooth != nil || s.discoverBluetooth != nil {
+		reads.Add(1)
+		go func() {
+			defer reads.Done()
+			if s.bluetooth != nil {
+				s.bluetooth.refresh(ctx)
+			} else {
+				s.bluetooth = s.discoverBluetooth(ctx)
+			}
+		}()
 	}
 	if s.network != nil {
 		s.network.refresh(ctx)
 	}
-	if s.bluetooth != nil {
-		s.bluetooth.refresh(ctx)
-	} else if s.discoverBluetooth != nil {
-		s.bluetooth = s.discoverBluetooth(ctx)
-	}
 	if s.volume != nil {
 		s.volume.refresh(ctx, s.network != nil && s.network.state[wirelessRadio] == 0)
 	}
+	reads.Wait()
 }
 
 func (r *reader) nowQuickSnapshot(snapshot quickDeviceSnapshot) bool {
@@ -353,10 +367,17 @@ func (r *reader) cancelQuickProbe() {
 		r.quickProbeCancel()
 	}
 	r.quickProbe, r.quickProbeCancel = nil, nil
+	if r.settings == settingsQuickPending {
+		r.settings = settingsClosed
+	}
 }
 
 func (r *reader) finishQuickProbe(ctx context.Context, snapshot quickDeviceSnapshot, redraw bool) error {
+	opening := r.settings == settingsQuickPending && snapshot.target == settingsQuick
 	r.cancelQuickProbe()
+	if opening && redraw {
+		r.settings = settingsQuick
+	}
 	if r.settings != snapshot.target {
 		return nil
 	}
@@ -373,7 +394,7 @@ func (r *reader) finishQuickProbe(ctx context.Context, snapshot quickDeviceSnaps
 		if r.wifiRadioBusy {
 			snapshot.network = r.network
 		}
-		if (r.nowQuickSnapshot(snapshot) || aboutChanged) && redraw {
+		if (r.nowQuickSnapshot(snapshot) || aboutChanged || opening) && redraw {
 			return r.show(ctx, false)
 		}
 	case settingsLighting:
@@ -445,10 +466,18 @@ func (r *reader) startSettingsProbe(ctx context.Context, target settingsState) e
 		}
 		return r.show(ctx, false)
 	}
-	if err := r.show(ctx, false); err != nil {
+	if target == settingsQuick {
+		r.settings = settingsQuickPending
+	} else if err := r.show(ctx, false); err != nil {
 		return err
 	}
-	background, cancel := context.WithCancel(ctx)
+	var background context.Context
+	var cancel context.CancelFunc
+	if target == settingsQuick {
+		background, cancel = context.WithTimeout(ctx, 2*time.Second)
+	} else {
+		background, cancel = context.WithCancel(ctx)
+	}
 	results := make(chan quickDeviceSnapshot, 1)
 	r.quickProbe, r.quickProbeCancel = results, cancel
 	go func() { read(background); results <- snapshot }()
