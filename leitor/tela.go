@@ -461,31 +461,61 @@ func paintMark(canvas *image.Gray, style *typography) {
 	paintMarkAt(canvas, style, image.Pt(margin+markWidth/2, deviceHeaderCenterY), markWidth)
 }
 
+func (r *reader) sleepBookPosition() (int, bool) {
+	if r.book == nil {
+		return 0, false
+	}
+	if r.reading && r.current >= 0 && r.current < len(r.pages) {
+		return r.current, true
+	}
+	if r.shelf != nil {
+		if active := r.shelf.activeBook(); active >= 0 {
+			item := r.shelf.books[active]
+			if r.bookPath == item.path && r.book.key == item.key && item.savedPage >= 0 && item.savedPage < len(r.pages) {
+				return item.savedPage, true
+			}
+		}
+	}
+	return 0, false
+}
+
+func (r *reader) sleepCoverCanvas() *image.Gray {
+	source := sleepCoverSource{r.bookPath, r.book.coverPath}
+	cover, ready := r.idleSleepCover.get(source)
+	if !ready {
+		cover = loadCover(source.path, source.ref, image.Pt(width, height))
+	}
+	if cover == nil {
+		return nil
+	}
+	canvas := blank()
+	at := image.Pt((width-cover.Bounds().Dx())/2, (height-cover.Bounds().Dy())/2)
+	draw.Draw(canvas, cover.Bounds().Sub(cover.Bounds().Min).Add(at), cover, cover.Bounds().Min, draw.Src)
+	return canvas
+}
+
 func (r *reader) sleepCanvas() *image.Gray {
-	if r.deviceOptions.restMode() == restDiscrete {
+	mode := r.deviceOptions.restMode()
+	if mode == restDiscrete {
 		return r.standardSleepCanvas()
 	}
-	if r.deviceOptions.restMode() == restCover && r.reading && r.book != nil {
-		source := sleepCoverSource{r.bookPath, r.book.coverPath}
-		cover, ready := r.idleSleepCover.get(source)
-		if !ready {
-			cover = loadCover(source.path, source.ref, image.Pt(width, height))
-		}
-		if cover != nil {
-			canvas := blank()
-			at := image.Pt((width-cover.Bounds().Dx())/2, (height-cover.Bounds().Dy())/2)
-			draw.Draw(canvas, cover.Bounds().Add(at), cover, cover.Bounds().Min, draw.Src)
+	position, showBook := r.sleepBookPosition()
+	unlinked := showBook && !r.sessionBookLinked()
+	if showBook && (mode == restCover || unlinked) {
+		if canvas := r.sleepCoverCanvas(); canvas != nil {
 			return canvas
 		}
 	}
-	showBook := r.reading && r.book != nil && r.current >= 0 && r.current < len(r.pages)
-	if r.integrationSync != nil {
-		if cache, canvas, key := r.integrationSync.restPet(r.bookPath, showBook); canvas != nil {
+	if mode == restCover {
+		return r.standardSleepCanvas()
+	}
+	if !unlinked && r.integrationSync != nil {
+		if cache, canvas, key := r.integrationSync.restPet(r.bookPath, r.reading && showBook); canvas != nil {
 			if r.style != nil && cache.Presentation != nil {
 				now := time.Now()
 				if summary, show := r.sessionRest(now); show {
 					poses := []string{"dormindo", "parado"}
-					if summary.Account != "" && summary.Minutes >= 5 {
+					if summary.Minutes >= 5 {
 						poses = []string{"comer", "dormindo", "parado"}
 					}
 					if art := r.integrationSync.cachedPetArt(cache.Presentation, poses...); art != nil {
@@ -510,15 +540,6 @@ func (r *reader) sleepCanvas() *image.Gray {
 	}
 	const markWidth = 838
 	canvas := blank()
-	position := r.current
-	if !showBook && r.shelf != nil {
-		if active := r.shelf.activeBook(); active >= 0 {
-			item := r.shelf.books[active]
-			if r.book != nil && r.bookPath == item.path && r.book.key == item.key && item.savedPage < len(r.pages) {
-				position, showBook = item.savedPage, true
-			}
-		}
-	}
 	if !showBook {
 		return r.standardSleepCanvas()
 	}
