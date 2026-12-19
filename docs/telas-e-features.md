@@ -38,7 +38,11 @@ Legenda: vazio, carregando, sem conexão, erro e o que a pessoa vê.
 
 ## Telas
 
-### 1. Tela de descanso (pet)
+### 1. Tela de descanso
+
+No aparelho, abra **Configurações → Leitura e tela**. Toque em **Tela de descanso** até aparecer **Capa**. Esse modo mostra apenas a capa do livro atual ou do último livro confirmado na Biblioteca. Se não houver capa disponível, aparece a tela **Em descanso**. O modo **Discreta** sempre mostra essa tela.
+
+No modo **Pet**, um livro sem vínculo usa sua capa ou uma tela local com a posição de leitura. O balão da sessão aparece apenas quando a sessão pertence a um livro vinculado à conta atual.
 
 Layouts aprovados para o Reader em 16/12/2026:
 
