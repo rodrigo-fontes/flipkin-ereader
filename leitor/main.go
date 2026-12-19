@@ -62,6 +62,7 @@ type reader struct {
 	readingAnchorPending bool
 	readingJump          jumpForm
 	chaptersScreen       int
+	bookSearch           bookSearch
 	automatic            bool
 	notice               string
 	proofLog             string

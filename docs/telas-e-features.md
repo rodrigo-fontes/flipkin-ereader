@@ -150,3 +150,7 @@ Esta mudança mexe na API. Entra como Issue no `flipkin`, com referência aqui (
 
 - Elementos do layout do app que entram na tela de descanso: somente os do layout aprovado do sapo, por enquanto.
 - Parecer do `advogado` e do `comercial`, conforme `docs/projeto.md`.
+
+## Buscar no livro
+
+Durante a leitura, abra **Ir para → Sumário → Buscar**. Digite uma palavra ou expressão do EPUB. A busca ignora maiúsculas e acentos, apresenta cada ocorrência com o capítulo e o trecho, e só altera a posição ao abrir um resultado. Use **Anterior** e **Próximo** quando houver mais de uma página de resultados.
