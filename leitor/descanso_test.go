@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/color"
 	"image/png"
@@ -143,18 +144,23 @@ func TestDescansoRespeitaCapaEVinculo(t *testing.T) {
 	cover := image.NewGray(image.Rect(0, 0, 440, 680))
 	source := sleepCoverSource{r.bookPath, r.book.coverPath}
 	r.idleSleepCover.result = sleepCoverResult{source: source, art: cover}
-	frame := r.sleepCanvas()
-	if frame.GrayAt(width/2, height/2).Y != 0 || frame.GrayAt(0, 0) != white {
-		t.Fatal("o livro sem vínculo deve exibir só a capa centralizada")
+	summary := r.sleepCanvas()
+	r.deviceOptions.RestMode = restBook
+	if !bytes.Equal(r.sleepCanvas().Pix, summary.Pix) {
+		t.Fatal("livro sem vínculo deve usar a mesma tela de Livro e estatísticas")
 	}
-	r.idleSleepCover.result.art = nil
-	r.integrationSync = nil
-	local := r.sleepCanvas()
-	r.integrationSync = client
-	if !bytes.Equal(r.sleepCanvas().Pix, local.Pix) {
-		t.Fatal("sem capa, a tela local deve ser igual com ou sem Traça no cache")
+	if summary.GrayAt(width/2, 400).Y != 0 {
+		t.Fatal("Livro e estatísticas deve mostrar a capa acima dos dados")
+	}
+	if cards := r.bookRestCards(time.Now()); len(cards) != 1 || cards[0].value != "2 min" {
+		t.Fatalf("somente a sessão local está disponível: %+v", cards)
 	}
 	r.deviceOptions.RestMode = restCover
+	frame := r.sleepCanvas()
+	if frame.GrayAt(width/2, height/2).Y != 0 || frame.GrayAt(0, 0) != white {
+		t.Fatal("o modo Capa deve exibir somente a capa centralizada")
+	}
+	r.idleSleepCover.result.art = nil
 	if !bytes.Equal(r.sleepCanvas().Pix, r.standardSleepCanvas().Pix) {
 		t.Fatal("o modo Capa deve usar a tela neutra se o EPUB não tem capa")
 	}
@@ -164,5 +170,30 @@ func TestDescansoRespeitaCapaEVinculo(t *testing.T) {
 		books: []shelfBook{{path: r.bookPath, key: r.book.key, pages: 1, savedPage: 0}}}
 	if !bytes.Equal(r.sleepCanvas().Pix, frame.Pix) {
 		t.Fatal("o modo Capa deve preservar o último livro confirmado na biblioteca")
+	}
+}
+
+func TestSeletorPreservaModoDeDescansoAoReabrir(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{style: style, labels: translations["pt"], language: "pt", data: t.TempDir(),
+		panel: &testDisplay{}, settings: settingsReading,
+	}
+	ctx := context.Background()
+	if err := r.touchSettings(ctx, deviceControlArea(5).Min); err != nil || r.settings != settingsRestMode {
+		t.Fatalf("o controle deve abrir as quatro opções: %v", err)
+	}
+	for index, choice := range r.restModeChoices() {
+		if err := r.touchSettings(ctx, settingsRow(index).Min); err != nil {
+			t.Fatal(err)
+		}
+		if got := loadReaderPreferences(r.data).Device.restMode(); got != choice.mode {
+			t.Fatalf("preferência gravada: %q, esperava %q", got, choice.mode)
+		}
+	}
+	if (deviceOptions{CoverSleep: true}).restMode() != restCover {
+		t.Fatal("preferência Capa de versões antigas deve continuar funcionando")
 	}
 }

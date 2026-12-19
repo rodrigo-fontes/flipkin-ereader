@@ -408,8 +408,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 		}
 		if !asleep && !usb && wake == nil {
-			if _, showBook := app.sleepBookPosition(); showBook && app.deviceOptions.restMode() != restDiscrete &&
-				(app.deviceOptions.restMode() == restCover || !app.sessionBookLinked()) {
+			if _, showBook := app.sleepBookPosition(); showBook && app.deviceOptions.restMode() != restDiscrete {
 				app.idleSleepCover.schedule(sleepCoverSource{app.bookPath, app.book.coverPath})
 			} else {
 				app.idleSleepCover.schedule(sleepCoverSource{})
@@ -663,7 +662,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				settingsBackPress = settingsClosed
 				touchStart = nil
 				wifiKeyPress = image.Rectangle{}
-				if (useReaderSleepScreen || app.deviceOptions.restMode() == restDiscrete || app.deviceOptions.restMode() == restCover) && !usb && stock.stillOwnsScreen() {
+				if (useReaderSleepScreen || app.deviceOptions.restMode() != restPet) && !usb && stock.stillOwnsScreen() {
 					began := time.Now()
 					applyOrientation(physicalPortrait(devices))
 					frame, acknowledge := app.metamorphosisCanvas(began)
