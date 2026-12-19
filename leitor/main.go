@@ -24,6 +24,7 @@ import (
 )
 
 type reader struct {
+	focus                readingFocus
 	readingFooterView    readingFooterView
 	book                 *book
 	bookFace             font.Face
