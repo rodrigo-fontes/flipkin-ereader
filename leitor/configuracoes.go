@@ -39,6 +39,7 @@ const (
 	settingsBookFinish
 	settingsSessionIdle
 	settingsBookSearch
+	settingsFocus
 )
 
 var (
@@ -141,6 +142,9 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	if r.settings == settingsAutoSync || r.settings == settingsDisconnectAccount ||
 		r.settings == settingsSyncing && r.manualSyncBack == settingsAutoSync {
 		return r.accountCanvas(pressed)
+	}
+	if r.settings == settingsFocus {
+		return r.focusCanvas(pressed)
 	}
 	if r.settings == settingsFolds {
 		return r.foldsCanvas(pressed)
@@ -346,6 +350,8 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.touchFolds(ctx, point)
 	case settingsBookSearch:
 		return r.touchBookSearch(ctx, point)
+	case settingsFocus:
+		return r.touchFocus(ctx, point)
 	case settingsPairing:
 		return r.touchReaderPairing(ctx, point)
 	case settingsDisconnectAccount:
