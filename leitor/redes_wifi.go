@@ -94,7 +94,7 @@ func (r *reader) wifiNetworksCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	paintSettingsText(canvas, style, r.settingsNotice, margin, statusY, right-margin)
 	if r.wifiWork == nil {
-		paintIconAction(canvas, style, wifiAgain, labels.scan, iconRestart, pressed == wifiAgain)
+		paintIconAction(canvas, style, wifiAgain, labels.scan, iconScanAgain, pressed == wifiAgain)
 		if total := (len(r.wifiNetworks) + wifiRows - 1) / wifiRows; total > 1 {
 			centeredText(canvas, style.ui, image.Rect(862, 1216, 1050, 1336), fmt.Sprintf("%d / %d", r.wifiPage+1, total), 1289, muted)
 			for _, area := range []image.Rectangle{wifiPageBack, wifiPageNext} {

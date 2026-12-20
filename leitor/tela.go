@@ -696,6 +696,13 @@ const (
 	buttonReady buttonState = iota
 	buttonPressed
 	buttonDisabled
+	buttonSelected
+)
+
+const (
+	buttonRadius  = 12
+	buttonOutline = 3
+	buttonIconGap = 16
 )
 
 type buttonPalette struct {
@@ -709,20 +716,25 @@ func (p buttonPalette) paint(canvas *image.Gray, area image.Rectangle, state but
 	if state == buttonDisabled {
 		foreground = rule
 	}
-	roundedAction(canvas, area, 8, foreground)
+	radius := min(buttonRadius, area.Dx()/2, area.Dy()/2)
+	roundedAction(canvas, area, radius, foreground)
 	if state == buttonPressed {
 		return p.background
 	}
-	roundedAction(canvas, area.Inset(3), 5, p.background)
+	fill := p.background
+	if state == buttonSelected {
+		fill = color.Gray{Y: 238}
+	}
+	roundedAction(canvas, area.Inset(buttonOutline), max(0, radius-buttonOutline), fill)
 	if state == buttonDisabled {
-		return muted
+		return color.Gray{Y: 102}
 	}
 	return foreground
 }
 
 func (p buttonPalette) paintPrimary(canvas *image.Gray, area image.Rectangle, state buttonState) color.Gray {
 	if state == buttonReady {
-		roundedAction(canvas, area, 8, p.foreground)
+		roundedAction(canvas, area, min(buttonRadius, area.Dx()/2, area.Dy()/2), p.foreground)
 		return p.background
 	}
 	if state == buttonPressed {
@@ -796,6 +808,21 @@ func buttonPressState(pressed bool) buttonState {
 func centeredButton(canvas *image.Gray, face font.Face, area image.Rectangle, label string, pressed bool) {
 	shade := lightButtons.paint(canvas, area, buttonPressState(pressed))
 	centeredText(canvas, face, area, ellipsis(face, label, area.Dx()-32), centeredBaseline(face, area), shade)
+}
+
+func selectedButton(canvas *image.Gray, face font.Face, area image.Rectangle, label string, pressed bool) {
+	state := buttonSelected
+	if pressed {
+		state = buttonPressed
+	}
+	shade := lightButtons.paint(canvas, area, state)
+	const iconSize = 32
+	extra := iconSize + buttonIconGap
+	label = ellipsis(face, label, area.Dx()-extra-32)
+	x := area.Min.X + (area.Dx()-extra-measure(face, label))/2
+	y := area.Min.Y + (area.Dy()-iconSize)/2
+	paintControlIcon(canvas, image.Rect(x, y, x+iconSize, y+iconSize), iconCheck, shade)
+	write(canvas, face, x+extra, centeredBaseline(face, area), label, shade)
 }
 
 func primaryButton(canvas *image.Gray, face font.Face, area image.Rectangle, label string, pressed bool) {

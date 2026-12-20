@@ -44,6 +44,9 @@ const (
 	iconAlert
 	iconInfo
 	iconSearch
+	iconRestore
+	iconClearScreen
+	iconScanAgain
 )
 
 var (
@@ -140,6 +143,9 @@ func paintSettingsIcon(canvas *image.Gray, area image.Rectangle, icon settingsIc
 }
 
 func paintControlIcon(canvas *image.Gray, area image.Rectangle, icon settingsIcon, shade color.Gray) {
+	if paintEditorialIcon(canvas, area, icon, shade) {
+		return
+	}
 	center := area.Min.Add(image.Pt(area.Dx()/2, area.Dy()/2))
 	stroke := func(points ...image.Point) {
 		for i := 1; i < len(points); i++ {
@@ -170,8 +176,6 @@ func paintControlIcon(canvas *image.Gray, area image.Rectangle, icon settingsIco
 		stroke(p(-22, -4), p(22, -4), p(22, 27), p(-22, 27), p(-22, -4))
 		stroke(p(-14, -4), p(-14, -19), p(-7, -27), p(7, -27), p(14, -19), p(14, -4))
 		stroke(p(0, 8), p(0, 15))
-	case iconCheck:
-		stroke(p(-23, 0), p(-7, 17), p(24, -17))
 	case iconShift:
 		stroke(p(-26, 2), p(0, -25), p(26, 2), p(13, 2), p(13, 23), p(-13, 23), p(-13, 2), p(-26, 2))
 	case iconErase:
@@ -197,11 +201,6 @@ func paintControlIcon(canvas *image.Gray, area image.Rectangle, icon settingsIco
 		}
 	case iconBluetooth:
 		stroke(p(-19, -16), p(18, 16), p(0, 29), p(0, -29), p(18, -16), p(-19, 16))
-	case iconSync, iconRestart:
-		stroke(p(-23, -4), p(-18, -16), p(-6, -23), p(11, -21), p(23, -9))
-		stroke(p(23, -23), p(23, -9), p(9, -9))
-		stroke(p(23, 4), p(18, 16), p(6, 23), p(-11, 21), p(-23, 9))
-		stroke(p(-23, 23), p(-23, 9), p(-9, 9))
 	case iconBattery:
 		stroke(p(-25, -15), p(18, -15), p(18, 15), p(-25, 15), p(-25, -15))
 		stroke(p(23, -7), p(23, 7))
@@ -634,7 +633,11 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 
 	write(canvas, style.shelfHeading, margin, 117, r.pairingText("Controles rápidos", "Quick controls", "Controles rápidos"), ink)
 	nightLabel := r.pairingText("Noite", "Night", "Noche")
-	centeredButton(canvas, style.ui, quickNight, nightLabel, pressed == quickNight || r.deviceOptions.Night != nil)
+	if r.deviceOptions.Night != nil {
+		selectedButton(canvas, style.ui, quickNight, nightLabel, pressed == quickNight)
+	} else {
+		centeredButton(canvas, style.ui, quickNight, nightLabel, pressed == quickNight)
+	}
 	r.paintQuickButton(canvas, quickClose, r.pairingText("Fechar", "Close", "Cerrar"), iconClose, false, pressed)
 	write(canvas, style.groupLabel, margin, 201, r.pairingText("LUZ", "LIGHT", "LUZ"), muted)
 	r.paintLightLevel(canvas, quickLight, pressed)
@@ -686,8 +689,13 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 	noticeY := rotationArea.Max.Y + 18
 	if r.bluetooth != nil {
 		area := quickBluetooth.Add(shift)
-		enabled := r.bluetooth.value == 1 && !air
-		r.paintQuickNetworkTile(canvas, area, labels.controls.bluetooth, r.settingState(r.bluetooth.value >= 0, enabled), iconBluetooth, false, r.bluetooth.value >= 0, enabled, pressed)
+		known := r.bluetooth.value >= 0 && !air
+		enabled := known && r.bluetooth.value == 1
+		status := r.settingState(known, enabled)
+		if air {
+			status = r.pairingText("Modo avião ligado", "Airplane mode on", "Modo avión activo")
+		}
+		r.paintQuickNetworkTile(canvas, area, labels.controls.bluetooth, status, iconBluetooth, false, known, enabled, pressed)
 	}
 	if area := r.quickFinishArea(); !area.Empty() {
 		r.paintQuickButton(canvas, area, r.finishConfirmLabel(), iconCheck, true, pressed)
@@ -715,8 +723,12 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 
 func (r *reader) paintQuickButton(canvas *image.Gray, area image.Rectangle, label string, icon settingsIcon, opens bool, pressed image.Rectangle) {
 	style := r.style
-	shade := lightButtons.paint(canvas, area, buttonPressState(area == pressed))
-	iconWidth, gap := 56, 16
+	paint := lightButtons.paint
+	if icon == iconSync || icon == iconLink {
+		paint = lightButtons.paintPrimary
+	}
+	shade := paint(canvas, area, buttonPressState(area == pressed))
+	iconWidth, gap := 56, buttonIconGap
 	if area == quickClose {
 		iconWidth, gap = 40, 12
 	}
@@ -774,7 +786,11 @@ func (r *reader) settingState(available, on bool) string {
 
 func (r *reader) paintQuickNetworkTile(canvas *image.Gray, area image.Rectangle, title, state string, icon settingsIcon, hideArrow, known, on bool, pressed image.Rectangle) {
 	style := r.style
-	shade := lightButtons.paint(canvas, area, buttonPressState(pressed == area))
+	button := buttonPressState(pressed == area)
+	if icon == iconBluetooth && !known {
+		button = buttonDisabled
+	}
+	shade := lightButtons.paint(canvas, area, button)
 	iconTop := area.Min.Y + (area.Dy()-56)/2
 	paintControlIcon(canvas, image.Rect(area.Min.X+20, iconTop, area.Min.X+76, iconTop+56), icon, shade)
 	x, end := area.Min.X+96, area.Max.X-20
