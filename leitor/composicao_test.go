@@ -45,6 +45,23 @@ func TestJustificacaoAlinhaLinhaComSobraGrande(t *testing.T) {
 	}
 }
 
+func TestAlinhamentoDireitoEncostaNaMargemMesmoComRecuo(t *testing.T) {
+	options := defaultReadingOptions
+	options.Align = alignRight
+	options.ParagraphIndent = 1
+	face := basicfont.Face7x13
+	shade := color.Gray{Y: 255}
+	row := line{text: "Uma frase curta", y: 20, indent: options.firstLineIndent(), lastInParagraph: true}
+	canvas := image.NewGray(image.Rect(0, 0, width, 30))
+	expected := image.NewGray(canvas.Bounds())
+
+	writeReadingLine(canvas, face, row, options, 0, shade)
+	writeReadingRun(expected, face, width-options.margin()-len(row.text)*face.Advance, row.y, row.text, 0, shade)
+	if !slices.Equal(canvas.Pix, expected.Pix) {
+		t.Fatal("a primeira linha deve encostar na margem direita mesmo com recuo de parágrafo")
+	}
+}
+
 func TestComposicaoPreservaQuebrasEAncora(t *testing.T) {
 	section, err := readChapter("versos.xhtml", []byte(`<html xml:lang="pt-BR"><body><p>Lua clara<br/>No céu há 10&nbsp;estrelas hoje.</p></body></html>`), false)
 	if err != nil {
@@ -111,7 +128,15 @@ func TestPaginacaoComposicaoMantemParagrafoNaVirada(t *testing.T) {
 	if len(full) != 2 || len(full[1].lines) != 2 || full[1].start.Paragraph != 1 || full[1].start.Byte != 0 {
 		t.Fatalf("parágrafo dividido antes de uma linha isolada: %+v", full)
 	}
+	options.Align = alignRight
+	rightAligned := buildPageMap(volume, style, style.book, options, true)
+	if len(rightAligned) != len(full) {
+		t.Fatalf("alinhamento à direita alterou o total de páginas de %d para %d", len(full), len(rightAligned))
+	}
 	for i := range full {
+		if full[i].start != rightAligned[i].start || full[i].progress != rightAligned[i].progress {
+			t.Fatalf("alinhamento à direita alterou a âncora ou o progresso na página %d", i+1)
+		}
 		if full[i].start != light[i].start || full[i].progress != light[i].progress {
 			t.Fatalf("mapas divergentes na página %d", i+1)
 		}
