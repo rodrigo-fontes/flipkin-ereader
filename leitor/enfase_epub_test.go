@@ -2,7 +2,12 @@ package main
 
 import (
 	"bytes"
+	"image"
+	"image/color"
+	"image/draw"
 	"testing"
+
+	"golang.org/x/image/math/fixed"
 )
 
 func TestEPUBInlineEmphasisPreservesReadingCoordinates(t *testing.T) {
@@ -78,5 +83,41 @@ func TestPreviaDeComposicaoPreservaEnfaseAposAncora(t *testing.T) {
 	}
 	if bytes.Equal(render(styled), render(plain)) {
 		t.Fatal("a prévia de uma tipografia nova deve manter a ênfase EPUB depois da âncora")
+	}
+}
+
+func TestCharisUsaMascaraDoItalicoOriginal(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, intensity := range []int{0, 3} {
+		profile := defaultReaderProfile
+		profile.Intensity = intensity
+		face, stroke, closeFace, err := profile.openFace(style)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer closeFace()
+		italic := face.(readingFallback).italic
+		if italic == nil {
+			t.Fatalf("itálico ausente para intensidade %d", intensity)
+		}
+		area := image.Rect(0, 0, 120, 100)
+		got, want := image.NewGray(area), image.NewGray(area)
+		shade := color.Gray{255}
+		row := line{text: "f", y: 70, emphasis: []emphasisSpan{{0, 1, emItalic}}}
+		writeEmphasizedLine(got, face, 30, row, stroke, 0, 0, 0, shade)
+		regularAdvance, _ := face.GlyphAdvance('f')
+		italicAdvance, _ := italic.GlyphAdvance('f')
+		dot := fixed.Point26_6{X: fixed.I(30) + (regularAdvance-italicAdvance)/2, Y: fixed.I(row.y)}
+		bounds, mask, maskPoint, _, ok := italic.Glyph(dot, 'f')
+		if !ok || bounds.Empty() {
+			t.Fatal("glifo de referência ausente")
+		}
+		draw.DrawMask(want, bounds, image.NewUniform(shade), image.Point{}, mask, maskPoint, draw.Over)
+		if !bytes.Equal(got.Pix, want.Pix) {
+			t.Fatalf("máscara divergente na intensidade %d", intensity)
+		}
 	}
 }

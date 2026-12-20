@@ -36,11 +36,13 @@ type readingFont struct {
 	name, regular, bold string
 }
 
+const charisFamily = 3
+
 var bookFaces = []readingFont{
 	{"Inter", "", ""},
 	{"Literata", "literata.ttf", "literata-bold.ttf"},
 	{"Source Serif 4", "sourceserif4.ttf", "sourceserif4-bold.ttf"},
-	{"Charis SIL", "charis-regular.ttf", "charis-bold.ttf"},
+	charisFamily: {"Charis SIL", "charis-regular.ttf", "charis-bold.ttf"},
 	{"EB Garamond", "ebgaramond.ttf", "ebgaramond-bold.ttf"},
 	{"Atkinson Hyperlegible Next", "atkinsonhyperlegiblenext.ttf", "atkinsonhyperlegiblenext-bold.ttf"},
 	{"Lexend", "lexend.ttf", "lexend-bold.ttf"},
@@ -50,6 +52,10 @@ var bookFaces = []readingFont{
 
 var bookSizes = []int{34, 37, 40, 44, 48, 53, 59, 66, 74, 84, 96, 110}
 var defaultReadingOptions = readingOptions{Size: 44, Spacing: 1, Margins: 1}
+var defaultReaderProfile = readingOptions{
+	Family: charisFamily, Size: 48, Align: alignJustified, Spacing: 1, Margins: 1,
+	ParagraphGap: 1, ParagraphIndent: 1,
+}
 
 const (
 	alignLeft = iota
@@ -133,30 +139,56 @@ func (p readingOptions) openFace(style *typography) (font.Face, int, func(), err
 		}
 		filename = "fontes/" + filename
 	}
-	data, err := files.ReadFile("recursos/" + filename)
-	if err != nil {
-		return nil, 0, nil, err
-	}
-	parsed, err := opentype.Parse(data)
-	if err != nil {
-		return nil, 0, nil, err
-	}
-	face, err := opentype.NewFace(parsed, &opentype.FaceOptions{Size: float64(p.Size), DPI: 72, Hinting: font.HintingFull})
+	faceOptions := &opentype.FaceOptions{Size: float64(p.Size), DPI: 72, Hinting: font.HintingFull}
+	face, err := openReadingFace(files, filename, faceOptions)
 	if err != nil {
 		return nil, 0, nil, err
 	}
 	// Missing characters retain the same fallback in measuring and painting.
-	fallback, err := opentype.NewFace(style.bookFont, &opentype.FaceOptions{Size: float64(p.Size), DPI: 72, Hinting: font.HintingFull})
+	fallback, err := opentype.NewFace(style.bookFont, faceOptions)
 	if err != nil {
 		_ = face.Close()
 		return nil, 0, nil, err
 	}
-	return readingFallback{face, fallback}, intensity, func() { _ = face.Close(); _ = fallback.Close() }, nil
+	result := readingFallback{Face: face, fallback: fallback}
+	if p.Family == charisFamily {
+		italicName := "fontes/charis-italic.ttf"
+		if p.Intensity >= 3 {
+			italicName = "fontes/charis-bolditalic.ttf"
+		}
+		result.italic, err = openReadingFace(readingFonts, italicName, faceOptions)
+		if err != nil {
+			result.close()
+			return nil, 0, nil, err
+		}
+	}
+	return result, intensity, result.close, nil
+}
+
+func openReadingFace(files embed.FS, filename string, options *opentype.FaceOptions) (font.Face, error) {
+	data, err := files.ReadFile("recursos/" + filename)
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := opentype.Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	return opentype.NewFace(parsed, options)
 }
 
 type readingFallback struct {
 	font.Face
 	fallback font.Face
+	italic   font.Face
+}
+
+func (f readingFallback) close() {
+	_ = f.Face.Close()
+	_ = f.fallback.Close()
+	if f.italic != nil {
+		_ = f.italic.Close()
+	}
 }
 
 func (f readingFallback) Glyph(dot fixed.Point26_6, r rune) (image.Rectangle, image.Image, image.Point, fixed.Int26_6, bool) {

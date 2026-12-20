@@ -132,6 +132,7 @@ func writeEmphasizedLine(canvas *image.Gray, face font.Face, left int, row line,
 	spans := row.emphasis
 	source := image.NewUniform(shade)
 	descent := face.Metrics().Descent.Ceil()
+	readingFace, _ := face.(readingFallback)
 	for index, char := range row.text {
 		if index != 0 {
 			x += face.Kern(previous, char)
@@ -147,10 +148,27 @@ func writeEmphasizedLine(canvas *image.Gray, face font.Face, left int, row line,
 		if gaps > 0 {
 			dot.X += stretch * fixed.Int26_6(gapIndex) / fixed.Int26_6(gaps)
 		}
-		area, mask, maskPoint, advance, ok := face.Glyph(dot, char)
-		x += advance
 		style, rest := emphasisAt(spans, index)
 		spans = rest
+		shear := style&emItalic != 0
+		glyphFace := face
+		var regularAdvance fixed.Int26_6
+		nativeItalic := false
+		if shear && readingFace.italic != nil {
+			if italicAdvance, ok := readingFace.italic.GlyphAdvance(char); ok {
+				// Keep the same advances used by pagination and text selection.
+				regularAdvance, _ = face.GlyphAdvance(char)
+				dot.X += (regularAdvance - italicAdvance) / 2
+				glyphFace = readingFace.italic
+				nativeItalic = true
+				shear = false
+			}
+		}
+		area, mask, maskPoint, advance, ok := glyphFace.Glyph(dot, char)
+		if nativeItalic {
+			advance = regularAdvance
+		}
+		x += advance
 		if !ok || mask == nil || area.Empty() {
 			continue
 		}
@@ -159,7 +177,7 @@ func writeEmphasizedLine(canvas *image.Gray, face font.Face, left int, row line,
 			thickness++
 		}
 		for offset := 0; offset <= thickness; offset++ {
-			if style&emItalic == 0 {
+			if !shear {
 				draw.DrawMask(canvas, area.Add(image.Pt(offset, 0)), source, image.Point{}, mask, maskPoint, draw.Over)
 				continue
 			}

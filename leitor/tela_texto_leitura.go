@@ -224,7 +224,7 @@ func (r *reader) touchTypography(ctx context.Context, point image.Point) error {
 	case point.In(textCancel):
 		return r.finishTypography(ctx, false)
 	case point.In(textReset):
-		return r.changeReadingOptions(ctx, defaultReadingOptions)
+		return r.changeReadingOptions(ctx, defaultReaderProfile)
 	}
 	for i := range 4 {
 		if point.In(textTabArea(i)) {
