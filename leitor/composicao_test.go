@@ -149,3 +149,27 @@ func TestPaginacaoComposicaoMantemParagrafoNaVirada(t *testing.T) {
 		}
 	}
 }
+
+func TestAberturaNaoInventaNumeroDeCapitulo(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sections := []chapter{
+		{href: "sumario.html", paragraphs: []string{"Sumário"}},
+		{href: "parte.html", paragraphs: []string{"I"}},
+		{href: "texto.html", title: "Primeira parte", paragraphs: []string{"Começa aqui a narrativa."}},
+	}
+	volume := &book{chapters: sections, length: 45}
+	pages := paginate(volume, style)
+	labels := translations["pt"]
+	for i, page := range pages {
+		frame := paintPage(style, labels, volume, pages, i, false, style.book, defaultReadingOptions, 0, page.start, 0, false, "", nil)
+		if !whiteMarkBackground(frame, image.Rect(margin, 98, right, 160)) {
+			t.Fatalf("a seção %d ganhou um rótulo que não veio do EPUB", i)
+		}
+		if page.chapter == 2 && whiteMarkBackground(frame, image.Rect(margin, 165, right, 257)) {
+			t.Fatal("o título editorial da seção precisa continuar visível")
+		}
+	}
+}

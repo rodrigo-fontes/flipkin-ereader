@@ -132,7 +132,7 @@ func (r *reader) foldsCanvas(pressed image.Rectangle) *image.Gray {
 		page := r.pages[item.page]
 		title := r.book.chapters[page.chapter].title
 		if title == "" {
-			title = fmt.Sprintf(r.labels.chapter, page.chapter+1)
+			title = fmt.Sprintf(r.labels.section, page.chapter+1)
 		}
 		progress, _ := r.book.progressForAnchor(item.at)
 		paintSettingsEntry(canvas, style, r.chapterListRow(i-start), title, fmt.Sprintf("%d%%", progress.percent()), iconCover, pressed)
