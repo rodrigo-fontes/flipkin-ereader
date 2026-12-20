@@ -90,6 +90,7 @@ var translations = map[string]words{
 
 type typography struct {
 	book, title, chapter, detail, ui, action, label, groupLabel, shelfTitle, shelfHeading, settingsDetail font.Face
+	shelfCoverTitle, shelfCardAuthor, shelfCardStatus                                                     font.Face
 	finishTitle, finishBook                                                                               font.Face
 	mark, sleepArt                                                                                        image.Image
 	bookFont                                                                                              *opentype.Font
@@ -112,6 +113,9 @@ func newTypography() (*typography, error) {
 		{&result.action, "Inter-SemiBold", 45},
 		{&result.shelfTitle, "Inter-SemiBold", 36},
 		{&result.shelfHeading, "Inter-Bold", 52},
+		{&result.shelfCoverTitle, "fontes/sourceserif4-bold", 48},
+		{&result.shelfCardAuthor, "Inter-Regular", 27},
+		{&result.shelfCardStatus, "Inter-SemiBold", 31},
 		{&result.label, "Silkscreen-Regular", 35},
 		{&result.groupLabel, "Silkscreen-Regular", 28},
 		{&result.finishTitle, "fontes/sourceserif4-bold", 96},
