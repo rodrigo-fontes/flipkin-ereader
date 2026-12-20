@@ -266,7 +266,7 @@ func TestPainelRapidoPodeCancelarAntesDeAbrir(t *testing.T) {
 	if err := r.touchReadingQuick(ctx, image.Pt(width/2, 44)); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip}) || len(panel.renders) != 0 || r.settings != settingsQuickPending {
+	if !slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip, quickPendingArea}) || len(panel.renders) != 0 || r.settings != settingsQuickPending {
 		t.Fatal("a sondagem não deve abrir o painel antes da resposta")
 	}
 	pending := r.quickProbe
@@ -283,7 +283,7 @@ func TestPainelRapidoPodeCancelarAntesDeAbrir(t *testing.T) {
 		t.Fatal("sondagem cancelada não encerrou")
 	}
 	if r.settings != settingsClosed || r.quickProbe != nil || len(panel.renders) != 0 ||
-		!slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip, readingQuickStrip}) {
+		!slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip, quickPendingArea, readingQuickStrip}) {
 		t.Fatal("uma sondagem cancelada não deve reabrir os controles")
 	}
 }
@@ -357,8 +357,8 @@ func TestPainelRapidoPrimeiroQuadroUsaEstadoAtual(t *testing.T) {
 	if err := r.openQuick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(panel.renders) != 0 {
-		t.Fatal("os controles apareceram antes de ler o estado atual")
+	if len(panel.renders) != 0 || !slices.Equal(panel.regions, []image.Rectangle{quickPendingArea}) {
+		t.Fatal("a abertura deve responder na alça antes de mostrar os controles com o estado atual")
 	}
 	close(release)
 	select {
@@ -409,5 +409,87 @@ func TestDicaDosControlesRapidosApareceSomenteNaPrimeiraLeitura(t *testing.T) {
 	after := r.screenCanvas()
 	if bytes.Equal(before.SubImage(readingQuickStrip).(*image.Gray).Pix, after.SubImage(readingQuickStrip).(*image.Gray).Pix) {
 		t.Fatal("a primeira leitura deve desenhar a alça e a dica que a segunda abertura omite")
+	}
+}
+
+func TestAlcaDaLeituraRecolheEmCincoSegundos(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &quickTestDisplay{}
+	r := reader{
+		style: style, labels: translations["pt"], panel: panel,
+		book: &book{}, pages: []page{{}, {}}, current: 1, reading: true,
+	}
+	ctx := context.Background()
+	top := image.Pt(width/2, 44)
+	before := time.Now()
+	if _, err := r.touch(ctx, top); err != nil {
+		t.Fatal(err)
+	}
+	deadline := r.readingQuickUntil
+	if deadline.Before(before.Add(5*time.Second)) || deadline.After(time.Now().Add(5*time.Second)) {
+		t.Fatalf("prazo da alça fora de cinco segundos: %v", deadline.Sub(before))
+	}
+	pixel := quickTab.Min.Add(image.Pt(0, quickTab.Dy()/2))
+	if err := r.expireReadingQuick(ctx, deadline.Add(-time.Nanosecond), true); err != nil {
+		t.Fatal(err)
+	}
+	if r.screenCanvas().GrayAt(pixel.X, pixel.Y) != ink || len(panel.regions) != 1 {
+		t.Fatal("a alça deve continuar visível até o prazo")
+	}
+	if err := r.expireReadingQuick(ctx, deadline, true); err != nil {
+		t.Fatal(err)
+	}
+	if r.screenCanvas().GrayAt(pixel.X, pixel.Y) != white || r.settings != settingsClosed || r.current != 1 {
+		t.Fatal("a alça deve sumir mantendo a página atual")
+	}
+	if !slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip, readingQuickStrip}) {
+		t.Fatalf("a expiração deve atualizar só a margem superior: %v", panel.regions)
+	}
+
+	r.panel = &testDisplay{}
+	if _, err := r.touch(ctx, top); err != nil {
+		t.Fatal(err)
+	}
+	deadline = r.readingQuickUntil
+	if _, err := r.touch(ctx, top); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.expireReadingQuick(ctx, deadline, true); err != nil {
+		t.Fatal(err)
+	}
+	if r.settings != settingsQuick || r.current != 1 {
+		t.Fatal("o painel aberto deve continuar disponível")
+	}
+}
+
+func TestAlcaExpiraComTelaIndisponivel(t *testing.T) {
+	deadline := time.Now()
+	panel := &quickTestDisplay{}
+	r := reader{reading: true, readingQuickHint: true, readingQuickUntil: deadline, panel: panel}
+	if err := r.expireReadingQuick(context.Background(), deadline, false); err != nil {
+		t.Fatal(err)
+	}
+	if r.readingQuickHint || !r.readingQuickUntil.IsZero() || len(panel.regions) != 0 {
+		t.Fatal("a expiração deve limpar a alça sem redesenhar enquanto a tela estiver indisponível")
+	}
+}
+
+func TestAtualizacoesParciaisAcionamLimpezaPeriodica(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &quickTestDisplay{}
+	r := reader{style: style, labels: translations["pt"], panel: panel, book: &book{}, saved: -1}
+	for range partialRefreshLimit + 1 {
+		if err := r.redrawArea(context.Background(), readingQuickStrip); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(panel.regions) != partialRefreshLimit || !slices.Equal(panel.renders, []bool{true}) || r.refreshes != 0 {
+		t.Fatalf("parciais=%d, quadros completos=%v, contador=%d", len(panel.regions), panel.renders, r.refreshes)
 	}
 }

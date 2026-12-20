@@ -5,15 +5,23 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
+	"image/color"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 )
 
-const foldFile = "dobras.json"
+const (
+	foldFile   = "dobras.json"
+	foldSize   = 58
+	foldShadow = 5
+)
 
-var foldTouchArea = image.Rect(1110, 144, 1228, 264)
+var (
+	foldArea      = image.Rect(width-foldSize-foldShadow, 0, width, foldSize+foldShadow)
+	foldTouchArea = image.Rect(width-96, 0, width, 96)
+)
 
 func loadFolds(data string) map[string][]anchor {
 	all := make(map[string][]anchor)
@@ -38,13 +46,30 @@ func (r *reader) hasCurrentFold() int {
 }
 
 func (r *reader) paintFold(canvas *image.Gray) {
-	shade := rule
-	if r.hasCurrentFold() >= 0 {
-		shade = ink
+	left := width - foldSize
+	if r.hasCurrentFold() < 0 {
+		for y := range foldSize {
+			x := left + y
+			canvas.SetGray(x, y, rule)
+		}
+		return
 	}
-	// O desenho fica na margem externa. O alvo se estende para dentro da tela.
-	for step := 0; step < 8; step++ {
-		rect(canvas, image.Rect(1226-(step+1)*3, 152+step*6, 1226, 158+step*6), shade)
+
+	// A ponta fica levantada sobre a página, com sombra mais forte junto ao papel.
+	for offset := range foldShadow {
+		shade := color.Gray{Y: uint8(200 + offset*11)}
+		x := left - offset - 1
+		y := foldSize + offset
+		rect(canvas, image.Rect(x, 6+offset, x+1, y), shade)
+		rect(canvas, image.Rect(x, y, width-5-offset, y+1), shade)
+	}
+	for y := range foldSize {
+		crease := left + y
+		// O verso fica entre a dobra diagonal e a ponta refletida para dentro.
+		reverse := color.Gray{Y: uint8(250 - 38*y/(foldSize-1))}
+		rect(canvas, image.Rect(left, y, crease, y+1), reverse)
+		rect(canvas, image.Rect(crease+1, y, width, y+1), color.Gray{Y: 240})
+		canvas.SetGray(crease, y, color.Gray{Y: 169})
 	}
 }
 
@@ -75,7 +100,7 @@ func (r *reader) toggleFold(ctx context.Context) error {
 		return r.show(ctx, false)
 	}
 	r.folds = next
-	return r.redrawArea(ctx, image.Rect(1198, 148, 1230, 204))
+	return r.redrawArea(ctx, foldArea)
 }
 
 type visibleFold struct {

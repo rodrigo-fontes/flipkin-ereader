@@ -347,7 +347,8 @@ func (r *reader) typographyPreview() *image.Gray {
 	hyphenation := r.book.hyphenation(chapter, draft.options)
 	y := bodyArea.Min.Y + max(40, draft.options.Size-4)
 	limit := width - 2*draft.options.margin() - draft.stroke
-	for index := at.Paragraph; index < len(chapter.paragraphs) && y < textPanel.Min.Y; index++ {
+	lastBaseline := textPanel.Min.Y - 30 - draft.face.Metrics().Descent.Ceil() - draft.stroke
+	for index := at.Paragraph; index < len(chapter.paragraphs) && y <= lastBaseline; index++ {
 		paragraph := chapter.paragraphs[index]
 		start := 0
 		if index == at.Paragraph {
@@ -366,9 +367,9 @@ func (r *reader) typographyPreview() *image.Gray {
 			indent = 0
 		}
 		format := paragraphFormat{breaks: chapter.layout[index], base: start, hyphenation: hyphenation, justify: draft.options.Align == alignJustified}
-		for _, row := range wrapParagraph(draft.face, paragraph, limit, indent, draft.options.wordSpacingDelta(draft.face), format) {
-			if y+draft.face.Metrics().Descent.Ceil()+draft.stroke > textPanel.Min.Y-30 {
-				break
+		for _, row := range composeParagraph(draft.face, paragraph, limit, indent, draft.options.wordSpacingDelta(draft.face), format, chapter.emphasis[index], true) {
+			if y > lastBaseline {
+				return canvas
 			}
 			row.y = y
 			writeReadingLine(canvas, draft.face, row, draft.options, draft.stroke, ink)

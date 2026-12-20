@@ -60,6 +60,7 @@ var (
 	quickBluetooth = image.Rect(margin, 796, 624, 936)
 	quickRotation  = image.Rect(640, 796, right, 936)
 
+	quickPendingArea  = image.Rect(width/2-140, 0, width/2+140, bodyArea.Min.Y)
 	readingQuickStrip = image.Rect(0, 0, width, bodyArea.Min.Y)
 	readingQuickTab   = image.Rect(quickTab.Min.X-24, 0, quickTab.Max.X+24, readingQuickStrip.Max.Y)
 )
@@ -263,13 +264,20 @@ func absSetting(n int) int {
 	return n
 }
 
+const readingQuickDuration = 5 * time.Second
+
 func (r *reader) paintQuickHandle(canvas *image.Gray) {
-	if (r.settings != settingsClosed && r.settings != settingsQuickPending) || r.touchLocked || r.reading && !r.readingQuickRevealed && !r.readingQuickHint {
+	if (r.settings != settingsClosed && r.settings != settingsQuickPending) || r.touchLocked || r.reading && r.settings != settingsQuickPending && r.readingQuickUntil.IsZero() && !r.readingQuickHint {
 		return
 	}
 	roundedAction(canvas, quickTab, 20, ink)
 	roundedAction(canvas, quickTab.Inset(3), 17, white)
 	paintQuickChevron(canvas, quickTab, ink, false)
+	if r.settings == settingsQuickPending {
+		message := r.pairingText("Atualizando…", "Updating…", "Actualizando…")
+		centeredText(canvas, r.style.settingsDetail, quickPendingArea, message, 96, muted)
+		return
+	}
 	if r.reading && r.readingQuickHint {
 		message := r.pairingText("Toque no topo, depois na alça para abrir.", "Tap the top margin, then tap the handle to open.", "Toca el margen superior y luego el control para abrir.")
 		centeredText(canvas, r.style.settingsDetail, readingQuickStrip, message, 96, muted)
@@ -277,18 +285,30 @@ func (r *reader) paintQuickHandle(canvas *image.Gray) {
 }
 
 func (r *reader) touchReadingQuick(ctx context.Context, point image.Point) error {
-	if r.readingQuickRevealed || r.readingQuickHint {
+	if !r.readingQuickUntil.IsZero() || r.readingQuickHint {
 		if point.In(readingQuickTab) {
 			return r.openQuick(ctx)
 		}
 		return nil
 	}
-	r.readingQuickRevealed = true
+	r.readingQuickUntil = time.Now().Add(readingQuickDuration)
 	return r.redrawArea(ctx, readingQuickStrip)
 }
 
 func (r *reader) hideReadingQuick() {
-	r.readingQuickRevealed, r.readingQuickHint = false, false
+	r.readingQuickUntil = time.Time{}
+	r.readingQuickHint = false
+}
+
+func (r *reader) expireReadingQuick(ctx context.Context, now time.Time, redraw bool) error {
+	if r.readingQuickUntil.IsZero() || now.Before(r.readingQuickUntil) {
+		return nil
+	}
+	r.hideReadingQuick()
+	if redraw && r.reading && r.settings == settingsClosed && !r.touchLocked {
+		return r.redrawArea(ctx, readingQuickStrip)
+	}
+	return nil
 }
 
 func paintQuickChevron(canvas *image.Gray, area image.Rectangle, shade color.Gray, up bool) {
@@ -493,6 +513,14 @@ func (r *reader) startSettingsProbe(ctx context.Context, target settingsState) e
 	}
 	if target == settingsQuick {
 		r.settings = settingsQuickPending
+		area := quickPendingArea
+		if r.reading && r.readingQuickHint {
+			area = readingQuickStrip
+		}
+		if err := r.redrawArea(ctx, area); err != nil {
+			r.cancelQuickProbe()
+			return err
+		}
 	} else if err := r.show(ctx, false); err != nil {
 		return err
 	}

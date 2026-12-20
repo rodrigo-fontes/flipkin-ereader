@@ -115,12 +115,15 @@ func (s *restSync) finish(app *reader, completed manualSyncResult) {
 	sync.readingTotals = completed.client.readingTotals
 	sync.quotaUntil = completed.client.quotaUntil
 	app.refreshAccount()
-	if completed.err != nil || current.Token == "" {
+	if current.Token == "" {
 		return
 	}
 	advanced, pending, applyErr := app.applyRemoteMoves(completed.moves)
 	if applyErr != nil {
 		log.Print("sincronização em repouso: falha ao salvar posições recebidas")
+	}
+	if completed.err != nil {
+		return
 	}
 	report := captureSyncReport(completed.result, advanced, pending)
 	err = sync.saveAccountSync(completed.result.serverTime, completed.result.bookCount, &report)

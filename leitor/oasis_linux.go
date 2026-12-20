@@ -382,8 +382,8 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		}
 		return panel.showRegion(ctx, app.displayFrame(app.settingsCanvas(area)), footerButtonRegion())
 	}
-	var pairingExpiry <-chan time.Time
-	var scheduledPairingExpiry time.Time
+	var pairingWake <-chan time.Time
+	var scheduledPairingWake time.Time
 	var heartbeat <-chan time.Time
 	var heartbeatPath string
 	if bootMarker == "" && volumeMarker != "" {
@@ -401,10 +401,10 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	defer libraryCovers.schedule(nil)
 	defer app.idleSleepCover.schedule(sleepCoverSource{})
 	for {
-		if deadline := app.pairingDeadline(); deadline != scheduledPairingExpiry {
-			scheduledPairingExpiry, pairingExpiry = deadline, nil
+		if deadline := app.pairingWakeAt(!asleep && !usb && wake == nil); deadline != scheduledPairingWake {
+			scheduledPairingWake, pairingWake = deadline, nil
 			if !deadline.IsZero() {
-				pairingExpiry = time.After(time.Until(deadline))
+				pairingWake = time.After(time.Until(deadline))
 			}
 		}
 		if !asleep && !usb && wake == nil {
@@ -434,7 +434,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		case covers := <-libraryCovers.done:
 			changed := libraryCovers.finish(app.shelf, covers)
 			if showCovers && !changed.Empty() {
-				if err := panel.showRegion(ctx, app.displayFrame(app.screenCanvas()), changed); err != nil && ctx.Err() == nil {
+				if err := app.redrawArea(ctx, changed); err != nil && ctx.Err() == nil {
 					log.Printf("capas da Biblioteca: %v", err)
 				}
 			}
@@ -467,9 +467,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			if err := app.finishBookOpen(ctx, result, !asleep && !usb && wake == nil); err != nil {
 				return err
 			}
-		case now := <-pairingExpiry:
-			pairingExpiry = nil
-			if err := app.expirePairing(ctx, now, !asleep && !usb && wake == nil); err != nil {
+		case <-pairingWake:
+			scheduledPairingWake, pairingWake = time.Time{}, nil
+			if err := app.tickReaderPairing(ctx, time.Now(), !asleep && !usb && wake == nil); err != nil {
 				return err
 			}
 		case result := <-app.pairingWork:
@@ -518,20 +518,18 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			app.deviceBattery = level
 			if !asleep && !usb && wake == nil && touchStart == nil && app.settings == settingsClosed && stock.stillOwnsScreen() {
-				area := image.Rectangle{}
-				if app.reading {
-					area = readingBatteryArea
-				} else if app.shelf != nil && app.shelf.continueView {
-					area = homeBatteryArea
-				}
-				if !area.Empty() {
-					if err := app.redrawArea(ctx, area); err != nil {
-						return err
-					}
+				if err := app.redrawArea(ctx, readerBatteryArea); err != nil {
+					return err
 				}
 			}
 		case <-ticker.C:
 			now := time.Now()
+			if !app.readingQuickUntil.IsZero() && !now.Before(app.readingQuickUntil) {
+				visible := !asleep && !usb && wake == nil && !returningFromUSB && stock.stillOwnsScreen()
+				if err := app.expireReadingQuick(ctx, now, visible); err != nil {
+					return err
+				}
+			}
 			if !asleep && !usb {
 				hadFocus := app.focus.active()
 				app.expireReadingSession(now)

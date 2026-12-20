@@ -77,6 +77,32 @@ func elementEmphasis(token xml.StartElement) emphasis {
 	return result
 }
 
+func composeParagraph(face font.Face, text string, limit, indent int, spaceDelta fixed.Int26_6, format paragraphFormat, spans []emphasisSpan, keepLines bool) []line {
+	overhang := 0
+	if len(spans) > 0 {
+		overhang = 1
+		for _, span := range spans {
+			if span.style&emItalic != 0 {
+				overhang += (face.Metrics().Ascent.Ceil() + face.Metrics().Descent.Ceil()) / 5
+				break
+			}
+		}
+	}
+	rows := wrapParagraph(face, text, limit-overhang, indent, spaceDelta, format)
+	if !keepLines || len(spans) == 0 {
+		return rows
+	}
+	for i := range rows {
+		start, end := rows[i].at.Byte, len(text)
+		if i+1 < len(rows) {
+			end = rows[i+1].at.Byte
+		}
+		rows[i].emphasis = lineEmphasis(text[start:end], format.base+start, spans)
+		rows[i].overhang = overhang
+	}
+	return rows
+}
+
 func lineEmphasis(text string, start int, source []emphasisSpan) []emphasisSpan {
 	index := sort.Search(len(source), func(i int) bool { return source[i].end > start })
 	if index == len(source) || source[index].start >= start+len(text) {

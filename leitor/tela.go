@@ -387,27 +387,7 @@ func buildPageMapContext(ctx context.Context, book *book, style *typography, fac
 				return nil, err
 			}
 			format := paragraphFormat{breaks: chapter.layout[p], hyphenation: hyphenation, justify: options.Align == alignJustified}
-			var overhang int
-			emphasis := chapter.emphasis[p]
-			for _, span := range emphasis {
-				if span.style&emItalic != 0 {
-					overhang = 1 + (face.Metrics().Ascent.Ceil()+face.Metrics().Descent.Ceil())/5
-					break
-				}
-				overhang = 1
-			}
-			rows := wrapParagraph(metrics, paragraph, bookWidth-overhang, indent, spaceDelta, format)
-			if keepLines && len(emphasis) > 0 {
-				for j := range rows {
-					start := rows[j].at.Byte
-					end := len(paragraph)
-					if j+1 < len(rows) {
-						end = rows[j+1].at.Byte
-					}
-					rows[j].emphasis = lineEmphasis(paragraph[start:end], start, emphasis)
-					rows[j].overhang = overhang
-				}
-			}
+			rows := composeParagraph(metrics, paragraph, bookWidth, indent, spaceDelta, format, chapter.emphasis[p], keepLines)
 			for len(rows) > 0 {
 				fits := 0
 				if y <= lastBaseline {

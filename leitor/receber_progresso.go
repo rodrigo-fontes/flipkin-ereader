@@ -39,7 +39,8 @@ func (sync *integrationSync) sendManual(ctx context.Context, library *shelf) (sy
 	defer release()
 	result, sendErr := sync.sendLocked(ctx, library)
 	var quota *deviceQuotaError
-	if sendErr != nil && !errors.As(sendErr, &quota) {
+	if errors.Is(sendErr, errDeviceToken) || errors.Is(sendErr, errUpdateReader) ||
+		(sendErr != nil && !errors.As(sendErr, &quota)) {
 		return result, nil, sendErr
 	}
 	moves, count, err := sync.readProgress(ctx, library)

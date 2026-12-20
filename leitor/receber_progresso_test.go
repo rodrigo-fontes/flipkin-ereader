@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
@@ -142,6 +144,111 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 	after, err := loadAnchor(r.position)
 	if err != nil || after != local {
 		t.Fatal("o app não deve retroceder a leitura automaticamente")
+	}
+}
+
+func TestJanelaDeSincronizacaoComCota(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		petStatus int
+		wantErr   error
+	}{
+		{"recebe o pet e a posição", http.StatusOK, nil},
+		{"interrompe ao exigir atualização", http.StatusUpgradeRequired, errUpdateReader},
+		{"interrompe ao revogar pareamento", http.StatusUnauthorized, errDeviceToken},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			bookPath := filepath.Join(dir, "livro.epub")
+			if output, err := exec.Command("python3", "teste/gerar_epub.py", bookPath).CombinedOutput(); err != nil {
+				t.Fatalf("gerar EPUB: %v: %s", err, output)
+			}
+			library := &shelf{dir: dir, data: dir}
+			if err := library.refresh(); err != nil {
+				t.Fatal(err)
+			}
+			volume, err := openBook(bookPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			device := pairedDevice{
+				DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef",
+				Token: "fkd_teste", BookSecret: strings.Repeat("cd", 32),
+			}
+			state := filepath.Join(dir, "estado.json")
+			if err := storePairedDevice(state, device); err != nil {
+				t.Fatal(err)
+			}
+			key := petBookKey(bookPath, device.BookSecret)
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch req.URL.Path {
+				case "/aparelho/verificar":
+					fmt.Fprintf(w, `{"aparelho_id":%q,"hora_servidor":"2026-12-15T03:00:00Z"}`, device.DeviceID)
+				case "/livros/ficha":
+					fmt.Fprint(w, `{"hora_servidor":"2026-12-15T03:00:00Z","ficha_id":"ficha-teste","na_estante":true}`)
+				case "/lote":
+					w.Header().Set("Retry-After", "120")
+					w.WriteHeader(http.StatusTooManyRequests)
+					fmt.Fprint(w, `{"erro":"cota_diaria"}`)
+				case "/vinculos/resumo":
+					fmt.Fprint(w, `{"hora_servidor":"2026-12-15T03:00:00Z","lista":"igual"}`)
+				case "/pet":
+					if req.Header.Get("X-FK-Descanso") != "1" || req.Header.Get("X-FK-Livro") != key {
+						t.Error("a janela não pediu os dados de descanso do livro")
+					}
+					w.WriteHeader(tc.petStatus)
+					if tc.petStatus == http.StatusOK {
+						fmt.Fprint(w, `{"hora_servidor":"2026-12-15T03:00:00Z","versao":"sem_pet","sem_pet":true,"png_bytes":0}`)
+					} else if tc.petStatus == http.StatusUnauthorized {
+						fmt.Fprint(w, `{"erro":"token_invalido"}`)
+					}
+				case "/progresso/consulta":
+					if tc.wantErr != nil {
+						t.Error("a janela consultou a posição após um erro que exige interromper a sincronização")
+					}
+					fmt.Fprintf(w, `{"hora_servidor":"2026-12-15T03:00:00Z","livros":[{"chave_livro":%q,"conhecido":true,"ficha_id":"ficha-teste","na_estante":true,"pos_bp":6200,"confirmacao_pendente":false}]}`, key)
+				default:
+					t.Errorf("rota inesperada: %s", req.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			api, err := newDeviceAPI(server.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			api.client.Transport = server.Client().Transport
+			client, err := newIntegrationSync(api, state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := client.queue.store(volume.partialKey, 100, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+
+			result, moves, err := client.sendManual(context.Background(), library)
+			var quota *deviceQuotaError
+			if !errors.As(err, &quota) || quota.Delay <= 0 {
+				t.Fatalf("recuo da cota ausente: %v", err)
+			}
+			if tc.wantErr == nil {
+				if len(moves) != 1 || moves[0].advance <= 100 || result.bookCount == nil || *result.bookCount != 1 {
+					t.Fatalf("avanço remoto ausente durante o recuo: %+v, %+v", result, moves)
+				}
+			} else if !errors.Is(err, tc.wantErr) || len(moves) != 0 || result.bookCount != nil {
+				t.Fatalf("sincronização deveria parar em %v: %+v, %+v, %v", tc.wantErr, result, moves, err)
+			}
+			batch, err := nextOfflineBatch(client.queue.filename, device.Account)
+			if err != nil || len(batch.Records) != 1 {
+				t.Fatalf("registro pendente não foi preservado: %+v, %v", batch, err)
+			}
+			saved, err := loadPairedDevice(state)
+			if err != nil || (tc.wantErr == errDeviceToken && (!saved.Revoked || saved.Token != "")) ||
+				(tc.wantErr != errDeviceToken && !saved.samePairing(device)) {
+				t.Fatalf("estado inesperado do pareamento: revogado=%t, %v", saved.Revoked, err)
+			}
+		})
 	}
 }
 

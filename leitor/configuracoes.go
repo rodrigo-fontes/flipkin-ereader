@@ -395,9 +395,7 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 	case settingsQuickPending:
 		if !point.In(quickHandle) {
 			r.cancelQuickProbe()
-			if r.reading {
-				return r.redrawArea(ctx, readingQuickStrip)
-			}
+			return r.redrawArea(ctx, readingQuickStrip)
 		}
 		return nil
 	case settingsQuick:

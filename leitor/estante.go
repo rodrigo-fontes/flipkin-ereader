@@ -395,8 +395,7 @@ func (r *reader) navigateShelf(ctx context.Context, delta int) error {
 		hadNotice := r.notice != ""
 		r.notice = ""
 		_, native := r.panel.(regionDisplay)
-		if native && !hadNotice && r.refreshes < 5 {
-			r.refreshes++
+		if native && !hadNotice && r.refreshes < partialRefreshLimit {
 			return r.redrawArea(ctx, image.Rect(0, deviceHeaderRuleY, width, pageNext.Max.Y+2))
 		}
 	}
