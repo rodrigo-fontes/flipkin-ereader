@@ -125,7 +125,7 @@ func TestGradeRapidaPreservaAreasDeToque(t *testing.T) {
 	for _, reading := range []bool{false, true} {
 		r := reader{reading: reading}
 		panel, sync, settings, text := r.quickActions()
-		tiles := []image.Rectangle{quickLight, quickAuto, quickWiFi, quickAirplane, sync, settings}
+		tiles := []image.Rectangle{quickLight, quickAuto, quickWiFi, quickAirplane, sync, settings, quickRotation, quickBluetooth}
 		if reading {
 			tiles = append(tiles, text)
 			if text.Dx() >= panel.Dx()/2 || text.Min.Y != sync.Min.Y || text.Min.Y != settings.Min.Y {
@@ -144,6 +144,41 @@ func TestGradeRapidaPreservaAreasDeToque(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestTravaRotacaoNosControlesRapidosGravaAMesmaPreferencia(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &quickTestDisplay{}
+	r := reader{style: style, labels: translations["pt"], panel: panel, data: t.TempDir(),
+		settings: settingsQuick, deviceOptions: deviceOptions{PortraitLock: true},
+		reading: true, book: &book{}, pages: []page{{progress: fullReadingProgress}},
+		volume: &deviceVolume{level: 10}, bluetooth: &deviceBluetooth{value: 1},
+	}
+	prefs := readerPreferences{AutoSync: true, Device: r.deviceOptions}
+	if err := saveReaderPreferences(r.data, prefs); err != nil {
+		t.Fatal(err)
+	}
+	rotation := quickRotation.Add(image.Pt(0, r.quickVolumeOffset()))
+	body, _, _, _ := r.quickActions()
+	finish := r.quickFinishArea()
+	if rotation.Overlaps(finish) || !rotation.In(body) || !finish.In(body) {
+		t.Fatalf("a trava e a conclusão devem caber no painel: trava=%v conclusão=%v painel=%v", rotation, finish, body)
+	}
+	for _, locked := range []bool{false, true} {
+		if err := r.touchQuick(context.Background(), rotation.Min); err != nil {
+			t.Fatal(err)
+		}
+		saved := loadReaderPreferences(r.data)
+		if r.settings != settingsQuick || r.deviceOptions.PortraitLock != locked || saved.Device.PortraitLock != locked || !saved.AutoSync {
+			t.Fatalf("a trava %t não foi aplicada e gravada mantendo as preferências", locked)
+		}
+	}
+	if !slices.Equal(panel.regions, []image.Rectangle{rotation, rotation}) {
+		t.Fatalf("áreas redesenhadas ao alternar a trava: %v", panel.regions)
 	}
 }
 
@@ -235,7 +270,7 @@ func TestPainelRapidoPodeCancelarAntesDeAbrir(t *testing.T) {
 		t.Fatal("a sondagem não deve abrir o painel antes da resposta")
 	}
 	pending := r.quickProbe
-	if err := r.touchSettings(ctx, quickHandle.Min); err != nil {
+	if err := r.touchSettings(ctx, image.Pt(width/2, height/2)); err != nil {
 		t.Fatal(err)
 	}
 	close(lookup)
@@ -250,6 +285,53 @@ func TestPainelRapidoPodeCancelarAntesDeAbrir(t *testing.T) {
 	if r.settings != settingsClosed || r.quickProbe != nil || len(panel.renders) != 0 ||
 		!slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip, readingQuickStrip}) {
 		t.Fatal("uma sondagem cancelada não deve reabrir os controles")
+	}
+}
+
+func TestPainelRapidoReabreMesmoComToquesDuranteASondagem(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := make(chan struct{})
+	defer close(release)
+	panel := &quickTestDisplay{}
+	r := reader{style: style, labels: translations["pt"], panel: panel, reading: true, book: &book{}, pages: []page{{}},
+		settings: settingsQuick, deviceOptions: deviceOptions{PortraitLock: true},
+		network: &deviceNetwork{state: [2]int{1, 1}, read: func(context.Context, networkRadio) (int, error) {
+			<-release
+			return 0, nil
+		}},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	tap := func(point image.Point) {
+		t.Helper()
+		if exit, err := r.touch(ctx, point); exit || err != nil {
+			t.Fatalf("toque em %v: saída %t, erro %v", point, exit, err)
+		}
+	}
+	tap(quickClose.Min)
+	handle := image.Pt(width/2, 44)
+	tap(handle)
+	tap(handle)
+	pending := r.quickProbe
+	for range 3 {
+		tap(handle)
+	}
+	if r.settings != settingsQuickPending || pending == nil || r.quickProbe != pending {
+		t.Fatal("tocar de novo na alça cancelou ou reiniciou a abertura")
+	}
+	select {
+	case result := <-pending:
+		if err := r.finishQuickProbe(context.Background(), result, true); err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("a abertura ficou esperando uma consulta que não respondeu")
+	}
+	if r.settings != settingsQuick || r.network.state != [2]int{1, 1} || !r.deviceOptions.PortraitLock {
+		t.Fatalf("painel não reabriu com a trava e o último estado conhecido: estado=%d, rede=%v", r.settings, r.network.state)
 	}
 }
 

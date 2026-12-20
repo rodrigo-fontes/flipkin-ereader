@@ -255,17 +255,15 @@ func (r *reader) installReadingLayout(options readingOptions, face font.Face, in
 }
 
 func readingLineLayout(face font.Face, row line, options readingOptions, stroke int) (int, fixed.Int26_6, fixed.Int26_6, int) {
-	left := options.margin()
-	maxWidth := width - 2*left - stroke - row.indent - row.overhang
-	if options.Align != alignRight {
-		left += row.indent
-	}
+	margin := options.margin()
+	left := margin + row.indent
+	maxWidth := width - left - margin - stroke - row.overhang
 	gaps := strings.Count(row.text, " ")
 	spacing := options.wordSpacingDelta(face)
 	textWidth := font.MeasureString(face, row.text) + fixed.Int26_6(gaps)*spacing
 	leftover := fixed.I(maxWidth) - textWidth
-	if options.Align == alignRight && leftover > 0 {
-		left += leftover.Round()
+	if options.Align == alignRight {
+		left = max(margin, left+leftover.Round())
 	}
 	var stretch fixed.Int26_6
 	if options.Align == alignJustified && gaps > 0 {
