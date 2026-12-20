@@ -88,7 +88,7 @@ func (r *reader) editionLinkLines() []string {
 	key, err := integrationBookKey(r.book.partialKey, device.BookSecret)
 	linked, known := client.links.books[key]
 	if err != nil || !known || client.links.path != pairingCachePath(client.statePath, device, "vinculos") {
-		return []string{r.pairingText("Vínculo ainda não confirmado", "Book link not yet confirmed", "Vínculo aún sin confirmar"), r.pairingText("Sincronize e confira o livro no FlipKin.", "Sync and check the book in FlipKin.", "Sincroniza y revisa el libro en FlipKin.")}
+		return []string{r.pairingText("Vínculo ainda não confirmado", "Book link not yet confirmed", "Vínculo aún sin confirmar"), r.pairingText("Sincronize pela Biblioteca e confira o livro no app.", "Sync from the Library and check the book in the app.", "Sincroniza desde la Biblioteca y revisa el libro en la app.")}
 	}
 	if linked {
 		return []string{r.pairingText("Livro vinculado ao FlipKin", "Book linked to FlipKin", "Libro vinculado a FlipKin")}

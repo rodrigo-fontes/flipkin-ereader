@@ -67,14 +67,14 @@ func settingsRow(index int) image.Rectangle {
 }
 
 type controlWords struct {
-	syncNow, syncTitle, connectionDesc, lightDesc, bluetoothDesc, syncDesc, about, aboutDesc                                   string
+	syncLibrary, syncTitle, connectionDesc, lightDesc, bluetoothDesc, syncDesc, about, aboutDesc                               string
 	bluetooth, battery, batteryHealth, version, storage, autoLightHint                                                         string
 	wifiConnected, wifiDisconnected, wifiNeeded, connectNeeded, airplaneFirst, syncUnavailable, autoSaveFailed, wifiDisconnect string
 }
 
 var controlTranslations = map[string]controlWords{
 	"pt": {
-		"Sincronizar agora", "Conta e sincronização",
+		"Sincronizar biblioteca", "Conta e sincronização",
 		"Gerencie o Wi-Fi e o modo avião.", "Ajuste a luz frontal e o brilho automático.",
 		"Ligue ou desligue o Bluetooth.", "Veja a conta pareada e a última sincronização.",
 		"Sobre o aparelho", "Veja a bateria, a versão e as opções de reinício.",
@@ -86,7 +86,7 @@ var controlTranslations = map[string]controlWords{
 		"Desconectar da rede atual",
 	},
 	"en": {
-		"Sync now", "Account and sync",
+		"Sync library", "Account and sync",
 		"Manage Wi-Fi and airplane mode.", "Adjust frontlight and automatic brightness.",
 		"Turn Bluetooth on or off.", "View your paired account and last sync.",
 		"About this device", "View battery, version, and restart options.",
@@ -98,7 +98,7 @@ var controlTranslations = map[string]controlWords{
 		"Disconnect from current network",
 	},
 	"es": {
-		"Sincronizar ahora", "Cuenta y sincronización",
+		"Sincronizar biblioteca", "Cuenta y sincronización",
 		"Gestiona el Wi-Fi y el modo avión.", "Ajusta la luz frontal y el brillo automático.",
 		"Activa o desactiva el Bluetooth.", "Consulta la cuenta del dispositivo emparejado y la última sincronización.",
 		"Acerca del dispositivo", "Consulta la batería, la versión y las opciones de reinicio.",
@@ -361,7 +361,10 @@ func (r *reader) paintSettingsMenu(canvas *image.Gray, pressed image.Rectangle) 
 }
 
 func (r *reader) syncAvailable() bool {
-	return r.testSync != nil || r.integrationSync != nil
+	if r.integrationSync == nil {
+		return r.testSync != nil
+	}
+	return r.integrationSync.device.Token != ""
 }
 
 func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
@@ -530,7 +533,7 @@ type manualSyncResult struct {
 }
 
 func (r *reader) syncFromSettings(ctx context.Context) error {
-	if r.manualSync != nil || !r.syncAvailable() {
+	if r.manualSync != nil || !r.syncAvailable() || r.settings == settingsQuick && !r.quickSyncAvailable() {
 		return nil
 	}
 	_, native := r.panel.(regionDisplay)

@@ -6,6 +6,7 @@ import (
 	"image"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -491,5 +492,79 @@ func TestAtualizacoesParciaisAcionamLimpezaPeriodica(t *testing.T) {
 	}
 	if len(panel.regions) != partialRefreshLimit || !slices.Equal(panel.renders, []bool{true}) || r.refreshes != 0 {
 		t.Fatalf("parciais=%d, quadros completos=%v, contador=%d", len(panel.regions), panel.renders, r.refreshes)
+	}
+}
+
+func TestSincronizarNosAjustesRespeitaPareamentoEVinculo(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	device := pairedDevice{
+		Token: "teste", DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef",
+		BookSecret: strings.Repeat("ab", 32),
+	}
+	volume := &book{title: "Livro de teste", chapters: []chapter{{}}, partialKey: strings.Repeat("ba", 16)}
+	key, err := integrationBookKey(volume.partialKey, device.BookSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name                 string
+		reading, paired      bool
+		known, linked, stale bool
+		enabled              bool
+	}{
+		{name: "biblioteca sem pareamento"},
+		{name: "leitura sem pareamento", reading: true},
+		{name: "vínculo desconhecido", reading: true, paired: true},
+		{name: "livro sem vínculo", reading: true, paired: true, known: true},
+		{name: "vínculo de outra conta", reading: true, paired: true, known: true, linked: true, stale: true},
+		{name: "livro vinculado", reading: true, paired: true, known: true, linked: true, enabled: true},
+		{name: "biblioteca pareada sem vínculos", paired: true, enabled: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client := &integrationSync{statePath: filepath.Join(t.TempDir(), "conta.json")}
+			if test.paired {
+				client.device = device
+			}
+			if test.known {
+				client.links = editionLinks{path: pairingCachePath(client.statePath, device, "vinculos"), books: map[string]bool{key: test.linked}}
+			}
+			if test.stale {
+				client.links.path += ".outra-conta"
+			}
+			r := reader{
+				style: style, labels: translations["pt"], book: volume, reading: test.reading,
+				pages: []page{{}}, settings: settingsQuick, integrationSync: client, saved: -1,
+			}
+			if r.quickSyncAvailable() != test.enabled {
+				t.Fatalf("botão deveria estar habilitado: %v", test.enabled)
+			}
+			_, sync, _, _ := r.quickActions()
+			probe := image.Pt(sync.Min.X+16, sync.Min.Y+16)
+			frame := r.quickCanvas(image.Rectangle{})
+			if test.enabled {
+				if frame.GrayAt(probe.X, probe.Y) != ink {
+					t.Fatal("botão habilitado deve ter o preenchimento da ação principal")
+				}
+				return
+			}
+			if frame.GrayAt(probe.X, probe.Y) != white || !bytes.Equal(frame.Pix, r.quickCanvas(sync).Pix) {
+				t.Fatal("botão desativado deve ficar claro e ignorar a aparência de toque")
+			}
+			if err := r.touchQuick(context.Background(), sync.Min); err != nil {
+				t.Fatal(err)
+			}
+			if r.settings != settingsQuick || r.manualSync != nil || !r.lastSyncAt.IsZero() {
+				t.Fatal("o toque desativado iniciou uma ação")
+			}
+			for code, labels := range translations {
+				r.labels = labels
+				if notice := r.quickNotice(); notice == "" || !r.quickDetailsArea().Empty() {
+					t.Errorf("o motivo deve aparecer inteiro em %s: %q", code, notice)
+				}
+			}
+		})
 	}
 }
