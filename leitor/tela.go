@@ -53,7 +53,7 @@ var (
 	white          = color.Gray{Y: 255}
 )
 
-//go:embed recursos/*.ttf recursos/marca.png recursos/descanso.png
+//go:embed recursos/*.ttf recursos/marca.png recursos/descanso.png recursos/tela-usb.png
 var resources embed.FS
 
 type words struct {
@@ -90,8 +90,9 @@ var translations = map[string]words{
 
 type typography struct {
 	book, title, chapter, detail, ui, action, label, groupLabel, shelfTitle, shelfHeading, settingsDetail font.Face
+	shelfCoverTitle, shelfCardAuthor, shelfCardStatus                                                     font.Face
 	finishTitle, finishBook                                                                               font.Face
-	mark, sleepArt                                                                                        image.Image
+	mark, sleepArt, usbArt                                                                                image.Image
 	bookFont                                                                                              *opentype.Font
 	marks                                                                                                 map[int]*image.Gray
 }
@@ -112,6 +113,9 @@ func newTypography() (*typography, error) {
 		{&result.action, "Inter-SemiBold", 45},
 		{&result.shelfTitle, "Inter-SemiBold", 36},
 		{&result.shelfHeading, "Inter-Bold", 52},
+		{&result.shelfCoverTitle, "fontes/sourceserif4-bold", 48},
+		{&result.shelfCardAuthor, "Inter-Regular", 27},
+		{&result.shelfCardStatus, "Inter-SemiBold", 31},
 		{&result.label, "Silkscreen-Regular", 35},
 		{&result.groupLabel, "Silkscreen-Regular", 28},
 		{&result.finishTitle, "fontes/sourceserif4-bold", 96},
@@ -151,6 +155,14 @@ func newTypography() (*typography, error) {
 		return nil, err
 	}
 	result.sleepArt, err = png.Decode(bytes.NewReader(sleepArt))
+	if err != nil {
+		return nil, err
+	}
+	usbArt, err := resources.ReadFile("recursos/tela-usb.png")
+	if err != nil {
+		return nil, err
+	}
+	result.usbArt, err = png.Decode(bytes.NewReader(usbArt))
 	if err != nil {
 		return nil, err
 	}
@@ -346,6 +358,19 @@ func buildPageMapContext(ctx context.Context, book *book, style *typography, fac
 	firstBaseline := bodyArea.Min.Y + max(40, options.Size-4)
 	indent := options.firstLineIndent()
 	var pages []page
+	bottom := min(lastBaseline, readingFooterTop-28-face.Metrics().Descent.Ceil()-options.strokeWidth())
+	appendContinuedPage := func(current page) {
+		intervals := len(current.lines) - 1
+		if intervals > 0 {
+			// Distribute unused space without changing where any line or page breaks.
+			room := bottom - current.lines[intervals].y
+			spread := min(max(room, 0), intervals*(spacing/16))
+			for i := range current.lines {
+				current.lines[i].y += i * spread / intervals
+			}
+		}
+		pages = append(pages, current)
+	}
 	metrics := &layoutMetrics{Face: face, advances: make(map[rune]glyphWidth), kerns: make(map[[2]rune]fixed.Int26_6)}
 	spaceDelta := options.wordSpacingDelta(metrics)
 	for index, chapter := range book.chapters {
@@ -389,7 +414,7 @@ func buildPageMapContext(ctx context.Context, book *book, style *typography, fac
 					fits = 1 + (lastBaseline-y)/spacing
 				}
 				if hasLines && (fits == 0 || fits == 1 && len(rows) > 1 || len(rows) == 3 && fits == 2) {
-					pages = append(pages, current)
+					appendContinuedPage(current)
 					current = page{chapter: index}
 					hasLines = false
 					y = firstBaseline
@@ -413,7 +438,7 @@ func buildPageMapContext(ctx context.Context, book *book, style *typography, fac
 				y += count * spacing
 				rows = rows[count:]
 				if len(rows) > 0 {
-					pages = append(pages, current)
+					appendContinuedPage(current)
 					current = page{chapter: index}
 					hasLines = false
 					y = firstBaseline

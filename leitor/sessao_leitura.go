@@ -95,6 +95,7 @@ func (r *reader) expireReadingSession(now time.Time) {
 }
 
 func (r *reader) finishReadingSession(end time.Time) {
+	r.focus = readingFocus{}
 	session := &r.session
 	if session.started.IsZero() {
 		return

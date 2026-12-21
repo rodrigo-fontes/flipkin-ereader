@@ -26,11 +26,18 @@ var (
 )
 
 func (r *reader) cycleReadingFooter(ctx context.Context) error {
+	if r.focus.active() {
+		r.settings = settingsFocus
+		return r.show(ctx, true)
+	}
 	r.readingFooterView = (r.readingFooterView + 1) % readingFooterViews
 	return r.redrawArea(ctx, readingFooterArea)
 }
 
 func (r *reader) readingFooter() string {
+	if r.focus.active() {
+		return r.focusFooter(time.Now())
+	}
 	if r.readingFooterView == footerBookProgress {
 		return ""
 	}
