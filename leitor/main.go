@@ -72,6 +72,8 @@ type reader struct {
 	folds                map[string][]anchor
 	highlights           []readingHighlight
 	highlightDraft       highlightSelection
+	notes                []readingNote
+	noteForm             readingNoteForm
 	dictionary           dictionaryView
 	dictionaryWork       <-chan dictionaryResult
 	dictionaryCancel     context.CancelFunc
@@ -602,6 +604,14 @@ func (r *reader) readingCanvasBelow(pressed bool, y int) *image.Gray {
 	labels := r.labels
 	labels.home = r.readingDestination()
 	highlights := r.highlights
+	if len(r.notes) > 0 {
+		highlights = slices.Clone(highlights)
+		for _, note := range r.notes {
+			if !note.Deleted && note.Range.validFor(r.book) && !slices.Contains(highlights, note.Range) {
+				highlights = append(highlights, note.Range)
+			}
+		}
+	}
 	if r.settings == settingsHighlight && !r.highlightDraft.existing {
 		highlights = append(slices.Clone(highlights), r.highlightDraft.value)
 	}

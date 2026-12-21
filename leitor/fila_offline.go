@@ -29,6 +29,7 @@ type offlineQueue struct {
 	LastSequence uint64                     `json:"seq_max"`
 	Records      []json.RawMessage          `json:"registros"`
 	LastCapture  map[string]readingProgress `json:"ultima_captura,omitempty"`
+	Notes        map[string]queuedNoteState `json:"notas_enfileiradas,omitempty"`
 }
 
 type offlineItem struct {
@@ -86,11 +87,20 @@ func offlineItems(records []json.RawMessage) ([]offlineItem, error) {
 		if err := json.Unmarshal(raw, &record); err != nil {
 			return nil, err
 		}
-		if record.Type != "progresso" || record.BookKey == "" || record.Created.IsZero() ||
-			record.Progress == nil || *record.Progress < 0 || *record.Progress > fullReadingProgress {
-			return nil, fmt.Errorf("registro de progresso inválido")
+		if record.BookKey == "" || record.Created.IsZero() {
+			return nil, fmt.Errorf("registro offline inválido")
 		}
 		device, seqText, _ := strings.Cut(record.ID, "-")
+		if record.Type == "progresso" {
+			if record.Progress == nil || *record.Progress < 0 || *record.Progress > fullReadingProgress {
+				return nil, fmt.Errorf("registro de progresso inválido")
+			}
+		} else {
+			var note noteRecord
+			if err := json.Unmarshal(raw, &note); err != nil || !note.valid(device) {
+				return nil, fmt.Errorf("registro de nota inválido")
+			}
+		}
 		sequence, err := strconv.ParseUint(seqText, 10, 64)
 		if device == "" || err != nil || sequence <= previous || len(items) > 0 && device != items[0].device {
 			return nil, fmt.Errorf("os registros precisam pertencer ao mesmo aparelho e estar em ordem de sequência")

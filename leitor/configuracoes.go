@@ -47,6 +47,7 @@ const (
 	settingsBookSearch
 	settingsFocus
 	settingsRestMode
+	settingsReadingNote
 )
 
 var (
@@ -163,6 +164,9 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	if r.settings == settingsHighlight {
 		return r.highlightCanvas()
+	}
+	if r.settings == settingsReadingNote {
+		return r.readingNoteCanvas(pressed)
 	}
 	if r.settings == settingsFocus {
 		return r.focusCanvas(pressed)
@@ -378,6 +382,8 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.touchCollectionMembers(ctx, point)
 	case settingsHighlight:
 		return r.touchHighlight(ctx, point)
+	case settingsReadingNote:
+		return r.touchReadingNote(ctx, point)
 	case settingsDictionary:
 		return r.touchDictionary(ctx, point)
 	case settingsBookFinish:

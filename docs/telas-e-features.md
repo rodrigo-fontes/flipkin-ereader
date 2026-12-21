@@ -19,7 +19,7 @@ O app permite vincular individualmente ou em lote os arquivos que já estão no 
 
 ## Cobertura
 
-O Reader guarda a posição, os grifos e as sessões no aparelho. A posição de um livro vinculado pode ser sincronizada com o app. Grifos e sessões ficam no aparelho, e a criação de notas está fora da cobertura atual. Os testes de hardware estão registrados na [revisão de UX](ux-revisao-reader.md).
+O Reader guarda a posição, os grifos e as sessões no aparelho. A posição de um livro vinculado pode ser sincronizada com o app. Grifos e sessões ficam no aparelho. Notas podem ficar locais ou entrar na fila de sincronização conforme a escolha feita ao salvar. Os testes de hardware estão registrados na [revisão de UX](ux-revisao-reader.md).
 
 ## Regras de E-Ink (valem para todas as telas)
 
@@ -145,7 +145,7 @@ Esta mudança mexe na API. Entra como Issue no `flipkin`, com referência aqui (
 - Criar destaque ou nota no KOReader. Vai para a fila de envio.
 - Citação acima de 280 caracteres fica só no aparelho.
 - Apagar marca o registro como apagado, sem remover de imediato (regra em `docs/regras-de-sincronizacao.md`).
-- No FlipKin Reader, o grifo local é guardado por livro. A marcação usa a posição do trecho no EPUB e reaparece após reabrir o livro ou alterar a tipografia. Durante a leitura, segure um trecho e solte para selecionar a frase. **+ Frase** acrescenta a próxima, quando a seleção total cabe em 280 caracteres. Use **Grifar** para guardar a seleção ou segure um grifo para removê-lo. A estrela para enviar uma citação segue separadamente.
+- No FlipKin Reader, o grifo local é guardado por livro. A marcação usa a posição do trecho no EPUB e reaparece após reabrir o livro ou alterar a tipografia. Durante a leitura, segure um trecho e solte para selecionar a frase. **+ Frase** acrescenta a próxima, quando a seleção total cabe em 280 caracteres. Use **Grifar** para guardar a seleção ou segure um grifo para removê-lo. Na seleção, **Nota** abre o teclado. **Só no Reader** mantém a nota local; **Salvar para sincronizar** envia o comentário e a posição na próxima sincronização com a conta escolhida. Segure o trecho marcado para editar ou apagar a nota. A estrela para enviar uma citação segue separadamente.
 
 ### 7. Avisos de estado
 
@@ -206,7 +206,7 @@ Em **Texto da leitura → Composição → Hifenização**, selecione **Automát
 
 Durante a leitura, segure uma palavra e toque em **Dicionário**. **Voltar** retorna à mesma seleção. Definições longas ocupam mais de uma tela.
 
-Copie o arquivo do idioma para `dicionarios/` dentro da extensão `flipkin-reader` pelo USB. Use `pt.tsv`, `en.tsv` ou `es.tsv`, conforme o idioma do EPUB. Se o livro não indicar um desses idiomas, o Reader usa o idioma da interface. Cada linha do arquivo UTF-8 tem um verbete, um tabulador e uma definição. Repita o verbete em outra linha para acrescentar uma acepção. A busca preserva os acentos e aceita maiúsculas e minúsculas.
+Copie o arquivo do idioma para `dicionarios/` dentro da extensão `flipkin-reader` pelo USB. Use um nome com o código do idioma do EPUB, por exemplo `pt.tsv`, `en.tsv`, `ja.tsv` ou `pt-BR.tsv`. O Reader procura o idioma da seção e do livro, depois os idiomas da interface e de fallback. É possível combinar arquivos do mesmo idioma em uma subpasta, como `dicionarios/pt/`. Cada linha do arquivo UTF-8 tem um verbete, um tabulador e uma definição. Repita o verbete em outra linha para acrescentar uma acepção. A busca preserva os acentos e aceita maiúsculas e minúsculas.
 
 ## Coleções e estados locais da Biblioteca
 
@@ -221,3 +221,7 @@ Durante a leitura, abra **Ir para → Foco** e escolha um alvo local de 10, 20 o
 ## Buscar no livro
 
 Durante a leitura, abra **Ir para → Sumário → Buscar**. Digite uma palavra ou expressão do EPUB. A busca ignora maiúsculas e acentos, apresenta cada ocorrência com o capítulo e o trecho, e só altera a posição ao abrir um resultado. Use **Anterior** e **Próximo** quando houver mais de uma página de resultados.
+
+### Interpretar uma seleção
+
+Em um Reader pareado, toque em **Interpretar** na barra da seleção. A consulta envia só o trecho selecionado e o idioma da interface após autorização em **Ajustes → IA** no app. Voltar cancela a espera e preserva a seleção. O dicionário local continua disponível quando a IA ou a internet estiver indisponível.

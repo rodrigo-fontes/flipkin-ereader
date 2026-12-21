@@ -13,12 +13,14 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"golang.org/x/text/language"
 	"golang.org/x/text/unicode/norm"
 )
 
 const dictionaryLinesPerPage = 15
 
 type dictionaryView struct {
+	interpretation bool
 	word, filename string
 	lines          []string
 	notice         string
@@ -59,18 +61,57 @@ func dictionaryWordAt(chapter chapter, at anchor) string {
 	return strings.Trim(strings.ReplaceAll(text[start:end], "\u00ad", ""), "-'’")
 }
 
-func dictionaryLanguage(c chapter, b *book, readerLanguage string) string {
-	for _, tag := range []string{c.language, b.language, readerLanguage} {
-		normalized := strings.ToLower(strings.TrimSpace(tag))
-		if i := strings.IndexAny(normalized, "-_"); i >= 0 {
-			normalized = normalized[:i]
+func dictionaryLanguages(c chapter, b *book, readerLanguage string) []string {
+	var candidates []string
+	for _, value := range []string{c.language, b.language, readerLanguage, "pt"} {
+		value = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(value), "_", "-"))
+		if value == "" || strings.ContainsFunc(value, func(ch rune) bool {
+			return ch != '-' && (ch < 'a' || ch > 'z') && (ch < '0' || ch > '9')
+		}) || strings.HasPrefix(value, "-") || strings.HasSuffix(value, "-") || strings.Contains(value, "--") {
+			continue
 		}
-		switch normalized {
-		case "pt", "en", "es":
-			return normalized
+		tag, err := language.Parse(value)
+		if err != nil {
+			if !slices.Contains(candidates, value) {
+				candidates = append(candidates, value)
+			}
+			continue
+		}
+		base, _ := tag.Base()
+		if base.String() == "und" {
+			continue
+		}
+		for _, name := range []string{value, strings.ToLower(tag.String()), base.String()} {
+			if !slices.Contains(candidates, name) {
+				candidates = append(candidates, name)
+			}
 		}
 	}
-	return "pt"
+	return candidates
+}
+
+func installedDictionaries(dir string, languages []string) []string {
+	for _, tag := range languages {
+		var files []string
+		main := filepath.Join(dir, tag+".tsv")
+		if info, err := os.Lstat(main); err == nil && info.Mode().IsRegular() {
+			files = append(files, main)
+		}
+		pack := filepath.Join(dir, tag)
+		if info, err := os.Lstat(pack); err == nil && info.IsDir() {
+			if entries, err := os.ReadDir(pack); err == nil {
+				for _, entry := range entries {
+					if entry.Type().IsRegular() && strings.EqualFold(filepath.Ext(entry.Name()), ".tsv") {
+						files = append(files, filepath.Join(pack, entry.Name()))
+					}
+				}
+			}
+		}
+		if len(files) > 0 {
+			return files
+		}
+	}
+	return nil
 }
 
 func readDictionary(ctx context.Context, filename, word string) ([]string, error) {
@@ -101,19 +142,39 @@ func readDictionary(ctx context.Context, filename, word string) ([]string, error
 	return matches, scanner.Err()
 }
 
+func findDictionaryDefinitions(ctx context.Context, dir string, languages []string, word string) ([]string, error) {
+	files := installedDictionaries(dir, languages)
+	if len(files) == 0 {
+		return nil, os.ErrNotExist
+	}
+	var definitions []string
+	for _, filename := range files {
+		found, err := readDictionary(ctx, filename, word)
+		if err != nil {
+			return nil, err
+		}
+		for _, definition := range found {
+			if !slices.Contains(definitions, definition) {
+				definitions = append(definitions, definition)
+			}
+		}
+	}
+	return definitions, nil
+}
+
 func (r *reader) openDictionary(ctx context.Context) error {
 	word := r.highlightDraft.word
 	if word == "" {
 		return nil
 	}
 	section := r.book.chapters[r.pages[r.current].chapter]
-	language := dictionaryLanguage(section, r.book, r.language)
-	localName := filepath.Join("dicionarios", language+".tsv")
-	filename := filepath.Join(filepath.Dir(r.data), localName)
+	languages := dictionaryLanguages(section, r.book, r.language)
+	localName := filepath.Join("dicionarios", languages[0]+".tsv")
+	directory := filepath.Join(filepath.Dir(r.data), "dicionarios")
 	r.dictionary = dictionaryView{word: word, filename: localName}
 	r.settings = settingsDictionary
 	if _, native := r.panel.(regionDisplay); !native {
-		definitions, err := readDictionary(ctx, filename, word)
+		definitions, err := findDictionaryDefinitions(ctx, directory, languages, word)
 		return r.finishDictionary(ctx, dictionaryResult{definitions, err}, true)
 	}
 
@@ -125,7 +186,7 @@ func (r *reader) openDictionary(ctx context.Context) error {
 		return err
 	}
 	go func() {
-		definitions, err := readDictionary(background, filename, word)
+		definitions, err := findDictionaryDefinitions(background, directory, languages, word)
 		result <- dictionaryResult{definitions, err}
 	}()
 	return nil
@@ -145,6 +206,8 @@ func (r *reader) finishDictionary(ctx context.Context, result dictionaryResult, 
 	}
 	view := &r.dictionary
 	switch {
+	case view.interpretation && result.err != nil:
+		view.notice = r.interpretationError(result.err)
 	case errors.Is(result.err, os.ErrNotExist):
 		view.notice = fmt.Sprintf(r.pairingText(
 			"Copie %s por USB para a pasta do FlipKin Reader.",
@@ -175,11 +238,19 @@ func (r *reader) dictionaryCanvas() *image.Gray {
 	canvas := blank()
 	style := r.style
 	view := r.dictionary
-	paintSettingsHeader(canvas, style, r.pairingText("Dicionário", "Dictionary", "Diccionario"))
-	write(canvas, style.shelfHeading, margin, 336, ellipsis(style.shelfHeading, view.word, right-margin), ink)
+	if view.interpretation {
+		paintSettingsHeader(canvas, style, r.pairingText("Interpretação", "Interpretation", "Interpretación"))
+		write(canvas, style.ui, margin, 336, r.pairingText("Explicação gerada por IA", "AI-generated explanation", "Explicación generada por IA"), ink)
+	} else {
+		paintSettingsHeader(canvas, style, r.pairingText("Dicionário", "Dictionary", "Diccionario"))
+		write(canvas, style.shelfHeading, margin, 336, ellipsis(style.shelfHeading, view.word, right-margin), ink)
+	}
 	notice := view.notice
 	if r.dictionaryWork != nil {
 		notice = r.pairingText("Procurando…", "Looking up…", "Buscando…")
+		if view.interpretation {
+			notice = r.pairingText("Preparando a explicação…", "Preparing the explanation…", "Preparando la explicación…")
+		}
 	}
 	paintSettingsText(canvas, style, notice, margin, 440, right-margin)
 	start := view.page * dictionaryLinesPerPage

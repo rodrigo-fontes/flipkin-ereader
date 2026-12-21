@@ -200,6 +200,11 @@ func (r *reader) useBookPages(path string, volume *book, pages []page) {
 		log.Print("não foi possível ler os grifos locais")
 	}
 	r.highlights = highlights
+	r.notes, err = loadReadingNotes(r.data, volume)
+	if err != nil {
+		log.Print("não foi possível ler as notas locais")
+	}
+	r.noteForm = readingNoteForm{}
 	r.captureKey = ""
 	r.readingAnchorPending = false
 	r.position = filepath.Join(r.data, volume.key+".json")

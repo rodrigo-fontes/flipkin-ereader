@@ -119,6 +119,10 @@ func (sync *integrationSync) sendLocked(ctx context.Context, shelf *shelf) (resu
 			linksErr = errors.New("não foi possível atualizar a Biblioteca antes de sincronizar")
 		}
 	}
+	noteErr := sync.stageReadingNotes(shelf.data)
+	if errors.Is(noteErr, errDeviceStateChanged) {
+		return result, noteErr
+	}
 	result, err = sync.sendProgress(ctx, shelf, status.Quota.Warning == "cota_proxima")
 	if errors.Is(err, errUpdateReader) {
 		return result, err
@@ -139,13 +143,13 @@ func (sync *integrationSync) sendLocked(ctx context.Context, shelf *shelf) (resu
 			log.Print("envio de conclusões pendente")
 		}
 		if petErr := sync.refreshPet(ctx, shelf); errors.Is(petErr, errDeviceToken) || errors.Is(petErr, errUpdateReader) {
-			return result, errors.Join(err, linksErr, petErr)
+			return result, errors.Join(err, linksErr, noteErr, petErr)
 		} else if petErr != nil {
 			// A arte é opcional e não altera o resultado do envio de leitura.
 			log.Printf("atualizar tela de descanso: %v", petErr)
 		}
 	}
-	return result, errors.Join(err, linksErr)
+	return result, errors.Join(err, linksErr, noteErr)
 }
 
 type syncDeviceStatus struct {
@@ -221,7 +225,17 @@ func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quo
 			}
 			record.BookKey = key
 		}
-		encoded, err := json.Marshal(record)
+		var encoded json.RawMessage
+		if record.Type == "progresso" {
+			encoded, err = json.Marshal(record)
+		} else {
+			var note noteRecord
+			if err := json.Unmarshal(raw, &note); err != nil {
+				return result, err
+			}
+			note.BookKey = record.BookKey
+			encoded, err = json.Marshal(note)
+		}
 		if err != nil {
 			return result, err
 		}

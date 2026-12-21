@@ -113,3 +113,24 @@ func TestDicionarioCancelaConsultaSemReabrirTela(t *testing.T) {
 		t.Fatalf("a consulta cancelada redesenhou a tela: %d quadros", len(panel.renders))
 	}
 }
+
+func TestDicionarioReutilizaMaisDeUmaBaseDoIdiomaDoEPUB(t *testing.T) {
+	dict := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dict, "ja"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for path, data := range map[string]string{
+		"ja.tsv":         "山\tmontanha\n",
+		"ja/segundo.tsv": "山\tmontanha\n山\tmonte\n",
+		"pt.tsv":         "山\tnão deve misturar idiomas\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dict, path), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	languages := dictionaryLanguages(chapter{language: "ja-JP"}, &book{language: "pt"}, "en")
+	got, err := findDictionaryDefinitions(context.Background(), dict, languages, "山")
+	if err != nil || !slices.Equal(got, []string{"montanha", "monte"}) {
+		t.Fatalf("bases selecionadas incorretamente: %v (%v)", got, err)
+	}
+}

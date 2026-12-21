@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -16,10 +17,11 @@ const (
 )
 
 var (
-	highlightCancel     = image.Rect(margin, readingFooterTop+8, 292, height-8)
-	highlightDictionary = image.Rect(312, readingFooterTop+8, 572, height-8)
-	highlightExtend     = image.Rect(592, readingFooterTop+8, 832, height-8)
-	highlightSave       = image.Rect(852, readingFooterTop+8, right, height-8)
+	highlightCancel     = image.Rect(margin, readingFooterTop+8, 249, height-8)
+	highlightDictionary = image.Rect(261, readingFooterTop+8, 475, height-8)
+	highlightNote       = image.Rect(487, readingFooterTop+8, 660, height-8)
+	highlightExtend     = image.Rect(672, readingFooterTop+8, 866, height-8)
+	highlightSave       = image.Rect(878, readingFooterTop+8, right, height-8)
 )
 
 type highlightSelection struct {
@@ -43,6 +45,13 @@ func (r *reader) holdReading(ctx context.Context, start, end image.Point, elapse
 	for _, h := range r.highlights {
 		if highlightContains(h, at) {
 			selected = highlightSelection{value: h, existing: true}
+			break
+		}
+	}
+	for _, note := range r.notes {
+		if !note.Deleted && highlightContains(note.Range, at) && note.Range.validFor(r.book) {
+			selected.value = note.Range
+			selected.existing = slices.Contains(r.highlights, note.Range)
 			break
 		}
 	}
@@ -177,6 +186,7 @@ func (r *reader) highlightCanvas() *image.Gray {
 	if r.highlightDraft.word != "" {
 		centeredButton(canvas, face, highlightDictionary, r.pairingText("Dicionário", "Dictionary", "Diccionario"), false)
 	}
+	centeredButton(canvas, face, highlightNote, r.pairingText("Nota", "Note", "Nota"), false)
 	if r.highlightDraft.existing {
 		primaryButton(canvas, face, highlightSave, r.pairingText("Remover grifo", "Remove highlight", "Quitar resaltado"), false)
 	} else {
@@ -190,12 +200,21 @@ func (r *reader) highlightCanvas() *image.Gray {
 		label := r.pairingText("%d caracteres selecionados", "%d characters selected", "%d caracteres seleccionados")
 		message = fmt.Sprintf(label, highlightCharCount(section, r.highlightDraft.value))
 	}
-	centeredText(canvas, r.style.settingsDetail, readingQuickStrip, message, 94, ink)
+	noticeArea := readingQuickStrip
+	if r.integrationSync != nil {
+		noticeArea.Max.X = interpretSelectionButton.Min.X - 16
+		centeredButton(canvas, face, interpretSelectionButton, r.pairingText("Interpretar", "Interpret", "Interpretar"), false)
+	}
+	centeredText(canvas, r.style.settingsDetail, noticeArea, message, 94, ink)
 	return canvas
 }
 
 func (r *reader) touchHighlight(ctx context.Context, point image.Point) error {
 	switch {
+	case point.In(interpretSelectionButton) && r.integrationSync != nil:
+		return r.openInterpretation(ctx)
+	case point.In(highlightNote):
+		return r.openReadingNote(ctx)
 	case point.In(highlightDictionary):
 		return r.openDictionary(ctx)
 	case point.In(highlightSave):
