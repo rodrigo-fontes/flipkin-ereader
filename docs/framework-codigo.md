@@ -1,6 +1,6 @@
 # Framework de código do plugin (aparelho)
 
-Status: especificação de projeto de código, 12/12/2026. Nenhum código de produção. Deriva de `docs/arquitetura.md` (seções 2, 3, 5, 8 e 9), `docs/protocolo-comunicacao.md` (seções 1.4, 2.5, 4, 5 e 10), `docs/estrutura-dados-local.md` (seções 5, 6 e 9) e `docs/regras-de-sincronizacao.md`. Termos: glossário em `docs/projeto.md`. KOReader e Kindle são nome técnico interno.
+Registro técnico do framework do plugin de referência em Lua (12/12/2026).
 
 Marcas (as mesmas dos outros documentos): `[herdado]` já está em documento aprovado e aqui só se detalha; `[proposta]` é desta especificação e precisa de aceite; `[aberto]` depende das provas S1 a S5 no aparelho ou de decisão de outra pessoa (seção 11).
 

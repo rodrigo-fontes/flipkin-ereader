@@ -407,8 +407,12 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				pairingWake = time.After(time.Until(deadline))
 			}
 		}
-		if !asleep && !usb && wake == nil && app.reading && app.deviceOptions.restMode() == restCover && app.book != nil {
-			app.idleSleepCover.schedule(sleepCoverSource{app.bookPath, app.book.coverPath})
+		if !asleep && !usb && wake == nil {
+			if _, showBook := app.sleepBookPosition(); showBook && app.deviceOptions.restMode() != restDiscrete {
+				app.idleSleepCover.schedule(sleepCoverSource{app.bookPath, app.book.coverPath})
+			} else {
+				app.idleSleepCover.schedule(sleepCoverSource{})
+			}
 		}
 		libraryAvailable := !asleep && !usb && wake == nil && app.shelf != nil && app.settings == settingsClosed && app.shelfSearch == nil && app.bookOpen == nil
 		showCovers := libraryAvailable && !app.reading
@@ -477,8 +481,19 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				sleepSync.finish(app, result)
 			}
 		case result := <-app.manualSync:
-			if err := app.finishManualSync(ctx, result, !asleep && !usb && wake == nil); err != nil {
+			redraw := !asleep && !usb && wake == nil
+			recoverDisplay := redraw && !stock.stillOwnsScreen()
+			if err := app.finishManualSync(ctx, result, redraw && !recoverDisplay); err != nil {
 				return err
+			}
+			if recoverDisplay {
+				if err := takeDisplay(); err != nil {
+					return err
+				}
+				if err := app.show(ctx, true); err != nil {
+					return err
+				}
+				app.recordProof("controle da tela retomado após sincronização manual")
 			}
 		case result := <-app.accountProfileWork:
 			if err := app.finishAccountProfile(ctx, result, !asleep && !usb && wake == nil); err != nil {
@@ -666,7 +681,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				settingsBackPress = settingsClosed
 				touchStart = nil
 				wifiKeyPress = image.Rectangle{}
-				if (useReaderSleepScreen || app.deviceOptions.restMode() == restDiscrete || app.deviceOptions.restMode() == restCover && app.reading) && !usb && stock.stillOwnsScreen() {
+				if (useReaderSleepScreen || app.deviceOptions.restMode() != restPet) && !usb && stock.stillOwnsScreen() {
 					began := time.Now()
 					applyOrientation(physicalPortrait(devices))
 					frame, acknowledge := app.metamorphosisCanvas(began)

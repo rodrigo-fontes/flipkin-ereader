@@ -51,6 +51,9 @@ func TestAberturaNativaPreparaLivroForaDoLaco(t *testing.T) {
 	if !r.reading || r.bookPath != filename || r.saved != 0 || len(r.pages) == 0 {
 		t.Fatal("livro e primeira página devem estar disponíveis")
 	}
+	if !slices.Equal(panel.renders, []bool{false, true}) {
+		t.Fatalf("a leitura deve substituir o quadro de abertura com um refresco completo: %v", panel.renders)
+	}
 	if err := r.turn(ctx, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +68,13 @@ func TestAberturaNativaPreparaLivroForaDoLaco(t *testing.T) {
 	}
 	if !reopened.reading || reopened.current != 1 || reopened.bookPath != filename || len(reopenedPanel.renders) != 0 {
 		t.Fatal("o EPUB salvo deve estar pronto para o primeiro quadro, sem desenhar a estante")
+	}
+	reopened.reading = false
+	if err := reopened.openShelfBook(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(reopenedPanel.renders, []bool{false, true}) {
+		t.Fatalf("o livro já preparado também deve abrir com refresco completo: %v", reopenedPanel.renders)
 	}
 }
 
@@ -158,5 +168,24 @@ func TestSincronizacaoNativaPermiteFecharAjustesECancelar(t *testing.T) {
 	}
 	if r.settings != settingsClosed || r.manualSync != nil || r.settingsNotice != "" {
 		t.Fatal("cancelar não deve reabrir os ajustes nem exibir erro de rede")
+	}
+}
+
+func TestResultadoDaSincronizacaoNativaLimpaQuadro(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &performanceTestDisplay{}
+	r := reader{
+		style: style, labels: translations["pt"], panel: panel, shelf: &shelf{},
+		settings: settingsQuick, manualSyncBack: settingsQuick,
+	}
+	result := manualSyncResult{result: syncResult{confirmed: 1}}
+	if err := r.finishManualSync(context.Background(), result, true); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(panel.renders, []bool{true}) || r.settingsNotice == "" || r.settings != settingsQuick {
+		t.Fatalf("o resultado deve substituir o quadro inteiro sem sair do painel: refrescos=%v", panel.renders)
 	}
 }

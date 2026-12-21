@@ -31,6 +31,15 @@ if api and not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]+)?(?:/[A-Za-z0-9._
 PYBUILD
 flags="-s -w -X main.readerVersion=${versao:-0.0.0} -X main.oasisDeviceAPI=$api"
 GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -trimpath -ldflags="$flags" -o "$destino/leitor" .
+python3 - "$destino/leitor" <<'HASH'
+import hashlib
+from pathlib import Path
+import sys
+
+binary = Path(sys.argv[1])
+digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+binary.with_name("leitor.sha256").write_text(digest + "\n", encoding="ascii")
+HASH
 python3 teste/gerar_epub.py "$destino/o-mapa-das-mares.epub"
 go run . -epub "$destino/o-mapa-das-mares.epub" -data "$destino/posicoes" -preview "$destino/abertura-teste.png" </dev/null
 for arquivo in config.xml menu.json testar-abertura.sh iniciar.sh configurar-entrada.sh diagnosticar-entrada.sh diagnosticar-audio.sh voltar-ao-kindle.sh flipkin-reader.conf pagina-em-voo-v2.png; do
