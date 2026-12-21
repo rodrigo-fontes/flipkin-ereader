@@ -158,9 +158,11 @@ Em **Texto da leitura → Página**, escolha o alinhamento **À direita** para e
 
 ## Abertura dos Controles rápidos
 
+Use **Travar rotação** para manter a orientação atual. Desative a opção para voltar a acompanhar a posição do aparelho. A preferência também está em **Leitura e tela**.
+
 Durante a leitura, a alça fica oculta. Toque na margem acima do texto para revelá-la e depois toque na alça para abrir os Controles rápidos. Na primeira leitura, uma dica mostra o caminho. Fechar o painel ou virar a página oculta a alça novamente. Na Biblioteca e no Início, ela fica visível.
 
-Ao abrir os Controles rápidos, o FlipKin Reader consulta luz, rede e Bluetooth antes de desenhar o painel. Um toque no topo durante a consulta cancela a abertura.
+Ao abrir os Controles rápidos, o FlipKin Reader consulta luz, rede e Bluetooth antes de desenhar o painel. Enquanto o aparelho consulta os controles, a alça indica a atualização. Toques na alça mantêm a abertura em andamento. Toque fora do topo para cancelar. Se a consulta demorar, o painel abre com o último estado conhecido.
 
 
 ## Interface maior

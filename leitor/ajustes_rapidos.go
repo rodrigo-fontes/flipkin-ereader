@@ -58,6 +58,7 @@ var (
 	quickSync      = image.Rect(margin, 660, 624, 780)
 	quickSettings  = image.Rect(640, 660, right, 780)
 	quickBluetooth = image.Rect(margin, 796, 624, 936)
+	quickRotation  = image.Rect(640, 796, right, 936)
 
 	readingQuickStrip = image.Rect(0, 0, width, bodyArea.Min.Y)
 	readingQuickTab   = image.Rect(quickTab.Min.X-24, 0, quickTab.Max.X+24, readingQuickStrip.Max.Y)
@@ -263,7 +264,7 @@ func absSetting(n int) int {
 }
 
 func (r *reader) paintQuickHandle(canvas *image.Gray) {
-	if r.settings != settingsClosed || r.touchLocked || r.reading && !r.readingQuickRevealed && !r.readingQuickHint {
+	if (r.settings != settingsClosed && r.settings != settingsQuickPending) || r.touchLocked || r.reading && !r.readingQuickRevealed && !r.readingQuickHint {
 		return
 	}
 	roundedAction(canvas, quickTab, 20, ink)
@@ -308,6 +309,7 @@ type regionDisplay interface {
 
 func (r *reader) collapseQuick(ctx context.Context) error {
 	r.cancelQuickProbe()
+	r.hideReadingQuick()
 	r.settings, r.settingsNotice = settingsClosed, ""
 	r.syncFromQuick = false
 	return r.show(ctx, true)
@@ -391,6 +393,7 @@ func (r *reader) cancelQuickProbe() {
 	r.quickProbe, r.quickProbeCancel = nil, nil
 	if r.settings == settingsQuickPending {
 		r.settings = settingsClosed
+		r.hideReadingQuick()
 	}
 }
 
@@ -493,23 +496,34 @@ func (r *reader) startSettingsProbe(ctx context.Context, target settingsState) e
 	} else if err := r.show(ctx, false); err != nil {
 		return err
 	}
-	var background context.Context
-	var cancel context.CancelFunc
-	if target == settingsQuick {
-		background, cancel = context.WithTimeout(ctx, 2*time.Second)
-	} else {
-		background, cancel = context.WithCancel(ctx)
-	}
 	results := make(chan quickDeviceSnapshot, 1)
+	if target != settingsQuick {
+		background, cancel := context.WithCancel(ctx)
+		r.quickProbe, r.quickProbeCancel = results, cancel
+		go func() { read(background); results <- snapshot }()
+		return nil
+	}
+	background, cancel := context.WithTimeout(ctx, 2*time.Second)
 	r.quickProbe, r.quickProbeCancel = results, cancel
-	go func() { read(background); results <- snapshot }()
+	cached := r.quickSnapshot()
+	cached.target = settingsQuick
+	go func() {
+		measured := make(chan quickDeviceSnapshot, 1)
+		go func() { read(background); measured <- snapshot }()
+		select {
+		case current := <-measured:
+			if background.Err() == nil {
+				results <- current
+				return
+			}
+		case <-background.Done():
+		}
+		results <- cached
+	}()
 	return nil
 }
 
 func (r *reader) openQuick(ctx context.Context) error {
-	if r.reading {
-		r.hideReadingQuick()
-	}
 	r.refreshAccount()
 	r.settings, r.settingsNotice = settingsQuick, r.manualSyncNotice
 	r.manualSyncNotice = ""
@@ -526,9 +540,7 @@ func (r *reader) quickActions() (panel, sync, settings, text image.Rectangle) {
 	if !r.reading {
 		panel.Max.Y += 56
 	}
-	if r.bluetooth != nil {
-		panel.Max.Y += 156
-	}
+	panel.Max.Y += 156
 	sync, settings = quickSync, quickSettings
 	if r.reading {
 		sync.Max.X = 432
@@ -568,10 +580,7 @@ func (r *reader) quickDetailsArea() image.Rectangle {
 	if len(wrap(r.style.settingsDetail, r.quickNotice(), right-136)) <= 3 {
 		return image.Rectangle{}
 	}
-	offset := r.quickVolumeOffset()
-	if r.bluetooth != nil {
-		offset += 156
-	}
+	offset := r.quickVolumeOffset() + 156
 	if !r.quickFinishArea().Empty() {
 		offset += 140
 	}
@@ -641,12 +650,16 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 		r.paintQuickButton(canvas, textArea, r.pairingText("Texto", "Text", "Texto"), iconReading, true, pressed)
 	}
 
-	noticeY := settingsArea.Max.Y + 18
+	shift := image.Pt(0, r.quickVolumeOffset())
+	rotationArea := quickRotation.Add(shift)
+	locked := r.deviceOptions.PortraitLock
+	r.paintQuickNetworkTile(canvas, rotationArea, r.pairingText("Travar rotação", "Lock rotation", "Bloquear giro"),
+		r.settingState(true, locked), iconOrientation, false, true, locked, pressed)
+	noticeY := rotationArea.Max.Y + 18
 	if r.bluetooth != nil {
-		area := quickBluetooth.Add(image.Pt(0, r.quickVolumeOffset()))
+		area := quickBluetooth.Add(shift)
 		enabled := r.bluetooth.value == 1 && !air
 		r.paintQuickNetworkTile(canvas, area, labels.controls.bluetooth, r.settingState(r.bluetooth.value >= 0, enabled), iconBluetooth, false, r.bluetooth.value >= 0, enabled, pressed)
-		noticeY = area.Max.Y + 18
 	}
 	if area := r.quickFinishArea(); !area.Empty() {
 		r.paintQuickButton(canvas, area, r.finishConfirmLabel(), iconCheck, true, pressed)
@@ -753,6 +766,7 @@ func (r *reader) paintQuickNetworkTile(canvas *image.Gray, area image.Rectangle,
 
 func (r *reader) touchQuick(ctx context.Context, point image.Point) error {
 	panel, syncArea, settingsArea, textArea := r.quickActions()
+	rotationArea := quickRotation.Add(image.Pt(0, r.quickVolumeOffset()))
 	switch {
 	case point.In(quickClose), point.In(quickGripArea(panel)), !point.In(panel):
 		return r.collapseQuick(ctx)
@@ -764,6 +778,14 @@ func (r *reader) touchQuick(ctx context.Context, point image.Point) error {
 		return r.openBookFinish(ctx)
 	case point.In(quickNight):
 		return r.toggleNight(ctx)
+	case point.In(rotationArea):
+		options := r.deviceOptions
+		options.PortraitLock = !options.PortraitLock
+		if err := r.setDeviceOptions(options); err != nil {
+			r.settingsNotice = r.labels.readingControls.failed
+			return r.show(ctx, false)
+		}
+		return r.redrawArea(ctx, rotationArea)
 	case point.In(r.quickDetailsArea()):
 		r.cancelQuickProbe()
 		r.accountDetailsBack = settingsQuick
