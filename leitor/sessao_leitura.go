@@ -172,22 +172,19 @@ func (r *reader) sessionRest(now time.Time) (sessionSummary, bool) {
 		return sessionSummary{}, false
 	}
 	if !r.sessionBookLinked() || last.Account != r.integrationSync.device.Account {
-		last.Account, last.Pages, last.TodaySecs = "", 0, 0
+		return sessionSummary{}, false
 	}
 	return last, true
 }
 
 func (r *reader) paintSessionRest(art *image.Gray, data *petPresentation, summary sessionSummary) *image.Gray {
-	message := r.pairingText("Este livro ainda não conta. Vincule no app FlipKin.", "This book doesn't count yet. Link it in the FlipKin app.", "Este libro aún no cuenta. Vincúlalo en la app FlipKin.")
-	if summary.Account != "" {
-		voice := "leitura"
-		if summary.Minutes >= 30 {
-			voice = "grande"
-		}
-		message = sessionVoices[r.language][data.Species][voice]
-		if message == "" {
-			message = r.pairingText("Que bom ler mais um pouco hoje.", "A little more reading today.", "Qué bien leer un poco más hoy.")
-		}
+	voice := "leitura"
+	if summary.Minutes >= 30 {
+		voice = "grande"
+	}
+	message := sessionVoices[r.language][data.Species][voice]
+	if message == "" {
+		message = r.pairingText("Que bom ler mais um pouco hoje.", "A little more reading today.", "Qué bien leer un poco más hoy.")
 	}
 	if totals := r.accountReadingTotals(); totals != nil {
 		return r.paintSessionRestWithTotals(art, data.Name, message, totals)
@@ -209,13 +206,9 @@ func (r *reader) paintSessionRest(art *image.Gray, data *petPresentation, summar
 		paintRestProgress(canvas, style, r.book.title, &progress, true)
 	}
 	cards := []restCard{
-		{r.pairingText("Hoje", "Today", "Hoy"), "—"},
-		{r.pairingText("Páginas", "Pages", "Páginas"), "—"},
+		{r.pairingText("Hoje", "Today", "Hoy"), fmt.Sprintf("%d min", summary.TodaySecs/60)},
+		{r.pairingText("Páginas", "Pages", "Páginas"), fmt.Sprintf("~%d", summary.Pages)},
 		{r.pairingText("Sequência", "Streak", "Racha"), "—"},
-	}
-	if summary.Account != "" {
-		cards[0].value = fmt.Sprintf("%d min", summary.TodaySecs/60)
-		cards[1].value = fmt.Sprintf("~%d", summary.Pages)
 	}
 	for i, card := range cards {
 		x := 64 + i*380

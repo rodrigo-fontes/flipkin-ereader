@@ -50,7 +50,16 @@ A tabela abaixo registra os estados da especificação original. A cobertura do 
 
 ## Telas
 
-### 1. Tela de descanso (pet)
+### 1. Tela de descanso
+
+Em **Ajustes → Leitura e tela → Tela de descanso**, escolha uma das quatro opções:
+
+| Opção | O que aparece |
+|---|---|
+| Pet e leitura | O pet e os dados de leitura quando disponíveis. Se faltar pareamento ou vínculo para o livro aberto, aparece Livro e estatísticas. |
+| Livro e estatísticas | Capa, título, autor, página e progresso do livro atual ou último confirmado. A última sessão recente e os dados válidos da conta aparecem quando disponíveis. |
+| Somente capa | Apenas a capa do livro. Se não houver capa disponível, aparece Em descanso. |
+| Discreta | Tela Em descanso. |
 
 Layouts aprovados para o Reader em 16/12/2026:
 
