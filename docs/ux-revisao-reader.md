@@ -119,7 +119,7 @@ Sem degradês, sem transparência, sem sombras suaves. A única sombra é a dura
 | Ícone | Grade de 24 × 24, traço de 2. Desenhado em 48 ou 56 px. Um ícone por função: elo para parear, setas em ciclo para sincronizar. Resolve N26. |
 | Área que não é alvo | Contorno de 2 px em nível 9. Borda em tinta significa "tocável". |
 | Painel do pet | Cantos em degraus de 8 px, borda de 6 px, sombra dura de 12 px. Só nas telas de descanso. |
-| Seleção | Inversão (abas, idioma) ou moldura de 4 px (livro selecionado na grade). |
+| Seleção | Inversão em abas e opções de idioma. |
 
 ### Alvos de toque
 
@@ -179,7 +179,7 @@ Cada item diz o que muda e por quê. As mudanças de código estão na tabela da
 
 ### Biblioteca e Início
 
-- [08 · Biblioteca](desenho/08-biblioteca.html). Lupa e engrenagem com 120 × 120. Uma faixa de contexto de 106 px sob o cabeçalho recebe **Início** e a contagem de livros (N16). Cada livro mostra o estado: barra e percentual, "Novo" ou "Lido", e a etiqueta LENDO na capa do livro aberto (N15). As molduras cinza dos slots saem; só o livro selecionado tem moldura. **Sair do FlipKin Reader** sai desta tela e vai para Sobre o aparelho, só no modo manual, longe de **Anterior**.
+- [08 · Biblioteca](desenho/08-biblioteca.html). Lupa e engrenagem com 120 × 120. Uma faixa de contexto de 106 px sob o cabeçalho recebe **Início** e a contagem de livros (N16). Cada livro mostra o estado abaixo da capa: barra e percentual, "Novo" ou "Lido". A etiqueta LENDO aparece na capa do livro aberto (N15). Livros sem imagem usam uma capa tipográfica com título e autor. Quando o EPUB traz uma capa, o título e o autor aparecem abaixo dela. Um toque abre o livro. **Sair do FlipKin Reader** sai desta tela e vai para Sobre o aparelho, só no modo manual, longe de **Anterior**.
 - [09 · Biblioteca vazia, em espanhol](desenho/09-biblioteca-vazia-es.html). O livro em pixel art, o título e três passos numerados para copiar EPUBs por USB, com a pasta escrita por extenso (N2).
 - [10 · Resultado da busca](desenho/10-biblioteca-busca-resultado.html). A faixa de contexto mostra o termo, a quantidade de resultados e **Limpar busca** com moldura. Sem resultado, a mesma faixa e a frase "Nenhum livro com esse termo" no lugar da grade.
 - [11 · Início](desenho/11-inicio.html). **Continuar leitura** é o botão principal. **Ver biblioteca** ganha moldura e seta (N17). O progresso vira "Página 2 de 4 · 26%" com barra (N29).
@@ -345,6 +345,8 @@ A versão pixelada da página em voo (`carregamento-pagina-em-voo.png`) foi a es
 | Capa no descanso | Sem mudança. No modo escuro a capa fica em positivo. |
 
 ## Critérios de aceitação e provas no aparelho
+
+Em 18/12/2026, Rodrigo abriu o **FlipKin Reader Teste** pelo KUAL no Kindle Oasis e aprovou a Biblioteca com capas tipográficas, sem o contorno de seleção.
 
 Nenhuma destas provas foi executada. As seis do documento base continuam, com os critérios ajustados, e entram quatro novas.
 

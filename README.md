@@ -6,12 +6,11 @@ Este repositório reúne a arquitetura, os protótipos e o código do eReader. N
 
 ## Status
 
-- Fase: protótipo. O núcleo Lua e o plugin de referência já existem. No Oasis 9 com firmware 5.16.2.1.1, foram validadas a Biblioteca offline, a ativação pelo KUAL e a retomada após o reinício. A orientação das telas de boot e a retomada após ejetar o USB também foram validadas no aparelho.
-- Decisão de produto: o Rodrigo confirmou (11/12/2026) que é um produto novo, separado do FlipKin atual.
-- Release: o eReader acompanha a API de integração, que é R1 do produto. "Ideias sem release" fica só para o que não tem release, conforme o escopo de cada entrega.
-- Nota: "KOReader" e "Kindle" são nome técnico interno; não usar em produto nem em comunicação externa.
-- O leitor independente abre automaticamente ao ligar o aparelho pelo Power, tem interface própria do FlipKin e reaproveita componentes selecionados. O plugin KOReader é a implementação de referência. Multi-aparelho fica para R2 em diante.
-- Pareamento por código de 8 caracteres, digitado na tela "Conectar aparelho" do app. Decisões de sincronização e de tela: `docs/regras-de-sincronizacao.md` e `docs/telas-e-features.md`. Glossário em `docs/projeto.md`.
+O leitor independente em Go é o cliente do protótipo. No Oasis com firmware 5.16.2.1.1, ele oferece Biblioteca local, leitura offline, pareamento por código e sincronização de progresso. O plugin Lua serve de referência e tem cobertura própria.
+
+Para parear, use **Ajustes → Parear FlipKin Reader (eReader)** no app FlipKin e informe o código de oito caracteres exibido no Reader. Para vincular livros, associe o arquivo que já está no aparelho à edição da Biblioteca do app. A importação de EPUBs é feita exclusivamente por USB.
+
+[Escopo do protótipo](docs/escopo.md) · [Telas e cobertura do leitor](docs/telas-e-features.md)
 
 ## Identidade visual
 
