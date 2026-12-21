@@ -6,12 +6,11 @@ Este repositório reúne a arquitetura, os protótipos e o código do eReader. N
 
 ## Status
 
-- Fase: protótipo. O núcleo Lua e o plugin de referência já existem. No Oasis 9 com firmware 5.16.2.1.1, foram validadas a Biblioteca offline, a ativação pelo KUAL e a retomada após o reinício. A orientação das telas de boot e a retomada após ejetar o USB também foram validadas no aparelho.
-- Decisão de produto: o Rodrigo confirmou (11/12/2026) que é um produto novo, separado do FlipKin atual.
-- Release: o eReader acompanha a API de integração, que é R1 do produto. "Ideias sem release" fica só para o que não tem release, conforme o escopo de cada entrega.
-- Nota: "KOReader" e "Kindle" são nome técnico interno; não usar em produto nem em comunicação externa.
-- O leitor independente abre automaticamente ao ligar o aparelho pelo Power, tem interface própria do FlipKin e reaproveita componentes selecionados. O plugin KOReader é a implementação de referência. Multi-aparelho fica para R2 em diante.
-- Pareamento por código de 8 caracteres, digitado na tela "Conectar aparelho" do app. Decisões de sincronização e de tela: `docs/regras-de-sincronizacao.md` e `docs/telas-e-features.md`. Glossário em `docs/projeto.md`.
+O leitor independente em Go é o cliente do protótipo. No Oasis com firmware 5.16.2.1.1, ele oferece Biblioteca local, leitura offline, pareamento por código e sincronização de progresso. O plugin Lua serve de referência e tem cobertura própria.
+
+Para parear, use **Ajustes → Parear FlipKin Reader (eReader)** no app FlipKin e informe o código de oito caracteres exibido no Reader. Para vincular livros, associe o arquivo que já está no aparelho à edição da Biblioteca do app. A importação de EPUBs é feita exclusivamente por USB.
+
+[Escopo do protótipo](docs/escopo.md) · [Telas e cobertura do leitor](docs/telas-e-features.md)
 
 ## Identidade visual
 
@@ -37,6 +36,14 @@ Por padrão, o pacote permite leitura local. Para distribuir com sincronização
 O pacote contém o executável ARM, o EPUB de prova e os arquivos da extensão KUAL `flipkin-reader`. A subpasta `flipkin-tela` do pacote contém as artes e os scripts de boot. Copie os dois conjuntos para as pastas correspondentes em `extensions/`, preservando livros, posições, backups e o marcador `flipkin-tela/wing/ativo`. Em aparelhos que ainda exibem o menu antigo, arquive no computador `extensions/flipkin-tela/config.xml` e `extensions/flipkin-tela/menu.json` antes de retirar esses dois arquivos do volume. A extensão `flipkin-reader` mantém seu próprio `config.xml` e concentra as ações em **FlipKin Reader**.
 
 Após ejetar e retirar o cabo, escolha **Abrir FlipKin Reader** no menu principal do KUAL para iniciar a leitura. Para aplicar as artes de boot, abra **Manutenção do FlipKin Reader → Atualizar telas de reinício** no KUAL, com o Oasis em retrato. O instalador confere os arquivos de firmware reconhecidos e guarda cópias de recuperação antes de aplicar as artes no firmware 5.16.2.1.1.
+
+Para atualizar só o executável da extensão já instalada, conecte o Kindle por USB e rode:
+
+```sh
+python3 leitor/instalar_usb.py /tmp/flipkin-reader-pacote /Volumes/Kindle
+```
+
+O instalador verifica o executável com o checksum do pacote, guarda o anterior como `leitor.backup-<checksum>` e confere o novo arquivo. Livros, posições, pareamento e telas de boot permanecem no lugar. Ejete a unidade e reinicie o aparelho para carregar a nova versão. Para voltar, copie o backup informado sobre `extensions/flipkin-reader/leitor` com o Kindle montado. Se o computador desligar durante a cópia e a trava persistir, remova a pasta vazia `.atualizacao-leitor` da extensão antes de repetir, com o instalador anterior encerrado.
 
 Para adicionar livros à Biblioteca do FlipKin Reader, copie os EPUBs sem DRM para a pasta `extensions/flipkin-reader/livros/` do aparelho enquanto ele estiver conectado por USB. Crie a pasta se ela ainda não existir.
 

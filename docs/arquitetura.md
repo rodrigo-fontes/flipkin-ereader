@@ -1,6 +1,6 @@
 # Arquitetura do FlipKin Reader
 
-O FlipKin Reader é um aplicativo independente para o Kindle Oasis 9 com jailbreak. Ele tem entrada, interface e armazenamento próprios. O plugin KOReader existente serve como referência de comportamento e continua executável pelo seu ponto de entrada atual. O núcleo Lua contém os serviços do plugin de referência. O protótipo independente implementa a leitura offline em Go.
+O FlipKin Reader é um aplicativo independente para o Kindle Oasis 9 com jailbreak. Ele tem entrada, interface e armazenamento próprios. O plugin KOReader existente serve como referência de comportamento e continua executável pelo seu ponto de entrada atual. O núcleo Lua contém os serviços do plugin de referência. O Reader implementa a leitura em Go e sincroniza com o app quando há pareamento e Wi-Fi.
 
 ## Experiência FlipKin
 
@@ -17,20 +17,24 @@ O FlipKin Reader é um aplicativo independente para o Kindle Oasis 9 com jailbre
 ## Camadas e reaproveitamento
 
 | Camada | Responsabilidade |
-|---|---|
-| Aplicação FlipKin | Entrada automática no boot, telas, navegação, ciclo de leitura e tratamento de erros. |
-| Adaptador de EPUB | Abrir, paginar e renderizar um EPUB. O protótipo lê o EPUB local em Go, usando ZIP, XML e a ordem do `spine`, e pagina o conteúdo para o Oasis. Uma eventual adoção de CREngine exige avaliação separada. |
-| Adaptador do Oasis | Ligação dos botões físicos, apresentação da página e atualização e‑ink. Usa `eips` do firmware, eventos dos botões e o sensor físico. O executável abre automaticamente pelo Upstart. A tentativa com FBInk encerrou com falha neste aparelho. |
-| Serviços locais | Diretório próprio, codec, gravação atômica e relógios. Rede, suspensão e RTC entram quando as respectivas funções forem integradas. |
-| Núcleo Lua | Reutilizar os módulos existentes de pareamento, sessão, fila e sincronização. Reaproveitar a composição com dependências injetadas quando a aplicação ligar esses serviços. |
+| --- | --- |
+| Leitor em Go | Biblioteca e busca, composição do texto, navegação e retomada da posição local. |
+| Adaptador de EPUB | Processa ZIP, XML e a ordem do `spine`. Renderiza e pagina o texto conforme as preferências do Reader. |
+| Adaptador do Oasis | Apresentação e atualização e-ink, botões físicos, orientação, Wi-Fi, USB e ciclo de energia. A entrada automática usa Upstart e a manutenção manual usa KUAL. |
+| Integração | Pareamento, sincronização de progresso, inventário e consulta do pet pela API do FlipKin. |
 
-O executável deve iniciar com as bibliotecas que empacota. A interface e o ciclo de vida pertencem ao FlipKin. O motor de EPUB e a camada e‑ink são candidatos a reuso seletivo, com versão, dependências nativas, compatibilidade e licença verificadas antes da incorporação. A revisão para distribuição continua registrada no [parecer](parecer-advogado.md).
+## Posição e paginação
 
-## Posição local e sincronização
+A posição local é uma âncora de texto com capítulo, parágrafo e deslocamento em bytes. O leitor grava por arquivo temporário e promoção atômica. Se a âncora continuar válida, mudanças de tipografia e paginação preservam o trecho em leitura.
 
 O leitor grava o caminho do capítulo, o índice do parágrafo e o deslocamento em bytes sob uma chave local derivada do conteúdo do EPUB. Grava após renderizar a página com sucesso, por arquivo temporário e promoção atômica. Se a gravação falhar, o Reader mantém a posição em memória e tenta de novo ao abrir a Biblioteca ou entrar em descanso com o armazenamento disponível. Ao reabrir, exibe a página correspondente e preserva a âncora existente até a próxima mudança de página. Se a âncora não puder ser aplicada, abre no início e informa a falha de retomada.
 
 O contrato de sincronização continua usando porcentagem do texto e segue as [regras de sincronização](regras-de-sincronizacao.md). O Reader calcula a porcentagem em centésimos com base no texto do EPUB. Na tela de leitura, a porcentagem inteira corresponde ao início da página. No diagnóstico `-epub-info`, o progresso corresponde à âncora salva, mesmo que o ponto fique no meio da página atual. A precisão do diagnóstico corresponde à unidade proposta no [protocolo](protocolo-comunicacao.md) para `pos_bp`. A âncora local fica no aparelho. As chaves provisórias `md5p:` e os IDs já gravados na fila são preservados. Qualquer importação de dados do plugin exige uma regra explícita de compatibilidade antes de habilitar envio pelo leitor independente.
+A sincronização usa a porcentagem do texto em centésimos de ponto percentual. A página exibida no Reader depende dos ajustes do texto. O total editorial serve às estatísticas da edição e é tratado separadamente no FlipKin.
+
+O Reader importa livros exclusivamente por USB. O vínculo associa o arquivo que já está no aparelho à edição da Biblioteca do app. O rótulo de roteiro usa os metadados locais descritos em [Telas do FlipKin Reader](telas-e-features.md).
+
+As provas abaixo são o histórico de versões testadas, com os nomes e comandos daquela época. Elas não substituem a validação das telas ou do pacote atual.
 
 ## Primeira prova no Oasis 9
 

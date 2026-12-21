@@ -14,16 +14,43 @@ import (
 //go:embed recursos/hyph-pt.tex
 var portuguesePatterns string
 
+//go:embed recursos/hyph-en-us.tex
+var englishPatterns string
+
+//go:embed recursos/hyph-es.tex
+var spanishPatterns string
+
 type hyphenNode struct {
 	children map[rune]*hyphenNode
 	weights  []byte
 }
 
-var portugueseHyphenation = sync.OnceValue(func() *hyphenNode {
-	root := &hyphenNode{}
-	_, body, _ := strings.Cut(portuguesePatterns, "\\patterns{")
+type hyphenDictionary struct {
+	root              *hyphenNode
+	leftMin, rightMin int
+	exceptions        map[string][]int
+}
+
+var hyphenDictionaries = map[string]func() *hyphenDictionary{
+	"pt": sync.OnceValue(func() *hyphenDictionary { return loadHyphenDictionary(portuguesePatterns, 2, 3) }),
+	"en": sync.OnceValue(func() *hyphenDictionary { return loadHyphenDictionary(englishPatterns, 2, 3) }),
+	"es": sync.OnceValue(func() *hyphenDictionary { return loadHyphenDictionary(spanishPatterns, 2, 2) }),
+}
+
+func hyphenFields(data, command string) []string {
+	_, body, _ := strings.Cut(data, "\\"+command+"{")
 	body, _, _ = strings.Cut(body, "}")
-	for _, pattern := range strings.Fields(body) {
+	var fields []string
+	for _, line := range strings.Split(body, "\n") {
+		entry, _, _ := strings.Cut(line, "%")
+		fields = append(fields, strings.Fields(entry)...)
+	}
+	return fields
+}
+
+func loadHyphenDictionary(patterns string, leftMin, rightMin int) *hyphenDictionary {
+	root := &hyphenNode{}
+	for _, pattern := range hyphenFields(patterns, "patterns") {
 		node := root
 		weights := []byte{0}
 		for _, character := range pattern {
@@ -42,17 +69,26 @@ var portugueseHyphenation = sync.OnceValue(func() *hyphenNode {
 		}
 		node.weights = weights
 	}
-	return root
-})
-
-func portugueseBreaks(word string) []int {
-	// Apply the original exceptions before evaluating the patterns.
-	switch strings.ToLower(word) {
-	case "hardware", "software":
-		return []int{4}
+	exceptions := make(map[string][]int)
+	for _, entry := range hyphenFields(patterns, "hyphenation") {
+		parts := strings.Split(entry, "-")
+		offset := 0
+		var cuts []int
+		for _, part := range parts[:len(parts)-1] {
+			offset += len(part)
+			cuts = append(cuts, offset)
+		}
+		exceptions[strings.Join(parts, "")] = cuts
 	}
-	// Os mínimos vêm de hyphenmins em recursos/hyph-pt.tex.
-	const leftMin, rightMin, maxLetters = 2, 3, 100
+	return &hyphenDictionary{root, leftMin, rightMin, exceptions}
+}
+
+func (d *hyphenDictionary) breaks(word string) []int {
+	const maxLetters = 100
+	leftMin, rightMin := d.leftMin, d.rightMin
+	if cuts, exists := d.exceptions[strings.ToLower(word)]; exists {
+		return cuts
+	}
 	length := utf8.RuneCountInString(word)
 	if length < leftMin+rightMin || length > maxLetters {
 		return nil
@@ -70,7 +106,7 @@ func portugueseBreaks(word string) []int {
 	}
 	letters[count] = '.'
 	var weights [maxLetters + 3]byte
-	root := portugueseHyphenation()
+	root := d.root
 	for i := range count + 1 {
 		node := root
 		for j := i; j <= count; j++ {
@@ -92,16 +128,22 @@ func portugueseBreaks(word string) []int {
 	return breaks
 }
 
-func (b *book) hyphenate(section chapter) bool {
+func (b *book) hyphenation(section chapter, options readingOptions) *hyphenDictionary {
+	if options.NoHyphenation {
+		return nil
+	}
 	language := section.language
 	if language == "" {
 		language = b.language
 	}
 	language, _, _ = strings.Cut(strings.ToLower(strings.TrimSpace(language)), "-")
-	return language == "pt"
+	if load := hyphenDictionaries[language]; load != nil {
+		return load()
+	}
+	return nil
 }
 
-func fitPortugueseBreak(face font.Face, text string, start, word, overflow int, width, spaceDelta fixed.Int26_6) int {
+func (d *hyphenDictionary) fitBreak(face font.Face, text string, start, word, overflow int, width, spaceDelta fixed.Int26_6) int {
 	if start == word && start > 0 {
 		prev, _ := utf8.DecodeLastRuneInString(text[:start])
 		if unicode.IsLetter(prev) {
@@ -111,7 +153,7 @@ func fitPortugueseBreak(face font.Face, text string, start, word, overflow int, 
 	token, _, _ := strings.Cut(text[word:], " ")
 	letters := strings.TrimFunc(token, unicode.IsPunct)
 	word += strings.Index(token, letters)
-	breaks := portugueseBreaks(letters)
+	breaks := d.breaks(letters)
 	for i := len(breaks) - 1; i >= 0; i-- {
 		at := word + breaks[i]
 		if at > overflow {

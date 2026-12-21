@@ -46,6 +46,7 @@ const (
 	settingsCollectionMembers
 	settingsBookSearch
 	settingsFocus
+	settingsRestMode
 )
 
 var (
@@ -214,6 +215,8 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		title = labels.readingControls.device
 	case settingsSessionIdle:
 		title = r.sessionIdleTitle()
+	case settingsRestMode:
+		title = r.restModeTitle()
 	case settingsAbout, settingsConfirm:
 		title = labels.controls.about
 	}
@@ -274,6 +277,8 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	case settingsSessionIdle:
 		r.paintSessionIdle(canvas, pressed)
 		noticeY = 1130
+	case settingsRestMode:
+		r.paintRestModes(canvas, pressed)
 	case settingsReading:
 		r.deviceControlsCanvas(canvas, pressed)
 		noticeY = 1494
@@ -410,6 +415,8 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.touchLanguages(ctx, point)
 	case settingsSessionIdle:
 		return r.touchSessionIdle(ctx, point)
+	case settingsRestMode:
+		return r.touchRestMode(ctx, point)
 	case settingsReading:
 		return r.touchDeviceControls(ctx, point)
 	case settingsLighting:
@@ -488,7 +495,7 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 
 func (r *reader) hasSettingsBack() bool {
 	switch r.settings {
-	case settingsUpdate, settingsReady, settingsLighting, settingsNetwork, settingsWiFiNetworks, settingsWiFiJoin, settingsBluetooth, settingsAutoSync, settingsAbout, settingsReading, settingsLanguage, settingsSessionIdle:
+	case settingsUpdate, settingsReady, settingsLighting, settingsNetwork, settingsWiFiNetworks, settingsWiFiJoin, settingsBluetooth, settingsAutoSync, settingsAbout, settingsReading, settingsLanguage, settingsSessionIdle, settingsRestMode:
 		return true
 	default:
 		return false
@@ -676,7 +683,9 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 	if r.settings == r.manualSyncBack {
 		r.settingsNotice = notice
 		if redraw {
-			return r.show(ctx, false)
+			// No Oasis, o resultado também precisa limpar pixels da interface nativa.
+			_, native := r.panel.(regionDisplay)
+			return r.show(ctx, native)
 		}
 	} else {
 		r.manualSyncNotice = notice

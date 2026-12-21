@@ -241,10 +241,10 @@ func wrapStyled(face font.Face, text string, limit, indent int, spaceDelta fixed
 }
 
 type paragraphFormat struct {
-	breaks     paragraphBreaks
-	base       int
-	portuguese bool
-	justify    bool
+	breaks      paragraphBreaks
+	base        int
+	hyphenation *hyphenDictionary
+	justify     bool
 }
 
 func wrapParagraph(face font.Face, text string, limit, indent int, spaceDelta fixed.Int26_6, format paragraphFormat) []line {
@@ -305,8 +305,8 @@ func wrapParagraph(face font.Face, text string, limit, indent int, spaceDelta fi
 		}
 		resume := end
 		showHyphen := false
-		if !forced && format.portuguese && end < len(text) && wordStart < end && hyphenatedLines < 2 {
-			if at := fitPortugueseBreak(face, text, start, wordStart, end, lineWidth, spaceDelta); at > breakAt && at > start {
+		if !forced && format.hyphenation != nil && end < len(text) && wordStart < end && hyphenatedLines < 2 {
+			if at := format.hyphenation.fitBreak(face, text, start, wordStart, end, lineWidth, spaceDelta); at > breakAt && at > start {
 				breakAt, nextStart, hyphen = at, at, true
 			}
 		}
@@ -374,7 +374,7 @@ func buildPageMapContext(ctx context.Context, book *book, style *typography, fac
 	metrics := &layoutMetrics{Face: face, advances: make(map[rune]glyphWidth), kerns: make(map[[2]rune]fixed.Int26_6)}
 	spaceDelta := options.wordSpacingDelta(metrics)
 	for index, chapter := range book.chapters {
-		portuguese := book.hyphenate(chapter)
+		hyphenation := book.hyphenation(chapter, options)
 		current := page{chapter: index, heading: true}
 		hasLines := false
 		y := 275
@@ -386,7 +386,7 @@ func buildPageMapContext(ctx context.Context, book *book, style *typography, fac
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			format := paragraphFormat{breaks: chapter.layout[p], portuguese: portuguese, justify: options.Align == alignJustified}
+			format := paragraphFormat{breaks: chapter.layout[p], hyphenation: hyphenation, justify: options.Align == alignJustified}
 			var overhang int
 			emphasis := chapter.emphasis[p]
 			for _, span := range emphasis {
@@ -486,31 +486,66 @@ func paintMark(canvas *image.Gray, style *typography) {
 	paintMarkAt(canvas, style, image.Pt(margin+markWidth/2, deviceHeaderCenterY), markWidth)
 }
 
+func (r *reader) sleepBookPosition() (int, bool) {
+	if r.book == nil {
+		return 0, false
+	}
+	if r.reading && r.current >= 0 && r.current < len(r.pages) {
+		return r.current, true
+	}
+	if r.shelf != nil {
+		if active := r.shelf.activeBook(); active >= 0 {
+			item := r.shelf.books[active]
+			if r.bookPath == item.path && r.book.key == item.key && item.savedPage >= 0 && item.savedPage < len(r.pages) {
+				return item.savedPage, true
+			}
+		}
+	}
+	return 0, false
+}
+
+func (r *reader) sleepCover() *image.Gray {
+	source := sleepCoverSource{r.bookPath, r.book.coverPath}
+	cover, ready := r.idleSleepCover.get(source)
+	if !ready {
+		cover = loadCover(source.path, source.ref, image.Pt(width, height))
+	}
+	return cover
+}
+
+func (r *reader) sleepCoverCanvas() *image.Gray {
+	cover := r.sleepCover()
+	if cover == nil {
+		return nil
+	}
+	canvas := blank()
+	at := image.Pt((width-cover.Bounds().Dx())/2, (height-cover.Bounds().Dy())/2)
+	draw.Draw(canvas, cover.Bounds().Sub(cover.Bounds().Min).Add(at), cover, cover.Bounds().Min, draw.Src)
+	return canvas
+}
+
 func (r *reader) sleepCanvas() *image.Gray {
-	if r.deviceOptions.restMode() == restDiscrete {
+	mode := r.deviceOptions.restMode()
+	if mode == restDiscrete {
 		return r.standardSleepCanvas()
 	}
-	if r.deviceOptions.restMode() == restCover && r.reading && r.book != nil {
-		source := sleepCoverSource{r.bookPath, r.book.coverPath}
-		cover, ready := r.idleSleepCover.get(source)
-		if !ready {
-			cover = loadCover(source.path, source.ref, image.Pt(width, height))
-		}
-		if cover != nil {
-			canvas := blank()
-			at := image.Pt((width-cover.Bounds().Dx())/2, (height-cover.Bounds().Dy())/2)
-			draw.Draw(canvas, cover.Bounds().Add(at), cover, cover.Bounds().Min, draw.Src)
+	position, showBook := r.sleepBookPosition()
+	unlinked := showBook && !r.sessionBookLinked()
+	if mode == restCover && showBook {
+		if canvas := r.sleepCoverCanvas(); canvas != nil {
 			return canvas
 		}
 	}
-	showBook := r.reading && r.book != nil && r.current >= 0 && r.current < len(r.pages)
-	if r.integrationSync != nil {
-		if cache, canvas, key := r.integrationSync.restPet(r.bookPath, showBook); canvas != nil {
+	if mode == restCover {
+		return r.standardSleepCanvas()
+	}
+	if mode == restPet && !unlinked && r.integrationSync != nil {
+		if cache, canvas, key := r.integrationSync.restPet(r.bookPath, r.reading && showBook); canvas != nil {
 			if r.style != nil && cache.Presentation != nil {
 				now := time.Now()
 				if summary, show := r.sessionRest(now); show {
 					poses := []string{"dormindo", "parado"}
-					if summary.Account != "" && summary.Minutes >= 5 {
+					if summary.Minutes >= 5 {
 						poses = []string{"comer", "dormindo", "parado"}
 					}
 					if art := r.integrationSync.cachedPetArt(cache.Presentation, poses...); art != nil {
@@ -533,46 +568,10 @@ func (r *reader) sleepCanvas() *image.Gray {
 			return canvas
 		}
 	}
-	const markWidth = 838
-	canvas := blank()
-	position := r.current
-	if !showBook && r.shelf != nil {
-		if active := r.shelf.activeBook(); active >= 0 {
-			item := r.shelf.books[active]
-			if r.book != nil && r.bookPath == item.path && r.book.key == item.key && item.savedPage < len(r.pages) {
-				position, showBook = item.savedPage, true
-			}
-		}
-	}
 	if !showBook {
 		return r.standardSleepCanvas()
 	}
-
-	style := r.style
-	paintMarkAt(canvas, style, image.Pt(width/2, 320), markWidth)
-	label := r.labels.sleepReading
-	write(canvas, style.label, (width-measure(style.label, label))/2, 713, label, muted)
-	title := clippedLines(style.chapter, r.book.title, right-margin)
-	for i, row := range title {
-		write(canvas, style.chapter, (width-measure(style.chapter, row))/2, 830+i*92, row, ink)
-	}
-	author := ellipsis(style.detail, r.book.author, right-margin)
-	write(canvas, style.detail, (width-measure(style.detail, author))/2, 812+len(title)*92, author, muted)
-
-	const trackWidth = 838
-	track := image.Rect((width-trackWidth)/2, 1162, (width+trackWidth)/2, 1171)
-	percent := r.pages[position].progress.percent()
-	percentLabel := fmt.Sprintf("%d%%", percent)
-	progress := track.Dx() * percent / 100
-	if percent == 0 && position > 0 {
-		percentLabel, progress = "<1%", track.Dx()/200
-	}
-	rect(canvas, track, rule)
-	rect(canvas, image.Rect(track.Min.X, track.Min.Y, track.Min.X+progress, track.Max.Y), ink)
-	pageLabel := fmt.Sprintf(r.labels.sleepPosition, position+1, len(r.pages))
-	write(canvas, style.ui, track.Min.X, 1236, pageLabel, ink)
-	write(canvas, style.ui, track.Max.X-measure(style.ui, percentLabel), 1236, percentLabel, ink)
-	return canvas
+	return r.paintBookRest(position, time.Now())
 }
 
 func (r *reader) standardSleepCanvas() *image.Gray {
