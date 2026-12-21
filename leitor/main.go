@@ -77,6 +77,7 @@ type reader struct {
 	dictionaryCancel     context.CancelFunc
 	session              localReadingSession
 	finishBook           bookFinish
+	bookSearch           bookSearch
 	automatic            bool
 	notice               string
 	proofLog             string
