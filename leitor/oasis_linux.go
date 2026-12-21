@@ -382,8 +382,8 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		}
 		return panel.showRegion(ctx, app.displayFrame(app.settingsCanvas(area)), footerButtonRegion())
 	}
-	var pairingExpiry <-chan time.Time
-	var scheduledPairingExpiry time.Time
+	var pairingWake <-chan time.Time
+	var scheduledPairingWake time.Time
 	var heartbeat <-chan time.Time
 	var heartbeatPath string
 	if bootMarker == "" && volumeMarker != "" {
@@ -401,10 +401,10 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	defer libraryCovers.schedule(nil)
 	defer app.idleSleepCover.schedule(sleepCoverSource{})
 	for {
-		if deadline := app.pairingDeadline(); deadline != scheduledPairingExpiry {
-			scheduledPairingExpiry, pairingExpiry = deadline, nil
+		if deadline := app.pairingWakeAt(!asleep && !usb && wake == nil); deadline != scheduledPairingWake {
+			scheduledPairingWake, pairingWake = deadline, nil
 			if !deadline.IsZero() {
-				pairingExpiry = time.After(time.Until(deadline))
+				pairingWake = time.After(time.Until(deadline))
 			}
 		}
 		if !asleep && !usb && wake == nil && app.reading && app.deviceOptions.restMode() == restCover && app.book != nil {
@@ -463,9 +463,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			if err := app.finishBookOpen(ctx, result, !asleep && !usb && wake == nil); err != nil {
 				return err
 			}
-		case now := <-pairingExpiry:
-			pairingExpiry = nil
-			if err := app.expirePairing(ctx, now, !asleep && !usb && wake == nil); err != nil {
+		case <-pairingWake:
+			scheduledPairingWake, pairingWake = time.Time{}, nil
+			if err := app.tickReaderPairing(ctx, time.Now(), !asleep && !usb && wake == nil); err != nil {
 				return err
 			}
 		case result := <-app.pairingWork:
@@ -529,7 +529,14 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		case <-ticker.C:
 			now := time.Now()
 			if !asleep && !usb {
+				hadFocus := app.focus.active()
 				app.expireReadingSession(now)
+				if hadFocus && app.reading && !app.touchLocked && app.settings == settingsClosed && wake == nil &&
+					!returningFromUSB && stock.stillOwnsScreen() {
+					if err := app.refreshFocusFooter(ctx, now); err != nil {
+						return err
+					}
+				}
 			}
 			if !asleep && !usb && !batterySampling && !now.Before(nextBatterySample) {
 				batterySampling = true
@@ -547,6 +554,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			switch {
 			case !available && !usb:
+				app.focus = readingFocus{}
 				app.session = localReadingSession{last: app.session.last, lastLocalPath: app.session.lastLocalPath, lastLocalSource: app.session.lastLocalSource}
 				sleepSync.stop()
 				app.cancelManualSync()

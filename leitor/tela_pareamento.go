@@ -10,7 +10,11 @@ import (
 	"time"
 )
 
-const readerProductName = "FlipKin Reader"
+const (
+	readerProductName    = "FlipKin Reader"
+	pairingCheckInterval = 8 * time.Second
+	pairingRetryInterval = 30 * time.Second
+)
 
 var (
 	pairVerify = image.Rect(margin, 1010, right, 1130)
@@ -18,10 +22,11 @@ var (
 )
 
 type pairingForm struct {
-	request pairingRequest
-	expires time.Time
-	expired bool
-	name    string
+	request   pairingRequest
+	expires   time.Time
+	nextCheck time.Time
+	expired   bool
+	name      string
 }
 
 type readerPairResult struct {
@@ -87,19 +92,18 @@ func (r *reader) pairCanvas(pressed image.Rectangle) *image.Gray {
 		paintControlIcon(canvas, image.Rect(88, 778, 144, 834), iconVersion, ink)
 		write(canvas, style.settingsDetail, 164, 790, words("Este aparelho aparece no app como", "This device shows up in the app as", "Este dispositivo aparece en la app como"), muted)
 		write(canvas, style.ui, 164, 834, ellipsis(style.ui, form.name, right-188), ink)
-		paintPairStep(canvas, style, 3, 904, words("Confirme no app e toque em Verificar pareamento.", "Confirm in the app, then tap Check pairing.", "Confirma en la app y toca Comprobar emparejamiento."), false)
-		label = words("Verificar pareamento", "Check pairing", "Comprobar emparejamiento")
+		paintPairStep(canvas, style, 3, 904, words("Confirme no app. O Reader conclui o pareamento automaticamente.", "Confirm in the app. The Reader will finish pairing automatically.", "Confirma en la app. El Reader completará el emparejamiento automáticamente."), false)
+		waiting := words("Aguardando confirmação no app", "Waiting for confirmation in the app", "Esperando confirmación en la app")
+		centeredText(canvas, style.ui, pairVerify, waiting, centeredBaseline(style.ui, pairVerify), muted)
 	}
-	if r.pairingWork != nil {
-		if hasCode {
-			label = words("Verificando…", "Checking…", "Comprobando…")
-		} else {
+	if !hasCode {
+		if r.pairingWork != nil {
 			label = words("Gerando código…", "Generating code…", "Generando código…")
+			shade := lightButtons.paintPrimary(canvas, pairVerify, buttonDisabled)
+			centeredText(canvas, style.action, pairVerify, label, centeredBaseline(style.action, pairVerify), shade)
+		} else {
+			primaryButton(canvas, style.action, pairVerify, label, pressed == pairVerify)
 		}
-		shade := lightButtons.paintPrimary(canvas, pairVerify, buttonDisabled)
-		centeredText(canvas, style.action, pairVerify, label, centeredBaseline(style.action, pairVerify), shade)
-	} else {
-		primaryButton(canvas, style.action, pairVerify, label, pressed == pairVerify)
 	}
 	centeredButton(canvas, style.action, pairBack, r.labels.cancel, pressed == pairBack)
 	paintSettingsText(canvas, style, r.settingsNotice, margin, 1340, right-margin)
@@ -125,6 +129,26 @@ func (r *reader) pairingDeadline() time.Time {
 		return r.pairing.expires
 	}
 	return time.Time{}
+}
+
+func (r *reader) pairingWakeAt(visible bool) time.Time {
+	deadline := r.pairingDeadline()
+	if visible && r.pairingWork == nil && !r.pairing.nextCheck.IsZero() && r.pairing.nextCheck.Before(deadline) {
+		return r.pairing.nextCheck
+	}
+	return deadline
+}
+
+func (r *reader) tickReaderPairing(ctx context.Context, now time.Time, visible bool) error {
+	deadline := r.pairingDeadline()
+	if deadline.IsZero() || !now.Before(deadline) {
+		return r.expirePairing(ctx, now, visible)
+	}
+	if !visible || r.pairingWork != nil || r.pairing.nextCheck.IsZero() || now.Before(r.pairing.nextCheck) {
+		return nil
+	}
+	r.pairing.nextCheck = now.Add(pairingCheckInterval)
+	return r.requestReaderPairing(ctx, true)
 }
 
 func (r *reader) expirePairing(ctx context.Context, now time.Time, redraw bool) error {
@@ -169,7 +193,11 @@ func (r *reader) requestReaderPairing(ctx context.Context, verify bool) error {
 		return r.expirePairing(ctx, time.Now(), true)
 	}
 	if r.network != nil && (r.airplane() || r.network.state[wifiRadio] == 0) {
-		r.settingsNotice = r.pairingText("Ligue o Wi-Fi para parear.", "Turn on Wi-Fi to pair.", "Activa el Wi-Fi para emparejar.")
+		notice := r.pairingText("Ligue o Wi-Fi para parear.", "Turn on Wi-Fi to pair.", "Activa el Wi-Fi para emparejar.")
+		if r.settingsNotice == notice {
+			return nil
+		}
+		r.settingsNotice = notice
 		return r.show(ctx, false)
 	}
 	api := r.integrationSync.api
@@ -178,10 +206,12 @@ func (r *reader) requestReaderPairing(ctx context.Context, verify bool) error {
 	background, cancel := context.WithCancel(ctx)
 	results := make(chan readerPairResult, 1)
 	r.pairingWork, r.pairingCancel = results, cancel
-	r.settingsNotice = ""
-	if err := r.show(ctx, false); err != nil {
-		r.cancelReaderPairing()
-		return err
+	if !verify {
+		r.settingsNotice = ""
+		if err := r.show(ctx, false); err != nil {
+			r.cancelReaderPairing()
+			return err
+		}
 	}
 	go func() {
 		var result readerPairResult
@@ -214,11 +244,11 @@ func (r *reader) touchReaderPairing(ctx context.Context, point image.Point) erro
 		r.settings, r.settingsNotice = r.pairingBack, ""
 		return r.show(ctx, false)
 	}
-	if point.In(pairVerify) && r.pairingWork == nil {
+	if point.In(pairVerify) && r.pairingWork == nil && r.pairing.request.Code == "" {
 		if err := r.confirmSetting(ctx, pairVerify); err != nil {
 			return err
 		}
-		return r.requestReaderPairing(ctx, r.pairing.request.Code != "")
+		return r.requestReaderPairing(ctx, false)
 	}
 	return nil
 }
@@ -238,13 +268,15 @@ func (r *reader) completeReaderPairing(ctx context.Context, result readerPairRes
 		return nil
 	}
 	words := r.pairingText
+	previousNotice := r.settingsNotice
 	r.settingsNotice = ""
 	switch {
 	case errors.Is(result.err, errUpdateReader):
 		return r.showUpdate(ctx, redraw)
 	case result.err != nil:
 		stage := "gerar código"
-		if r.pairing.request.Code != "" {
+		checking := r.pairing.request.Code != ""
+		if checking {
 			stage = "verificar conexão"
 		}
 		r.recordProof("pareamento do FlipKin Reader (%s): falha", stage)
@@ -254,9 +286,24 @@ func (r *reader) completeReaderPairing(ctx context.Context, result readerPairRes
 		} else {
 			r.settingsNotice = words("Não foi possível concluir a comunicação com o FlipKin. Verifique o Wi-Fi e tente de novo.", "Could not complete the connection to FlipKin. Check Wi-Fi and try again.", "No se pudo completar la conexión con FlipKin. Comprueba el Wi-Fi e inténtalo de nuevo.")
 		}
+		if checking {
+			if status != 0 {
+				r.settingsNotice = fmt.Sprintf(words("O FlipKin respondeu com erro %d. O Reader vai tentar de novo.", "FlipKin returned error %d. The Reader will try again.", "FlipKin devolvió el error %d. El Reader volverá a intentarlo."), status)
+			} else {
+				r.settingsNotice = words("Verifique o Wi-Fi. O Reader vai tentar de novo.", "Check Wi-Fi. The Reader will try again.", "Comprueba el Wi-Fi. El Reader volverá a intentarlo.")
+			}
+			delay := pairingRetryInterval
+			if status == 429 {
+				delay = time.Minute
+			}
+			r.pairing.nextCheck = time.Now().Add(delay)
+			if r.settingsNotice == previousNotice {
+				return nil
+			}
+		}
 	case result.request.Code != "":
 		r.recordProof("pareamento do FlipKin Reader: pedido recebido")
-		r.pairing = pairingForm{request: result.request, expires: result.expires, name: result.name}
+		r.pairing = pairingForm{request: result.request, expires: result.expires, nextCheck: time.Now().Add(pairingCheckInterval), name: result.name}
 	case result.exchange.Status == "pareado":
 		if err := r.installReaderPairing(result.exchange); err != nil {
 			r.settingsNotice = words("Não foi possível salvar a conexão.", "Could not save the connection.", "No se pudo guardar la conexión.")
@@ -264,14 +311,14 @@ func (r *reader) completeReaderPairing(ctx context.Context, result readerPairRes
 		} else {
 			r.cancelReaderPairing()
 			r.settings = r.pairingBack
-			if r.settings == settingsAutoSync {
-				r.startAccountProfile(ctx)
-			}
+			r.startAccountProfile(ctx)
 			r.settingsNotice = words("Aparelho pareado. Toque em Sincronizar.", "Device paired. Tap Sync.", "Dispositivo emparejado. Toca Sincronizar.")
 		}
 	case result.exchange.Status == "aguardando":
-		r.recordProof("pareamento do FlipKin Reader: API confirmou pedido aguardando o app")
-		r.settingsNotice = words("Confirme o FlipKin Reader no app. Seu código continua válido.", "Confirm FlipKin Reader in the app. Your code is still valid.", "Confirma FlipKin Reader en la app. Tu código sigue activo.")
+		r.pairing.nextCheck = time.Now().Add(pairingCheckInterval)
+		if previousNotice == "" {
+			return nil
+		}
 	case result.exchange.Status == "bloqueado":
 		r.pairing = pairingForm{}
 		r.settingsNotice = fmt.Sprintf(words("Tente novamente em %d segundos.", "Try again in %d seconds.", "Vuelve a intentarlo en %d segundos."), result.exchange.RetryAfter)
