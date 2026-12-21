@@ -44,8 +44,8 @@ const (
 	settingsShelfOrganization
 	settingsCollectionName
 	settingsCollectionMembers
-	settingsFocus
 	settingsBookSearch
+	settingsFocus
 )
 
 var (
