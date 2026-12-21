@@ -41,16 +41,22 @@
           "exitmenu": false
         },
         {
-          "name": "Restaurar telas originais do Kindle",
+          "name": "Restaurar telas originais do aparelho",
           "priority": 4,
           "action": "/bin/sh /mnt/us/extensions/flipkin-tela/ajustar-layout.sh restaurar",
           "exitmenu": false
         },
         {
-          "name": "Voltar à tela inicial do Kindle",
+          "name": "Voltar à tela inicial do aparelho",
           "priority": 5,
           "action": "/bin/sh /mnt/us/extensions/flipkin-reader/voltar-ao-kindle.sh",
           "exitmenu": true
+        },
+        {
+          "name": "Desativar correção de orientação no boot",
+          "priority": 6,
+          "action": "/bin/sh /mnt/us/extensions/flipkin-tela/configurar-orientacao-boot.sh desativar",
+          "exitmenu": false
         }
       ]
     }

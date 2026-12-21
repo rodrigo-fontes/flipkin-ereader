@@ -68,6 +68,10 @@ func (r *reader) currentCaptureKey() (string, error) {
 		}
 		stat, err := file.Stat()
 		if err == nil && sameEPUBFile(r.book.source, stat) {
+			if r.book.partialKey != "" {
+				file.Close()
+				return r.book.partialKey, nil
+			}
 			key, err := legacyBookKey(file, stat.Size())
 			file.Close()
 			return key, err
@@ -120,10 +124,16 @@ func (capture progressCapture) store(key string, progress readingProgress, creat
 	}
 	defer unlock()
 	var queue offlineQueue
+	var clock deviceClock
 	if capture.statePath == "" {
 		queue, _, err = loadOfflineQueue(capture.filename, capture.account)
 	} else {
-		queue, err = capture.loadDeviceQueue()
+		device, readErr := loadPairedDevice(capture.statePath)
+		if readErr != nil {
+			return readErr
+		}
+		clock = device.deviceClock
+		queue, err = capture.queueForDevice(device)
 	}
 	if err != nil {
 		return err
@@ -139,10 +149,11 @@ func (capture progressCapture) store(key string, progress readingProgress, creat
 	}
 	queue.Device = capture.device
 	queue.LastSequence++
+	item := newProgressRecord(queue.Device, queue.LastSequence, key, progress, created)
 	if capture.statePath != "" {
-		created = created.Truncate(time.Millisecond)
+		item.Created, item.ClockUncertain = clock.stamp(item.Created.Truncate(time.Millisecond), currentBootID())
 	}
-	record, err := json.Marshal(newProgressRecord(queue.Device, queue.LastSequence, key, progress, created))
+	record, err := json.Marshal(item)
 	if err != nil {
 		return err
 	}
@@ -160,6 +171,10 @@ func (capture progressCapture) loadDeviceQueue() (offlineQueue, error) {
 	if err != nil {
 		return offlineQueue{}, err
 	}
+	return capture.queueForDevice(device)
+}
+
+func (capture progressCapture) queueForDevice(device pairedDevice) (offlineQueue, error) {
 	if device.DeviceID != capture.device {
 		return offlineQueue{}, fmt.Errorf("a fila offline pertence a outro aparelho")
 	}

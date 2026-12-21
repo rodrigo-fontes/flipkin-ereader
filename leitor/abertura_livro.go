@@ -115,7 +115,7 @@ func (r *reader) finishBookOpen(ctx context.Context, result bookOpenResult, redr
 	}
 	entry := r.shelf.books[result.index]
 	r.useBookPages(entry.path, result.volume, result.pages)
-	r.recordProof("EPUB preparado em segundo plano: %d ms, %d páginas", result.elapsed.Milliseconds(), len(result.pages))
+	r.recordProof("EPUB preparado em segundo plano: %d ms", result.elapsed.Milliseconds())
 	if result.target != "" {
 		r.finishLibraryResume(result.index, result.target)
 		if redraw {

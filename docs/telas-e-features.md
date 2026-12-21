@@ -28,7 +28,7 @@ Legenda: vazio, carregando, sem conexão, erro e o que a pessoa vê.
 
 | Tela | Vazio | Carregando | Sem conexão | Erro |
 |---|---|---|---|---|
-| Tela de descanso | Sem pet sincronizado: tela padrão do Wing | Não há | Mantém o último estado válido e a data dele | Sem imagem válida no cache: tela padrão do Wing |
+| Tela de descanso | Sem pet sincronizado: tela padrão do Reader | Não há | Mantém o último estado válido e a data dele | Sem imagem válida no cache: tela padrão do Reader |
 | Pareamento | Código novo aguardando digitação | "Conectando..." depois da digitação no app | "Sem Wi-Fi. Ligue o Wi-Fi para parear" e botão "Ler sem conectar" | Código inválido, expirado ou bloqueado, com a instrução do que fazer |
 | Ajustes | Fila 0, "Apagados recentemente: 0", sem "Avisos ignorados" | "Sincronizando..." no botão | Botão "Sincronizar" avisa "Sem Wi-Fi"; o resto funciona | "Falha ao sincronizar. Tentar de novo"; aviso "Conexão perdida" |
 | Estante | Nenhum livro: "Nenhum livro no aparelho" | Rótulos de estado aparecem quando chegam | Rótulos mostram o último estado conhecido; livro sem ficha e sem Wi-Fi: "aguardando ficha" | Rótulo "erro", com detalhe na caixa |
@@ -40,11 +40,11 @@ Legenda: vazio, carregando, sem conexão, erro e o que a pessoa vê.
 
 ### 1. Tela de descanso (pet)
 
-Layouts aprovados para o Wing em 16/12/2026:
+Layouts aprovados para o Reader em 16/12/2026:
 
 | Estado | Layout |
 |---|---|
-| Sem pet ativo | Tela padrão anterior do Wing. Com livro em leitura, mostra título, autor, página, barra de progresso e percentual. |
+| Sem pet ativo | Tela padrão anterior do Reader. Com livro em leitura, mostra título, autor, página, barra de progresso e percentual. |
 | Pet ativo, sem livro aberto | [Arte com dois painéis de estatísticas](../assets/tela-descanso/proposta-estatisticas.png). |
 | Pet ativo, com livro aberto | [Arte com a faixa de progresso do livro e três cartões de estatísticas](../assets/tela-descanso/proposta-estatisticas-v2.png). |
 
@@ -124,6 +124,7 @@ Esta mudança mexe na API. Entra como Issue no `flipkin`, com referência aqui (
 - Criar destaque ou nota no KOReader. Vai para a fila de envio.
 - Citação acima de 280 caracteres fica só no aparelho.
 - Apagar marca o registro como apagado, sem remover de imediato (regra em `docs/regras-de-sincronizacao.md`).
+- No FlipKin Reader, o grifo local é guardado por livro. A marcação usa a posição do trecho no EPUB e reaparece após reabrir o livro ou alterar a tipografia. Durante a leitura, segure um trecho e solte para selecionar a frase. **+ Frase** acrescenta a próxima, quando a seleção total cabe em 280 caracteres. Use **Grifar** para guardar a seleção ou segure um grifo para removê-lo. A estrela para enviar uma citação segue separadamente.
 
 ### 7. Avisos de estado
 
@@ -150,3 +151,30 @@ Esta mudança mexe na API. Entra como Issue no `flipkin`, com referência aqui (
 
 - Elementos do layout do app que entram na tela de descanso: somente os do layout aprovado do sapo, por enquanto.
 - Parecer do `advogado` e do `comercial`, conforme `docs/projeto.md`.
+
+## Alinhamento do texto
+
+Em **Texto da leitura → Página**, escolha o alinhamento **À direita** para encostar as linhas na margem direita, inclusive quando o recuo de parágrafo está ativo. A posição de leitura é preservada ao alternar entre os alinhamentos à esquerda e à direita.
+
+## Abertura dos Controles rápidos
+
+Durante a leitura, a alça fica oculta. Toque na margem acima do texto para revelá-la e depois toque na alça para abrir os Controles rápidos. Na primeira leitura, uma dica mostra o caminho. Fechar o painel ou virar a página oculta a alça novamente. Na Biblioteca e no Início, ela fica visível.
+
+Ao abrir os Controles rápidos, o FlipKin Reader consulta luz, rede e Bluetooth antes de desenhar o painel. Um toque no topo durante a consulta cancela a abertura.
+
+
+## Interface maior
+
+Em **Ajustes → Leitura e tela**, ative **Interface maior**. A Biblioteca passa a mostrar três livros por tela, com linhas que podem ser tocadas de ponta a ponta. O Sumário e as Dobras mostram cinco itens por tela, com letras maiores. As listas de Ajustes também ganham rótulos maiores. O tamanho do texto dos livros e as posições de leitura são preservados.
+
+## Dicionário offline
+
+Durante a leitura, segure uma palavra e toque em **Dicionário**. **Voltar** retorna à mesma seleção. Definições longas ocupam mais de uma tela.
+
+Copie o arquivo do idioma para `dicionarios/` dentro da extensão `flipkin-reader` pelo USB. Use `pt.tsv`, `en.tsv` ou `es.tsv`, conforme o idioma do EPUB. Se o livro não indicar um desses idiomas, o Reader usa o idioma da interface. Cada linha do arquivo UTF-8 tem um verbete, um tabulador e uma definição. Repita o verbete em outra linha para acrescentar uma acepção. A busca preserva os acentos e aceita maiúsculas e minúsculas.
+
+## Coleções e estados locais da Biblioteca
+
+Na Biblioteca, toque em **Organizar**. Os filtros mostram os livros não iniciados, em leitura ou lidos, a partir da posição e da conclusão registradas no Reader.
+
+Para criar uma coleção, toque em **Nova coleção**, dê um nome e marque os livros. Para mudar os livros de uma coleção existente, abra **Organizar** e toque em **Livros** ao lado dela. Desmarcar um título retira o livro da coleção e conserva o EPUB na Biblioteca. As coleções ficam neste aparelho.

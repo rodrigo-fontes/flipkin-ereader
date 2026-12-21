@@ -1,6 +1,6 @@
 # Referências
 
-Projetos de referência para o FlipKin Wing. Servem para estudar ideias e arquitetura. Não são para copiar código, salvo parecer do `advogado` sobre a licença.
+Projetos de referência para o FlipKin Reader. Servem para estudar ideias e arquitetura. Não são para copiar código, salvo parecer do `advogado` sobre a licença.
 
 | Projeto | Para quê | Licença | Observação |
 |---|---|---|---|
@@ -9,7 +9,7 @@ Projetos de referência para o FlipKin Wing. Servem para estudar ideias e arquit
 | `cporcellijr.github.io/bookbridge` | Serviço de sincronização de progresso | MIT | Referência para a sincronização do modo offline |
 | `getbookbrood.com` | App de celular anunciado pelo projeto silverfish | Não verificada | Só referência de produto; licença a conferir |
 | [KOReader CREngine](https://github.com/koreader/koreader/blob/master/frontend/document/credocument.lua) | Composição de EPUB | GPL | Referência para quebras por idioma, espaços no justificado e linhas isoladas |
-| [TeX hyph-utf8, português](https://github.com/hyphenation/tex-hyphen/blob/master/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-pt.tex) | Dados de hifenização utilizados no Wing | BSD de 3 cláusulas | O [arquivo original incluído no leitor](../leitor/recursos/hyph-pt.tex) traz o copyright, os termos de redistribuição e o aviso de isenção |
+| [TeX hyph-utf8, português](https://github.com/hyphenation/tex-hyphen/blob/master/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-pt.tex) | Dados de hifenização utilizados no Reader | BSD de 3 cláusulas | O [arquivo original incluído no leitor](../leitor/recursos/hyph-pt.tex) traz o copyright, os termos de redistribuição e o aviso de isenção |
 
 ## Pontos para o `advogado`
 

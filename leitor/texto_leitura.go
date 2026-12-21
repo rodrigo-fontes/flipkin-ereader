@@ -253,18 +253,16 @@ func (r *reader) installReadingLayout(options readingOptions, face font.Face, in
 	r.updateShelfProgress()
 }
 
-func writeReadingLine(canvas *image.Gray, face font.Face, row line, options readingOptions, stroke int, shade color.Gray) {
-	left := options.margin()
-	maxWidth := width - 2*left - stroke - row.indent
-	if options.Align != alignRight {
-		left += row.indent
-	}
+func readingLineLayout(face font.Face, row line, options readingOptions, stroke int) (int, fixed.Int26_6, fixed.Int26_6, int) {
+	margin := options.margin()
+	left := margin + row.indent
+	maxWidth := width - left - margin - stroke - row.overhang
 	gaps := strings.Count(row.text, " ")
 	spacing := options.wordSpacingDelta(face)
 	textWidth := font.MeasureString(face, row.text) + fixed.Int26_6(gaps)*spacing
 	leftover := fixed.I(maxWidth) - textWidth
-	if options.Align == alignRight && leftover > 0 {
-		left += leftover.Round()
+	if options.Align == alignRight {
+		left = max(margin, left+leftover.Round())
 	}
 	var stretch fixed.Int26_6
 	if options.Align == alignJustified && gaps > 0 {
@@ -274,6 +272,15 @@ func writeReadingLine(canvas *image.Gray, face font.Face, row line, options read
 		} else if !row.lastInParagraph {
 			stretch = leftover
 		}
+	}
+	return left, spacing, stretch, gaps
+}
+
+func writeReadingLine(canvas *image.Gray, face font.Face, row line, options readingOptions, stroke int, shade color.Gray) {
+	left, spacing, stretch, gaps := readingLineLayout(face, row, options, stroke)
+	if len(row.emphasis) > 0 {
+		writeEmphasizedLine(canvas, face, left, row, stroke, spacing, stretch, gaps, shade)
+		return
 	}
 	if gaps == 0 || (spacing == 0 && stretch == 0) {
 		writeReadingRun(canvas, face, left, row.y, row.text, stroke, shade)
@@ -322,11 +329,16 @@ func (r *reader) typographyOptions() readingOptions {
 func (r *reader) typographyPreview() *image.Gray {
 	draft := r.typographyDraft
 	if draft == nil || draft.options.pageLayout() == r.readingOptions.normalized().pageLayout() {
-		canvas := r.readingCanvas(false)
-		if draft == nil || draft.options.Align == r.readingOptions.Align {
-			return canvas
+		// A prévia só mostra linhas inteiras, com a mesma folga da composição nova.
+		current := r.pages[r.current]
+		face := r.layoutFace()
+		for i, row := range current.lines {
+			if row.y+face.Metrics().Descent.Ceil()+r.bookStroke > textPanel.Min.Y-30 {
+				current.lines = current.lines[:i]
+				break
+			}
 		}
-		return paintPage(r.style, r.labels, r.book, r.pages, r.current, false, r.layoutFace(), draft.options, r.bookStroke, r.activeAnchor())
+		return paintPage(r.style, r.labels, r.book, []page{current}, 0, false, face, r.typographyOptions(), r.bookStroke, r.activeAnchor(), 0, r.touchLocked, "", r.highlights)
 	}
 	canvas := blank()
 	at := r.activeAnchor()
@@ -354,7 +366,7 @@ func (r *reader) typographyPreview() *image.Gray {
 		}
 		format := paragraphFormat{breaks: chapter.layout[index], base: start, portuguese: portuguese, justify: draft.options.Align == alignJustified}
 		for _, row := range wrapParagraph(draft.face, paragraph, limit, indent, draft.options.wordSpacingDelta(draft.face), format) {
-			if y >= textPanel.Min.Y {
+			if y+draft.face.Metrics().Descent.Ceil()+draft.stroke > textPanel.Min.Y-30 {
 				break
 			}
 			row.y = y
@@ -403,7 +415,7 @@ func (r *reader) startTypography(ctx context.Context) error {
 		}
 	}
 	r.settings, r.textTab, r.settingsNotice = settingsTypography, textFonts, ""
-	return r.show(ctx, false)
+	return r.show(ctx, true)
 }
 
 type typographyResult struct {
@@ -464,9 +476,9 @@ func (r *reader) finishTypographyWork(ctx context.Context, result typographyResu
 func (r *reader) completeTypography(ctx context.Context, save bool, prepared []page, redraw bool) error {
 	draft := r.typographyDraft
 	if draft != nil && save {
-		prefs := loadWingPreferences(r.data)
+		prefs := loadReaderPreferences(r.data)
 		prefs.Reading = draft.options
-		if err := saveWingPreferences(r.data, prefs); err != nil {
+		if err := saveReaderPreferences(r.data, prefs); err != nil {
 			r.settingsNotice = r.labels.readingControls.failed
 			if redraw {
 				return r.show(ctx, false)
@@ -486,7 +498,7 @@ func (r *reader) completeTypography(ctx context.Context, save bool, prepared []p
 	r.typographyDraft = nil
 	r.settings, r.settingsNotice = settingsClosed, ""
 	if redraw {
-		return r.show(ctx, false)
+		return r.show(ctx, true)
 	}
 	return nil
 }

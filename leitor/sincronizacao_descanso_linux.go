@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"time"
 )
@@ -13,14 +14,16 @@ const (
 )
 
 type restSync struct {
-	due    time.Time
-	alarm  bool
-	cancel context.CancelFunc
+	due      time.Time
+	alarm    bool
+	cancel   context.CancelFunc
+	finished <-chan manualSyncResult
 }
 
 func (s *restSync) stop() {
 	s.due = time.Time{}
 	s.alarm = false
+	s.finished = nil
 	if s.cancel != nil {
 		s.cancel()
 		s.cancel = nil
@@ -69,7 +72,10 @@ func (s *restSync) wake(ctx context.Context, app *reader, now time.Time) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	s.cancel = cancel
 	client := *app.integrationSync
-	shelfDir, shelfSample := app.shelf.dir, app.shelf.sample
+	library := *app.shelf
+	library.books = append([]shelfBook(nil), library.books...)
+	results := make(chan manualSyncResult, 1)
+	s.finished = results
 	app.lastSyncAt = now
 	go func() {
 		defer cancel()
@@ -84,10 +90,47 @@ func (s *restSync) wake(ctx context.Context, app *reader, now time.Time) {
 		if !awaitRestConnection(ctx) {
 			return
 		}
-		if err := client.sendAutomatic(ctx, &shelf{dir: shelfDir, sample: shelfSample}); err != nil && ctx.Err() == nil {
-			log.Printf("sincronização automática em repouso: %v", err)
+		if !client.pendingAutoProgress() {
+			return
+		}
+		result, moves, err := client.sendManual(ctx, &library)
+		if ctx.Err() == nil {
+			results <- manualSyncResult{client: &client, result: result, moves: moves, err: err}
 		}
 	}()
+}
+
+func (s *restSync) finish(app *reader, completed manualSyncResult) {
+	s.stop()
+	sync := app.integrationSync
+	if sync == nil {
+		return
+	}
+	current, err := loadPairedDevice(sync.statePath)
+	if err != nil || !current.samePairing(completed.client.device) {
+		return
+	}
+	sync.device = current
+	sync.links = completed.client.links
+	sync.readingTotals = completed.client.readingTotals
+	sync.quotaUntil = completed.client.quotaUntil
+	app.refreshAccount()
+	if current.Token == "" {
+		return
+	}
+	advanced, pending, applyErr := app.applyRemoteMoves(completed.moves)
+	if applyErr != nil {
+		log.Print("sincronização em repouso: falha ao salvar posições recebidas")
+	}
+	if completed.err != nil {
+		return
+	}
+	report := captureSyncReport(completed.result, advanced, pending)
+	err = sync.saveAccountSync(completed.result.serverTime, completed.result.bookCount, &report)
+	if err != nil && !errors.Is(err, errDeviceStateChanged) {
+		log.Print("sincronização em repouso: falha ao salvar o resultado")
+	}
+	app.refreshAccount()
 }
 
 // Wakeup can precede the firmware reconnecting to a known network.

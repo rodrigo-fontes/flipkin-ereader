@@ -1,4 +1,4 @@
-# Padrão de trabalho do FlipKin Wing
+# Padrão de trabalho do FlipKin Reader
 
 - Continue o trabalho autorizado até concluir e verificar o resultado. Ao chegar a uma decisão sobre os próximos passos, pergunte ao Rodrigo pela caixa de perguntas.
 - Apresente as escolhas como uma lista de opções na caixa de perguntas, com a opção recomendada em primeiro lugar.

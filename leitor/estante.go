@@ -35,10 +35,14 @@ const shelfPageSize = 6
 type shelfBook struct {
 	path, title, author, coverPath, key string
 	coverTag                            string
+	collectionKey                       string
+	completed                           bool
 	info                                fs.FileInfo
+	readAt                              time.Time
 	panelCover, slotCover               *image.Gray
 	pages, savedPage                    int
 	progress                            readingProgress
+	positionKnown                       bool
 	counted, coverLoaded, panelLoaded   bool
 	slotCacheChecked, panelCacheChecked bool
 	coverPrepared                       bool
@@ -54,9 +58,15 @@ type shelf struct {
 	page, pageBeforeSearch int
 	query                  string
 	continueView           bool
+	largeRows              bool
 	matched                []int
 	matchedQuery           string
 	matchedCount           int
+	recentDirty            bool
+	collections            []localCollection
+	collectionsError       error
+	collectionFilter       string
+	statusFilter           shelfStatus
 }
 
 type lastBook struct {
@@ -74,17 +84,21 @@ func (s *shelf) refresh() error {
 	for _, book := range s.books {
 		old[book.path] = book
 	}
+	recent := s.readRecentShelf()
+	s.loadCollections()
 	var books []shelfBook
 	add := func(filename string, info fs.FileInfo) {
 		if previous, ok := old[filename]; ok && previous.info.Size() == info.Size() &&
 			previous.info.ModTime().Equal(info.ModTime()) {
+			previous.completed = s.completionOnDisk(previous.key)
 			books = append(books, previous)
 			return
 		}
-		book := shelfBook{path: filename, title: strings.TrimSuffix(filepath.Base(filename), filepath.Ext(filename)), info: info, savedPage: -1}
+		book := shelfBook{path: filename, title: strings.TrimSuffix(filepath.Base(filename), filepath.Ext(filename)), info: info, savedPage: -1, collectionKey: "arquivo:" + filepath.Base(filename)}
 		if archive, err := zip.OpenReader(filename); err == nil {
 			files, packagePath, opf, err := epubPackage(&archive.Reader)
 			if err == nil {
+				book.collectionKey = collectionBookKey(archive.File)
 				if title := epubTitle(opf); title != "" {
 					book.title = title
 				}
@@ -95,6 +109,10 @@ func (s *shelf) refresh() error {
 				}
 			}
 			archive.Close()
+		}
+		if entry := recent[filename]; entry.matches(info) {
+			book.readAt, book.progress, book.key = entry.ReadAt, entry.Progress, entry.Key
+			book.completed = s.completionOnDisk(book.key)
 		}
 		books = append(books, book)
 	}
@@ -111,6 +129,9 @@ func (s *shelf) refresh() error {
 		}
 	}
 	slices.SortStableFunc(books, func(a, b shelfBook) int {
+		if !a.readAt.Equal(b.readAt) {
+			return b.readAt.Compare(a.readAt)
+		}
 		return strings.Compare(shelfSearchText(a.title), shelfSearchText(b.title))
 	})
 	selected := ""
@@ -127,6 +148,9 @@ func (s *shelf) refresh() error {
 		if json.Unmarshal(data, &metadata) == nil {
 			s.metadata = metadata
 		}
+	}
+	if s.collectionFilter != "" && s.collectionNamed(s.collectionFilter) < 0 {
+		s.setShelfFilter(shelfAll, "")
 	}
 	s.page = min(s.page, max(0, s.pageCount()-1))
 	return nil
@@ -171,6 +195,11 @@ func (r *reader) loadBook(path string, volume *book) {
 
 func (r *reader) useBookPages(path string, volume *book, pages []page) {
 	r.bookPath, r.book, r.pages = path, volume, pages
+	highlights, err := loadHighlights(r.data, volume)
+	if err != nil {
+		log.Print("não foi possível ler os grifos locais")
+	}
+	r.highlights = highlights
 	r.captureKey = ""
 	r.readingAnchorPending = false
 	r.position = filepath.Join(r.data, volume.key+".json")
@@ -292,6 +321,7 @@ func (r *reader) rememberBook() error {
 		return fmt.Errorf("salvar último livro: %w", err)
 	}
 	s.last = last
+	r.saveRecentShelf()
 	return nil
 }
 
@@ -348,6 +378,8 @@ func (r *reader) navigateShelf(ctx context.Context, delta int) error {
 			return nil
 		}
 		s.continueView = false
+		r.notice = ""
+		return r.showShelf(ctx, shelfReady, true)
 	} else {
 		next := s.page + delta
 		if next < 0 || next >= s.pageCount() {
@@ -365,7 +397,7 @@ func (r *reader) navigateShelf(ctx context.Context, delta int) error {
 		_, native := r.panel.(regionDisplay)
 		if native && !hadNotice && r.refreshes < 5 {
 			r.refreshes++
-			return r.redrawArea(ctx, image.Rect(0, 180, width, footerTop-1))
+			return r.redrawArea(ctx, image.Rect(0, deviceHeaderRuleY, width, pageNext.Max.Y+2))
 		}
 	}
 	r.notice = ""
@@ -413,6 +445,7 @@ func (r *reader) refreshAfterUSB() {
 	if !r.refreshShelf() {
 		return
 	}
+	r.forgetDeletedLocalSession()
 	if r.notice == r.labels.shelfFailed {
 		r.notice = ""
 	}
@@ -477,9 +510,14 @@ func (r *reader) updateShelfProgress() {
 	book := &r.shelf.books[r.shelf.selected]
 	if book.path == r.bookPath && r.book != nil {
 		book.counted, book.pages, book.savedPage = true, len(r.pages), r.saved
+		book.positionKnown = r.saved >= 0
 		book.countedLayout = r.readingOptions.pageLayout()
 		book.key = r.book.key
+		book.completed = r.shelf.completionOnDisk(book.key)
+		r.shelf.matched = nil
 		if r.saved >= 0 {
+			book.readAt = time.Now()
+			r.shelf.recentDirty = true
 			book.progress = r.pages[r.saved].progress
 			if r.saved == r.current && r.viewAnchor != r.pages[r.saved].start {
 				if exact, ok := r.book.progressForAnchor(r.viewAnchor); ok {
@@ -519,7 +557,17 @@ func (s *shelf) matchingBooks() []int {
 	}
 	terms := strings.Fields(shelfSearchText(s.query))
 	indices := make([]int, 0, len(s.books))
+	var members []string
+	if s.collectionFilter != "" {
+		if index := s.collectionNamed(s.collectionFilter); index >= 0 {
+			members = s.collections[index].Books
+		}
+	}
 	for index, book := range s.books {
+		if s.statusFilter != shelfAll && book.readingState() != s.statusFilter ||
+			s.collectionFilter != "" && !slices.Contains(members, book.collectionKey) {
+			continue
+		}
 		if len(terms) > 0 {
 			searchable := shelfSearchText(book.title + " " + book.author)
 			if !slices.ContainsFunc(terms, func(term string) bool { return !strings.Contains(searchable, term) }) {
@@ -533,14 +581,33 @@ func (s *shelf) matchingBooks() []int {
 	return indices
 }
 
+func (s *shelf) booksPerPage() int {
+	if s.largeRows {
+		return 3
+	}
+	return shelfPageSize
+}
+
+func (s *shelf) setLargeRows(large bool) {
+	if s.largeRows == large {
+		return
+	}
+	previousSize := s.booksPerPage()
+	s.largeRows = large
+	s.page = s.page * previousSize / s.booksPerPage()
+	s.pageBeforeSearch = s.pageBeforeSearch * previousSize / s.booksPerPage()
+}
+
 func (s *shelf) pageCount() int {
-	return (len(s.matchingBooks()) + shelfPageSize - 1) / shelfPageSize
+	size := s.booksPerPage()
+	return (len(s.matchingBooks()) + size - 1) / size
 }
 
 func (s *shelf) visibleBooks() []int {
 	indices := s.matchingBooks()
-	first := min(s.page*shelfPageSize, len(indices))
-	return indices[first:min(first+shelfPageSize, len(indices))]
+	size := s.booksPerPage()
+	first := min(s.page*size, len(indices))
+	return indices[first:min(first+size, len(indices))]
 }
 
 func (s *shelf) loadSelectedProgress(book *shelfBook, style *typography, face font.Face, options readingOptions) {
@@ -549,6 +616,7 @@ func (s *shelf) loadSelectedProgress(book *shelfBook, style *typography, face fo
 		return
 	}
 	book.counted = true
+	book.positionKnown = false
 	book.countedLayout = layout
 	book.pages, book.savedPage, book.progress = 0, -1, 0
 	volume, err := openBook(book.path)
@@ -560,8 +628,11 @@ func (s *shelf) loadSelectedProgress(book *shelfBook, style *typography, face fo
 	if anchor, err := loadAnchor(filepath.Join(s.data, volume.key+".json")); err == nil {
 		book.savedPage = findPage(pages, volume.chapters, anchor)
 		if book.savedPage >= 0 {
+			book.positionKnown = true
 			book.progress = pages[book.savedPage].progress
 		}
+	} else if errors.Is(err, os.ErrNotExist) {
+		book.positionKnown = true
 	}
 }
 

@@ -7,6 +7,8 @@ import (
 	"image/color"
 	"image/png"
 	"os"
+	"slices"
+
 	"testing"
 )
 
@@ -34,7 +36,7 @@ func TestCapaGeradaDaBibliotecaNaoAlongaAMoldura(t *testing.T) {
 	}
 	for _, bounds := range []image.Rectangle{shelfPanelCover, image.Rect(94, 830, 284, 1090)} {
 		canvas := blank()
-		paintShelfCover(canvas, style, "Um livro sem capa", nil, bounds)
+		paintShelfCover(canvas, style, "Um livro sem capa", nil, bounds, false)
 		center := (bounds.Min.X + bounds.Max.X) / 2
 		top := bounds.Max.Y - min(bounds.Dx(), bounds.Dy()*2/3)*3/2
 		if canvas.GrayAt(center, top-2) != ink || canvas.GrayAt(center, top-3) != white {
@@ -77,7 +79,7 @@ func TestEngrenagemAlinhadaAoCabecalho(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	screen := paintShelf(style, translations["pt"], &shelf{}, "", true, shelfReady)
+	screen := paintShelf(style, translations["pt"], &shelf{}, "", shelfReady, -1, false, false)
 	button := shelfSettings
 	top, bottom := button.Max.Y, button.Min.Y
 	for y := button.Min.Y; y < button.Max.Y; y++ {
@@ -146,8 +148,8 @@ func TestVoltarAoInicioConfirmaToqueAntesDeAbrir(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &shelf{books: []shelfBook{{title: "Dom Casmurro", pages: 20, savedPage: 2}}}
-	ready := paintShelf(style, translations["pt"], s, "", false, shelfReady)
-	pressed := paintShelf(style, translations["pt"], s, "", false, shelfHomePressed)
+	ready := paintShelf(style, translations["pt"], s, "", shelfReady, -1, false, false)
+	pressed := paintShelf(style, translations["pt"], s, "", shelfHomePressed, -1, false, false)
 	probe := shelfHome.Min.Add(image.Pt(20, 20))
 	if ready.GrayAt(probe.X, probe.Y) == pressed.GrayAt(probe.X, probe.Y) {
 		t.Fatal("o botão deve mostrar um estado pressionado distinto")
@@ -157,7 +159,76 @@ func TestVoltarAoInicioConfirmaToqueAntesDeAbrir(t *testing.T) {
 	if err := r.touchShelf(context.Background(), probe); err != nil {
 		t.Fatal(err)
 	}
-	if !s.continueView || len(panel.renders) != 2 {
+	if !s.continueView || len(panel.renders) != 2 || !panel.renders[1] {
 		t.Fatalf("esperava confirmação e Início: estado %t, quadros %d", s.continueView, len(panel.renders))
+	}
+}
+
+func TestModoEscuroPreservaCapaEReinicio(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{style: style, labels: translations["pt"]}
+	r.deviceOptions.Dark = true
+	art := image.NewGray(image.Rect(0, 0, 180, 260))
+	rect(art, art.Bounds(), color.Gray{Y: 58})
+	r.shelf = &shelf{books: []shelfBook{{title: "Livro", pages: 4, savedPage: 1, positionKnown: true, slotCover: art, panelCover: art}}}
+	for _, home := range []bool{false, true} {
+		r.shelf.continueView = home
+		frame := r.displayFrame(r.shelfCanvas(shelfReady))
+		area := shelfSlotCover(shelfSlot(0))
+		if home {
+			area = shelfPanelCover
+		}
+		x, y := (area.Min.X+area.Max.X)/2, area.Max.Y-90
+		if frame.GrayAt(x, y).Y != 58 || frame.GrayAt(x-91, y).Y < 220 || frame.GrayAt(0, 0).Y > 20 || art.GrayAt(90, 170).Y != 58 {
+			t.Fatalf("capa, contorno ou fundo incorretos no modo escuro, início=%v", home)
+		}
+	}
+	r.settings = settingsRestarting
+	frame := blank()
+	if r.displayFrame(frame) != frame {
+		t.Fatal("reinício invertido")
+	}
+}
+
+func TestInterfaceMaiorPreservaLivroVisivelEPreferencia(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := t.TempDir()
+	s := &shelf{page: 1, books: make([]shelfBook, 12)}
+	r := reader{style: style, labels: translations["pt"], data: data, shelf: s,
+		saved: -1, settings: settingsReading, panel: &testDisplay{}}
+	reading := readingOptions{Size: 74, Align: alignRight}
+	if err := saveReaderPreferences(data, readerPreferences{Reading: reading}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := r.touchDeviceControls(ctx, deviceControlArea(7).Min); err != nil {
+		t.Fatal(err)
+	}
+	if prefs := loadReaderPreferences(data); !prefs.Device.LargeInterface || prefs.Reading != reading {
+		t.Fatal("a preferência da interface deve persistir sem alterar a tipografia do livro")
+	}
+	for i := range s.visibleBooks() {
+		area := s.bookArea(i)
+		if !s.coverArea(i).Inset(-3).In(area) || area.Overlaps(pageBack) || area.Overlaps(pageNext) {
+			t.Fatalf("a linha %d não reserva áreas separadas para capa e navegação: %v", i, area)
+		}
+	}
+	if got := s.visibleBooks(); !slices.Equal(got, []int{6, 7, 8}) {
+		t.Fatalf("a Biblioteca deve continuar no mesmo trecho com três livros por tela: %v", got)
+	}
+	if err := r.touchDeviceControls(ctx, deviceControlArea(7).Min); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.visibleBooks(); !slices.Equal(got, []int{6, 7, 8, 9, 10, 11}) || s.page != 1 {
+		t.Fatalf("restaurar a grade deve voltar à página 2: %v, página %d", got, s.page)
+	}
+	if loadReaderPreferences(data).Device.LargeInterface {
+		t.Fatal("desligar a interface maior deve ficar salvo")
 	}
 }

@@ -13,14 +13,73 @@ import (
 
 var (
 	errDeviceStateChanged = errors.New("o pareamento local mudou")
-	accountAuto           = settingsRow(4)
-	accountSyncButton     = image.Rect(margin, 1090, right, 1200)
-	accountDisconnect     = image.Rect(margin, 1225, right, 1335)
-	accountCancel         = image.Rect(margin, 720, width/2-12, 830)
-	accountConfirm        = image.Rect(width/2+12, 720, right, 830)
+	accountAuto           = accountRow(3)
+	accountSyncButton     = image.Rect(margin, 1050, right, 1170)
+	accountPairButton     = image.Rect(margin, 560, right, 680)
+	accountResultCard     = image.Rect(margin, 846, right, 1026)
+	accountDisconnect     = image.Rect(840, footerActionY, right, footerActionY+actionHeight)
+	accountCancel         = image.Rect(margin, 918, width/2-12, 1038)
+	accountConfirm        = image.Rect(width/2+12, 918, right, 1038)
 )
 
-func (sync *integrationSync) saveAccountSync(stamp time.Time, count *int) error {
+type accountSyncReport struct {
+	Confirmed, Rejected, Pending, WaitingForCard int
+	Advanced, WaitingChoice                      int
+	QuotaNear                                    bool
+}
+
+func captureSyncReport(result syncResult, advanced, waitingChoice int) accountSyncReport {
+	return accountSyncReport{
+		Confirmed: result.confirmed, Rejected: result.rejected, Pending: result.pending,
+		WaitingForCard: result.waitingForCard, Advanced: advanced, WaitingChoice: waitingChoice,
+		QuotaNear: result.quotaNear,
+	}
+}
+
+func (report accountSyncReport) text(labels words) string {
+	message := syncReadingNotice(labels, syncResult{
+		confirmed: report.Confirmed, rejected: report.Rejected, pending: report.Pending, waitingForCard: report.WaitingForCard,
+	})
+	if report.QuotaNear {
+		message += " " + labels.syncQuotaNear
+	}
+	if report.Advanced > 0 {
+		message += " " + fmt.Sprintf(shelfText(labels, "Posições recebidas do app: %d.", "Positions received from the app: %d.", "Posiciones recibidas de la app: %d."), report.Advanced)
+	}
+	if report.WaitingChoice > 0 {
+		message += " " + fmt.Sprintf(shelfText(labels, "Aguardando escolha no app: %d.", "Waiting for a choice in the app: %d.", "Pendientes de decisión en la app: %d."), report.WaitingChoice)
+	}
+	return message
+}
+
+func accountRow(index int) image.Rectangle {
+	y := 342 + index*120
+	return image.Rect(margin, y, right, y+120)
+}
+
+func (r *reader) refreshAccountQueue() {
+	r.accountPendingKnown = false
+	client := r.integrationSync
+	if client == nil || !deviceAccount.MatchString(client.device.Account) || client.queue.filename == "" {
+		return
+	}
+	_, items, err := loadOfflineQueue(client.queue.filename, client.device.Account)
+	if err == nil {
+		r.accountPending, r.accountPendingKnown = len(items), true
+	}
+}
+
+func (r *reader) accountResultText() string {
+	if r.settingsNotice != "" {
+		return r.settingsNotice
+	}
+	if report := r.accountDevice().LastSyncReport; report != nil {
+		return report.text(r.labels)
+	}
+	return ""
+}
+
+func (sync *integrationSync) saveAccountSync(stamp time.Time, count *int, report *accountSyncReport) error {
 	if stamp.IsZero() {
 		return nil
 	}
@@ -37,17 +96,24 @@ func (sync *integrationSync) saveAccountSync(stamp time.Time, count *int) error 
 		return errDeviceStateChanged
 	}
 	previous, _ := time.Parse(time.RFC3339, current.LastSyncAt)
-	if stamp.After(previous) {
+	if !stamp.Before(previous) {
 		current.LastSyncAt = stamp.UTC().Format(time.RFC3339)
-	}
-	if count != nil {
-		current.SyncedBooks, current.BooksKnown = *count, true
+		if report != nil {
+			current.LastSyncReport = report
+		}
+		if count != nil {
+			current.SyncedBooks, current.BooksKnown = *count, true
+		}
 	}
 	if err := storePairedDevice(sync.statePath, current); err != nil {
 		return err
 	}
 	sync.device = current
 	return nil
+}
+
+func (r *reader) revokedMessage() string {
+	return r.pairingText("Pareamento revogado. Pareie com a mesma conta para enviar o progresso salvo.", "Pairing revoked. Pair again with the same account to sync saved progress.", "Emparejamiento revocado. Empareja el dispositivo con la misma cuenta para enviar el progreso guardado.")
 }
 
 func (r *reader) refreshAccount() {
@@ -99,8 +165,22 @@ func (r *reader) cancelAccountProfile() {
 func (r *reader) finishAccountProfile(ctx context.Context, result accountProfileResult, redraw bool) error {
 	r.cancelAccountProfile()
 	client := r.integrationSync
-	if client == nil || result.err != nil || result.profile.PairedAt.IsZero() ||
-		!client.device.samePairing(result.pairing) {
+	if client == nil || !client.device.samePairing(result.pairing) {
+		return nil
+	}
+	if errors.Is(result.err, errDeviceToken) {
+		if err := client.clearPairing(true); err != nil {
+			r.refreshAccount()
+		}
+		if redraw && r.settings == settingsAutoSync {
+			return r.show(ctx, true)
+		}
+		return nil
+	}
+	if errors.Is(result.err, errUpdateReader) && r.settings == settingsAutoSync {
+		return r.showUpdate(ctx, redraw)
+	}
+	if result.err != nil || result.profile.PairedAt.IsZero() {
 		return nil
 	}
 	if err := client.saveAccountProfile(result); err != nil {
@@ -110,7 +190,7 @@ func (r *reader) finishAccountProfile(ctx context.Context, result accountProfile
 		return nil
 	}
 	if redraw && r.settings == settingsAutoSync {
-		return r.redrawArea(ctx, settingsRow(0).Union(settingsRow(1)))
+		return r.redrawArea(ctx, image.Rect(margin, 204, right, 340).Union(image.Rect(margin, 1186, right, 1300)))
 	}
 	return nil
 }
@@ -159,6 +239,27 @@ func accountDate(labels words, stamp string) string {
 	return value.Local().Format(format)
 }
 
+func (r *reader) unsentCompletionWarning(device pairedDevice) string {
+	client := r.integrationSync
+	if client == nil || device.Token == "" {
+		return ""
+	}
+	pending, err := loadPendingCompletions(completionQueuePath(client.statePath, device))
+	if err == nil && len(pending) == 0 {
+		return ""
+	}
+	if err != nil {
+		return r.pairingText(
+			"Não foi possível conferir os términos. Cancele e sincronize antes de desparear.",
+			"Couldn't check for unsent finishes. Cancel and sync before unpairing.",
+			"No se pudieron comprobar los finales. Cancela y sincroniza antes de desemparejar.")
+	}
+	return r.pairingText(
+		"Há términos ainda não enviados. Ao desparear, eles ficam só no Reader. Cancele para sincronizar primeiro.",
+		"Some finishes haven't synced. Unpairing keeps them on the Reader. Cancel to sync first.",
+		"Hay libros terminados sin sincronizar. Al desemparejar, solo quedan en el Reader. Cancela para sincronizar primero.")
+}
+
 func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 	canvas := blank()
 	labels, style := r.labels, r.style
@@ -167,25 +268,29 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 	device := r.accountDevice()
 
 	if r.settings == settingsDisconnectAccount {
-		write(canvas, style.shelfHeading, margin, 342, word("Desconectar este FlipKin Reader?", "Disconnect this FlipKin Reader?", "¿Desconectar este FlipKin Reader?"), ink)
+		write(canvas, style.shelfHeading, margin, 342, word("Desparear este FlipKin Reader?", "Unpair this FlipKin Reader?", "¿Desemparejar este FlipKin Reader?"), ink)
 		paintSettingsText(canvas, style, word(
-			"Seus livros e seu ponto de leitura ficam no FlipKin Reader. Para retomar a sincronização, conecte a mesma conta.",
-			"Your books and reading position stay on the FlipKin Reader. To resume syncing, connect the same account.",
-			"Tus libros y tu posición de lectura se quedan en el FlipKin Reader. Para volver a sincronizar, conecta la misma cuenta."), margin, 448, right-margin)
+			"Seus livros e seu ponto de leitura ficam no FlipKin Reader. Para retomar a sincronização, pareie com a mesma conta.",
+			"Your books and reading position stay on the FlipKin Reader. To resume syncing, pair with the same account.",
+			"Tus libros y tu posición de lectura se quedan en el FlipKin Reader. Para volver a sincronizar, empareja el dispositivo con la misma cuenta."), margin, 448, right-margin)
 		if r.network != nil && r.network.connected == 0 {
 			paintSettingsText(canvas, style, word(
-				"Sem Wi-Fi, conclua a remoção nos Ajustes do FlipKin.",
-				"Without Wi-Fi, finish removing the FlipKin Reader in FlipKin settings.",
-				"Sin Wi-Fi, termina de eliminar el FlipKin Reader en los ajustes de FlipKin."), margin, 609, right-margin)
+				"Conecte-se ao Wi-Fi para desparear.",
+				"Connect to Wi-Fi to unpair.",
+				"Conéctate a la red Wi-Fi para desemparejar."), margin, 609, right-margin)
 		}
+		paintSettingsText(canvas, style, r.unsentCompletionWarning(device), margin, 703, right-margin)
 		if r.disconnectWork != nil {
-			paintSettingsText(canvas, style, word("Desconectando…", "Disconnecting…", "Desconectando…"), margin, 766, right-margin)
+			paintSettingsText(canvas, style, word("Despareando…", "Unpairing…", "Desemparejando…"), margin, 972, right-margin)
 		} else {
 			centeredButton(canvas, style.ui, accountCancel, labels.cancel, pressed == accountCancel)
-			centeredButton(canvas, style.action, accountConfirm, word("Desconectar", "Disconnect", "Desconectar"), pressed == accountConfirm)
+			primaryButton(canvas, style.action, accountConfirm, word("Desparear", "Unpair", "Desemparejar"), pressed == accountConfirm)
 		}
 	} else if device.Token != "" {
-		write(canvas, style.detail, margin, 233, word("Pareado", "Paired", "Emparejado"), muted)
+		badge := image.Rect(margin, 204, margin+112, 316)
+		rect(canvas, badge, ink)
+		paintControlIcon(canvas, badge.Inset(20), iconLink, white)
+		write(canvas, style.settingsDetail, 204, 236, word("Pareado com", "Paired with", "Emparejado con"), muted)
 		account := device.DisplayName
 		if account == "" && deviceAccount.MatchString(device.Account) {
 			account = word("Final ", "Ending in ", "Termina en ") + strings.ToUpper(device.Account[len(device.Account)-4:])
@@ -193,35 +298,84 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 		if account == "" {
 			account = labels.lighting.unavailable
 		}
+		write(canvas, style.shelfHeading, 204, 295, ellipsis(style.shelfHeading, account, right-204), ink)
+		rect(canvas, image.Rect(margin, 340, right, 342), rule)
+
 		books := word("Sem registro", "Unavailable", "Sin registro")
 		if device.BooksKnown {
-			books = fmt.Sprintf("%d", device.SyncedBooks)
+			books = fmt.Sprint(device.SyncedBooks)
 		}
-		paintSettingsInfo(canvas, style, settingsRow(0), word("Conta", "Account", "Cuenta"), account, iconAccount)
-		paintSettingsInfo(canvas, style, settingsRow(1), word("Pareado em", "Paired on", "Emparejado el"), accountDate(labels, device.PairedAt), iconClock)
-		paintSettingsInfo(canvas, style, settingsRow(2), word("Livros sincronizados", "Synced books", "Libros sincronizados"), books, iconReading)
-		paintSettingsInfo(canvas, style, settingsRow(3), word("Última sincronização", "Last sync", "Última sincronización"), accountDate(labels, device.LastSyncAt), iconSync)
-		paintSettingsSwitch(canvas, style, accountAuto, word("Envio automático", "Automatic uploads", "Envío automático"), iconSync, r.autoSync, true, pressed)
-		syncLabel := labels.controls.syncNow
-		if r.settings == settingsSyncing || r.manualSync != nil {
-			syncLabel = labels.syncing
-			if !r.manualSyncCancelled {
-				syncLabel = labels.cancel
+		pending := word("Sem registro", "Unavailable", "Sin registro")
+		if r.accountPendingKnown {
+			pending = fmt.Sprintf(word("%d registros", "%d records", "%d registros"), r.accountPending)
+			if r.accountPending == 1 {
+				pending = word("1 registro", "1 record", "1 registro")
 			}
 		}
-		centeredButton(canvas, style.action, accountSyncButton, syncLabel, pressed == accountSyncButton)
-		centeredButton(canvas, style.ui, accountDisconnect, word("Desconectar conta", "Disconnect account", "Desconectar cuenta"), pressed == accountDisconnect)
+		paintSettingsInfo(canvas, style, accountRow(0), word("Última sincronização", "Last sync", "Última sincronización"), accountDate(labels, device.LastSyncAt), iconClock)
+		paintSettingsInfo(canvas, style, accountRow(1), word("Livros sincronizados", "Synced books", "Libros sincronizados"), books, iconReading)
+		paintSettingsInfo(canvas, style, accountRow(2), word("Aguardando envio", "Waiting to upload", "En espera de envío"), pending, iconAccount)
+		paintSettingsSwitch(canvas, style, accountAuto, word("Envio automático", "Automatic uploads", "Envío automático"), iconSync, r.autoSync, true, pressed)
+
+		roundedAction(canvas, accountResultCard, 8, rule)
+		roundedAction(canvas, accountResultCard.Inset(2), 6, white)
+		write(canvas, style.groupLabel, 88, 883, word("RESULTADO", "RESULT", "RESULTADO"), muted)
+		result := r.accountResultText()
+		syncLabel := labels.controls.syncNow
+		if r.settings == settingsSyncing || r.manualSync != nil {
+			result = labels.syncing
+			syncLabel = labels.cancel
+			if r.manualSyncCancelled {
+				syncLabel = labels.syncing
+			}
+		}
+		if result == "" {
+			result = word("Ainda não há resultado de sincronização.", "No sync result yet.", "Aún no hay un resultado de sincronización.")
+		}
+		rows := wrap(style.settingsDetail, result, 1088)
+		if len(rows) > 3 {
+			details := word("Detalhes", "Details", "Detalles")
+			write(canvas, style.settingsDetail, right-24-measure(style.settingsDetail, details), 883, details, ink)
+		}
+		for i, row := range rows[:min(3, len(rows))] {
+			text := row.text
+			if i == 2 && len(rows) > 3 {
+				text = ellipsis(style.settingsDetail, text+"…", 1088)
+			}
+			write(canvas, style.settingsDetail, 88, 924+i*42, text, ink)
+		}
+		primaryButton(canvas, style.action, accountSyncButton, syncLabel, pressed == accountSyncButton)
+		hint := word("Envia sua leitura e busca o progresso salvo no app.", "Uploads your reading and checks the progress saved in the app.", "Envía tu lectura y busca el progreso guardado en la app.")
+		if date, err := time.Parse(time.RFC3339, device.PairedAt); err == nil {
+			format := word("02/01/2006", "01/02/2006", "02/01/2006")
+			hint += " " + fmt.Sprintf(word("Pareado desde %s.", "Paired since %s.", "Emparejado desde %s."), date.Local().Format(format))
+		}
+		for i, row := range wrap(style.settingsDetail, hint, right-margin) {
+			write(canvas, style.settingsDetail, margin, 1216+i*42, row.text, muted)
+		}
+		centeredButton(canvas, style.ui, accountDisconnect, word("Desparear", "Unpair", "Desemparejar"), pressed == accountDisconnect)
 	} else {
-		write(canvas, style.shelfHeading, margin, 339, word("Despareado", "Not paired", "Sin emparejar"), ink)
-		detail := word("Conecte sua conta para sincronizar os livros e a leitura.", "Connect your account to sync books and reading progress.", "Conecta tu cuenta para sincronizar los libros y la lectura.")
+		badge := image.Rect(margin, 204, margin+112, 316)
+		rect(canvas, badge, ink)
+		rect(canvas, badge.Inset(3), white)
+		paintControlIcon(canvas, badge.Inset(20), iconLink, ink)
+		write(canvas, style.settingsDetail, 204, 236, word("Este aparelho", "This device", "Este dispositivo"), muted)
+		write(canvas, style.shelfHeading, 204, 295, word("Não pareado", "Not paired", "Sin emparejar"), ink)
+		rect(canvas, image.Rect(margin, 340, right, 342), rule)
+		detail := word("Pareie o aparelho com o app FlipKin para sincronizar a leitura e atualizar seu pet. Você pode continuar lendo sem parear.", "Pair this device with the FlipKin app to sync your reading progress and keep your pet up to date. You can keep reading without pairing.", "Empareja el dispositivo con la app FlipKin para sincronizar tu lectura y actualizar a tu mascota. Puedes seguir leyendo sin emparejar.")
 		if r.integrationSync == nil {
 			detail = labels.controls.syncUnavailable
 		} else {
-			centeredButton(canvas, style.action, accountSyncButton, word("Conectar app", "Connect app", "Conectar aplicación"), pressed == accountSyncButton)
+			if device.Revoked {
+				detail = r.revokedMessage()
+			}
+			primaryButton(canvas, style.action, accountPairButton, word("Parear com o app", "Pair with app", "Emparejar con la app"), pressed == accountPairButton)
 		}
-		paintSettingsText(canvas, style, detail, margin, 450, right-margin)
+		paintSettingsText(canvas, style, detail, margin, 411, right-margin)
+		if r.settingsNotice != detail {
+			paintSettingsText(canvas, style, r.settingsNotice, margin, 744, right-margin)
+		}
 	}
-	paintSettingsText(canvas, style, r.settingsNotice, margin, 1400, right-margin)
 	if r.settings != settingsDisconnectAccount {
 		footer(canvas, style, labels.lighting.back, pressed == footerArea)
 	}
@@ -241,7 +395,16 @@ func (r *reader) touchAccount(ctx context.Context, point image.Point) error {
 			r.settingsNotice = r.labels.controls.autoSaveFailed
 		}
 		return r.show(ctx, false)
-	case point.In(accountSyncButton) && r.integrationSync != nil:
+	case point.In(accountPairButton) && r.needsPairing():
+		if err := r.confirmSetting(ctx, accountPairButton); err != nil {
+			return err
+		}
+		return r.startReaderPairing(ctx)
+	case point.In(accountResultCard) && device.Token != "" && r.accountResultText() != "":
+		r.accountDetailsBack = settingsAutoSync
+		r.settings = settingsQuickDetails
+		return r.show(ctx, false)
+	case point.In(accountSyncButton) && r.integrationSync != nil && device.Token != "":
 		if r.manualSync != nil {
 			if r.manualSyncCancelled {
 				return nil
@@ -254,9 +417,6 @@ func (r *reader) touchAccount(ctx context.Context, point image.Point) error {
 		}
 		if err := r.confirmSetting(ctx, accountSyncButton); err != nil {
 			return err
-		}
-		if r.needsPairing() {
-			return r.startWingPairing(ctx)
 		}
 		r.captureReading()
 		return r.syncFromSettings(ctx)
@@ -299,11 +459,10 @@ func (sync *integrationSync) disconnectAccount(ctx context.Context) accountDisco
 	} else if result.remoteErr == nil && !response.Revoked {
 		result.remoteErr = errors.New("a API não confirmou a desconexão")
 	}
-	if err := ctx.Err(); err != nil {
-		result.localErr = err
+	if result.remoteErr != nil {
 		return result
 	}
-	result.localErr = sync.clearRevokedDevice()
+	result.localErr = sync.clearPairing(false)
 	result.after = sync.device
 	return result
 }
@@ -358,12 +517,14 @@ func (r *reader) finishAccountDisconnect(ctx context.Context, result accountDisc
 	r.settings = settingsAutoSync
 	labels := r.labels
 	switch {
-	case result.after.Token != "":
-		r.settingsNotice = shelfText(labels, "Não foi possível desconectar no FlipKin Reader. Tente novamente.", "FlipKin Reader could not disconnect. Try again.", "No se pudo desconectar el FlipKin Reader. Inténtalo de nuevo.")
+	case errors.Is(result.remoteErr, errUpdateReader):
+		return r.showUpdate(ctx, redraw)
 	case result.remoteErr != nil:
-		r.settingsNotice = shelfText(labels, "FlipKin Reader desconectado. Para concluir, remova o aparelho nos Ajustes do FlipKin.", "FlipKin Reader disconnected. To finish, remove the device in FlipKin settings.", "FlipKin Reader desconectado. Para finalizar, elimina el dispositivo en los ajustes de FlipKin.")
+		r.settingsNotice = shelfText(labels, "Pareamento mantido. Confira o Wi-Fi e tente desparear de novo.", "Still paired. Check Wi-Fi and try unpairing again.", "Sigue emparejado. Comprueba la red Wi-Fi e intenta desemparejar de nuevo.")
+	case result.after.Token != "":
+		r.settingsNotice = shelfText(labels, "Não foi possível apagar a credencial. Tente novamente.", "Could not remove the credential. Try again.", "No se pudo borrar la credencial. Inténtalo de nuevo.")
 	default:
-		r.settingsNotice = shelfText(labels, "FlipKin Reader desconectado da conta FlipKin.", "FlipKin Reader disconnected from your FlipKin account.", "FlipKin Reader desconectado de la cuenta FlipKin.")
+		r.settingsNotice = shelfText(labels, "FlipKin Reader despareado da conta FlipKin.", "FlipKin Reader unpaired from your FlipKin account.", "FlipKin Reader desemparejado de la cuenta FlipKin.")
 	}
 	if result.localErr != nil && !errors.Is(result.localErr, context.Canceled) {
 		log.Printf("desconectar conta do FlipKin Reader: %v", result.localErr)

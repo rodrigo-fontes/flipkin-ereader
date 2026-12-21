@@ -35,3 +35,27 @@ func TestRotacaoRespeitaTravaEAceitaSomenteRetrato(t *testing.T) {
 		t.Fatal("a trava de orientação deve valer também fora da leitura")
 	}
 }
+
+func TestRotacaoParcialRespeitaStride(t *testing.T) {
+	frame := image.NewGray(image.Rect(0, 0, width, height))
+	for i := range frame.Pix {
+		frame.Pix[i] = byte(i % 251)
+	}
+	area := image.Rect(42, 50, 120, 127)
+	src := frame.SubImage(area).(*image.Gray)
+	dst := image.NewGray(image.Rect(width-area.Max.X, height-area.Max.Y, width-area.Min.X, height-area.Min.Y))
+	rotateGray180(dst, src)
+	for y := area.Min.Y; y < area.Max.Y; y++ {
+		for x := area.Min.X; x < area.Max.X; x++ {
+			if dst.GrayAt(width-1-x, height-1-y) != frame.GrayAt(x, y) {
+				t.Fatalf("pixel incorreto em %d,%d", x, y)
+			}
+		}
+	}
+}
+
+func TestFramebufferGiraAposSensor(t *testing.T) {
+	if !needsRotation("D", "U", 0, 0) || needsRotation("D", "U", 0, 2) {
+		t.Fatal("o giro tardio do sistema deve cancelar a inversão do Reader")
+	}
+}

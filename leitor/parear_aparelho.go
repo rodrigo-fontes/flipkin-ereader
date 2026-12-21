@@ -16,16 +16,19 @@ import (
 )
 
 type pairedDevice struct {
-	DeviceID    string `json:"aparelho_id"`
-	Token       string `json:"token,omitempty"`
-	BookSecret  string `json:"segredo_chave,omitempty"`
-	Account     string `json:"conta_ref,omitempty"`
-	Name        string `json:"nome_aparelho,omitempty"`
-	DisplayName string `json:"nome_exibicao,omitempty"`
-	PairedAt    string `json:"pareado_em,omitempty"`
-	LastSyncAt  string `json:"ultima_sincronizacao,omitempty"`
-	SyncedBooks int    `json:"livros_sincronizados,omitempty"`
-	BooksKnown  bool   `json:"livros_sincronizados_conhecido,omitempty"`
+	deviceClock
+	Revoked        bool               `json:"pareamento_revogado,omitempty"`
+	DeviceID       string             `json:"aparelho_id"`
+	Token          string             `json:"token,omitempty"`
+	BookSecret     string             `json:"segredo_chave,omitempty"`
+	Account        string             `json:"conta_ref,omitempty"`
+	Name           string             `json:"nome_aparelho,omitempty"`
+	DisplayName    string             `json:"nome_exibicao,omitempty"`
+	PairedAt       string             `json:"pareado_em,omitempty"`
+	LastSyncAt     string             `json:"ultima_sincronizacao,omitempty"`
+	SyncedBooks    int                `json:"livros_sincronizados,omitempty"`
+	BooksKnown     bool               `json:"livros_sincronizados_conhecido,omitempty"`
+	LastSyncReport *accountSyncReport `json:"resultado_sincronizacao,omitempty"`
 }
 
 func (d pairedDevice) samePairing(other pairedDevice) bool {
@@ -45,11 +48,36 @@ func storePairedDevice(filename string, device pairedDevice) error {
 
 func loadPairedDevice(filename string) (pairedDevice, error) {
 	var device pairedDevice
-	data, err := os.ReadFile(filename)
+	info, err := os.Lstat(filename)
 	if err != nil {
 		return device, err
 	}
-	if json.Unmarshal(data, &device) != nil || !validDeviceID(device.DeviceID) {
+	if !info.Mode().IsRegular() || info.Size() > migrationStateLimit {
+		return device, errors.New("arquivo de pareamento inválido")
+	}
+	file, err := os.Open(filename)
+	if err != nil {
+		return device, err
+	}
+	defer file.Close()
+	actual, err := file.Stat()
+	if err != nil || !os.SameFile(info, actual) {
+		return device, errors.New("arquivo do pareamento mudou")
+	}
+	if actual.Mode().Perm() != 0600 {
+		if err := file.Chmod(0600); err != nil {
+			return device, err
+		}
+		actual, err = file.Stat()
+		if err != nil || actual.Mode().Perm() != 0600 {
+			return device, errors.New("arquivo do pareamento sem proteção")
+		}
+	}
+	data, err := io.ReadAll(io.LimitReader(file, migrationStateLimit+1))
+	if err != nil {
+		return device, err
+	}
+	if len(data) > migrationStateLimit || json.Unmarshal(data, &device) != nil || !validDeviceID(device.DeviceID) {
 		return pairedDevice{}, errors.New("estado do pareamento inválido")
 	}
 	return device, nil
@@ -126,6 +154,7 @@ func pairDevice(ctx context.Context, api *deviceAPI, filename, name string, inpu
 			return errors.New("código expirado ou usado, inicie o pareamento novamente")
 		case "pareado":
 			device = result.pairedDevice(device.DeviceID, name)
+			device.observe(result.ServerTime, time.Now(), currentBootID())
 			if err := storePairedDevice(filename, device); err != nil {
 				return err
 			}

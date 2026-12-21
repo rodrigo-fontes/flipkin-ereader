@@ -47,6 +47,9 @@ var (
 )
 
 func lightControls(area image.Rectangle) (decrease, increase, track image.Rectangle) {
+	if area == quickLight {
+		return image.Rect(80, 276, 200, 396), image.Rect(632, 276, 752, 396), image.Rect(232, 276, 600, 396)
+	}
 	decrease = image.Rect(area.Min.X+20, area.Min.Y+104, area.Min.X+130, area.Max.Y-18)
 	increase = image.Rect(area.Max.X-130, area.Min.Y+104, area.Max.X-20, area.Max.Y-18)
 	track = image.Rect(decrease.Max.X+34, decrease.Min.Y, increase.Min.X-34, decrease.Max.Y)
@@ -59,12 +62,16 @@ func (r *reader) paintLightLevel(canvas *image.Gray, area, pressed image.Rectang
 	style, labels := r.style, r.labels.lighting
 	rect(canvas, area, rule)
 	rect(canvas, area.Inset(3), white)
-	write(canvas, style.ui, area.Min.X+24, area.Min.Y+66, labels.intensity, ink)
+	baseline := area.Min.Y + 66
+	if area == quickLight {
+		baseline = 256
+	}
+	write(canvas, style.ui, area.Min.X+24, baseline, labels.intensity, ink)
 	level := labels.unavailable
 	if r.lighting != nil && r.lighting.level >= 0 {
 		level = fmt.Sprintf("%d / %d", r.lighting.level, frontlightMax)
 	}
-	write(canvas, style.ui, area.Max.X-24-measure(style.ui, level), area.Min.Y+66, level, ink)
+	write(canvas, style.ui, area.Max.X-24-measure(style.ui, level), baseline, level, ink)
 	if r.lighting == nil || r.lighting.level < 0 {
 		return
 	}

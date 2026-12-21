@@ -3,11 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"image"
 	"image/png"
 	"io"
@@ -23,6 +21,8 @@ const petMaxBytes = 400 * 1024
 var petVersion = regexp.MustCompile(`^[0-9a-f]{12}$`)
 
 type devicePet struct {
+	Species      string           `json:"especie"`
+	Phase        *int             `json:"fase"`
 	Version      string           `json:"versao"`
 	NoPet        bool             `json:"sem_pet"`
 	Bytes        *int             `json:"png_bytes"`
@@ -43,6 +43,8 @@ type petReadingStats struct {
 }
 
 type petPresentation struct {
+	Species  string          `json:"especie,omitempty"`
+	Phase    *int            `json:"fase,omitempty"`
 	Name     string          `json:"nome"`
 	Date     string          `json:"data"`
 	Health   string          `json:"saude"`
@@ -54,8 +56,7 @@ type petPresentation struct {
 
 // A conta e a credencial distinguem pareamentos sucessivos do mesmo aparelho.
 func petCachePath(statePath string, device pairedDevice) string {
-	key := sha256.Sum256([]byte(device.DeviceID + "\x00" + device.Account + "\x00" + device.Token))
-	return filepath.Join(filepath.Dir(statePath), fmt.Sprintf("pet-%x.json", key))
+	return pairingCachePath(statePath, device, "pet")
 }
 
 func loadPetCache(path string) (petCache, *image.Gray) {
@@ -93,7 +94,7 @@ func decodePetPNG(raw []byte) *image.Gray {
 	return gray
 }
 
-func removePetCache(path string) error {
+func removePairingCache(path string) error {
 	err := os.Remove(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -135,7 +136,7 @@ func (sync *integrationSync) refreshPet(ctx context.Context, shelf *shelf) error
 		return errors.New("resposta do pet sem tamanho do PNG")
 	}
 	if pet.NoPet && pet.Version == "sem_pet" && *pet.Bytes == 0 {
-		return sync.updatePetCache(path, petCache{})
+		return errors.Join(sync.updatePetCache(path, petCache{}), sync.writePoseCache(poseCachePath(sync.statePath, sync.device), poseCache{}))
 	}
 	if pet.NoPet || !petVersion.MatchString(pet.Version) || *pet.Bytes <= 0 || *pet.Bytes > petMaxBytes {
 		return errors.New("metadados do pet inválidos")
@@ -144,6 +145,8 @@ func (sync *integrationSync) refreshPet(ctx context.Context, shelf *shelf) error
 		pet.Presentation = &petPresentation{Name: pet.Name, Date: pet.StateDate}
 	}
 	if data := pet.Presentation; data != nil {
+		data.Species = cleanLinkText(pet.Species, 28)
+		data.Phase = pet.Phase
 		data.Name = cleanLinkText(data.Name, 40)
 		data.Date = cleanLinkText(data.Date, 10)
 		data.Health = cleanLinkText(data.Health, 20)
@@ -155,10 +158,13 @@ func (sync *integrationSync) refreshPet(ctx context.Context, shelf *shelf) error
 	cached, _ := loadPetCache(path)
 	if cached.Version == pet.Version {
 		if reflect.DeepEqual(cached.Presentation, pet.Presentation) {
-			return nil
+			return sync.refreshPetPoses(ctx, pet)
 		}
 		cached.Presentation = pet.Presentation
-		return sync.updatePetCache(path, cached)
+		if err := sync.updatePetCache(path, cached); err != nil {
+			return err
+		}
+		return sync.refreshPetPoses(ctx, pet)
 	}
 	headers = make(http.Header)
 	if cached.Version != "" {
@@ -174,7 +180,10 @@ func (sync *integrationSync) refreshPet(ctx context.Context, shelf *shelf) error
 		headers.Get("ETag") != `"`+pet.Version+`"` || len(raw) != *pet.Bytes || decodePetPNG(raw) == nil {
 		return errors.New("PNG do pet inválido ou indisponível")
 	}
-	return sync.updatePetCache(path, petCache{Version: pet.Version, PNG: raw, Presentation: pet.Presentation})
+	if err := sync.updatePetCache(path, petCache{Version: pet.Version, PNG: raw, Presentation: pet.Presentation}); err != nil {
+		return err
+	}
+	return sync.refreshPetPoses(ctx, pet)
 }
 
 func (sync *integrationSync) updatePetCache(path string, cache petCache) error {
@@ -192,7 +201,7 @@ func (sync *integrationSync) updatePetCache(path string, cache petCache) error {
 		return errDeviceStateChanged
 	}
 	if cache.Version == "" {
-		return removePetCache(path)
+		return removePairingCache(path)
 	}
 	return writeAtomic(dir, path, func(file *os.File) error {
 		return json.NewEncoder(file).Encode(cache)
@@ -215,7 +224,7 @@ func (sync *integrationSync) restPet(path string, reading bool) (petCache, *imag
 		key = petBookKey(path, device.BookSecret)
 	}
 	current, err := loadPairedDevice(sync.statePath)
-	if err != nil || current != device {
+	if err != nil || !current.samePairing(device) {
 		return petCache{}, nil, ""
 	}
 	return cache, canvas, key

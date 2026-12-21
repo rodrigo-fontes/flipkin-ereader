@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"image"
+	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -15,8 +17,9 @@ func TestPainelRapidoPreservaPaginaEOFechaSemNavegar(t *testing.T) {
 	}
 	r := reader{
 		reading: true, current: 1, saved: 1, pages: make([]page, 3),
-		book: &book{}, style: style, labels: translations["pt"], panel: &testDisplay{},
+		book: &book{}, style: style, labels: translations["pt"], panel: &testDisplay{}, data: t.TempDir(),
 	}
+	r.position = filepath.Join(r.data, "livro.json")
 	ctx := context.Background()
 	tap := func(point image.Point) {
 		t.Helper()
@@ -24,77 +27,97 @@ func TestPainelRapidoPreservaPaginaEOFechaSemNavegar(t *testing.T) {
 			t.Fatalf("toque em %v: saída %t, erro %v", point, exit, err)
 		}
 	}
-	top := image.Pt(width/2, 44)
+	top := image.Pt(20, 44)
+	alca := image.Pt(width/2, 44)
 	initial := r.screenCanvas()
-	tap(image.Pt(20, 44))
-	if r.settings != settingsClosed || !r.quickHandleUntil.IsZero() {
-		t.Fatal("toque no canto revelou os ajustes")
+	pixel := image.Pt(quickTab.Min.X, quickTab.Min.Y+quickTab.Dy()/2)
+	if initial.GrayAt(pixel.X, pixel.Y) != white {
+		t.Fatal("a leitura deve começar com a alça oculta")
 	}
 	tap(top)
-	if r.settings != settingsClosed || r.quickHandleUntil.IsZero() {
-		t.Fatal("primeiro toque deveria mostrar apenas a alça")
-	}
-	revealed := r.screenCanvas()
-	if bytes.Equal(initial.Pix, revealed.Pix) {
-		t.Fatal("a alça não apareceu no quadro")
-	}
-	for y := quickTab.Max.Y; y < height; y++ {
-		start := revealed.PixOffset(0, y)
-		if !bytes.Equal(initial.Pix[start:start+width], revealed.Pix[start:start+width]) {
-			t.Fatalf("revelar a alça redesenhou o conteúdo na linha %d", y)
-		}
+	if r.settings != settingsClosed || r.screenCanvas().GrayAt(pixel.X, pixel.Y) != ink {
+		t.Fatal("o primeiro toque deve revelar a alça sem abrir o painel")
 	}
 	tap(top)
-	if r.settings != settingsQuick || !r.quickHandleUntil.IsZero() {
-		t.Fatal("segundo toque deveria expandir o painel sem temporizador")
+	if r.settings != settingsClosed {
+		t.Fatal("um toque fora da alça não deve abrir o painel")
+	}
+	tap(alca)
+	if r.settings != settingsQuick {
+		t.Fatal("o toque na alça revelada deve abrir os controles")
 	}
 	if err := r.turn(ctx, 1); err != nil {
 		t.Fatal(err)
 	}
-	// Outside the panel, the tap is consumed instead of opening the Library.
 	tap(image.Pt(width-1, height-1))
-	if r.settings != settingsClosed || r.quickHandleUntil.IsZero() || !r.reading || r.current != 1 || r.saved != 1 {
-		t.Fatalf("recolher alterou a leitura: estado=%d lendo=%t página=%d salva=%d", r.settings, r.reading, r.current, r.saved)
-	}
-	deadline := r.quickHandleUntil
-	if err := r.expireQuickHandle(ctx, deadline.Add(-time.Millisecond), true); err != nil || r.quickHandleUntil.IsZero() {
-		t.Fatalf("a alça sumiu antes do prazo: %v", err)
-	}
-	if err := r.expireQuickHandle(ctx, deadline, true); err != nil || !r.quickHandleUntil.IsZero() {
-		t.Fatalf("a alça não sumiu no prazo: %v", err)
+	if r.settings != settingsClosed || !r.reading || r.current != 1 || r.saved != 1 {
+		t.Fatalf("fechar por toque externo alterou a leitura: estado=%d lendo=%t página=%d salva=%d", r.settings, r.reading, r.current, r.saved)
 	}
 	if !bytes.Equal(initial.Pix, r.screenCanvas().Pix) {
-		t.Fatal("após ocultar a alça, o quadro inicial deveria ter sido restaurado")
+		t.Fatal("fechar deve restaurar a página com a alça oculta")
+	}
+	tap(image.Pt(width/2, bodyArea.Min.Y))
+	if r.current != 2 {
+		t.Fatal("o primeiro toque no centro após fechar deve avançar")
+	}
+	tap(image.Pt(width/3-1, bodyArea.Min.Y+100))
+	if r.current != 1 {
+		t.Fatal("um toque no terço esquerdo deve voltar")
+	}
+	if consumed, err := r.settingsGesture(ctx, top, image.Pt(20, 205)); !consumed || err != nil || r.settings != settingsClosed {
+		t.Fatalf("arrastar a margem não deve abrir o painel de leitura: %t, %v", consumed, err)
 	}
 	tap(top)
-	tap(footerArea.Min)
-	if !r.reading || !r.quickHandleUntil.IsZero() {
-		t.Fatal("toque fora da alça deveria só escondê-la")
+	tap(alca)
+	panel, _, _, _ := r.quickActions()
+	tap(quickGripArea(panel).Min)
+	if r.settings != settingsClosed {
+		t.Fatal("o puxador da borda inferior deve fechar o painel")
 	}
 	tap(top)
-	tap(top)
-	tap(top)
-	if r.settings != settingsClosed || r.quickHandleUntil.IsZero() {
-		t.Fatal("tocar na alça aberta deveria só recolher o painel")
-	}
-	if consumed, err := r.settingsGesture(ctx, top, image.Pt(width/2, 205)); !consumed || err != nil || r.settings != settingsQuick {
-		t.Fatalf("arrasto no topo deveria abrir os controles: %t, %v", consumed, err)
-	}
+	tap(alca)
 	tap(quickClose.Min)
-	if r.settings != settingsClosed || !r.quickHandleUntil.IsZero() || r.current != 1 {
+	if r.settings != settingsClosed || r.current != 1 {
 		t.Fatal("Fechar deve devolver a página atual pronta para receber toques")
 	}
-	tap(image.Pt(width-10, bodyArea.Min.Y+40))
+	tap(image.Pt(width-10, bodyArea.Min.Y+100))
 	if r.current != 2 {
-		t.Fatal("o primeiro toque depois de Fechar deve virar a página")
+		t.Fatal("o primeiro toque à direita depois de Fechar deve avançar")
 	}
 	tap(top)
-	tap(top)
+	tap(alca)
 	_, _, settings, _ := r.quickActions()
 	tap(settings.Min)
 	tap(r.autoSyncArea().Min)
 	if r.settings != settingsAutoSync {
 		t.Fatalf("sincronização em estado %d", r.settings)
+	}
+}
+
+func TestPainelRapidoOmiteLinhaCortada(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{reading: true, settings: settingsQuick, book: &book{}, style: style, labels: translations["pt"]}
+	panel, _, _, _ := r.quickActions()
+	r.pages = []page{{lines: []line{
+		{text: "linha cortada", y: panel.Max.Y + 44},
+		{text: "linha inteira", y: panel.Max.Y + 140},
+	}}}
+	canvas := r.quickCanvas(image.Rectangle{})
+	inkIn := func(top, bottom int) bool {
+		for y := top; y < bottom; y++ {
+			for x := 94; x < 420; x++ {
+				if canvas.GrayAt(x, y).Y < muted.Y {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if inkIn(panel.Max.Y, panel.Max.Y+62) || !inkIn(panel.Max.Y+92, panel.Max.Y+155) {
+		t.Fatal("o painel deve omitir toda a linha cortada e conservar a primeira linha inteira")
 	}
 }
 
@@ -124,31 +147,24 @@ func TestGradeRapidaPreservaAreasDeToque(t *testing.T) {
 	}
 }
 
-func TestIndicadorRapidoMostraTrianguloPreenchido(t *testing.T) {
-	r := reader{quickHandleUntil: time.Now().Add(quickHandleDuration)}
+func TestIndicadorRapidoDesenhaChevronEmCadaDirecao(t *testing.T) {
+	r := reader{}
 	down, up := blank(), blank()
-	r.paintQuickHandle(down, false)
-	r.paintQuickHandle(up, true)
+	r.paintQuickHandle(down)
+	paintQuickChevron(up, quickTab, ink, true)
 	center := (quickTab.Min.X + quickTab.Max.X) / 2
-	if down.GrayAt(center, quickTab.Min.Y+1) != ink || up.GrayAt(center, quickTab.Min.Y+1) != ink {
-		t.Fatal("o indicador deveria ter fundo escuro")
+	corner := center - 12
+	top := quickTab.Min.Y + 12
+	bottom := top + 12
+	if down.GrayAt(corner, top) != ink || down.GrayAt(center, bottom) != ink ||
+		up.GrayAt(center, top) != ink || up.GrayAt(corner, bottom) != ink {
+		t.Fatal("os chevrons precisam apontar para baixo e para cima")
 	}
-	foregroundWidth := func(frame *image.Gray, y int) int {
-		span := 0
-		for x := center - 20; x < center+20; x++ {
-			if frame.GrayAt(x, y) == white {
-				span++
-			}
-		}
-		return span
-	}
-	top, bottom := quickTab.Min.Y+13, quickTab.Min.Y+31
-	if foregroundWidth(down, top) != 34 || foregroundWidth(down, bottom) != 2 ||
-		foregroundWidth(up, top) != 2 || foregroundWidth(up, bottom) != 34 {
-		t.Fatal("triângulos deveriam ser preenchidos e inverter sem sair da posição")
-	}
-	if down.GrayAt(quickTab.Min.X, quickTab.Min.Y) != white || up.GrayAt(quickTab.Min.X, quickTab.Min.Y) != white {
-		t.Fatal("os cantos do indicador deveriam ser arredondados")
+	r.touchLocked = true
+	locked := blank()
+	r.paintQuickHandle(locked)
+	if locked.GrayAt(corner, top) != white {
+		t.Fatal("a alça não deve aparecer com o toque bloqueado")
 	}
 }
 
@@ -190,7 +206,7 @@ func (d *quickTestDisplay) showRegion(_ context.Context, _ *image.Gray, area ima
 	return nil
 }
 
-func TestPainelRapidoInverteIndicadorJuntoComControles(t *testing.T) {
+func TestPainelRapidoPodeCancelarAntesDeAbrir(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	style, err := newTypography()
@@ -199,7 +215,7 @@ func TestPainelRapidoInverteIndicadorJuntoComControles(t *testing.T) {
 	}
 	panel := &quickTestDisplay{}
 	lookup := make(chan struct{})
-	r := reader{style: style, labels: translations["pt"], panel: panel, shelf: &shelf{},
+	r := reader{style: style, labels: translations["pt"], panel: panel, reading: true, book: &book{}, pages: []page{{}},
 		network: &deviceNetwork{state: [2]int{-1, -1}, read: func(ctx context.Context, _ networkRadio) (int, error) {
 			select {
 			case <-lookup:
@@ -209,20 +225,107 @@ func TestPainelRapidoInverteIndicadorJuntoComControles(t *testing.T) {
 			}
 		}},
 	}
-	if err := r.revealQuickHandle(ctx); err != nil {
+	if err := r.touchReadingQuick(ctx, image.Pt(20, 44)); err != nil {
 		t.Fatal(err)
+	}
+	if err := r.touchReadingQuick(ctx, image.Pt(width/2, 44)); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip}) || len(panel.renders) != 0 || r.settings != settingsQuickPending {
+		t.Fatal("a sondagem não deve abrir o painel antes da resposta")
+	}
+	pending := r.quickProbe
+	if err := r.touchSettings(ctx, quickHandle.Min); err != nil {
+		t.Fatal(err)
+	}
+	close(lookup)
+	select {
+	case result := <-pending:
+		if err := r.finishQuickProbe(ctx, result, true); err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("sondagem cancelada não encerrou")
+	}
+	if r.settings != settingsClosed || r.quickProbe != nil || len(panel.renders) != 0 ||
+		!slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip, readingQuickStrip}) {
+		t.Fatal("uma sondagem cancelada não deve reabrir os controles")
+	}
+}
+
+func TestPainelRapidoPrimeiroQuadroUsaEstadoAtual(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &quickTestDisplay{}
+	release := make(chan struct{})
+	r := reader{style: style, labels: translations["pt"], panel: panel, shelf: &shelf{},
+		network: &deviceNetwork{state: [2]int{-1, -1}, read: func(ctx context.Context, _ networkRadio) (int, error) {
+			select {
+			case <-release:
+				return 1, nil
+			case <-ctx.Done():
+				return 0, ctx.Err()
+			}
+		}},
 	}
 	if err := r.openQuick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(panel.regions) != 1 || len(panel.renders) != 1 || r.settings != settingsQuick {
-		t.Fatal("o painel deveria abrir no mesmo quadro que inverte o indicador")
+	if len(panel.renders) != 0 {
+		t.Fatal("os controles apareceram antes de ler o estado atual")
 	}
-	if err := r.collapseQuick(ctx); err != nil {
+	close(release)
+	select {
+	case result := <-r.quickProbe:
+		if err := r.finishQuickProbe(ctx, result, true); err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("sondagem não respondeu")
+	}
+	if len(panel.renders) != 1 || r.settings != settingsQuick || r.network.state != [2]int{1, 1} {
+		t.Fatalf("primeiro quadro sem o estado da sondagem: telas=%d, estado=%v", len(panel.renders), r.network.state)
+	}
+}
+
+func TestPainelRapidoNaoAbreQuandoTelaEstaIndisponivel(t *testing.T) {
+	r := reader{settings: settingsQuickPending}
+	if err := r.finishQuickProbe(context.Background(), quickDeviceSnapshot{target: settingsQuick}, false); err != nil {
 		t.Fatal(err)
 	}
-	if r.settings != settingsClosed || r.quickProbe != nil || len(panel.renders) != 2 {
-		t.Fatal("fechar dependia da consulta ao aparelho")
+	if r.settings != settingsClosed {
+		t.Fatal("a sondagem não deve abrir os controles com a tela indisponível")
 	}
-	close(lookup)
+}
+
+func TestDicaDosControlesRapidosApareceSomenteNaPrimeiraLeitura(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefs := readerPreferences{AutoSync: true, Reading: defaultReadingOptions}
+	r := reader{
+		reading: true, pages: []page{{}}, book: &book{}, readingQuickHint: true,
+		style: style, labels: translations["pt"], panel: &testDisplay{}, data: t.TempDir(),
+	}
+	if err := saveReaderPreferences(r.data, prefs); err != nil {
+		t.Fatal(err)
+	}
+	before := r.screenCanvas()
+	if err := r.show(context.Background(), true); err != nil {
+		t.Fatal(err)
+	}
+	saved := loadReaderPreferences(r.data)
+	if !saved.Device.QuickHintShown || !saved.AutoSync {
+		t.Fatal("a primeira página deve marcar a dica vista e conservar a preferência de sincronização")
+	}
+	r.readingQuickHint = !saved.Device.QuickHintShown
+	after := r.screenCanvas()
+	if bytes.Equal(before.SubImage(readingQuickStrip).(*image.Gray).Pix, after.SubImage(readingQuickStrip).(*image.Gray).Pix) {
+		t.Fatal("a primeira leitura deve desenhar a alça e a dica que a segunda abertura omite")
+	}
 }

@@ -32,7 +32,11 @@ Com Go 1.24 ou superior e Python 3 instalados, execute a partir da raiz do repos
 sh leitor/empacotar.sh /tmp/flipkin-reader-pacote
 ```
 
-O pacote contém o executável ARM, o EPUB de prova e a extensão KUAL `flipkin-reader`. As artes e os scripts de instalação do boot ficam em `kindle/extensions/flipkin-tela`. Os backups das imagens originais do firmware são obtidos no aparelho e ficam fora do controle de versão. Na atualização por USB, mescle as pastas das extensões com as já instaladas, preservando livros, posições e backups. No KUAL, use **Atualizar telas do FlipKin Reader** para aplicar as artes de boot no Oasis com firmware 5.16.2.1.1.
+Por padrão, o pacote permite leitura local. Para distribuir com sincronização, defina `FLIPKIN_DEVICE_API` com a URL HTTPS completa do ambiente e `FLIPKIN_READER_VERSION` com a versão numérica do Reader antes de empacotar. Na ausência da versão explícita, o script procura a tag numérica mais recente alcançável, com prefixo `v`. O servidor pode pedir atualização por HTTP 426. Nessa situação, o Reader mantém a fila e permite continuar a leitura.
+
+O pacote contém o executável ARM, o EPUB de prova e os arquivos da extensão KUAL `flipkin-reader`. A subpasta `flipkin-tela` do pacote contém as artes e os scripts de boot. Copie os dois conjuntos para as pastas correspondentes em `extensions/`, preservando livros, posições, backups e o marcador `flipkin-tela/wing/ativo`. Em aparelhos que ainda exibem o menu antigo, arquive no computador `extensions/flipkin-tela/config.xml` e `extensions/flipkin-tela/menu.json` antes de retirar esses dois arquivos do volume. A extensão `flipkin-reader` mantém seu próprio `config.xml` e concentra as ações em **FlipKin Reader**.
+
+Após ejetar e retirar o cabo, escolha **Abrir FlipKin Reader** no menu principal do KUAL para iniciar a leitura. Para aplicar as artes de boot, abra **Manutenção do FlipKin Reader → Atualizar telas de reinício** no KUAL, com o Oasis em retrato. O instalador confere os arquivos de firmware reconhecidos e guarda cópias de recuperação antes de aplicar as artes no firmware 5.16.2.1.1.
 
 Para adicionar livros à Biblioteca do FlipKin Reader, copie os EPUBs sem DRM para a pasta `extensions/flipkin-reader/livros/` do aparelho enquanto ele estiver conectado por USB. Crie a pasta se ela ainda não existir.
 
@@ -104,14 +108,14 @@ Acrescente `-prever-reenvio` à conferência para obter o JSON do lote que resta
 Escolha um arquivo separado das posições e um identificador de conta fictício constante. Para acrescentar, reabrir e confirmar registros, use o executável compilado no macOS ou Linux.
 
 ```sh
-leitor -fila-offline /tmp/wing-teste/fila.json -conta-fila teste -adicionar-lote lote.json
-leitor -fila-offline /tmp/wing-teste/fila.json -conta-fila teste
-leitor -fila-offline /tmp/wing-teste/fila.json -conta-fila teste -conferir-lote lote.json -resposta-lote resposta.json
+leitor -fila-offline /tmp/reader-teste/fila.json -conta-fila teste -adicionar-lote lote.json
+leitor -fila-offline /tmp/reader-teste/fila.json -conta-fila teste
+leitor -fila-offline /tmp/reader-teste/fila.json -conta-fila teste -conferir-lote lote.json -resposta-lote resposta.json
 ```
 
 Cada comando devolve o próximo lote pendente. Guarde o JSON exato que será conferido com a resposta. Importar o mesmo registro pendente é idempotente. O FlipKin Reader verifica a conta, o aparelho e o conteúdo original de cada registro antes de aplicar uma confirmação. Um retorno parcial preserva itens sem confirmação e itens acrescentados após separar o lote. A fila de teste grava o estado de forma atômica e mantém o maior número de sequência mesmo após remover registros confirmados.
 
-Para experimentar a captura durante a leitura, inicie o FlipKin Reader com `-capturar-progresso -fila-offline /tmp/wing-teste/fila.json -conta-fila teste -aparelho-fila K7MQ3TW4XA` e os argumentos habituais da leitura. Em uma prévia, use também `-preview /tmp/wing-teste/pagina.png`. Voltar à Biblioteca, entrar em descanso ou encerrar a leitura registra somente um progresso diferente da última captura do EPUB. A sequência é reservada na mesma gravação atômica do registro. A captura é opcional e opera offline com a fila selecionada.
+Para experimentar a captura durante a leitura, inicie o FlipKin Reader com `-capturar-progresso -fila-offline /tmp/reader-teste/fila.json -conta-fila teste -aparelho-fila K7MQ3TW4XA` e os argumentos habituais da leitura. Em uma prévia, use também `-preview /tmp/reader-teste/pagina.png`. Voltar à Biblioteca, entrar em descanso ou encerrar a leitura registra somente um progresso diferente da última captura do EPUB. A sequência é reservada na mesma gravação atômica do registro. A captura é opcional e opera offline com a fila selecionada.
 
 Para repetir as provas de consulta e lote pela linha de comando, execute `python3 leitor/teste/validar_consulta.py /caminho/leitor` com um executável do FlipKin Reader compilado para a máquina local. A prova cria os EPUBs e as posições em um diretório temporário. Acrescente `--lua lua` para passar o lote que o FlipKin Reader gerou à prova de recuperação da fila do plugin.
 
@@ -126,18 +130,20 @@ No simulador, `settings` abre Configurações e `sync` aciona o botão. Para rep
 Use a URL completa da função de teste, até `/functions/v1/aparelho/v1`. Guarde o estado de pareamento em uma pasta privada e persistente do aparelho. O arquivo contém as credenciais.
 
 ```sh
-leitor -api-aparelho "$FLIPKIN_WING_API_TESTE" -estado-pareamento /caminho/privado/estado.json
+leitor -api-aparelho "$FLIPKIN_READER_API_TESTE" -estado-pareamento /caminho/privado/estado.json
 ```
 
 Digite o código no app de teste e pressione Enter no terminal para solicitar a troca. Abra a Biblioteca com a mesma URL e o mesmo arquivo de estado.
 
 ```sh
-leitor -api-aparelho "$FLIPKIN_WING_API_TESTE" -estado-pareamento /caminho/privado/estado.json -library /caminho/dos/epubs
+leitor -api-aparelho "$FLIPKIN_READER_API_TESTE" -estado-pareamento /caminho/privado/estado.json -library /caminho/dos/epubs
 ```
 
 O FlipKin Reader guarda a posição e a impressão parcial na fila do aparelho, inclusive antes de parear. Na Biblioteca, a fila padrão fica em `<data>/integracao/`. Use a mesma opção `-data` ao parear para aproveitar essa fila, ou configure `-estado-pareamento` nas duas chamadas para usar outra pasta. Em **Biblioteca → Configurações → Sincronizar**, o FlipKin Reader verifica a credencial, associa a fila à conta, deriva cada `chave_livro`, solicita as fichas dos EPUBs encontrados na Biblioteca e envia o lote. Falhas preservam os itens sem confirmação e a próxima tentativa usa os mesmos IDs. Se o aparelho for pareado a outra conta, os registros pendentes continuam associados à conta anterior.
 
-Ao abrir pelo KUAL ou pela entrada automática, o FlipKin Reader usa somente o endereço oficial da API. O pareamento, a fila e o cache do vínculo ficam em `/var/local/flipkin-wing/integracao/`. Na primeira abertura após atualizar, o FlipKin Reader compara a cópia interna com os arquivos anteriores antes de remover os originais do USB. Se a migração falhar, a leitura continua disponível, com a integração pausada até a próxima tentativa. A remoção do arquivo antigo não revoga credenciais que já tenham sido copiadas.
+Ao abrir pelo KUAL ou pela entrada automática, o FlipKin Reader usa o endereço HTTPS definido na compilação. O pareamento, a fila e o cache do vínculo ficam em `/var/local/flipkin-wing/integracao/`. Na primeira abertura após atualizar, o FlipKin Reader compara a cópia interna com os arquivos anteriores antes de remover os originais do USB. Se a migração falhar, a leitura continua disponível, com a integração pausada até a próxima tentativa. A remoção do arquivo antigo não revoga credenciais que já tenham sido copiadas. Para desparear, conecte-se ao Wi-Fi. O Reader apaga a credencial local após a confirmação do servidor ou a resposta de token inválido. Se a comunicação falhar, o pareamento é mantido para tentar novamente.
+
+Em **Ajustes → Sobre o aparelho → Exportar log**, o Reader grava os eventos técnicos da execução atual em `extensions/flipkin-reader/diagnostico-reader.txt`. O registro recomeça ao atingir 200 KB. O arquivo fica disponível por USB.
 
 O KUAL permite sessões de leitura sem prazo fixo. Se o processo deixar de atualizar seu sinal de atividade por cerca de dez minutos de amostragem, o lançador encerra o leitor e tenta devolver a tela à interface nativa.
 
@@ -148,7 +154,7 @@ Quando o servidor devolve `429 cota_diaria` ou retém parte do lote por cota, o 
 ## Índice
 
 - [Código do leitor independente](leitor/)
-- [Prévia da Biblioteca](assets/previas/biblioteca-wing.png)
+- [Prévia da Biblioteca](assets/previas/biblioteca-reader.png)
 - [Assinatura Editorial do FlipKin Reader](assets/marca/flipkin-reader-horizontal.svg) e [prévias aprovadas](assets/previas/)
 
 - [Escopo](docs/escopo.md): o que o produto faz e o que não faz

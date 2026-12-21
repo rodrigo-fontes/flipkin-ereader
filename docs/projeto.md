@@ -1,4 +1,4 @@
-# FlipKin Wing · projeto
+# FlipKin Reader · projeto
 
 Status: especificação. Nenhum código de produção.
 Itens de 12/12/2026 estão decididos.

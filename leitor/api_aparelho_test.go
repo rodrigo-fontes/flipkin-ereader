@@ -48,7 +48,7 @@ func TestPairDeviceContract(t *testing.T) {
 		switch r.URL.Path {
 		case "/functions/v1/aparelho/v1/pareamento/iniciar":
 			id = body["aparelho_id"]
-			if len(body) != 2 || !validDeviceID(id) || body["nome_aparelho"] != "Wing teste" {
+			if len(body) != 2 || !validDeviceID(id) || body["nome_aparelho"] != "Reader teste" {
 				t.Error("pedido de início inválido")
 			}
 			data["codigo"], data["segredo_espera"], data["expira_em"] = code, waitSecret, now.Add(10*time.Minute)
@@ -78,11 +78,15 @@ func TestPairDeviceContract(t *testing.T) {
 	api.client.Transport = server.Client().Transport
 	state := filepath.Join(t.TempDir(), "estado.json")
 	var output bytes.Buffer
-	if err := pairDevice(context.Background(), api, state, "Wing teste", strings.NewReader("\n\n"), &output); err != nil {
+	if err := pairDevice(context.Background(), api, state, "Reader teste", strings.NewReader("\n\n"), &output); err != nil {
 		t.Fatal(err)
 	}
 	saved, err := loadPairedDevice(state)
-	if err != nil || saved != (pairedDevice{DeviceID: id, Token: token, BookSecret: bookSecret, Account: account, Name: "Wing teste", PairedAt: pairedAt}) || pairedAt == "" || exchanges != 2 {
+	if currentBootID() != "" && (saved.BootID != currentBootID() || saved.Offset == nil) {
+		t.Fatal("o pareamento não registrou a medição deste boot")
+	}
+	saved.deviceClock = deviceClock{}
+	if err != nil || saved != (pairedDevice{DeviceID: id, Token: token, BookSecret: bookSecret, Account: account, Name: "Reader teste", PairedAt: pairedAt}) || pairedAt == "" || exchanges != 2 {
 		t.Fatal("pareamento não persistido")
 	}
 	info, err := os.Stat(state)
@@ -172,7 +176,7 @@ func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
 				return
 			}
 			record := batch.Records[0]
-			if record.BookKey != expectedKey || record.Progress != 4231 || record.Created.Nanosecond() != 987000000 {
+			if record.BookKey != expectedKey || record.Progress != 4231 || record.Created.Nanosecond() != 987000000 || !record.ClockUncertain {
 				t.Error("progresso inválido")
 			}
 			sent++

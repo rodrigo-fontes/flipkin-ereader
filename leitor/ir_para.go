@@ -9,13 +9,14 @@ import (
 )
 
 var (
-	readingJumpButton = image.Rect(488, 1530, 776, 1635)
-	jumpPageMode      = image.Rect(margin, 245, width/2-12, 354)
-	jumpPercentMode   = image.Rect(width/2+12, 245, right, 354)
-	jumpInput         = image.Rect(margin, 435, right, 566)
-	jumpInputRegion   = image.Rect(margin, 435, right, 672)
-	jumpCancel        = image.Rect(margin, 1378, width/2-12, 1492)
-	jumpConfirm       = image.Rect(width/2+12, 1378, right, 1492)
+	jumpPageMode    = image.Rect(margin, 245, 336, 354)
+	jumpPercentMode = image.Rect(352, 245, 616, 354)
+	jumpChapters    = image.Rect(632, 245, 896, 354)
+	jumpFolds       = image.Rect(912, 245, right, 354)
+	jumpInput       = image.Rect(margin, 435, right, 566)
+	jumpInputRegion = image.Rect(margin, 435, right, 672)
+	jumpCancel      = image.Rect(margin, 1378, width/2-12, 1492)
+	jumpConfirm     = image.Rect(width/2+12, 1378, right, 1492)
 )
 
 type jumpForm struct {
@@ -66,6 +67,8 @@ func (r *reader) jumpCanvas() *image.Gray {
 	paintSettingsHeader(canvas, style, jumpLabel(r.labels))
 	paintTextChoice(canvas, style, jumpPageMode, shelfText(r.labels, "Página", "Page", "Página"), !r.readingJump.percent, image.Rectangle{})
 	paintTextChoice(canvas, style, jumpPercentMode, shelfText(r.labels, "Porcentagem", "Percentage", "Porcentaje"), r.readingJump.percent, image.Rectangle{})
+	centeredButton(canvas, style.ui, jumpChapters, r.pairingText("Sumário", "Contents", "Índice"), false)
+	centeredButton(canvas, style.ui, jumpFolds, r.pairingText("Dobras", "Bookmarks", "Marcadores"), false)
 	r.paintJumpInput(canvas)
 	jumpKeys(func(key string, area image.Rectangle) {
 		if key == "⌫" {
@@ -82,7 +85,7 @@ func (r *reader) jumpCanvas() *image.Gray {
 		centeredButton(canvas, style.action, area, key, false)
 	})
 	centeredButton(canvas, style.action, jumpCancel, r.labels.cancel, false)
-	centeredButton(canvas, style.action, jumpConfirm, jumpLabel(r.labels), false)
+	primaryButton(canvas, style.action, jumpConfirm, jumpLabel(r.labels), false)
 	return canvas
 }
 
@@ -140,6 +143,14 @@ func (r *reader) touchJump(ctx context.Context, point image.Point) error {
 		r.settings = settingsClosed
 		r.readingJump = jumpForm{}
 		return r.show(ctx, false)
+	case point.In(jumpFolds) && r.book != nil:
+		r.foldsScreen = 0
+		r.settings = settingsFolds
+		return r.show(ctx, true)
+	case point.In(jumpChapters) && len(r.pages) > 0:
+		r.chaptersScreen = r.pages[r.current].chapter / r.chaptersPerPage()
+		r.settings = settingsChapters
+		return r.show(ctx, true)
 	case point.In(jumpPageMode), point.In(jumpPercentMode):
 		percent := point.In(jumpPercentMode)
 		if form.percent == percent {
@@ -157,7 +168,7 @@ func (r *reader) touchJump(ctx context.Context, point image.Point) error {
 		r.current, r.viewAnchor = next, at
 		r.settings = settingsClosed
 		r.readingJump = jumpForm{}
-		return r.showAndSave(ctx, r.deviceOptions.FullRefresh)
+		return r.showAndSave(ctx, true)
 	}
 	key := ""
 	jumpKeys(func(digit string, area image.Rectangle) {

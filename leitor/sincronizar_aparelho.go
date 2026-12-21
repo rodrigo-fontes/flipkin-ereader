@@ -15,13 +15,16 @@ import (
 )
 
 type integrationSync struct {
-	api        *deviceAPI
-	device     pairedDevice
-	statePath  string
-	queue      progressCapture
-	quotaUntil time.Time
-	workGate   chan struct{}
-	bookCache  map[string]cachedSyncBook
+	api           *deviceAPI
+	device        pairedDevice
+	statePath     string
+	queue         progressCapture
+	quotaUntil    time.Time
+	workGate      chan struct{}
+	bookCache     map[string]cachedSyncBook
+	links         editionLinks
+	poseRetry     *poseRetryState
+	readingTotals *readingTotals
 }
 
 func newIntegrationSync(api *deviceAPI, statePath string) (*integrationSync, error) {
@@ -49,7 +52,12 @@ func newIntegrationSync(api *deviceAPI, statePath string) (*integrationSync, err
 			return nil, err
 		}
 	}
-	return &integrationSync{api: api, device: device, statePath: statePath, workGate: make(chan struct{}, 1), bookCache: make(map[string]cachedSyncBook), queue: progressCapture{
+	if api != nil {
+		local := *api
+		local.clockStatePath = statePath
+		api = &local
+	}
+	return &integrationSync{api: api, device: device, links: loadEditionLinks(statePath, device), poseRetry: &poseRetryState{}, statePath: statePath, workGate: make(chan struct{}, 1), bookCache: make(map[string]cachedSyncBook), queue: progressCapture{
 		filename: filename, device: device.DeviceID, statePath: statePath,
 	}}, nil
 }
@@ -98,7 +106,7 @@ func (sync *integrationSync) send(ctx context.Context, shelf *shelf) (syncResult
 func (sync *integrationSync) sendLocked(ctx context.Context, shelf *shelf) (result syncResult, err error) {
 	defer func() {
 		if errors.Is(err, errDeviceToken) {
-			err = errors.Join(err, sync.clearRevokedDevice())
+			err = errors.Join(err, sync.clearPairing(true))
 		}
 	}()
 	status, err := sync.prepareSend(ctx)
@@ -112,12 +120,25 @@ func (sync *integrationSync) sendLocked(ctx context.Context, shelf *shelf) (resu
 		}
 	}
 	result, err = sync.sendProgress(ctx, shelf, status.Quota.Warning == "cota_proxima")
+	if errors.Is(err, errUpdateReader) {
+		return result, err
+	}
 	if linksErr == nil && !errors.Is(err, errDeviceToken) {
 		linksErr = sync.sendLinks(ctx, shelf, status.ServerTime)
 	}
+	if errors.Is(linksErr, errUpdateReader) {
+		return result, errors.Join(err, linksErr)
+	}
 	result.serverTime = status.ServerTime
 	if !errors.Is(err, errDeviceToken) && !errors.Is(linksErr, errDeviceToken) {
-		if petErr := sync.refreshPet(ctx, shelf); errors.Is(petErr, errDeviceToken) {
+		completionErr := sync.sendCompletions(ctx, shelf.data)
+		if errors.Is(completionErr, errDeviceToken) || errors.Is(completionErr, errUpdateReader) {
+			return result, errors.Join(err, linksErr, completionErr)
+		}
+		if completionErr != nil {
+			log.Print("envio de conclusões pendente")
+		}
+		if petErr := sync.refreshPet(ctx, shelf); errors.Is(petErr, errDeviceToken) || errors.Is(petErr, errUpdateReader) {
 			return result, errors.Join(err, linksErr, petErr)
 		} else if petErr != nil {
 			// A arte é opcional e não altera o resultado do envio de leitura.
@@ -168,35 +189,11 @@ func (sync *integrationSync) pendingAutoProgress() bool {
 		return false
 	}
 	queue, err := sync.queue.loadDeviceQueue()
-	return err == nil && len(queue.Records) != 0
-}
-
-func (sync *integrationSync) sendAutomatic(ctx context.Context, shelf *shelf) (err error) {
-	release, err := sync.acquireSend(ctx)
-	if err != nil {
-		return err
+	if err == nil && len(queue.Records) != 0 {
+		return true
 	}
-	defer release()
-	defer func() {
-		if errors.Is(err, errDeviceToken) {
-			err = errors.Join(err, sync.clearRevokedDevice())
-		}
-	}()
-	if !sync.pendingAutoProgress() {
-		return nil
-	}
-	status, err := sync.prepareSend(ctx)
-	if err != nil {
-		return err
-	}
-	if err := shelf.refresh(); err != nil {
-		return err
-	}
-	_, err = sync.sendProgress(ctx, shelf, status.Quota.Warning == "cota_proxima")
-	if err == nil {
-		err = sync.saveAccountSync(status.ServerTime, nil)
-	}
-	return err
+	completions, err := loadPendingCompletions(completionQueuePath(sync.statePath, device))
+	return err == nil && len(completions) != 0
 }
 
 func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quotaNear bool) (result syncResult, err error) {
@@ -283,7 +280,7 @@ func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quo
 	return result, nil
 }
 
-func (sync *integrationSync) clearRevokedDevice() error {
+func (sync *integrationSync) clearPairing(revoked bool) error {
 	unlock, err := lockOfflineQueue(filepath.Dir(sync.statePath))
 	if err != nil {
 		return err
@@ -296,13 +293,21 @@ func (sync *integrationSync) clearRevokedDevice() error {
 	if !current.samePairing(sync.device) {
 		return errDeviceStateChanged
 	}
-	cleared := pairedDevice{DeviceID: current.DeviceID, Name: current.Name}
+	cleared := pairedDevice{DeviceID: current.DeviceID, Name: current.Name, Revoked: revoked, deviceClock: current.deviceClock}
 	if err := storePairedDevice(sync.statePath, cleared); err != nil {
 		return err
 	}
 	sync.device = cleared
 	sync.quotaUntil = time.Time{}
-	return removePetCache(petCachePath(sync.statePath, current))
+	sync.links = editionLinks{}
+	sync.readingTotals = nil
+	return errors.Join(
+		removePairingCache(petCachePath(sync.statePath, current)),
+		removePairingCache(poseCachePath(sync.statePath, current)),
+		removePairingCache(completionQueuePath(sync.statePath, current)),
+		removePairingCache(readingSessionsPath(sync.statePath, current)),
+		removePairingCache(pairingCachePath(sync.statePath, current, "vinculos")),
+	)
 }
 
 func (sync *integrationSync) ensureBookCards(ctx context.Context, shelf *shelf, needed map[string]bool) error {

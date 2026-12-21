@@ -27,13 +27,14 @@ func TestQuadroParcialDoBotaoBiblioteca(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	label := translations["pt"].library
+	labels := translations["pt"]
+	labels.home = labels.library
 	for _, pressed := range []bool{false, true} {
 		full := blank()
-		footer(full, style, label, pressed)
-		frame := footerButtonFrame(style, label, pressed)
+		paintReadingFooter(full, style, labels, "1 / 7 · 0%", pressed, false)
+		frame := footerButtonFrame(style, labels.home, pressed)
 		area := frame.Bounds()
-		if !footerArea.Inset(8).In(area) || !area.In(footerArea) {
+		if !readingHomeArea.Inset(8).In(area) || !area.In(readingHomeArea) {
 			t.Fatalf("área parcial inesperada: %v", area)
 		}
 		for y := area.Min.Y; y < area.Max.Y; y++ {
@@ -50,10 +51,13 @@ func TestRotulosDoRodapeCabemNoBotao(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	area := footerArea.Inset(8)
 	for lang, labels := range translations {
-		for _, label := range []string{labels.lighting.back, labels.library, labels.home, labels.exit, labels.sleepReading} {
-			if measure(style.ui, label) > area.Dx()-65-16 {
+		for _, label := range []string{labels.lighting.back, labels.library, labels.home, labels.sleepReading, labels.exit} {
+			area := footerArea
+			if label == labels.exit {
+				area = exitFooterArea
+			}
+			if measure(style.ui, label) > area.Inset(8).Dx()-50-8 {
 				t.Errorf("%s: rótulo não cabe no rodapé: %q", lang, label)
 			}
 		}
@@ -61,8 +65,8 @@ func TestRotulosDoRodapeCabemNoBotao(t *testing.T) {
 	long := "Voltar às configurações anteriores da Biblioteca do FlipKin Reader"
 	for _, pressed := range []bool{false, true} {
 		canvas := blank()
-		paintFooterButton(canvas, style, long, pressed)
-		for x := area.Max.X; x < right; x++ {
+		paintFooterButton(canvas, style, footerArea, long, pressed)
+		for x := footerArea.Inset(8).Max.X; x < right; x++ {
 			if canvas.GrayAt(x, 1590) != white {
 				t.Fatalf("texto ou fundo fora do botão no pixel %d", x)
 			}
@@ -924,7 +928,7 @@ func TestBotaoBibliotecaConfirmaToqueAntesDaTrocaDeTela(t *testing.T) {
 		t.Fatal(err)
 	}
 	var fills []color.Gray
-	inside := footerArea.Min.Add(image.Pt(14, 14))
+	inside := readingHomeArea.Min.Add(image.Pt(14, 14))
 	panel := &testDisplay{inspect: func(canvas *image.Gray) {
 		fills = append(fills, canvas.GrayAt(inside.X, inside.Y))
 	}}
@@ -972,7 +976,7 @@ func TestBibliotecaTentaSalvarPosicaoPendente(t *testing.T) {
 				style: style, labels: translations["pt"], panel: &testDisplay{}, shelf: &shelf{dir: dir, data: dir},
 			}
 			r.notice = r.labels.saveFailed
-			if exit, err := r.touch(context.Background(), footerArea.Min); err != nil || exit || r.reading {
+			if exit, err := r.touch(context.Background(), readingHomeArea.Min); err != nil || exit || r.reading {
 				t.Fatalf("Biblioteca: saída=%t, leitura=%t, erro=%v", exit, r.reading, err)
 			}
 			if persistFailure {

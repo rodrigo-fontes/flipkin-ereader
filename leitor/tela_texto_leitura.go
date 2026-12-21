@@ -20,48 +20,52 @@ type readingWords struct {
 	title, fonts, sizeWeight, page, size, intensity, alignment, spacing, margins         string
 	left, right, justified, compact, normal, wide, narrow, large                         string
 	done, cancel, reset, failed, preview                                                 string
-	device, deviceDesc, dark, pageRefresh, reverse, orientation, clock, cover, lockTouch string
+	device, deviceDesc, dark, clearScreen, reverse, orientation, clock, cover, lockTouch string
 }
 
 var readingTranslations = map[string]readingWords{
 	"pt": {
-		"Texto da leitura", "Fontes", "Tamanho e intensidade", "Página", "Tamanho", "Intensidade", "Alinhamento", "Entrelinha", "Margens",
+		"Texto da leitura", "Fonte", "Tamanho", "Página", "Tamanho", "Espessura", "Alinhamento", "Entrelinha", "Margens",
 		"À esquerda", "À direita", "Justificado", "Compacta", "Padrão", "Ampla", "Estreitas", "Largas",
 		"Concluir", "Cancelar", "Restaurar padrão", "Não foi possível aplicar o ajuste de leitura.", "A manhã.",
-		"Leitura e tela", "Ajuste os botões, o contraste e o refresco da tela.", "Modo escuro", "Refresco completo a cada página", "Inverter botões de página", "Bloquear orientação", "Relógio na leitura", "Capa no descanso", "Bloquear toque até despertar",
+		"Leitura e tela", "Ajuste os botões, o contraste e o refresco da tela.", "Modo escuro", "Limpar tela", "Inverter botões de página", "Bloquear orientação", "Relógio na leitura", "Capa no descanso", "Bloquear toque até despertar",
 	},
 	"en": {
-		"Reading text", "Fonts", "Size and intensity", "Page", "Size", "Intensity", "Alignment", "Line spacing", "Margins",
+		"Reading text", "Font", "Size", "Page", "Size", "Weight", "Alignment", "Line spacing", "Margins",
 		"Left", "Right", "Justified", "Compact", "Standard", "Wide", "Narrow", "Wide",
 		"Done", "Cancel", "Restore defaults", "Could not apply the reading setting.", "Morning.",
-		"Reading and display", "Adjust buttons, contrast, and display refresh.", "Dark mode", "Full refresh on every page", "Reverse page buttons", "Lock orientation", "Clock while reading", "Cover on sleep screen", "Lock touch until wake",
+		"Reading and display", "Adjust buttons, contrast, and display refresh.", "Dark mode", "Clear screen", "Reverse page buttons", "Lock orientation", "Clock while reading", "Cover on sleep screen", "Lock touch until wake",
 	},
 	"es": {
-		"Texto de lectura", "Fuentes", "Tamaño e intensidad", "Página", "Tamaño", "Intensidad", "Alineación", "Interlineado", "Márgenes",
+		"Texto de lectura", "Fuente", "Tamaño", "Página", "Tamaño", "Grosor", "Alineación", "Interlineado", "Márgenes",
 		"A la izquierda", "A la derecha", "Justificado", "Compacto", "Estándar", "Amplio", "Estrechos", "Anchos",
 		"Listo", "Cancelar", "Restaurar valores", "No se pudo aplicar el ajuste de lectura.", "Amaneció.",
-		"Lectura y pantalla", "Ajusta los botones, el contraste y el refresco de pantalla.", "Modo oscuro", "Refresco completo en cada página", "Invertir botones de página", "Bloquear orientación", "Reloj en lectura", "Portada en reposo", "Bloquear el tacto hasta despertar",
+		"Lectura y pantalla", "Ajusta los botones, el contraste y el refresco de pantalla.", "Modo oscuro", "Limpiar pantalla", "Invertir botones de página", "Bloquear orientación", "Reloj en lectura", "Portada en reposo", "Bloquear el tacto hasta despertar",
 	},
 }
 
 var (
-	textPanel  = image.Rect(0, 690, width, height)
-	textDone   = image.Rect(right-312, 1533, right, 1634)
-	textReset  = image.Rect(right-385, 725, right, 827)
-	textCancel = image.Rect(margin, 1533, margin+273, 1634)
-	textFooter = image.Rect(margin, 1533, right, height)
+	textPanel  = image.Rect(0, 704, width, height)
+	textDone   = image.Rect(760, 1504, right, 1624)
+	textReset  = image.Rect(760, 728, right, 834)
+	textCancel = image.Rect(margin, 1504, 424, 1624)
+	textFooter = image.Rect(margin, 1488, right, height)
 )
 
 func textTabArea(index int) image.Rectangle {
-	w := (right - margin - 48) / 4
-	left := margin + index*(w+16)
-	return image.Rect(left, 849, left+w, 940)
+	left := margin + index*286
+	return image.Rect(left, 858, left+278, 970)
 }
 
 func textFontArea(index int) image.Rectangle {
 	column := (right - margin - 32) / 3
-	x, y := margin+(index%3)*(column+16), 967+index/3*177
+	x, y := margin+(index%3)*(column+16), 982+index/3*168
 	return image.Rect(x, y, x+column, y+160)
+}
+
+func textSizeArea(row, col int) image.Rectangle {
+	x, y := 360+col*280, 998+row*144
+	return image.Rect(x, y, x+280, y+120)
 }
 
 func textOptionArea(row, col, count int) image.Rectangle {
@@ -75,12 +79,17 @@ func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
 	canvas := r.typographyPreview()
 	style, words := r.style, r.labels.readingControls
 	rect(canvas, textPanel, white)
-	rect(canvas, image.Rect(0, textPanel.Min.Y, width, textPanel.Min.Y+5), ink)
-	write(canvas, style.shelfHeading, margin, 792, words.title, ink)
-	centeredText(canvas, style.settingsDetail, textReset, words.reset, 786, muted)
-	for i, label := range []string{words.fonts, words.sizeWeight, words.page, shelfText(r.labels, "Composição", "Typesetting", "Composición")} {
+	rect(canvas, image.Rect(0, textPanel.Min.Y, width, textPanel.Min.Y+6), ink)
+	write(canvas, style.shelfHeading, margin, 787, words.title, ink)
+	paintIconAction(canvas, style, textReset, words.reset, iconRestart, pressed == textReset)
+	for i, label := range []string{words.fonts, words.sizeWeight, words.page, shelfText(r.labels, "Composição", "Layout", "Composición")} {
 		area := textTabArea(i)
-		paintTextChoice(canvas, style, area, label, typographyTab(i) == r.textTab, pressed)
+		shade := lightButtons.paint(canvas, area, buttonReady)
+		if typographyTab(i) == r.textTab || area == pressed {
+			rect(canvas, area, ink)
+			shade = white
+		}
+		centeredText(canvas, style.ui, area, label, centeredBaseline(style.ui, area), shade)
 	}
 	p := r.typographyOptions()
 	switch r.textTab {
@@ -107,11 +116,11 @@ func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
 			{words.size, fmt.Sprintf("%d", p.Size), "A−", "A+"},
 			{words.intensity, fmt.Sprintf("%d / 5", p.Intensity+1), "−", "+"},
 		} {
-			y := textOptionArea(i, 0, 3).Min.Y + 67
+			y := textSizeArea(i, 0).Min.Y + 73
 			write(canvas, style.ui, margin, y, row.label, ink)
-			centeredButton(canvas, style.action, textOptionArea(i, 0, 3), row.minus, pressed == textOptionArea(i, 0, 3))
-			centeredText(canvas, style.ui, textOptionArea(i, 1, 3), row.value, y, ink)
-			centeredButton(canvas, style.action, textOptionArea(i, 2, 3), row.plus, pressed == textOptionArea(i, 2, 3))
+			centeredButton(canvas, style.shelfHeading, textSizeArea(i, 0), row.minus, pressed == textSizeArea(i, 0))
+			centeredText(canvas, style.action, textSizeArea(i, 1), row.value, y, ink)
+			centeredButton(canvas, style.shelfHeading, textSizeArea(i, 2), row.plus, pressed == textSizeArea(i, 2))
 		}
 	case textPage:
 		rows := []struct {
@@ -152,13 +161,24 @@ func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
 			}
 		}
 	}
-	if r.typographyWork != nil {
-		centeredButton(canvas, style.action, textDone, shelfText(r.labels, "Aplicando…", "Applying…", "Aplicando…"), false)
-	} else {
-		centeredButton(canvas, style.action, textDone, words.done, pressed == textDone)
+	if r.textTab == textWeight {
+		paintControlIcon(canvas, image.Rect(64, 1306, 108, 1350), iconInfo, muted)
+		hint := r.pairingText("Cancelar desfaz tudo, inclusive Restaurar padrão.", "Cancel undoes everything, including Restore defaults.", "Cancelar deshace todo, incluido Restaurar valores.")
+		for i, line := range wrap(style.settingsDetail, hint, 1070) {
+			write(canvas, style.settingsDetail, 124, 1330+i*38, line.text, muted)
+		}
 	}
-	centeredButton(canvas, style.ui, textCancel, words.cancel, pressed == textCancel)
-	paintSettingsText(canvas, style, r.settingsNotice, margin, 1662, right-margin)
+	rect(canvas, image.Rect(margin, 1488, right, 1490), rule)
+	if r.typographyWork != nil {
+		primaryButton(canvas, style.action, textDone, shelfText(r.labels, "Aplicando…", "Applying…", "Aplicando…"), false)
+	} else {
+		shade := lightButtons.paintPrimary(canvas, textDone, buttonPressState(pressed == textDone))
+		x := textDone.Min.X + (textDone.Dx()-measure(style.action, words.done)-64)/2
+		paintControlIcon(canvas, image.Rect(x, 1536, x+56, 1592), iconCheck, shade)
+		write(canvas, style.action, x+64, centeredBaseline(style.action, textDone), words.done, shade)
+	}
+	centeredButton(canvas, style.action, textCancel, words.cancel, pressed == textCancel)
+	write(canvas, style.settingsDetail, margin, 1662, ellipsis(style.settingsDetail, r.settingsNotice, right-margin), ink)
 	return canvas
 }
 
@@ -211,13 +231,13 @@ func (r *reader) touchTypography(ctx context.Context, point image.Point) error {
 	case textWeight:
 		index := slices.Index(bookSizes, p.Size)
 		switch {
-		case point.In(textOptionArea(0, 0, 3)):
+		case point.In(textSizeArea(0, 0)):
 			p.Size = bookSizes[max(index-1, 0)]
-		case point.In(textOptionArea(0, 2, 3)):
+		case point.In(textSizeArea(0, 2)):
 			p.Size = bookSizes[min(index+1, len(bookSizes)-1)]
-		case point.In(textOptionArea(1, 0, 3)):
+		case point.In(textSizeArea(1, 0)):
 			p.Intensity = max(p.Intensity-1, 0)
-		case point.In(textOptionArea(1, 2, 3)):
+		case point.In(textSizeArea(1, 2)):
 			p.Intensity = min(p.Intensity+1, 4)
 		default:
 			return nil

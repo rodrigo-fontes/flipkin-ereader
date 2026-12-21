@@ -6,7 +6,7 @@ Separação decidida pelo Rodrigo em 11/12/2026. Atualizada em 12/12/2026 com o 
 
 ## 1. API de integração do aparelho (R1 do produto)
 
-- Uso: só o FlipKin Wing e o plugin do KOReader (#1511) se conectam por ela.
+- Uso: só o FlipKin Reader e o plugin do KOReader (#1511) se conectam por ela.
 - Sem cobrança.
 - Autenticação (decidido pelo Rodrigo em 12/12/2026): pareamento por código de 8 caracteres (maiúsculas e números; alfabeto: A C D E F G H J K M N P Q R T U W X Y e 2 3 4 5 6 7 8 9 (sem 0, O, 1, I, L, S, Z, B, V)), validade de 10 minutos. O aparelho gera o código e o mostra; a pessoa o digita no app do FlipKin, na tela "Conectar aparelho". O servidor passa a conhecer o código no momento em que o app o envia. O aparelho troca o código por um token próprio, revogável no app.
 - Código expirado, tentativas e token revogado: ver `docs/regras-de-sincronizacao.md` (seção Pareamento e token).
