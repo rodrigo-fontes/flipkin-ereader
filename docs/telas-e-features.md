@@ -21,6 +21,15 @@ O app permite vincular individualmente ou em lote os arquivos que já estão no 
 
 O Reader guarda a posição, os grifos e as sessões no aparelho. A posição de um livro vinculado pode ser sincronizada com o app. Grifos e sessões ficam no aparelho, e a criação de notas está fora da cobertura atual. Os testes de hardware estão registrados na [revisão de UX](ux-revisao-reader.md).
 
+## Regras de E-Ink (valem para todas as telas)
+
+- Alvos de toque de pelo menos 9 mm.
+- Todo rótulo tem texto, nunca só ícone.
+- Nomes longos: duas linhas com reticências nas listas; na caixa de detalhe, título inteiro com rolagem por página; nome do aparelho limitado a 20 caracteres.
+- Refresco: parcial a cada mudança, completo periódico para limpar resíduo.
+- Tamanho mínimo de 28 px para "nome do pet e data" na tela de descanso.
+- Contraste alto e só cinza. Sem animação contínua.
+
 ## Dados locais e hardware
 
 A indicação **No roteiro** vem do arquivo local `livros.json` guardado com as posições. O Reader procura a chave do livro e usa os nomes em `roteiros` ou, para registros antigos, em `roteiro_nome`. Sem esses dados, a indicação fica ausente. A tela não consulta o roteiro online.
