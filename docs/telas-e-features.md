@@ -139,6 +139,10 @@ Esta mudança mexe na API. Entra como Issue no `flipkin`, com referência aqui (
 - **Envio em lote:** só o que mudou. Sem capas nem imagens. Limite diário de 2 MB e 1000 registros, a revisar com o `comercial`. O envio dos vínculos fica fora desse limite.
 - **Medição:** bateria com a sincronização ligada e desligada, e log local sem dados pessoais (título, nota ou citação). Ver `docs/medicao-e-logs.md`.
 
+## Espaço de leitura
+
+Nas páginas que continuam na próxima tela, o Reader distribui uma pequena parte do espaço livre entre as linhas. A última página do capítulo mantém a entrelinha escolhida.
+
 ## Depois (fora da fase 1)
 
 - Polvo companheiro: depois.
