@@ -1,17 +1,25 @@
-# Telas e features · fase 1 (protótipo pessoal)
+# Telas do FlipKin Reader
 
-Status: especificação. Nenhum código de produção.
-Decisões do Rodrigo em 11/12/2026 e 12/12/2026. Itens de 12/12/2026 estão decididos. Termos: ver o glossário em `docs/projeto.md`.
+A interface é renderizada pelo leitor em Go para a tela e-ink do Oasis. Os estados abaixo descrevem o código do protótipo. O desenho aprovado e as provas em e-ink são acompanhados por etapa na revisão de UX.
 
-## Base
+| Tela | O que faz |
+| --- | --- |
+| Início e Biblioteca | Oferecem retomada da última leitura e navegação pelos EPUBs locais. A busca aceita título ou autor. |
+| Biblioteca vazia | Orienta a copiar EPUBs por USB para `extensions/flipkin-reader/livros/`. |
+| Leitura | Mostra o texto, a posição no livro e a paginação local. Aceita toque e botões físicos de página e permite ir a uma página ou porcentagem. |
+| Controles rápidos e Ajustes | Reúnem controles de tela, texto, rede e sincronização disponíveis no dispositivo. |
+| Pareamento | Exibe um código de oito caracteres para usar em **Parear FlipKin Reader (eReader)**, nos Ajustes do FlipKin. |
+| Conta FlipKin | Mostra os dados de conta e sincronização disponíveis e oferece a opção de desparear. |
+| Descanso | Mostra a arte de descanso. As informações disponíveis do pet e da leitura determinam a variante. |
+| USB e abertura | Fazem parte do fluxo de inicialização e transferência do aparelho. A aparência depende da etapa instalada e da orientação. |
 
-Nota: KOReader e Kindle são nome técnico interno; não usar em produto nem em comunicação externa.
+## Biblioteca e progresso
 
-- Interface da fase 1: KOReader, com plugin Lua, no Kindle Oasis 9 com jailbreak. A UI própria do FlipKin, com os dados do app, é a fase 2.
-- Tela: e-Ink, só cinza, sem animação contínua.
-- Resolução: 1264 × 1680 px em pé, medida em 11/12/2026 (ver `assets/README.md`).
-- Primeira abertura sem pareamento (decidido em 12/12/2026): a tela de pareamento abre primeiro, com a opção "Ler sem conectar". A leitura funciona e a fila guarda tudo até o pareamento.
-- Ajuda [?] por tela: fora da regra (decisão do Rodrigo, 12/12/2026). Os textos em pt, en e es continuam.
+O app permite vincular individualmente ou em lote os arquivos que já estão no Reader. O arquivo entra no aparelho exclusivamente por USB. O Reader conserva sua posição offline e sincroniza o progresso pela rede quando está pareado.
+
+## Cobertura
+
+O Reader guarda a posição, os grifos e as sessões no aparelho. A posição de um livro vinculado pode ser sincronizada com o app. Grifos e sessões ficam no aparelho, e a criação de notas está fora da cobertura atual. Os testes de hardware estão registrados na [revisão de UX](ux-revisao-reader.md).
 
 ## Regras de E-Ink (valem para todas as telas)
 
@@ -22,9 +30,13 @@ Nota: KOReader e Kindle são nome técnico interno; não usar em produto nem em 
 - Tamanho mínimo de 28 px para "nome do pet e data" na tela de descanso.
 - Contraste alto e só cinza. Sem animação contínua.
 
-## Estados de cada tela
+## Dados locais e hardware
 
-Legenda: vazio, carregando, sem conexão, erro e o que a pessoa vê.
+A indicação **No roteiro** vem do arquivo local `livros.json` guardado com as posições. O Reader procura a chave do livro e usa os nomes em `roteiros` ou, para registros antigos, em `roteiro_nome`. Sem esses dados, a indicação fica ausente. A tela não consulta o roteiro online.
+
+## Referência de estados e fluxos
+
+A tabela abaixo registra os estados da especificação original. A cobertura do cliente em Go está na seção anterior.
 
 | Tela | Vazio | Carregando | Sem conexão | Erro |
 |---|---|---|---|---|
