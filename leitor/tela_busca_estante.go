@@ -21,10 +21,13 @@ func (r *reader) shelfSearchCanvas() *image.Gray {
 }
 
 func (r *reader) paintShelfSearchInput(canvas *image.Gray) {
+	r.paintSearchInput(canvas, *r.shelfSearch)
+}
+
+func (r *reader) paintSearchInput(canvas *image.Gray, text string) {
 	roundedAction(canvas, keyboardInput, 8, ink)
 	roundedAction(canvas, keyboardInput.Inset(3), 5, white)
 	paintShelfSearchIcon(canvas, image.Pt(112, 396))
-	text := *r.shelfSearch
 	for measure(r.style.action, text) > right-192 {
 		_, size := utf8.DecodeRuneInString(text)
 		text = text[size:]

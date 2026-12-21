@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-const chaptersPerScreen = 7
+const chaptersPerScreen = 6
 
 var (
 	chaptersPrevious = image.Rect(720, footerActionY, 952, footerActionY+actionHeight)
@@ -35,6 +35,7 @@ func (r *reader) chaptersCanvas(pressed image.Rectangle) *image.Gray {
 	style := r.listTypography()
 	paintSettingsHeader(canvas, style, r.pairingText("Sumário", "Contents", "Índice"))
 	if r.book != nil {
+		paintSettingsEntry(canvas, style, r.chapterListRow(0), r.bookSearchLabel(), "", iconSearch, pressed)
 		start := r.chaptersScreen * r.chaptersPerPage()
 		end := min(start+r.chaptersPerPage(), len(r.book.chapters))
 		for index := start; index < end; index++ {
@@ -43,7 +44,7 @@ func (r *reader) chaptersCanvas(pressed image.Rectangle) *image.Gray {
 			if title == "" {
 				title = fmt.Sprintf(r.labels.chapter, index+1)
 			}
-			area := r.chapterListRow(index - start)
+			area := r.chapterListRow(index - start + 1)
 			paintSettingsEntry(canvas, style, area, title, "", iconReading, pressed)
 		}
 	}
@@ -79,6 +80,10 @@ func (r *reader) moveChapters(ctx context.Context, direction int) error {
 
 func (r *reader) touchChapters(ctx context.Context, point image.Point) error {
 	switch {
+	case point.In(r.chapterListRow(0)) && r.book != nil:
+		r.bookSearch = bookSearch{}
+		r.settings = settingsBookSearch
+		return r.show(ctx, true)
 	case point.In(footerArea):
 		r.settings = settingsJump
 		return r.show(ctx, true)
@@ -93,7 +98,7 @@ func (r *reader) touchChapters(ctx context.Context, point image.Point) error {
 	start := r.chaptersScreen * r.chaptersPerPage()
 	end := min(start+r.chaptersPerPage(), len(r.book.chapters))
 	for index := start; index < end; index++ {
-		if !point.In(r.chapterListRow(index - start)) {
+		if !point.In(r.chapterListRow(index - start + 1)) {
 			continue
 		}
 		page := sort.Search(len(r.pages), func(i int) bool { return r.pages[i].chapter >= index })
