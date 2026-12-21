@@ -86,6 +86,7 @@ func (r *reader) jumpCanvas() *image.Gray {
 	})
 	centeredButton(canvas, style.action, jumpCancel, r.labels.cancel, false)
 	primaryButton(canvas, style.action, jumpConfirm, jumpLabel(r.labels), false)
+	centeredButton(canvas, style.ui, jumpFocus, r.focusLabel(), false)
 	return canvas
 }
 
@@ -139,6 +140,9 @@ func (r *reader) jumpTarget(form jumpForm) (int, anchor, bool) {
 func (r *reader) touchJump(ctx context.Context, point image.Point) error {
 	form := &r.readingJump
 	switch {
+	case point.In(jumpFocus) && r.reading && r.book != nil:
+		r.settings = settingsFocus
+		return r.show(ctx, true)
 	case point.In(jumpCancel):
 		r.settings = settingsClosed
 		r.readingJump = jumpForm{}
