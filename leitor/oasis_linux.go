@@ -481,8 +481,19 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				sleepSync.finish(app, result)
 			}
 		case result := <-app.manualSync:
-			if err := app.finishManualSync(ctx, result, !asleep && !usb && wake == nil); err != nil {
+			redraw := !asleep && !usb && wake == nil
+			recoverDisplay := redraw && !stock.stillOwnsScreen()
+			if err := app.finishManualSync(ctx, result, redraw && !recoverDisplay); err != nil {
 				return err
+			}
+			if recoverDisplay {
+				if err := takeDisplay(); err != nil {
+					return err
+				}
+				if err := app.show(ctx, true); err != nil {
+					return err
+				}
+				app.recordProof("controle da tela retomado após sincronização manual")
 			}
 		case result := <-app.accountProfileWork:
 			if err := app.finishAccountProfile(ctx, result, !asleep && !usb && wake == nil); err != nil {
