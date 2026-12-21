@@ -12,5 +12,5 @@ O FlipKin Reader é um eReader com interface própria e leitor em Go. O Oasis co
 ## Limites do protótipo
 
 - USB é o único caminho para importar arquivos. O vínculo no app associa um EPUB que já está no Reader a uma ficha da Biblioteca do FlipKin.
-- O leitor em Go ainda não cria nem sincroniza notas, grifos ou sessões de leitura. O protocolo e a implementação de referência abrangem mais casos que este cliente.
+- O Reader guarda grifos por livro e registra sessões de leitura no aparelho. A sincronização de grifos e sessões e a criação de notas ficam fora da cobertura atual do leitor em Go.
 - O protótipo é pessoal. Para distribuição do aparelho ou firmware modificado, consulte o registro em [Parecer e decisões](parecer-advogado.md).

@@ -19,11 +19,15 @@ O app permite vincular individualmente ou em lote os arquivos que já estão no 
 
 ## Cobertura
 
-O leitor em Go tem progresso local e sincronização de posição. Notas, grifos e sessões de leitura presentes no protocolo ou no plugin de referência ainda não são recursos do Reader. Os estados de teste do hardware constam da revisão de UX.
+O Reader guarda a posição, os grifos e as sessões no aparelho. A posição de um livro vinculado pode ser sincronizada com o app. Grifos e sessões ficam no aparelho, e a criação de notas está fora da cobertura atual. Os testes de hardware estão registrados na [revisão de UX](ux-revisao-reader.md).
 
 ## Dados locais e hardware
 
 A indicação **No roteiro** vem do arquivo local `livros.json` guardado com as posições. O Reader procura a chave do livro e usa os nomes em `roteiros` ou, para registros antigos, em `roteiro_nome`. Sem esses dados, a indicação fica ausente. A tela não consulta o roteiro online.
+
+## Referência de estados e fluxos
+
+A tabela abaixo registra os estados da especificação original. A cobertura do cliente em Go está na seção anterior.
 
 | Tela | Vazio | Carregando | Sem conexão | Erro |
 |---|---|---|---|---|
