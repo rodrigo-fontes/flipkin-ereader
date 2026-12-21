@@ -756,6 +756,9 @@ func (r *reader) saveReading() error {
 }
 
 func (r *reader) activate(ctx context.Context, flash bool) error {
+	// A Biblioteca pode ter enviado regiões de capa ao painel e-ink.
+	// Substitua o quadro inteiro ao passar da Biblioteca para a leitura.
+	flash = flash || (!r.reading && r.shelf != nil)
 	r.current = max(r.saved, 0)
 	r.reading = true
 	return r.showAndSave(ctx, flash)
