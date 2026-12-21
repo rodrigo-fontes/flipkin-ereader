@@ -2,9 +2,14 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/color"
+	"image/png"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestDescansoSemPet(t *testing.T) {
@@ -105,5 +110,90 @@ func TestCartoesDeDescansoSomenteComDadosDisponiveis(t *testing.T) {
 		if cards := petRestCards(labels, petReadingStats{Days: &zero}, "bem", lang); len(cards) != 2 || cards[0].value != "0" || cards[1].value != labels.states["bem"] {
 			t.Fatal(cards)
 		}
+	}
+}
+
+func TestDescansoRespeitaCapaEVinculo(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(t.TempDir(), "estado.json")
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_teste", Account: "c_1234567890abcdef", BookSecret: strings.Repeat("ab", 32)}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	client, err := newIntegrationSync(nil, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var petPNG bytes.Buffer
+	if err := png.Encode(&petPNG, blank()); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.updatePetCache(petCachePath(state, device), petCache{
+		Version: "0123456789ab", PNG: petPNG.Bytes(), Presentation: &petPresentation{Name: "Traça"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	r := reader{style: style, language: "pt", labels: translations["pt"], integrationSync: client,
+		reading: true, bookPath: "casmurro.epub", book: &book{key: "casmurro", title: "Dom Casmurro", coverPath: "capa.png"}, pages: []page{{progress: 2000}},
+	}
+	r.session.last = sessionSummary{Book: r.book.key, Ended: time.Now(), Minutes: 2}
+	cover := image.NewGray(image.Rect(0, 0, 440, 680))
+	source := sleepCoverSource{r.bookPath, r.book.coverPath}
+	r.idleSleepCover.result = sleepCoverResult{source: source, art: cover}
+	summary := r.sleepCanvas()
+	r.deviceOptions.RestMode = restBook
+	if !bytes.Equal(r.sleepCanvas().Pix, summary.Pix) {
+		t.Fatal("livro sem vínculo deve usar a mesma tela de Livro e estatísticas")
+	}
+	if summary.GrayAt(width/2, 400).Y != 0 {
+		t.Fatal("Livro e estatísticas deve mostrar a capa acima dos dados")
+	}
+	if cards := r.bookRestCards(time.Now()); len(cards) != 1 || cards[0].value != "2 min" {
+		t.Fatalf("somente a sessão local está disponível: %+v", cards)
+	}
+	r.deviceOptions.RestMode = restCover
+	frame := r.sleepCanvas()
+	if frame.GrayAt(width/2, height/2).Y != 0 || frame.GrayAt(0, 0) != white {
+		t.Fatal("o modo Capa deve exibir somente a capa centralizada")
+	}
+	r.idleSleepCover.result.art = nil
+	if !bytes.Equal(r.sleepCanvas().Pix, r.standardSleepCanvas().Pix) {
+		t.Fatal("o modo Capa deve usar a tela neutra se o EPUB não tem capa")
+	}
+	r.idleSleepCover.result.art = cover
+	r.reading = false
+	r.shelf = &shelf{last: lastBook{Path: r.bookPath, Key: r.book.key},
+		books: []shelfBook{{path: r.bookPath, key: r.book.key, pages: 1, savedPage: 0}}}
+	if !bytes.Equal(r.sleepCanvas().Pix, frame.Pix) {
+		t.Fatal("o modo Capa deve preservar o último livro confirmado na biblioteca")
+	}
+}
+
+func TestSeletorPreservaModoDeDescansoAoReabrir(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{style: style, labels: translations["pt"], language: "pt", data: t.TempDir(),
+		panel: &testDisplay{}, settings: settingsReading,
+	}
+	ctx := context.Background()
+	if err := r.touchSettings(ctx, deviceControlArea(5).Min); err != nil || r.settings != settingsRestMode {
+		t.Fatalf("o controle deve abrir as quatro opções: %v", err)
+	}
+	for index, choice := range r.restModeChoices() {
+		if err := r.touchSettings(ctx, settingsRow(index).Min); err != nil {
+			t.Fatal(err)
+		}
+		if got := loadReaderPreferences(r.data).Device.restMode(); got != choice.mode {
+			t.Fatalf("preferência gravada: %q, esperava %q", got, choice.mode)
+		}
+	}
+	if (deviceOptions{CoverSleep: true}).restMode() != restCover {
+		t.Fatal("preferência Capa de versões antigas deve continuar funcionando")
 	}
 }

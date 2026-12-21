@@ -45,6 +45,7 @@ const (
 	settingsCollectionName
 	settingsCollectionMembers
 	settingsFocus
+	settingsRestMode
 )
 
 var (
@@ -210,6 +211,8 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		title = labels.readingControls.device
 	case settingsSessionIdle:
 		title = r.sessionIdleTitle()
+	case settingsRestMode:
+		title = r.restModeTitle()
 	case settingsAbout, settingsConfirm:
 		title = labels.controls.about
 	}
@@ -270,6 +273,8 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	case settingsSessionIdle:
 		r.paintSessionIdle(canvas, pressed)
 		noticeY = 1130
+	case settingsRestMode:
+		r.paintRestModes(canvas, pressed)
 	case settingsReading:
 		r.deviceControlsCanvas(canvas, pressed)
 		noticeY = 1494
@@ -404,6 +409,8 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.touchLanguages(ctx, point)
 	case settingsSessionIdle:
 		return r.touchSessionIdle(ctx, point)
+	case settingsRestMode:
+		return r.touchRestMode(ctx, point)
 	case settingsReading:
 		return r.touchDeviceControls(ctx, point)
 	case settingsLighting:
@@ -482,7 +489,7 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 
 func (r *reader) hasSettingsBack() bool {
 	switch r.settings {
-	case settingsUpdate, settingsReady, settingsLighting, settingsNetwork, settingsWiFiNetworks, settingsWiFiJoin, settingsBluetooth, settingsAutoSync, settingsAbout, settingsReading, settingsLanguage, settingsSessionIdle:
+	case settingsUpdate, settingsReady, settingsLighting, settingsNetwork, settingsWiFiNetworks, settingsWiFiJoin, settingsBluetooth, settingsAutoSync, settingsAbout, settingsReading, settingsLanguage, settingsSessionIdle, settingsRestMode:
 		return true
 	default:
 		return false
