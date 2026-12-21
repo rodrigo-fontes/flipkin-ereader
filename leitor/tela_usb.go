@@ -2,7 +2,7 @@ package main
 
 import (
 	"image"
-	"image/color"
+	"image/draw"
 )
 
 func paintSystemMark(canvas *image.Gray, style *typography) {
@@ -12,36 +12,21 @@ func paintSystemMark(canvas *image.Gray, style *typography) {
 func (r *reader) usbCanvas() *image.Gray {
 	canvas := blank()
 	style := r.style
+	draw.Draw(canvas, canvas.Bounds(), style.usbArt, style.usbArt.Bounds().Min, draw.Src)
+	if r.labels.resumeTitle == translations["pt"].resumeTitle {
+		return canvas
+	}
+
+	// Mantém a assinatura e a ilustração do quadro original em todos os idiomas.
 	text := r.pairingText
-	paintSystemMark(canvas, style)
-
-	// A ilustração aprovada usa módulos de 16 pixels sem antialiasing.
-	usbParts := []struct {
-		shade color.Gray
-		cells [][4]int
-	}{
-		{color.Gray{Y: 153}, [][4]int{{0, 6, 2, 2}, {2, 5, 2, 4}, {4, 6, 6, 2}, {13, 6, 5, 1}, {13, 8, 3, 1}}},
-		{ink, [][4]int{{10, 3, 12, 1}, {10, 10, 12, 1}, {10, 3, 1, 8}, {21, 3, 1, 8},
-			{22, 4, 7, 1}, {22, 9, 7, 1}, {28, 4, 1, 6}, {24, 6, 2, 1}, {24, 8, 2, 1}}},
-	}
-	for _, part := range usbParts {
-		for _, cell := range part.cells {
-			x, y := 400+cell[0]*16, 610+cell[1]*16
-			rect(canvas, image.Rect(x, y, x+cell[2]*16, y+cell[3]*16), part.shade)
-		}
-	}
-
-	centeredText(canvas, style.chapter, canvas.Bounds(), text("USB conectado", "USB connected", "USB conectado"), 933, ink)
-	centeredText(canvas, style.detail, canvas.Bounds(), text("Copie arquivos EPUB para a pasta", "Copy EPUB files to the folder", "Copia archivos EPUB en la carpeta"), 1038, ink)
-	folder := image.Rect(164, 1064, 1100, 1170)
-	rect(canvas, folder, color.Gray{Y: 153})
-	rect(canvas, folder.Inset(2), white)
-	centeredText(canvas, style.ui, folder, "extensions/flipkin-reader/livros/", centeredBaseline(style.ui, folder), ink)
-	rect(canvas, image.Rect(332, 1250, 932, 1252), color.Gray{Y: 153})
-	eject := text("Ejete no computador para voltar à leitura.", "Eject on the computer to return to reading.", "Expulsa el dispositivo en el ordenador para volver a la lectura.")
-	for i, line := range wrap(style.detail, eject, 1000) {
-		centeredText(canvas, style.detail, canvas.Bounds(), line.text, 1328+i*48, ink)
-	}
+	background := canvas.GrayAt(0, 0)
+	rect(canvas, image.Rect(0, 806, width, 1240), background)
+	rect(canvas, image.Rect(0, 1330, width, 1510), background)
+	centeredText(canvas, style.chapter, canvas.Bounds(), text("", "USB drive mode", "Modo de unidad USB"), 909, ink)
+	centeredText(canvas, style.detail, canvas.Bounds(), text("", "Copy EPUB files to the folder", "Copia los EPUB en la carpeta"), 1025, ink)
+	centeredText(canvas, style.action, canvas.Bounds(), "extensions/flipkin-reader/livros/", 1088, ink)
+	centeredText(canvas, style.detail, canvas.Bounds(), text("", "Eject the drive on the computer", "Expulsa la unidad en el ordenador"), 1398, muted)
+	centeredText(canvas, style.detail, canvas.Bounds(), text("", "before disconnecting the cable.", "antes de desconectar el cable."), 1454, muted)
 	return canvas
 }
 
