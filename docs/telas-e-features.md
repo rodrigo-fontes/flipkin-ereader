@@ -177,6 +177,10 @@ Nas páginas que continuam na próxima tela, o Reader distribui uma pequena part
 - Elementos do layout do app que entram na tela de descanso: somente os do layout aprovado do sapo, por enquanto.
 - Parecer do `advogado` e do `comercial`, conforme `docs/projeto.md`.
 
+## Rodapé da leitura
+
+Por padrão, o canto inferior direito mostra a página atual, o total de páginas e a porcentagem do livro, como em **24 / 180 · 13%**. Toque no indicador para alternar entre o progresso do livro, as páginas do capítulo e o tempo restante estimado no capítulo.
+
 ## Alinhamento do texto
 
 Em **Texto da leitura → Página**, escolha o alinhamento **À direita** para encostar as linhas na margem direita, inclusive quando o recuo de parágrafo está ativo. A posição de leitura é preservada ao alternar entre os alinhamentos à esquerda e à direita.
@@ -185,7 +189,7 @@ Em **Texto da leitura → Página**, escolha o alinhamento **À direita** para e
 
 Use **Travar rotação** para manter a orientação atual. Desative a opção para voltar a acompanhar a posição do aparelho. A preferência também está em **Leitura e tela**.
 
-Durante a leitura, a alça fica oculta. Toque na margem acima do texto para revelá-la e depois toque na alça para abrir os Controles rápidos. Na primeira leitura, uma dica mostra o caminho. Fechar o painel ou virar a página oculta a alça novamente. Na Biblioteca e no Início, ela fica visível.
+Durante a leitura, a alça fica oculta. Toque na margem acima do texto para revelá-la e depois toque na alça para abrir os Controles rápidos. Na primeira leitura, uma dica mostra o caminho. A alça e a dica se recolhem após cinco segundos. Fechar o painel ou virar a página oculta a alça novamente. Na Biblioteca e no Início, toque no topo para revelar a alça.
 
 Ao abrir os Controles rápidos, o FlipKin Reader consulta luz, rede e Bluetooth antes de desenhar o painel. Enquanto o aparelho consulta os controles, a alça indica a atualização. Toques na alça mantêm a abertura em andamento. Toque fora do topo para cancelar. Se a consulta demorar, o painel abre com o último estado conhecido.
 

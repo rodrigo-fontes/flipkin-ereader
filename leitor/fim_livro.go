@@ -28,10 +28,7 @@ func (r *reader) quickFinishArea() image.Rectangle {
 		r.pages[r.current].progress < 9*fullReadingProgress/10 {
 		return image.Rectangle{}
 	}
-	y := 800 + r.quickVolumeOffset()
-	if r.bluetooth != nil {
-		y += 156
-	}
+	y := quickRotation.Max.Y + 20 + r.quickVolumeOffset()
 	return image.Rect(margin, y, right, y+120)
 }
 

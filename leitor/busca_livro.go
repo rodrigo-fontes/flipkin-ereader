@@ -104,7 +104,7 @@ func (r *reader) bookSearchCanvas(pressed image.Rectangle) *image.Gray {
 		section := r.book.chapters[hit.chapter]
 		chapterTitle := strings.TrimSpace(section.title)
 		if chapterTitle == "" {
-			chapterTitle = fmt.Sprintf(r.labels.chapter, hit.chapter+1)
+			chapterTitle = fmt.Sprintf(r.labels.section, hit.chapter+1)
 		}
 		snippet := section.paragraphs[hit.position.Paragraph][hit.position.Byte:]
 		paintSettingsEntry(canvas, style, settingsRow(i), chapterTitle, snippet, iconReading, pressed)

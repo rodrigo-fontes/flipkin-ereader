@@ -11,9 +11,9 @@ import (
 type readingFooterView uint8
 
 const (
-	footerChapterTime readingFooterView = iota
-	footerBookProgress
+	footerBookProgress readingFooterView = iota
 	footerChapterPages
+	footerChapterTime
 	readingFooterViews
 )
 

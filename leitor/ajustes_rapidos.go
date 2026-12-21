@@ -44,6 +44,9 @@ const (
 	iconAlert
 	iconInfo
 	iconSearch
+	iconRestore
+	iconClearScreen
+	iconScanAgain
 )
 
 var (
@@ -60,6 +63,7 @@ var (
 	quickBluetooth = image.Rect(margin, 796, 624, 936)
 	quickRotation  = image.Rect(640, 796, right, 936)
 
+	quickPendingArea  = image.Rect(width/2-140, 0, width/2+140, bodyArea.Min.Y)
 	readingQuickStrip = image.Rect(0, 0, width, bodyArea.Min.Y)
 	readingQuickTab   = image.Rect(quickTab.Min.X-24, 0, quickTab.Max.X+24, readingQuickStrip.Max.Y)
 )
@@ -139,6 +143,9 @@ func paintSettingsIcon(canvas *image.Gray, area image.Rectangle, icon settingsIc
 }
 
 func paintControlIcon(canvas *image.Gray, area image.Rectangle, icon settingsIcon, shade color.Gray) {
+	if paintEditorialIcon(canvas, area, icon, shade) {
+		return
+	}
 	center := area.Min.Add(image.Pt(area.Dx()/2, area.Dy()/2))
 	stroke := func(points ...image.Point) {
 		for i := 1; i < len(points); i++ {
@@ -169,8 +176,6 @@ func paintControlIcon(canvas *image.Gray, area image.Rectangle, icon settingsIco
 		stroke(p(-22, -4), p(22, -4), p(22, 27), p(-22, 27), p(-22, -4))
 		stroke(p(-14, -4), p(-14, -19), p(-7, -27), p(7, -27), p(14, -19), p(14, -4))
 		stroke(p(0, 8), p(0, 15))
-	case iconCheck:
-		stroke(p(-23, 0), p(-7, 17), p(24, -17))
 	case iconShift:
 		stroke(p(-26, 2), p(0, -25), p(26, 2), p(13, 2), p(13, 23), p(-13, 23), p(-13, 2), p(-26, 2))
 	case iconErase:
@@ -196,11 +201,6 @@ func paintControlIcon(canvas *image.Gray, area image.Rectangle, icon settingsIco
 		}
 	case iconBluetooth:
 		stroke(p(-19, -16), p(18, 16), p(0, 29), p(0, -29), p(18, -16), p(-19, 16))
-	case iconSync, iconRestart:
-		stroke(p(-23, -4), p(-18, -16), p(-6, -23), p(11, -21), p(23, -9))
-		stroke(p(23, -23), p(23, -9), p(9, -9))
-		stroke(p(23, 4), p(18, 16), p(6, 23), p(-11, 21), p(-23, 9))
-		stroke(p(-23, 23), p(-23, 9), p(-9, 9))
 	case iconBattery:
 		stroke(p(-25, -15), p(18, -15), p(18, 15), p(-25, 15), p(-25, -15))
 		stroke(p(23, -7), p(23, 7))
@@ -263,32 +263,69 @@ func absSetting(n int) int {
 	return n
 }
 
+const quickHandleDuration = 5 * time.Second
+
 func (r *reader) paintQuickHandle(canvas *image.Gray) {
-	if (r.settings != settingsClosed && r.settings != settingsQuickPending) || r.touchLocked || r.reading && !r.readingQuickRevealed && !r.readingQuickHint {
+	if r.touchLocked || r.settings != settingsClosed && r.settings != settingsQuickPending {
+		return
+	}
+	firstReadingHint := r.reading && r.readingQuickHint
+	if r.settings == settingsClosed && r.quickHandleUntil.IsZero() && !firstReadingHint {
 		return
 	}
 	roundedAction(canvas, quickTab, 20, ink)
 	roundedAction(canvas, quickTab.Inset(3), 17, white)
 	paintQuickChevron(canvas, quickTab, ink, false)
-	if r.reading && r.readingQuickHint {
+	if r.settings == settingsQuickPending {
+		message := r.pairingText("Atualizando…", "Updating…", "Actualizando…")
+		centeredText(canvas, r.style.settingsDetail, quickPendingArea, message, 96, muted)
+		return
+	}
+	if firstReadingHint {
 		message := r.pairingText("Toque no topo, depois na alça para abrir.", "Tap the top margin, then tap the handle to open.", "Toca el margen superior y luego el control para abrir.")
 		centeredText(canvas, r.style.settingsDetail, readingQuickStrip, message, 96, muted)
 	}
 }
 
-func (r *reader) touchReadingQuick(ctx context.Context, point image.Point) error {
-	if r.readingQuickRevealed || r.readingQuickHint {
+func (r *reader) touchQuickHandle(ctx context.Context, point image.Point) error {
+	if !r.quickHandleUntil.IsZero() || r.reading && r.readingQuickHint {
 		if point.In(readingQuickTab) {
 			return r.openQuick(ctx)
 		}
 		return nil
 	}
-	r.readingQuickRevealed = true
-	return r.redrawArea(ctx, readingQuickStrip)
+	r.quickHandleUntil = time.Now().Add(quickHandleDuration)
+	if err := r.redrawArea(ctx, readingQuickStrip); err != nil {
+		r.hideQuickHandle()
+		return err
+	}
+	r.quickHandleUntil = time.Now().Add(quickHandleDuration)
+	r.quickHandleRedraw = false
+	return nil
 }
 
-func (r *reader) hideReadingQuick() {
-	r.readingQuickRevealed, r.readingQuickHint = false, false
+func (r *reader) hideQuickHandle() {
+	r.quickHandleUntil = time.Time{}
+	r.readingQuickHint = false
+}
+
+func (r *reader) expireQuickHandle(ctx context.Context, now time.Time, redraw bool) error {
+	if !r.quickHandleUntil.IsZero() && !now.Before(r.quickHandleUntil) {
+		if r.reading {
+			r.hideQuickHandle()
+		} else {
+			r.quickHandleUntil = time.Time{}
+		}
+		r.quickHandleRedraw = true
+	}
+	if !r.quickHandleRedraw || !redraw || r.settings != settingsClosed || r.touchLocked || r.shelfSearch != nil {
+		return nil
+	}
+	if err := r.redrawArea(ctx, readingQuickStrip); err != nil {
+		return err
+	}
+	r.quickHandleRedraw = false
+	return nil
 }
 
 func paintQuickChevron(canvas *image.Gray, area image.Rectangle, shade color.Gray, up bool) {
@@ -309,7 +346,7 @@ type regionDisplay interface {
 
 func (r *reader) collapseQuick(ctx context.Context) error {
 	r.cancelQuickProbe()
-	r.hideReadingQuick()
+	r.hideQuickHandle()
 	r.settings, r.settingsNotice = settingsClosed, ""
 	r.syncFromQuick = false
 	return r.show(ctx, true)
@@ -393,7 +430,7 @@ func (r *reader) cancelQuickProbe() {
 	r.quickProbe, r.quickProbeCancel = nil, nil
 	if r.settings == settingsQuickPending {
 		r.settings = settingsClosed
-		r.hideReadingQuick()
+		r.hideQuickHandle()
 	}
 }
 
@@ -493,6 +530,14 @@ func (r *reader) startSettingsProbe(ctx context.Context, target settingsState) e
 	}
 	if target == settingsQuick {
 		r.settings = settingsQuickPending
+		area := quickPendingArea
+		if r.reading && r.readingQuickHint {
+			area = readingQuickStrip
+		}
+		if err := r.redrawArea(ctx, area); err != nil {
+			r.cancelQuickProbe()
+			return err
+		}
 	} else if err := r.show(ctx, false); err != nil {
 		return err
 	}
@@ -555,6 +600,10 @@ func quickGripArea(panel image.Rectangle) image.Rectangle {
 	return image.Rect(quickTab.Min.X, panel.Max.Y-6, quickTab.Max.X, panel.Max.Y+100)
 }
 
+func (r *reader) quickSyncAvailable() bool {
+	return r.syncAvailable() && (!r.reading || r.integrationSync == nil || r.sessionBookLinked())
+}
+
 func (r *reader) quickNotice() string {
 	if r.settings == settingsSyncing || r.manualSync != nil {
 		return r.labels.syncing
@@ -563,6 +612,12 @@ func (r *reader) quickNotice() string {
 		return r.revokedMessage()
 	}
 	if r.settingsNotice == "" {
+		if r.needsPairing() {
+			return r.pairingText("Para sincronizar, pareie o Reader em Ajustes → Conta FlipKin.", "To sync, pair the Reader in Settings → FlipKin account.", "Para sincronizar, empareja el Reader en Ajustes → Cuenta FlipKin.")
+		}
+		if !r.syncAvailable() {
+			return r.labels.controls.syncUnavailable
+		}
 		if r.reading {
 			if lines := r.editionLinkLines(); len(lines) > 1 {
 				return strings.Join(lines, ". ")
@@ -606,8 +661,12 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 
 	write(canvas, style.shelfHeading, margin, 117, r.pairingText("Controles rápidos", "Quick controls", "Controles rápidos"), ink)
 	nightLabel := r.pairingText("Noite", "Night", "Noche")
-	centeredButton(canvas, style.ui, quickNight, nightLabel, pressed == quickNight || r.deviceOptions.Night != nil)
-	r.paintQuickButton(canvas, quickClose, r.pairingText("Fechar", "Close", "Cerrar"), iconClose, false, pressed)
+	if r.deviceOptions.Night != nil {
+		selectedButton(canvas, style.ui, quickNight, nightLabel, pressed == quickNight)
+	} else {
+		centeredButton(canvas, style.ui, quickNight, nightLabel, pressed == quickNight)
+	}
+	r.paintQuickButton(canvas, quickClose, r.pairingText("Fechar", "Close", "Cerrar"), iconClose, false, buttonPressState(pressed == quickClose))
 	write(canvas, style.groupLabel, margin, 201, r.pairingText("LUZ", "LIGHT", "LUZ"), muted)
 	r.paintLightLevel(canvas, quickLight, pressed)
 	auto := -1
@@ -634,20 +693,23 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 		r.paintQuickVolume(canvas, pressed)
 	}
 	write(canvas, style.groupLabel, margin, syncArea.Min.Y-15, r.pairingText("AÇÕES", "ACTIONS", "ACCIONES"), muted)
-	syncLabel, syncIcon, opens := labels.sync, iconSync, false
-	if r.needsPairing() {
-		syncLabel, syncIcon, opens = r.pairingText("Parear", "Pair", "Emparejar"), iconLink, true
+	syncLabel, syncIcon := labels.sync, iconSync
+	syncState := buttonDisabled
+	if r.quickSyncAvailable() {
+		syncState = buttonPressState(pressed == syncArea)
 	}
 	if r.settings == settingsSyncing || r.manualSync != nil {
-		syncLabel, syncIcon, opens = labels.syncing, iconSync, false
+		syncLabel = labels.syncing
+		syncState = buttonDisabled
 		if r.manualSync != nil && !r.manualSyncCancelled {
 			syncLabel, syncIcon = labels.cancel, iconClose
+			syncState = buttonPressState(pressed == syncArea)
 		}
 	}
-	r.paintQuickButton(canvas, syncArea, syncLabel, syncIcon, opens, pressed)
-	r.paintQuickButton(canvas, settingsArea, labels.settingsTitle, iconSettings, true, pressed)
+	r.paintQuickButton(canvas, syncArea, syncLabel, syncIcon, false, syncState)
+	r.paintQuickButton(canvas, settingsArea, labels.settingsTitle, iconSettings, true, buttonPressState(pressed == settingsArea))
 	if r.reading {
-		r.paintQuickButton(canvas, textArea, r.pairingText("Texto", "Text", "Texto"), iconReading, true, pressed)
+		r.paintQuickButton(canvas, textArea, r.pairingText("Texto", "Text", "Texto"), iconReading, true, buttonPressState(pressed == textArea))
 	}
 
 	shift := image.Pt(0, r.quickVolumeOffset())
@@ -658,11 +720,16 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 	noticeY := rotationArea.Max.Y + 18
 	if r.bluetooth != nil {
 		area := quickBluetooth.Add(shift)
-		enabled := r.bluetooth.value == 1 && !air
-		r.paintQuickNetworkTile(canvas, area, labels.controls.bluetooth, r.settingState(r.bluetooth.value >= 0, enabled), iconBluetooth, false, r.bluetooth.value >= 0, enabled, pressed)
+		known := r.bluetooth.value >= 0 && !air
+		enabled := known && r.bluetooth.value == 1
+		status := r.settingState(known, enabled)
+		if air {
+			status = r.pairingText("Modo avião ligado", "Airplane mode on", "Modo avión activo")
+		}
+		r.paintQuickNetworkTile(canvas, area, labels.controls.bluetooth, status, iconBluetooth, false, known, enabled, pressed)
 	}
 	if area := r.quickFinishArea(); !area.Empty() {
-		r.paintQuickButton(canvas, area, r.finishConfirmLabel(), iconCheck, true, pressed)
+		r.paintQuickButton(canvas, area, r.finishConfirmLabel(), iconCheck, true, buttonPressState(pressed == area))
 		noticeY += 140
 	}
 	if notice := r.quickNotice(); notice != "" {
@@ -685,10 +752,14 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 	return canvas
 }
 
-func (r *reader) paintQuickButton(canvas *image.Gray, area image.Rectangle, label string, icon settingsIcon, opens bool, pressed image.Rectangle) {
+func (r *reader) paintQuickButton(canvas *image.Gray, area image.Rectangle, label string, icon settingsIcon, opens bool, state buttonState) {
 	style := r.style
-	shade := lightButtons.paint(canvas, area, buttonPressState(area == pressed))
-	iconWidth, gap := 56, 16
+	paint := lightButtons.paint
+	if icon == iconSync || icon == iconLink {
+		paint = lightButtons.paintPrimary
+	}
+	shade := paint(canvas, area, state)
+	iconWidth, gap := 56, buttonIconGap
 	if area == quickClose {
 		iconWidth, gap = 40, 12
 	}
@@ -746,7 +817,11 @@ func (r *reader) settingState(available, on bool) string {
 
 func (r *reader) paintQuickNetworkTile(canvas *image.Gray, area image.Rectangle, title, state string, icon settingsIcon, hideArrow, known, on bool, pressed image.Rectangle) {
 	style := r.style
-	shade := lightButtons.paint(canvas, area, buttonPressState(pressed == area))
+	button := buttonPressState(pressed == area)
+	if icon == iconBluetooth && !known {
+		button = buttonDisabled
+	}
+	shade := lightButtons.paint(canvas, area, button)
 	iconTop := area.Min.Y + (area.Dy()-56)/2
 	paintControlIcon(canvas, image.Rect(area.Min.X+20, iconTop, area.Min.X+76, iconTop+56), icon, shade)
 	x, end := area.Min.X+96, area.Max.X-20
@@ -801,17 +876,20 @@ func (r *reader) touchQuick(ctx context.Context, point image.Point) error {
 		return r.selectSettings(ctx, settingsReady, settingsArea)
 	case point.In(syncArea):
 		if r.manualSync != nil {
+			if r.manualSyncCancelled {
+				return nil
+			}
 			r.cancelManualSync()
 			return r.show(ctx, false)
+		}
+		if !r.quickSyncAvailable() {
+			return nil
 		}
 		r.cancelQuickProbe()
 		if err := r.confirmSetting(ctx, syncArea); err != nil {
 			return err
 		}
-		if r.needsPairing() {
-			return r.startReaderPairing(ctx)
-		}
-		if _, native := r.panel.(regionDisplay); !native || !r.syncAvailable() {
+		if _, native := r.panel.(regionDisplay); !native {
 			if notice := r.syncBlock(ctx); notice != "" {
 				r.settingsNotice = notice
 				return r.show(ctx, false)

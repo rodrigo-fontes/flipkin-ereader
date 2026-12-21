@@ -33,7 +33,7 @@ func (r *reader) deviceControlsCanvas(canvas *image.Gray, pressed image.Rectangl
 		enabled bool
 		icon    settingsIcon
 	}{
-		{words.dark, p.Dark, iconDark}, {words.clearScreen, false, iconSync}, {words.reverse, p.ReverseButtons, iconReading},
+		{words.dark, p.Dark, iconDark}, {words.clearScreen, false, iconClearScreen}, {words.reverse, p.ReverseButtons, iconReading},
 		{words.orientation, p.PortraitLock, iconOrientation}, {words.clock, p.ShowClock, iconClock}, {r.restModeTitle(), false, iconCover},
 	} {
 		if i == 5 {

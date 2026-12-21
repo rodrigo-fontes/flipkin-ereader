@@ -105,7 +105,8 @@ type reader struct {
 	manualSyncNotice     string
 	wifiRadioBusy        bool
 	manualSyncBack       settingsState
-	readingQuickRevealed bool
+	quickHandleUntil     time.Time
+	quickHandleRedraw    bool
 	readingQuickHint     bool
 	quickProbe           <-chan quickDeviceSnapshot
 	quickProbeCancel     context.CancelFunc
@@ -548,10 +549,16 @@ func (r *reader) show(ctx context.Context, flash bool) error {
 	return r.present(ctx, r.screenCanvas(), flash)
 }
 
+const partialRefreshLimit = 5
+
 func (r *reader) redrawArea(ctx context.Context, area image.Rectangle) error {
-	if panel, ok := r.panel.(regionDisplay); ok {
+	if panel, ok := r.panel.(regionDisplay); ok && r.refreshes < partialRefreshLimit {
 		canvas := r.screenCanvas().SubImage(area).(*image.Gray)
-		return panel.showRegion(ctx, r.displayFrame(canvas), area)
+		if err := panel.showRegion(ctx, r.displayFrame(canvas), area); err != nil {
+			return err
+		}
+		r.refreshes++
+		return nil
 	}
 	return r.show(ctx, false)
 }
@@ -601,7 +608,7 @@ func (r *reader) readingCanvasBelow(pressed bool, y int) *image.Gray {
 	canvas := paintPage(r.style, labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), y, r.touchLocked, r.readingFooter(), highlights)
 	r.paintQuickHandle(canvas)
 	if y == 0 {
-		r.paintReaderBattery(canvas, readingBatteryArea)
+		r.paintReaderBattery(canvas)
 		r.paintNightHint(canvas)
 		if !r.touchLocked {
 			r.paintFold(canvas)
@@ -620,6 +627,7 @@ func (r *reader) homeCanvas(feedback homeFeedback) *image.Gray {
 		progress = &r.pages[r.saved]
 	}
 	canvas := paintHome(r.style, r.labels, r.book, progress, r.notice, !r.automatic, feedback)
+	r.paintReaderBattery(canvas)
 	r.paintQuickHandle(canvas)
 	return canvas
 }
@@ -630,7 +638,9 @@ func (r *reader) showShelf(ctx context.Context, feedback shelfFeedback, flash bo
 
 func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
 	if r.shelfSearch != nil {
-		return r.shelfSearchCanvas()
+		canvas := r.shelfSearchCanvas()
+		r.paintReaderBattery(canvas)
+		return canvas
 	}
 	r.shelf.loadVisibleCachedCovers()
 	totals := r.shelfReadingTotals()
@@ -642,28 +652,32 @@ func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
 			centeredText(canvas, r.style.settingsDetail, canvas.Bounds(), text, 1532+line*44, muted)
 		}
 	}
-	if r.shelf.continueView {
-		r.paintReaderBattery(canvas, homeBatteryArea)
-	}
+	r.paintReaderBattery(canvas)
 	r.paintQuickHandle(canvas)
 	return canvas
 }
 
 func (r *reader) present(ctx context.Context, canvas *image.Gray, flash bool) error {
-	full := flash || r.refreshes >= 5
+	full := flash || r.refreshes >= partialRefreshLimit
 	if err := r.panel.show(ctx, r.displayFrame(canvas), full); err != nil {
 		return err
 	}
+	r.quickHandleRedraw = false
 	if full {
 		r.refreshes = 0
 	} else {
 		r.refreshes++
 	}
-	if r.reading && r.settings == settingsClosed && !r.touchLocked && r.readingQuickHint && !r.deviceOptions.QuickHintShown {
-		options := r.deviceOptions
-		options.QuickHintShown = true
-		if err := r.setDeviceOptions(options); err != nil {
-			log.Printf("salvar dica dos Controles rápidos: %v", err)
+	if r.reading && r.settings == settingsClosed && !r.touchLocked && r.readingQuickHint {
+		if r.quickHandleUntil.IsZero() {
+			r.quickHandleUntil = time.Now().Add(quickHandleDuration)
+		}
+		if !r.deviceOptions.QuickHintShown {
+			options := r.deviceOptions
+			options.QuickHintShown = true
+			if err := r.setDeviceOptions(options); err != nil {
+				log.Printf("salvar dica dos Controles rápidos: %v", err)
+			}
 		}
 	}
 	if !r.started {
@@ -760,6 +774,9 @@ func (r *reader) activate(ctx context.Context, flash bool) error {
 	// A Biblioteca pode ter enviado regiões de capa ao painel e-ink.
 	// Substitua o quadro inteiro ao passar da Biblioteca para a leitura.
 	flash = flash || (!r.reading && r.shelf != nil)
+	if !r.reading {
+		r.quickHandleUntil = time.Time{}
+	}
 	r.current = max(r.saved, 0)
 	r.reading = true
 	return r.showAndSave(ctx, flash)
@@ -791,7 +808,7 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 	if next < 0 || next >= len(r.pages) {
 		return nil
 	}
-	r.hideReadingQuick()
+	r.hideQuickHandle()
 	r.nightHint = false
 	now := time.Now()
 	r.expireReadingSession(now)
@@ -827,7 +844,7 @@ func (r *reader) openHome(ctx context.Context, deadline time.Time, showLibrary b
 	r.finishReadingSession(time.Now())
 	wasReading := r.reading
 	if wasReading {
-		r.hideReadingQuick()
+		r.hideQuickHandle()
 	}
 	r.reading = false
 	r.flushReading()
@@ -844,7 +861,7 @@ func (r *reader) openHome(ctx context.Context, deadline time.Time, showLibrary b
 	if err := waitForButton(ctx, deadline); err != nil {
 		return err
 	}
-	return r.present(ctx, canvas, wasReading && r.shelf != nil && r.shelf.continueView)
+	return r.present(ctx, canvas, wasReading)
 }
 
 const buttonFeedbackDuration = 120 * time.Millisecond
@@ -913,12 +930,12 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 		return false, nil
 	case !r.reading && r.shelfSearch != nil:
 		return false, r.touchShelfSearch(ctx, point)
-	case r.reading && point.In(readingQuickStrip):
-		return false, r.touchReadingQuick(ctx, point)
-	case !r.reading && point.In(quickHandle) && (r.shelf == nil || !point.In(shelfSettings) && !point.In(shelfSearchButton)):
-		return false, r.openQuick(ctx)
 	case r.reading && point.In(foldTouchArea):
 		return false, r.toggleFold(ctx)
+	case r.reading && point.In(readingQuickStrip):
+		return false, r.touchQuickHandle(ctx, point)
+	case !r.reading && point.In(quickHandle) && (r.shelf == nil || !point.In(shelfSettings) && !point.In(shelfSearchButton)):
+		return false, r.touchQuickHandle(ctx, point)
 	case r.reading && point.In(readingJumpButton):
 		r.settings = settingsJump
 		r.readingJump = jumpForm{}

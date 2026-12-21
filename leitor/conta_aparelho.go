@@ -321,7 +321,7 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 		roundedAction(canvas, accountResultCard.Inset(2), 6, white)
 		write(canvas, style.groupLabel, 88, 883, word("RESULTADO", "RESULT", "RESULTADO"), muted)
 		result := r.accountResultText()
-		syncLabel := labels.controls.syncNow
+		syncLabel := labels.controls.syncLibrary
 		if r.settings == settingsSyncing || r.manualSync != nil {
 			result = labels.syncing
 			syncLabel = labels.cancel

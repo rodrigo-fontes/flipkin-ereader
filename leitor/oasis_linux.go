@@ -434,7 +434,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		case covers := <-libraryCovers.done:
 			changed := libraryCovers.finish(app.shelf, covers)
 			if showCovers && !changed.Empty() {
-				if err := panel.showRegion(ctx, app.displayFrame(app.screenCanvas()), changed); err != nil && ctx.Err() == nil {
+				if err := app.redrawArea(ctx, changed); err != nil && ctx.Err() == nil {
 					log.Printf("capas da Biblioteca: %v", err)
 				}
 			}
@@ -518,20 +518,18 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			app.deviceBattery = level
 			if !asleep && !usb && wake == nil && touchStart == nil && app.settings == settingsClosed && stock.stillOwnsScreen() {
-				area := image.Rectangle{}
-				if app.reading {
-					area = readingBatteryArea
-				} else if app.shelf != nil && app.shelf.continueView {
-					area = homeBatteryArea
-				}
-				if !area.Empty() {
-					if err := app.redrawArea(ctx, area); err != nil {
-						return err
-					}
+				if err := app.redrawArea(ctx, readerBatteryArea); err != nil {
+					return err
 				}
 			}
 		case <-ticker.C:
 			now := time.Now()
+			if app.quickHandleRedraw || !app.quickHandleUntil.IsZero() && !now.Before(app.quickHandleUntil) {
+				visible := !asleep && !usb && wake == nil && !returningFromUSB && stock.stillOwnsScreen()
+				if err := app.expireQuickHandle(ctx, now, visible); err != nil {
+					return err
+				}
+			}
 			if !asleep && !usb {
 				hadFocus := app.focus.active()
 				app.expireReadingSession(now)
