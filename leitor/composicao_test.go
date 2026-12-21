@@ -133,6 +133,13 @@ func TestPaginacaoComposicaoMantemParagrafoNaVirada(t *testing.T) {
 	if len(rightAligned) != len(full) {
 		t.Fatalf("alinhamento à direita alterou o total de páginas de %d para %d", len(full), len(rightAligned))
 	}
+	lastOnFirstPage := full[0].lines[len(full[0].lines)-1].y
+	if gap := readingFooterTop - lastOnFirstPage - style.book.Metrics().Descent.Ceil(); gap > options.lineSpacing() {
+		t.Fatalf("página cheia deixou %d px entre o texto e o rodapé", gap)
+	}
+	if firstLine, lastLine := full[1].lines[0], full[1].lines[1]; lastLine.y-firstLine.y != options.lineSpacing() {
+		t.Fatal("o fim curto de capítulo deve preservar a entrelinha escolhida")
+	}
 	for i := range full {
 		if full[i].start != rightAligned[i].start || full[i].progress != rightAligned[i].progress {
 			t.Fatalf("alinhamento à direita alterou a âncora ou o progresso na página %d", i+1)

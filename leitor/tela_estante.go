@@ -133,10 +133,9 @@ func paintShelf(style *typography, labels words, shelf *shelf, notice string, fe
 		if shelf.query == "" {
 			if active >= 0 {
 				label := labels.home
-				shade := lightButtons.paint(canvas, shelfHome, buttonPressState(feedback == shelfHomePressed))
-				x := shelfHome.Min.X + (shelfHome.Dx()-measure(style.ui, label)-43)/2
-				arrow(canvas, x, shelfHome.Min.Y+(shelfHome.Dy()-21)/2, true, shade, 3)
-				write(canvas, style.ui, x+43, centeredBaseline(style.ui, shelfHome), label, shade)
+				shade := plainAction(canvas, shelfHome, feedback == shelfHomePressed)
+				arrow(canvas, shelfHome.Min.X+6, shelfHome.Min.Y+(shelfHome.Dy()-28)/2, true, shade, 4)
+				write(canvas, style.ui, shelfHome.Min.X+58, centeredBaseline(style.ui, shelfHome), label, shade)
 			}
 			count := fmt.Sprintf(shelfText(labels, "%d livros", "%d books", "%d libros"), len(shelf.matchingBooks()))
 			if len(shelf.matchingBooks()) == 1 {
@@ -167,7 +166,7 @@ func paintShelf(style *typography, labels words, shelf *shelf, notice string, fe
 			if shelf.largeRows {
 				paintLargeShelfRow(canvas, style, labels, shelf.books[index], area, shelf.coverArea(slot), index == active, opening, dark)
 			} else {
-				paintShelfSlot(canvas, style, labels, shelf.books[index], area, index == shelf.selected, index == active, opening, dark)
+				paintShelfSlot(canvas, style, labels, shelf.books[index], area, index == active, opening, dark)
 			}
 		}
 		if shelf.pageCount() > 0 && (shelf.query == "" || shelf.pageCount() > 1) {
@@ -254,43 +253,69 @@ func paintShelfPanel(canvas *image.Gray, style *typography, labels words, book s
 	centeredText(canvas, style.action, read, label, centeredBaseline(style.action, read), shade)
 }
 
-func paintShelfSlot(canvas *image.Gray, style *typography, labels words, book shelfBook, area image.Rectangle, selected, reading, opening, dark bool) {
-	if selected {
-		roundedAction(canvas, area, 8, ink)
-		roundedAction(canvas, area.Inset(4), 4, white)
+func paintShelfSlot(canvas *image.Gray, style *typography, labels words, book shelfBook, area image.Rectangle, reading, opening, dark bool) {
+	card := image.Rect(area.Min.X+20, area.Min.Y+22, area.Max.X-20, area.Min.Y+443)
+	badgeOrigin := card.Min
+	if book.slotCover == nil {
+		paintShelfTextCover(canvas, style, book, card, dark)
+	} else {
+		cover := shelfSlotCover(area)
+		paintShelfCover(canvas, style, book.title, book.slotCover, cover, dark)
+		badgeOrigin = cover.Min.Add(image.Pt(12, 12))
+		baseline := area.Min.Y + 400
+		for _, line := range clippedLines(style.shelfCardStatus, book.title, card.Dx()) {
+			centeredText(canvas, style.shelfCardStatus, card, line, baseline, ink)
+			baseline += 34
+		}
+		author := ellipsis(style.shelfCardAuthor, book.author, card.Dx())
+		centeredText(canvas, style.shelfCardAuthor, card, author, baseline, ink)
 	}
-	cover := shelfSlotCover(area)
-	paintShelfCover(canvas, style, book.title, book.slotCover, cover, dark)
-	x := area.Min.X + 16
 	if reading {
 		tag := shelfText(labels, "LENDO", "READING", "LEYENDO")
-		width := measure(style.groupLabel, tag) + 24
-		badge := image.Rect(cover.Min.X+12, cover.Min.Y+12, cover.Min.X+12+width, cover.Min.Y+56)
+		badgeWidth := measure(style.shelfCardStatus, tag) + 52
+		badge := image.Rectangle{Min: badgeOrigin, Max: badgeOrigin.Add(image.Pt(badgeWidth, 52))}
 		rect(canvas, badge, ink)
-		centeredText(canvas, style.groupLabel, badge, tag, centeredBaseline(style.groupLabel, badge), white)
+		centeredText(canvas, style.shelfCardStatus, badge, tag, centeredBaseline(style.shelfCardStatus, badge), white)
 	}
+
+	status := image.Rect(card.Min.X, area.Min.Y+485, card.Max.X, area.Min.Y+522)
 	if opening {
-		rect(canvas, image.Rect(area.Min.X, area.Max.Y-138, area.Max.X, area.Max.Y), ink)
-		write(canvas, style.shelfTitle, x, area.Max.Y-62, labels.shelfOpening, white)
+		rect(canvas, status, ink)
+		centeredText(canvas, style.shelfCardStatus, status, labels.shelfOpening, centeredBaseline(style.shelfCardStatus, status), white)
 		return
 	}
-	for i, line := range clippedLines(style.shelfTitle, book.title, area.Dx()-32) {
-		write(canvas, style.shelfTitle, x, area.Min.Y+408+i*44, line, ink)
-	}
-	write(canvas, style.settingsDetail, x, area.Min.Y+492, ellipsis(style.settingsDetail, book.author, area.Dx()-32), muted)
+	baseline := centeredBaseline(style.shelfCardStatus, status)
 	value := book.progress.percent()
-	if value > 0 || !book.readAt.IsZero() || book.positionKnown && book.savedPage >= 0 {
-		track := image.Rect(cover.Min.X+12, cover.Max.Y-22, cover.Max.X-12, cover.Max.Y-8)
-		rect(canvas, track.Inset(-3), white)
-		paintShelfProgress(canvas, track, value)
-	}
 	switch {
 	case value >= 100:
-		write(canvas, style.settingsDetail, x, area.Min.Y+530, shelfText(labels, "Lido", "Read", "Leído"), ink)
+		centeredText(canvas, style.shelfCardStatus, status, shelfText(labels, "Lido", "Read", "Leído"), baseline, ink)
 	case value > 0 || book.positionKnown && book.savedPage >= 0:
-		write(canvas, style.settingsDetail, x, area.Min.Y+530, fmt.Sprintf("%d%%", value), ink)
-	case book.positionKnown:
-		write(canvas, style.settingsDetail, x, area.Min.Y+530, shelfText(labels, "Novo", "New", "Nuevo"), ink)
+		label := fmt.Sprintf("%d%%", value)
+		progress := shelfSlotCover(area)
+		x := progress.Max.X - measure(style.shelfCardStatus, label)
+		y := (status.Min.Y + status.Max.Y) / 2
+		paintShelfProgress(canvas, image.Rect(progress.Min.X, y-7, x-16, y+7), value)
+		write(canvas, style.shelfCardStatus, x, baseline, label, ink)
+	case book.readAt.IsZero():
+		centeredText(canvas, style.shelfCardStatus, status, shelfText(labels, "Novo", "New", "Nuevo"), baseline, ink)
+	}
+}
+
+func paintShelfTextCover(canvas *image.Gray, style *typography, book shelfBook, cover image.Rectangle, dark bool) {
+	rect(canvas, cover, ink)
+	rect(canvas, image.Rect(cover.Min.X+13, cover.Min.Y+3, cover.Max.X-3, cover.Max.Y-3), white)
+	x := cover.Min.X + 32
+	textWidth := cover.Max.X - x - 18
+	titleLines := clippedLines(style.shelfCoverTitle, book.title, textWidth)
+	baseline := cover.Min.Y + 128
+	for i, line := range titleLines {
+		write(canvas, style.shelfCoverTitle, x, baseline+i*55, line, ink)
+	}
+	author := ellipsis(style.shelfCardAuthor, book.author, textWidth)
+	authorBaseline := baseline + (max(len(titleLines), 1)-1)*55 + 43
+	write(canvas, style.shelfCardAuthor, x, authorBaseline, author, ink)
+	if dark {
+		invertCover(canvas, cover)
 	}
 }
 

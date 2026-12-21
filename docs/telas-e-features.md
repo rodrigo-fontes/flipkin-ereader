@@ -139,6 +139,10 @@ Esta mudança mexe na API. Entra como Issue no `flipkin`, com referência aqui (
 - **Envio em lote:** só o que mudou. Sem capas nem imagens. Limite diário de 2 MB e 1000 registros, a revisar com o `comercial`. O envio dos vínculos fica fora desse limite.
 - **Medição:** bateria com a sincronização ligada e desligada, e log local sem dados pessoais (título, nota ou citação). Ver `docs/medicao-e-logs.md`.
 
+## Espaço de leitura
+
+Nas páginas que continuam na próxima tela, o Reader distribui uma pequena parte do espaço livre entre as linhas. A última página do capítulo mantém a entrelinha escolhida.
+
 ## Depois (fora da fase 1)
 
 - Polvo companheiro: depois.
@@ -180,6 +184,10 @@ Copie o arquivo do idioma para `dicionarios/` dentro da extensão `flipkin-reade
 Na Biblioteca, toque em **Organizar**. Os filtros mostram os livros não iniciados, em leitura ou lidos, a partir da posição e da conclusão registradas no Reader.
 
 Para criar uma coleção, toque em **Nova coleção**, dê um nome e marque os livros. Para mudar os livros de uma coleção existente, abra **Organizar** e toque em **Livros** ao lado dela. Desmarcar um título retira o livro da coleção e conserva o EPUB na Biblioteca. As coleções ficam neste aparelho.
+
+## Foco
+
+Durante a leitura, abra **Ir para → Foco** e escolha um alvo local de 10, 20 ou 30 minutos. O rodapé mostra o tempo atual e indica quando o alvo foi atingido. Para sair, toque no rodapé e escolha **Encerrar foco**. O modo também termina ao fechar a sessão de leitura e não altera os dados enviados ao app.
 
 ## Buscar no livro
 

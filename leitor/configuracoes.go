@@ -44,6 +44,7 @@ const (
 	settingsShelfOrganization
 	settingsCollectionName
 	settingsCollectionMembers
+	settingsFocus
 	settingsBookSearch
 )
 
@@ -161,6 +162,9 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	if r.settings == settingsHighlight {
 		return r.highlightCanvas()
+	}
+	if r.settings == settingsFocus {
+		return r.focusCanvas(pressed)
 	}
 	if r.settings == settingsFolds {
 		return r.foldsCanvas(pressed)
@@ -376,6 +380,8 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.touchChapters(ctx, point)
 	case settingsFolds:
 		return r.touchFolds(ctx, point)
+	case settingsFocus:
+		return r.touchFocus(ctx, point)
 	case settingsBookSearch:
 		return r.touchBookSearch(ctx, point)
 	case settingsPairing:
