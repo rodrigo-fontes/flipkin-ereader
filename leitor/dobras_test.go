@@ -33,7 +33,7 @@ func TestDobraNoCantoSuperiorDireito(t *testing.T) {
 	if _, err := r.touch(ctx, corner); err != nil {
 		t.Fatal(err)
 	}
-	if r.current != 0 || !r.readingQuickUntil.IsZero() || len(panel.regions) != 1 || panel.regions[0] != foldArea {
+	if r.current != 0 || !r.quickHandleUntil.IsZero() || len(panel.regions) != 1 || panel.regions[0] != foldArea {
 		t.Fatalf("o toque deve redesenhar somente o canto, na mesma página: %v", panel.regions)
 	}
 	if folds := loadFolds(dir)[volume.key]; len(folds) != 1 || folds[0] != r.activeAnchor() {
@@ -49,7 +49,7 @@ func TestDobraNoCantoSuperiorDireito(t *testing.T) {
 		frame.GrayAt(foldArea.Min.X-1, foldSize).Y != white.Y {
 		t.Fatal("esperados verso, vinco e sombra, contidos no canto da página")
 	}
-	if _, err := r.touch(ctx, image.Pt(width/2, 44)); err != nil || r.readingQuickUntil.IsZero() {
+	if _, err := r.touch(ctx, image.Pt(width/2, 44)); err != nil || r.quickHandleUntil.IsZero() {
 		t.Fatalf("o centro do topo deve continuar abrindo a alça: %v", err)
 	}
 	if _, err := r.touch(ctx, corner); err != nil {

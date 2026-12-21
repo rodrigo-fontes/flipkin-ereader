@@ -184,7 +184,7 @@ func TestTravaRotacaoNosControlesRapidosGravaAMesmaPreferencia(t *testing.T) {
 }
 
 func TestIndicadorRapidoDesenhaChevronEmCadaDirecao(t *testing.T) {
-	r := reader{}
+	r := reader{quickHandleUntil: time.Now().Add(quickHandleDuration)}
 	down, up := blank(), blank()
 	r.paintQuickHandle(down)
 	paintQuickChevron(up, quickTab, ink, true)
@@ -261,10 +261,10 @@ func TestPainelRapidoPodeCancelarAntesDeAbrir(t *testing.T) {
 			}
 		}},
 	}
-	if err := r.touchReadingQuick(ctx, image.Pt(20, 44)); err != nil {
+	if err := r.touchQuickHandle(ctx, image.Pt(20, 44)); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.touchReadingQuick(ctx, image.Pt(width/2, 44)); err != nil {
+	if err := r.touchQuickHandle(ctx, image.Pt(width/2, 44)); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip, quickPendingArea}) || len(panel.renders) != 0 || r.settings != settingsQuickPending {
@@ -429,18 +429,18 @@ func TestAlcaDaLeituraRecolheEmCincoSegundos(t *testing.T) {
 	if _, err := r.touch(ctx, top); err != nil {
 		t.Fatal(err)
 	}
-	deadline := r.readingQuickUntil
+	deadline := r.quickHandleUntil
 	if deadline.Before(before.Add(5*time.Second)) || deadline.After(time.Now().Add(5*time.Second)) {
 		t.Fatalf("prazo da alça fora de cinco segundos: %v", deadline.Sub(before))
 	}
 	pixel := quickTab.Min.Add(image.Pt(0, quickTab.Dy()/2))
-	if err := r.expireReadingQuick(ctx, deadline.Add(-time.Nanosecond), true); err != nil {
+	if err := r.expireQuickHandle(ctx, deadline.Add(-time.Nanosecond), true); err != nil {
 		t.Fatal(err)
 	}
 	if r.screenCanvas().GrayAt(pixel.X, pixel.Y) != ink || len(panel.regions) != 1 {
 		t.Fatal("a alça deve continuar visível até o prazo")
 	}
-	if err := r.expireReadingQuick(ctx, deadline, true); err != nil {
+	if err := r.expireQuickHandle(ctx, deadline, true); err != nil {
 		t.Fatal(err)
 	}
 	if r.screenCanvas().GrayAt(pixel.X, pixel.Y) != white || r.settings != settingsClosed || r.current != 1 {
@@ -454,11 +454,11 @@ func TestAlcaDaLeituraRecolheEmCincoSegundos(t *testing.T) {
 	if _, err := r.touch(ctx, top); err != nil {
 		t.Fatal(err)
 	}
-	deadline = r.readingQuickUntil
+	deadline = r.quickHandleUntil
 	if _, err := r.touch(ctx, top); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.expireReadingQuick(ctx, deadline, true); err != nil {
+	if err := r.expireQuickHandle(ctx, deadline, true); err != nil {
 		t.Fatal(err)
 	}
 	if r.settings != settingsQuick || r.current != 1 {
@@ -466,15 +466,63 @@ func TestAlcaDaLeituraRecolheEmCincoSegundos(t *testing.T) {
 	}
 }
 
-func TestAlcaExpiraComTelaIndisponivel(t *testing.T) {
-	deadline := time.Now()
-	panel := &quickTestDisplay{}
-	r := reader{reading: true, readingQuickHint: true, readingQuickUntil: deadline, panel: panel}
-	if err := r.expireReadingQuick(context.Background(), deadline, false); err != nil {
+func TestAlcaDaBibliotecaRecolheSemFecharBiblioteca(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
 		t.Fatal(err)
 	}
-	if r.readingQuickHint || !r.readingQuickUntil.IsZero() || len(panel.regions) != 0 {
-		t.Fatal("a expiração deve limpar a alça sem redesenhar enquanto a tela estiver indisponível")
+	panel := &quickTestDisplay{}
+	r := reader{
+		style: style, labels: translations["pt"], panel: panel,
+		shelf: &shelf{}, saved: -1, readingQuickHint: true,
+	}
+	ctx := context.Background()
+	point := image.Pt(width/2, quickTab.Min.Y+quickTab.Dy()/2)
+	pixel := image.Pt(quickTab.Min.X, point.Y)
+	initial := r.screenCanvas().GrayAt(pixel.X, pixel.Y)
+	if initial == ink {
+		t.Fatal("a Biblioteca deve começar com a alça recolhida")
+	}
+	if _, err := r.touch(ctx, point); err != nil {
+		t.Fatal(err)
+	}
+	if r.screenCanvas().GrayAt(pixel.X, pixel.Y) != ink || r.settings != settingsClosed {
+		t.Fatal("o primeiro toque deve revelar a alça mantendo a Biblioteca aberta")
+	}
+	if err := r.expireQuickHandle(ctx, r.quickHandleUntil, true); err != nil {
+		t.Fatal(err)
+	}
+	if r.screenCanvas().GrayAt(pixel.X, pixel.Y) != initial || !r.readingQuickHint || r.settings != settingsClosed {
+		t.Fatal("ao recolher a alça, a Biblioteca e a dica da primeira leitura precisam ser preservadas")
+	}
+	if !slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip, readingQuickStrip}) {
+		t.Fatalf("a revelação e o recolhimento precisam atualizar só a margem superior: %v", panel.regions)
+	}
+}
+
+func TestAlcaExpiraComTelaIndisponivel(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now()
+	panel := &quickTestDisplay{}
+	r := reader{
+		style: style, labels: translations["pt"], book: &book{}, pages: []page{{}}, panel: panel,
+		reading: true, readingQuickHint: true, quickHandleUntil: deadline,
+	}
+	ctx := context.Background()
+	if err := r.expireQuickHandle(ctx, deadline, false); err != nil {
+		t.Fatal(err)
+	}
+	if r.readingQuickHint || !r.quickHandleUntil.IsZero() || !r.quickHandleRedraw || len(panel.regions) != 0 {
+		t.Fatal("a expiração deve recolher a alça e aguardar disponibilidade antes de redesenhar")
+	}
+	if err := r.expireQuickHandle(ctx, deadline.Add(time.Second), true); err != nil {
+		t.Fatal(err)
+	}
+	if r.quickHandleRedraw || !slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip}) {
+		t.Fatalf("a margem deve ser redesenhada na primeira oportunidade: %v", panel.regions)
 	}
 }
 

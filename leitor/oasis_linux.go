@@ -524,9 +524,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 		case <-ticker.C:
 			now := time.Now()
-			if !app.readingQuickUntil.IsZero() && !now.Before(app.readingQuickUntil) {
+			if app.quickHandleRedraw || !app.quickHandleUntil.IsZero() && !now.Before(app.quickHandleUntil) {
 				visible := !asleep && !usb && wake == nil && !returningFromUSB && stock.stillOwnsScreen()
-				if err := app.expireReadingQuick(ctx, now, visible); err != nil {
+				if err := app.expireQuickHandle(ctx, now, visible); err != nil {
 					return err
 				}
 			}

@@ -50,7 +50,7 @@ func (r *reader) holdReading(ctx context.Context, start, end image.Point, elapse
 		return true, nil
 	}
 	selected.word = dictionaryWordAt(section, at)
-	r.hideReadingQuick()
+	r.hideQuickHandle()
 	r.highlightDraft = selected
 	r.settings, r.settingsNotice = settingsHighlight, ""
 	return true, r.show(ctx, false)

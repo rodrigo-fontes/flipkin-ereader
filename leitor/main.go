@@ -105,7 +105,8 @@ type reader struct {
 	manualSyncNotice     string
 	wifiRadioBusy        bool
 	manualSyncBack       settingsState
-	readingQuickUntil    time.Time
+	quickHandleUntil     time.Time
+	quickHandleRedraw    bool
 	readingQuickHint     bool
 	quickProbe           <-chan quickDeviceSnapshot
 	quickProbeCancel     context.CancelFunc
@@ -661,14 +662,15 @@ func (r *reader) present(ctx context.Context, canvas *image.Gray, flash bool) er
 	if err := r.panel.show(ctx, r.displayFrame(canvas), full); err != nil {
 		return err
 	}
+	r.quickHandleRedraw = false
 	if full {
 		r.refreshes = 0
 	} else {
 		r.refreshes++
 	}
 	if r.reading && r.settings == settingsClosed && !r.touchLocked && r.readingQuickHint {
-		if r.readingQuickUntil.IsZero() {
-			r.readingQuickUntil = time.Now().Add(readingQuickDuration)
+		if r.quickHandleUntil.IsZero() {
+			r.quickHandleUntil = time.Now().Add(quickHandleDuration)
 		}
 		if !r.deviceOptions.QuickHintShown {
 			options := r.deviceOptions
@@ -772,6 +774,9 @@ func (r *reader) activate(ctx context.Context, flash bool) error {
 	// A Biblioteca pode ter enviado regiões de capa ao painel e-ink.
 	// Substitua o quadro inteiro ao passar da Biblioteca para a leitura.
 	flash = flash || (!r.reading && r.shelf != nil)
+	if !r.reading {
+		r.quickHandleUntil = time.Time{}
+	}
 	r.current = max(r.saved, 0)
 	r.reading = true
 	return r.showAndSave(ctx, flash)
@@ -803,7 +808,7 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 	if next < 0 || next >= len(r.pages) {
 		return nil
 	}
-	r.hideReadingQuick()
+	r.hideQuickHandle()
 	r.nightHint = false
 	now := time.Now()
 	r.expireReadingSession(now)
@@ -839,7 +844,7 @@ func (r *reader) openHome(ctx context.Context, deadline time.Time, showLibrary b
 	r.finishReadingSession(time.Now())
 	wasReading := r.reading
 	if wasReading {
-		r.hideReadingQuick()
+		r.hideQuickHandle()
 	}
 	r.reading = false
 	r.flushReading()
@@ -928,9 +933,9 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 	case r.reading && point.In(foldTouchArea):
 		return false, r.toggleFold(ctx)
 	case r.reading && point.In(readingQuickStrip):
-		return false, r.touchReadingQuick(ctx, point)
+		return false, r.touchQuickHandle(ctx, point)
 	case !r.reading && point.In(quickHandle) && (r.shelf == nil || !point.In(shelfSettings) && !point.In(shelfSearchButton)):
-		return false, r.openQuick(ctx)
+		return false, r.touchQuickHandle(ctx, point)
 	case r.reading && point.In(readingJumpButton):
 		r.settings = settingsJump
 		r.readingJump = jumpForm{}

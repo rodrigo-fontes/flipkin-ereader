@@ -263,10 +263,14 @@ func absSetting(n int) int {
 	return n
 }
 
-const readingQuickDuration = 5 * time.Second
+const quickHandleDuration = 5 * time.Second
 
 func (r *reader) paintQuickHandle(canvas *image.Gray) {
-	if (r.settings != settingsClosed && r.settings != settingsQuickPending) || r.touchLocked || r.reading && r.settings != settingsQuickPending && r.readingQuickUntil.IsZero() && !r.readingQuickHint {
+	if r.touchLocked || r.settings != settingsClosed && r.settings != settingsQuickPending {
+		return
+	}
+	firstReadingHint := r.reading && r.readingQuickHint
+	if r.settings == settingsClosed && r.quickHandleUntil.IsZero() && !firstReadingHint {
 		return
 	}
 	roundedAction(canvas, quickTab, 20, ink)
@@ -277,36 +281,50 @@ func (r *reader) paintQuickHandle(canvas *image.Gray) {
 		centeredText(canvas, r.style.settingsDetail, quickPendingArea, message, 96, muted)
 		return
 	}
-	if r.reading && r.readingQuickHint {
+	if firstReadingHint {
 		message := r.pairingText("Toque no topo, depois na alça para abrir.", "Tap the top margin, then tap the handle to open.", "Toca el margen superior y luego el control para abrir.")
 		centeredText(canvas, r.style.settingsDetail, readingQuickStrip, message, 96, muted)
 	}
 }
 
-func (r *reader) touchReadingQuick(ctx context.Context, point image.Point) error {
-	if !r.readingQuickUntil.IsZero() || r.readingQuickHint {
+func (r *reader) touchQuickHandle(ctx context.Context, point image.Point) error {
+	if !r.quickHandleUntil.IsZero() || r.reading && r.readingQuickHint {
 		if point.In(readingQuickTab) {
 			return r.openQuick(ctx)
 		}
 		return nil
 	}
-	r.readingQuickUntil = time.Now().Add(readingQuickDuration)
-	return r.redrawArea(ctx, readingQuickStrip)
+	r.quickHandleUntil = time.Now().Add(quickHandleDuration)
+	if err := r.redrawArea(ctx, readingQuickStrip); err != nil {
+		r.hideQuickHandle()
+		return err
+	}
+	r.quickHandleUntil = time.Now().Add(quickHandleDuration)
+	r.quickHandleRedraw = false
+	return nil
 }
 
-func (r *reader) hideReadingQuick() {
-	r.readingQuickUntil = time.Time{}
+func (r *reader) hideQuickHandle() {
+	r.quickHandleUntil = time.Time{}
 	r.readingQuickHint = false
 }
 
-func (r *reader) expireReadingQuick(ctx context.Context, now time.Time, redraw bool) error {
-	if r.readingQuickUntil.IsZero() || now.Before(r.readingQuickUntil) {
+func (r *reader) expireQuickHandle(ctx context.Context, now time.Time, redraw bool) error {
+	if !r.quickHandleUntil.IsZero() && !now.Before(r.quickHandleUntil) {
+		if r.reading {
+			r.hideQuickHandle()
+		} else {
+			r.quickHandleUntil = time.Time{}
+		}
+		r.quickHandleRedraw = true
+	}
+	if !r.quickHandleRedraw || !redraw || r.settings != settingsClosed || r.touchLocked || r.shelfSearch != nil {
 		return nil
 	}
-	r.hideReadingQuick()
-	if redraw && r.reading && r.settings == settingsClosed && !r.touchLocked {
-		return r.redrawArea(ctx, readingQuickStrip)
+	if err := r.redrawArea(ctx, readingQuickStrip); err != nil {
+		return err
 	}
+	r.quickHandleRedraw = false
 	return nil
 }
 
@@ -328,7 +346,7 @@ type regionDisplay interface {
 
 func (r *reader) collapseQuick(ctx context.Context) error {
 	r.cancelQuickProbe()
-	r.hideReadingQuick()
+	r.hideQuickHandle()
 	r.settings, r.settingsNotice = settingsClosed, ""
 	r.syncFromQuick = false
 	return r.show(ctx, true)
@@ -412,7 +430,7 @@ func (r *reader) cancelQuickProbe() {
 	r.quickProbe, r.quickProbeCancel = nil, nil
 	if r.settings == settingsQuickPending {
 		r.settings = settingsClosed
-		r.hideReadingQuick()
+		r.hideQuickHandle()
 	}
 }
 
