@@ -98,7 +98,7 @@ func (r *reader) suggestNight(now time.Time) {
 }
 
 func (r *reader) paintNightHint(canvas *image.Gray) {
-	if !r.nightHint || r.deviceOptions.ShowClock {
+	if !r.nightHint || r.deviceOptions.ShowClock || r.readingQuickHint {
 		return
 	}
 	label := r.pairingText("Noite nos Controles rápidos", "Night in Quick controls", "Noche en Controles rápidos")

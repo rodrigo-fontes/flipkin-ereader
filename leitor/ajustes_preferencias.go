@@ -29,15 +29,27 @@ type readerPreferences struct {
 }
 
 func loadReaderPreferences(data string) readerPreferences {
-	prefs := readerPreferences{Reading: defaultReadingOptions}
+	defaults := readerPreferences{Reading: defaultReaderProfile}
 	raw, err := os.ReadFile(filepath.Join(data, settingsFilename))
 	if err != nil {
-		return prefs
+		return defaults
 	}
-	if err := json.Unmarshal(raw, &prefs); err != nil {
-		return readerPreferences{Reading: defaultReadingOptions}
+	prefs := defaults
+	saved := struct {
+		*readerPreferences
+		Reading json.RawMessage `json:"leitura"`
+	}{readerPreferences: &prefs}
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		return defaults
 	}
-	prefs.Reading = prefs.Reading.normalized()
+	if len(saved.Reading) > 0 && string(saved.Reading) != "null" {
+		// Older files omit zero-valued paragraph controls.
+		prefs.Reading = defaultReadingOptions
+		if err := json.Unmarshal(saved.Reading, &prefs.Reading); err != nil {
+			return defaults
+		}
+		prefs.Reading = prefs.Reading.normalized()
+	}
 	return prefs
 }
 

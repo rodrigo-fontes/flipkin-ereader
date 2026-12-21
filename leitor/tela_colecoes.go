@@ -72,7 +72,7 @@ func (r *reader) shelfOrganizationCanvas() *image.Gray {
 	for i, area := range statusButtons {
 		label := shelfStatusLabel(r.labels, shelfStatus(i))
 		if s.collectionFilter == "" && s.statusFilter == shelfStatus(i) {
-			primaryButton(canvas, style.ui, area, label, false)
+			selectedButton(canvas, style.ui, area, label, false)
 		} else {
 			centeredButton(canvas, style.ui, area, label, false)
 		}

@@ -90,10 +90,13 @@ func paintIconAction(canvas *image.Gray, style *typography, area image.Rectangle
 		face = style.action
 		shade = lightButtons.paintPrimary(canvas, area, buttonPressState(pressed))
 	}
-	x := area.Min.X + (area.Dx()-measure(face, label)-60)/2
-	y := area.Min.Y + (area.Dy()-48)/2
-	paintControlIcon(canvas, image.Rect(x, y, x+48, y+48), icon, shade)
-	write(canvas, face, x+60, centeredBaseline(face, area), label, shade)
+	const iconSize = 48
+	extra := iconSize + buttonIconGap
+	label = ellipsis(face, label, area.Dx()-extra-48)
+	x := area.Min.X + (area.Dx()-measure(face, label)-extra)/2
+	y := area.Min.Y + (area.Dy()-iconSize)/2
+	paintControlIcon(canvas, image.Rect(x, y, x+iconSize, y+iconSize), icon, shade)
+	write(canvas, face, x+extra, centeredBaseline(face, area), label, shade)
 }
 
 func paintInputValue(canvas *image.Gray, style *typography, text string, x int) {

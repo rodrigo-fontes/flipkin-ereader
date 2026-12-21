@@ -59,7 +59,7 @@ var resources embed.FS
 type words struct {
 	resumeTitle, startTitle, progress                     string
 	resume, start, exit, home                             string
-	chapter, chapterCount, fresh, resumeFailed            string
+	section, sectionCount, fresh, resumeFailed            string
 	saveFailed, library                                   string
 	emptyShelf, shelfFailed, bookFailed                   string
 	previousPage, nextPage                                string
@@ -83,9 +83,9 @@ type settingsWords struct {
 }
 
 var translations = map[string]words{
-	"pt": {"Continuar leitura", "Começar leitura", "Progresso local", "Retomar leitura", "Ler do início", "Sair do FlipKin Reader", "Início", "Capítulo %d", "Capítulo %d de %d", "Nenhuma posição salva", "Posição anterior indisponível. Leia do início.", "Não foi possível salvar a posição.", "Biblioteca", "Nenhum livro no aparelho", "Não foi possível abrir a biblioteca.", "Não foi possível abrir este EPUB.", "Anterior", "Próximo", "%d páginas", "1 página", "Páginas indisponíveis", "Página %d de %d no FlipKin Reader", "Ler livro", "%s no FlipKin Reader", "No roteiro: %s", "Abrindo livro…", "Primeiro livro", "Último livro", "Leitura atual", "Página %d de %d", settingsWords{"Ajustes", "Reiniciar aparelho", "Reiniciar agora?", "Confirmar reinício", "Cancelar", "Reiniciando…", "Não foi possível reiniciar. Tente de novo.", "Reinício disponível no aparelho.", "Sincronizar", "Sincronizando…", "Nenhum progresso pendente.", "A sincronização falhou. A fila foi preservada.", "Cota diária atingida. A fila foi preservada.", "Cota diária atingida. Tente de novo em %d min.", "Cota diária perto do limite.", lightingWords{"Iluminação", "Luz frontal", "Brilho automático", "Ligado", "Desligado", "Indisponível", "Não foi possível confirmar o ajuste.", "Voltar"}, networkWords{"Conexão", "Wi-Fi", "Modo avião", "Modo avião ligado", "Não foi possível confirmar o ajuste de rede."}, controlTranslations["pt"]}, audioWords["pt"], readingTranslations["pt"]},
-	"en": {"Continue reading", "Start reading", "Local progress", "Resume reading", "Read from the beginning", "Exit FlipKin Reader", "Home", "Chapter %d", "Chapter %d of %d", "No saved position", "Previous position unavailable. Start from the beginning.", "Could not save your position.", "Library", "No books on this device", "Could not open the library.", "Could not open this EPUB.", "Previous", "Next", "%d pages", "1 page", "Page count unavailable", "Page %d of %d on FlipKin Reader", "Read book", "%s on FlipKin Reader", "Reading plan: %s", "Opening book…", "First book", "Last book", "Current reading", "Page %d of %d", settingsWords{"Settings", "Restart device", "Restart now?", "Confirm restart", "Cancel", "Restarting…", "Could not restart. Try again.", "Restart is available on the device.", "Sync", "Syncing…", "No pending progress.", "Sync failed. The queue was preserved.", "Daily quota reached. The queue was preserved.", "Daily quota reached. Try again in %d min.", "Daily quota nearly reached.", lightingWords{"Lighting", "Frontlight", "Automatic brightness", "On", "Off", "Unavailable", "Could not confirm the setting.", "Back"}, networkWords{"Connection", "Wi-Fi", "Airplane mode", "Airplane mode on", "Could not confirm the network setting."}, controlTranslations["en"]}, audioWords["en"], readingTranslations["en"]},
-	"es": {"Continuar la lectura", "Empezar a leer", "Progreso local", "Retomar la lectura", "Leer desde el principio", "Salir de FlipKin Reader", "Inicio", "Capítulo %d", "Capítulo %d de %d", "Sin posición guardada", "Posición anterior no disponible. Empieza desde el principio.", "No se pudo guardar la posición.", "Biblioteca", "No hay libros en el dispositivo", "No se pudo abrir la biblioteca.", "No se pudo abrir este EPUB.", "Anterior", "Siguiente", "%d páginas", "1 página", "Páginas no disponibles", "Página %d de %d en FlipKin Reader", "Leer libro", "%s en FlipKin Reader", "En el plan de lectura: %s", "Abriendo libro…", "Primer libro", "Último libro", "Lectura actual", "Página %d de %d", settingsWords{"Ajustes", "Reiniciar dispositivo", "¿Reiniciar ahora?", "Confirmar reinicio", "Cancelar", "Reiniciando…", "No se pudo reiniciar. Inténtalo de nuevo.", "El reinicio está disponible en el dispositivo.", "Sincronizar", "Sincronizando…", "No hay progreso pendiente.", "Falló la sincronización. Se conservó la cola.", "Se alcanzó la cuota diaria. Se conservó la cola.", "Cuota diaria alcanzada. Reintenta en %d min.", "La cuota diaria está cerca del límite.", lightingWords{"Iluminación", "Luz frontal", "Brillo automático", "Activado", "Desactivado", "No disponible", "No se pudo confirmar el ajuste.", "Volver"}, networkWords{"Conexión", "Wi-Fi", "Modo avión", "Modo avión activado", "No se pudo confirmar el ajuste de red."}, controlTranslations["es"]}, audioWords["es"], readingTranslations["es"]},
+	"pt": {"Continuar leitura", "Começar leitura", "Progresso local", "Retomar leitura", "Ler do início", "Sair do FlipKin Reader", "Início", "Trecho %d", "Trecho %d de %d", "Nenhuma posição salva", "Posição anterior indisponível. Leia do início.", "Não foi possível salvar a posição.", "Biblioteca", "Nenhum livro no aparelho", "Não foi possível abrir a biblioteca.", "Não foi possível abrir este EPUB.", "Anterior", "Próximo", "%d páginas", "1 página", "Páginas indisponíveis", "Página %d de %d no FlipKin Reader", "Ler livro", "%s no FlipKin Reader", "No roteiro: %s", "Abrindo livro…", "Primeiro livro", "Último livro", "Leitura atual", "Página %d de %d", settingsWords{"Ajustes", "Reiniciar aparelho", "Reiniciar agora?", "Confirmar reinício", "Cancelar", "Reiniciando…", "Não foi possível reiniciar. Tente de novo.", "Reinício disponível no aparelho.", "Sincronizar", "Sincronizando…", "Nenhum progresso pendente.", "A sincronização falhou. A fila foi preservada.", "Cota diária atingida. A fila foi preservada.", "Cota diária atingida. Tente de novo em %d min.", "Cota diária perto do limite.", lightingWords{"Iluminação", "Luz frontal", "Brilho automático", "Ligado", "Desligado", "Indisponível", "Não foi possível confirmar o ajuste.", "Voltar"}, networkWords{"Conexão", "Wi-Fi", "Modo avião", "Modo avião ligado", "Não foi possível confirmar o ajuste de rede."}, controlTranslations["pt"]}, audioWords["pt"], readingTranslations["pt"]},
+	"en": {"Continue reading", "Start reading", "Local progress", "Resume reading", "Read from the beginning", "Exit FlipKin Reader", "Home", "Section %d", "Section %d of %d", "No saved position", "Previous position unavailable. Start from the beginning.", "Could not save your position.", "Library", "No books on this device", "Could not open the library.", "Could not open this EPUB.", "Previous", "Next", "%d pages", "1 page", "Page count unavailable", "Page %d of %d on FlipKin Reader", "Read book", "%s on FlipKin Reader", "Reading plan: %s", "Opening book…", "First book", "Last book", "Current reading", "Page %d of %d", settingsWords{"Settings", "Restart device", "Restart now?", "Confirm restart", "Cancel", "Restarting…", "Could not restart. Try again.", "Restart is available on the device.", "Sync", "Syncing…", "No pending progress.", "Sync failed. The queue was preserved.", "Daily quota reached. The queue was preserved.", "Daily quota reached. Try again in %d min.", "Daily quota nearly reached.", lightingWords{"Lighting", "Frontlight", "Automatic brightness", "On", "Off", "Unavailable", "Could not confirm the setting.", "Back"}, networkWords{"Connection", "Wi-Fi", "Airplane mode", "Airplane mode on", "Could not confirm the network setting."}, controlTranslations["en"]}, audioWords["en"], readingTranslations["en"]},
+	"es": {"Continuar la lectura", "Empezar a leer", "Progreso local", "Retomar la lectura", "Leer desde el principio", "Salir de FlipKin Reader", "Inicio", "Sección %d", "Sección %d de %d", "Sin posición guardada", "Posición anterior no disponible. Empieza desde el principio.", "No se pudo guardar la posición.", "Biblioteca", "No hay libros en el dispositivo", "No se pudo abrir la biblioteca.", "No se pudo abrir este EPUB.", "Anterior", "Siguiente", "%d páginas", "1 página", "Páginas no disponibles", "Página %d de %d en FlipKin Reader", "Leer libro", "%s en FlipKin Reader", "En el plan de lectura: %s", "Abriendo libro…", "Primer libro", "Último libro", "Lectura actual", "Página %d de %d", settingsWords{"Ajustes", "Reiniciar dispositivo", "¿Reiniciar ahora?", "Confirmar reinicio", "Cancelar", "Reiniciando…", "No se pudo reiniciar. Inténtalo de nuevo.", "El reinicio está disponible en el dispositivo.", "Sincronizar", "Sincronizando…", "No hay progreso pendiente.", "Falló la sincronización. Se conservó la cola.", "Se alcanzó la cuota diaria. Se conservó la cola.", "Cuota diaria alcanzada. Reintenta en %d min.", "La cuota diaria está cerca del límite.", lightingWords{"Iluminación", "Luz frontal", "Brillo automático", "Activado", "Desactivado", "No disponible", "No se pudo confirmar el ajuste.", "Volver"}, networkWords{"Conexión", "Wi-Fi", "Modo avión", "Modo avión activado", "No se pudo confirmar el ajuste de red."}, controlTranslations["es"]}, audioWords["es"], readingTranslations["es"]},
 }
 
 type typography struct {
@@ -387,27 +387,7 @@ func buildPageMapContext(ctx context.Context, book *book, style *typography, fac
 				return nil, err
 			}
 			format := paragraphFormat{breaks: chapter.layout[p], hyphenation: hyphenation, justify: options.Align == alignJustified}
-			var overhang int
-			emphasis := chapter.emphasis[p]
-			for _, span := range emphasis {
-				if span.style&emItalic != 0 {
-					overhang = 1 + (face.Metrics().Ascent.Ceil()+face.Metrics().Descent.Ceil())/5
-					break
-				}
-				overhang = 1
-			}
-			rows := wrapParagraph(metrics, paragraph, bookWidth-overhang, indent, spaceDelta, format)
-			if keepLines && len(emphasis) > 0 {
-				for j := range rows {
-					start := rows[j].at.Byte
-					end := len(paragraph)
-					if j+1 < len(rows) {
-						end = rows[j+1].at.Byte
-					}
-					rows[j].emphasis = lineEmphasis(paragraph[start:end], start, emphasis)
-					rows[j].overhang = overhang
-				}
-			}
+			rows := composeParagraph(metrics, paragraph, bookWidth, indent, spaceDelta, format, chapter.emphasis[p], keepLines)
 			for len(rows) > 0 {
 				fits := 0
 				if y <= lastBaseline {
@@ -627,9 +607,9 @@ func paintHome(style *typography, labels words, book *book, progress *page, noti
 	title, action, detail, percent := labels.startTitle, labels.start, labels.fresh, 0
 	if progress != nil {
 		title, action = labels.resumeTitle, labels.resume
-		detail = fmt.Sprintf(labels.chapterCount, progress.chapter+1, len(book.chapters))
-		if chapterTitle := book.chapters[progress.chapter].title; chapterTitle != "" {
-			detail += " · " + chapterTitle
+		detail = book.chapters[progress.chapter].title
+		if detail == "" {
+			detail = fmt.Sprintf(labels.sectionCount, progress.chapter+1, len(book.chapters))
 		}
 		percent = progress.progress.percent()
 	}
@@ -671,7 +651,6 @@ func paintPage(style *typography, labels words, book *book, pages []page, index 
 	canvas := blank()
 	current := pages[index]
 	if current.heading && minY == 0 {
-		write(canvas, style.label, margin, 148, fmt.Sprintf(labels.chapter, current.chapter+1), muted)
 		for i, row := range clippedLines(style.chapter, book.chapters[current.chapter].title, right-margin) {
 			write(canvas, style.chapter, margin, 243+i*84, row, ink)
 		}
@@ -716,6 +695,13 @@ const (
 	buttonReady buttonState = iota
 	buttonPressed
 	buttonDisabled
+	buttonSelected
+)
+
+const (
+	buttonRadius  = 12
+	buttonOutline = 3
+	buttonIconGap = 16
 )
 
 type buttonPalette struct {
@@ -729,20 +715,25 @@ func (p buttonPalette) paint(canvas *image.Gray, area image.Rectangle, state but
 	if state == buttonDisabled {
 		foreground = rule
 	}
-	roundedAction(canvas, area, 8, foreground)
+	radius := min(buttonRadius, area.Dx()/2, area.Dy()/2)
+	roundedAction(canvas, area, radius, foreground)
 	if state == buttonPressed {
 		return p.background
 	}
-	roundedAction(canvas, area.Inset(3), 5, p.background)
+	fill := p.background
+	if state == buttonSelected {
+		fill = color.Gray{Y: 238}
+	}
+	roundedAction(canvas, area.Inset(buttonOutline), max(0, radius-buttonOutline), fill)
 	if state == buttonDisabled {
-		return muted
+		return color.Gray{Y: 102}
 	}
 	return foreground
 }
 
 func (p buttonPalette) paintPrimary(canvas *image.Gray, area image.Rectangle, state buttonState) color.Gray {
 	if state == buttonReady {
-		roundedAction(canvas, area, 8, p.foreground)
+		roundedAction(canvas, area, min(buttonRadius, area.Dx()/2, area.Dy()/2), p.foreground)
 		return p.background
 	}
 	if state == buttonPressed {
@@ -816,6 +807,21 @@ func buttonPressState(pressed bool) buttonState {
 func centeredButton(canvas *image.Gray, face font.Face, area image.Rectangle, label string, pressed bool) {
 	shade := lightButtons.paint(canvas, area, buttonPressState(pressed))
 	centeredText(canvas, face, area, ellipsis(face, label, area.Dx()-32), centeredBaseline(face, area), shade)
+}
+
+func selectedButton(canvas *image.Gray, face font.Face, area image.Rectangle, label string, pressed bool) {
+	state := buttonSelected
+	if pressed {
+		state = buttonPressed
+	}
+	shade := lightButtons.paint(canvas, area, state)
+	const iconSize = 32
+	extra := iconSize + buttonIconGap
+	label = ellipsis(face, label, area.Dx()-extra-32)
+	x := area.Min.X + (area.Dx()-extra-measure(face, label))/2
+	y := area.Min.Y + (area.Dy()-iconSize)/2
+	paintControlIcon(canvas, image.Rect(x, y, x+iconSize, y+iconSize), iconCheck, shade)
+	write(canvas, face, x+extra, centeredBaseline(face, area), label, shade)
 }
 
 func primaryButton(canvas *image.Gray, face font.Face, area image.Rectangle, label string, pressed bool) {

@@ -42,7 +42,7 @@ func (r *reader) chaptersCanvas(pressed image.Rectangle) *image.Gray {
 			ch := r.book.chapters[index]
 			title := strings.TrimSpace(ch.title)
 			if title == "" {
-				title = fmt.Sprintf(r.labels.chapter, index+1)
+				title = fmt.Sprintf(r.labels.section, index+1)
 			}
 			area := r.chapterListRow(index - start + 1)
 			paintSettingsEntry(canvas, style, area, title, "", iconReading, pressed)

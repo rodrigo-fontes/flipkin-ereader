@@ -128,11 +128,6 @@ func TestPaginacaoComposicaoMantemParagrafoNaVirada(t *testing.T) {
 	if len(full) != 2 || len(full[1].lines) != 2 || full[1].start.Paragraph != 1 || full[1].start.Byte != 0 {
 		t.Fatalf("parágrafo dividido antes de uma linha isolada: %+v", full)
 	}
-	options.Align = alignRight
-	rightAligned := buildPageMap(volume, style, style.book, options, true)
-	if len(rightAligned) != len(full) {
-		t.Fatalf("alinhamento à direita alterou o total de páginas de %d para %d", len(full), len(rightAligned))
-	}
 	lastOnFirstPage := full[0].lines[len(full[0].lines)-1].y
 	if gap := readingFooterTop - lastOnFirstPage - style.book.Metrics().Descent.Ceil(); gap > options.lineSpacing() {
 		t.Fatalf("página cheia deixou %d px entre o texto e o rodapé", gap)
@@ -140,12 +135,41 @@ func TestPaginacaoComposicaoMantemParagrafoNaVirada(t *testing.T) {
 	if firstLine, lastLine := full[1].lines[0], full[1].lines[1]; lastLine.y-firstLine.y != options.lineSpacing() {
 		t.Fatal("o fim curto de capítulo deve preservar a entrelinha escolhida")
 	}
+	options.Align = alignRight
+	rightAligned := buildPageMap(volume, style, style.book, options, true)
+	if len(rightAligned) != len(full) {
+		t.Fatalf("alinhamento à direita alterou o total de páginas de %d para %d", len(full), len(rightAligned))
+	}
 	for i := range full {
 		if full[i].start != rightAligned[i].start || full[i].progress != rightAligned[i].progress {
 			t.Fatalf("alinhamento à direita alterou a âncora ou o progresso na página %d", i+1)
 		}
 		if full[i].start != light[i].start || full[i].progress != light[i].progress {
 			t.Fatalf("mapas divergentes na página %d", i+1)
+		}
+	}
+}
+
+func TestAberturaNaoInventaNumeroDeCapitulo(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sections := []chapter{
+		{href: "sumario.html", paragraphs: []string{"Sumário"}},
+		{href: "parte.html", paragraphs: []string{"I"}},
+		{href: "texto.html", title: "Primeira parte", paragraphs: []string{"Começa aqui a narrativa."}},
+	}
+	volume := &book{chapters: sections, length: 45}
+	pages := paginate(volume, style)
+	labels := translations["pt"]
+	for i, page := range pages {
+		frame := paintPage(style, labels, volume, pages, i, false, style.book, defaultReadingOptions, 0, page.start, 0, false, "", nil)
+		if !whiteMarkBackground(frame, image.Rect(margin, 98, right, 160)) {
+			t.Fatalf("a seção %d ganhou um rótulo que não veio do EPUB", i)
+		}
+		if page.chapter == 2 && whiteMarkBackground(frame, image.Rect(margin, 165, right, 257)) {
+			t.Fatal("o título editorial da seção precisa continuar visível")
 		}
 	}
 }

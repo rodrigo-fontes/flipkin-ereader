@@ -87,15 +87,10 @@ func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
 	rect(canvas, textPanel, white)
 	rect(canvas, image.Rect(0, textPanel.Min.Y, width, textPanel.Min.Y+6), ink)
 	write(canvas, style.shelfHeading, margin, 787, words.title, ink)
-	paintIconAction(canvas, style, textReset, words.reset, iconRestart, pressed == textReset)
+	paintIconAction(canvas, style, textReset, words.reset, iconRestore, pressed == textReset)
 	for i, label := range []string{words.fonts, words.sizeWeight, words.page, shelfText(r.labels, "Composição", "Layout", "Composición")} {
 		area := textTabArea(i)
-		shade := lightButtons.paint(canvas, area, buttonReady)
-		if typographyTab(i) == r.textTab || area == pressed {
-			rect(canvas, area, ink)
-			shade = white
-		}
-		centeredText(canvas, style.ui, area, label, centeredBaseline(style.ui, area), shade)
+		paintTextChoice(canvas, style, area, label, typographyTab(i) == r.textTab, pressed)
 	}
 	p := r.typographyOptions()
 	switch r.textTab {
@@ -195,13 +190,21 @@ func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
 func spacingChoice(value int) int { return [...]int{1, 0, 2}[value] }
 
 func paintTextChoice(canvas *image.Gray, style *typography, area image.Rectangle, label string, selected bool, pressed image.Rectangle) {
-	shade, fill := ink, white
-	if selected || area == pressed {
-		shade, fill = white, ink
+	state := buttonReady
+	if selected {
+		state = buttonSelected
 	}
-	rect(canvas, area, ink)
-	rect(canvas, area.Inset(3), fill)
-	lines := clippedLines(style.settingsDetail, label, area.Dx()-16)
+	if area == pressed {
+		state = buttonPressed
+	}
+	shade := lightButtons.paint(canvas, area, state)
+	if selected {
+		const size = 28
+		x, y := area.Min.X+12, area.Min.Y+(area.Dy()-size)/2
+		paintControlIcon(canvas, image.Rect(x, y, x+size, y+size), iconCheck, shade)
+		area.Min.X += size + 16
+	}
+	lines := clippedLines(style.settingsDetail, label, area.Dx()-24)
 	base := area.Min.Y + area.Dy()/2 + 11 - (len(lines)-1)*16
 	for row, line := range lines {
 		centeredText(canvas, style.settingsDetail, area, line, base+row*32, shade)
@@ -221,7 +224,7 @@ func (r *reader) touchTypography(ctx context.Context, point image.Point) error {
 	case point.In(textCancel):
 		return r.finishTypography(ctx, false)
 	case point.In(textReset):
-		return r.changeReadingOptions(ctx, defaultReadingOptions)
+		return r.changeReadingOptions(ctx, defaultReaderProfile)
 	}
 	for i := range 4 {
 		if point.In(textTabArea(i)) {
