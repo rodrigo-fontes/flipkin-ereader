@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"os"
 	"path/filepath"
@@ -28,15 +29,19 @@ type readingNote struct {
 }
 
 type readingNoteForm struct {
-	note    readingNote
-	keys    keyboard
-	confirm bool
-	accent  bool
+	note           readingNote
+	keys           keyboard
+	confirm        bool
+	accent         bool
+	keyboardHidden bool
+	page           int
 }
 
 var (
-	noteInput    = image.Rect(margin, 288, right, 553)
-	noteAccents  = image.Rect(margin, 1184, right, 1250)
+	noteAccents  = image.Rect(margin, 1184, 354, 1250)
+	noteKeyboard = image.Rect(770, 1184, right, 1250)
+	notePrevious = image.Rect(margin, 1184, 354, 1250)
+	noteNext     = image.Rect(492, 1184, 744, 1250)
 	noteSave     = image.Rect(margin, 1270, 580, 1390)
 	noteSyncSave = image.Rect(604, 1270, right, 1390)
 	noteDelete   = image.Rect(right-348, footerActionY, right, footerActionY+actionHeight)
@@ -87,7 +92,7 @@ func (r *reader) openReadingNote(ctx context.Context) error {
 			break
 		}
 	}
-	r.notes, r.noteForm = notes, readingNoteForm{note: draft}
+	r.notes, r.noteForm = notes, readingNoteForm{note: draft, keyboardHidden: draft.ID != ""}
 	r.settings, r.settingsNotice = settingsReadingNote, ""
 	return r.show(ctx, false)
 }
@@ -110,32 +115,9 @@ func (r *reader) readingNoteCanvas(pressed image.Rectangle) *image.Gray {
 		primaryButton(canvas, style.action, noteConfirm, r.pairingText("Apagar nota", "Delete note", "Borrar nota"), false)
 		return canvas
 	}
-	excerpt := strings.Join(strings.Fields(selectionText(r.book, form.note.Range)), " ")
-	rect(canvas, image.Rect(margin, 214, margin+6, 262), ink)
-	write(canvas, style.detail, margin+28, 251, ellipsis(style.detail, excerpt, right-margin-28), muted)
-	roundedAction(canvas, noteInput, 8, ink)
-	roundedAction(canvas, noteInput.Inset(3), 5, white)
-	text := form.note.Text
-	if text == "" {
-		write(canvas, style.detail, margin+24, noteInput.Min.Y+60, r.pairingText("Digite sua nota", "Write your note", "Escribe tu nota"), muted)
-	}
-	lines := wrap(style.detail, text, noteInput.Dx()-48)
-	if len(lines) > 4 {
-		lines = lines[len(lines)-4:]
-	}
-	for i, line := range lines {
-		write(canvas, style.detail, margin+24, noteInput.Min.Y+60+i*57, line.text, ink)
-	}
-	if !form.accent {
-		form.keys.paint(canvas, style, r.wifiJoinWords().space, pressed)
-	}
-	centeredButton(canvas, style.settingsDetail, noteAccents, r.pairingText("Acentos", "Accents", "Acentos"), form.accent)
-	if form.accent {
-		for i, letter := range []rune("áãâàéêíóõôúçüñ") {
-			area := noteAccentArea(i)
-			centeredButton(canvas, style.action, area, string(letter), false)
-		}
-	}
+	layout := r.readingNoteLayout()
+	r.paintNoteText(canvas, layout)
+	r.paintNoteKeyboard(canvas, layout, pressed)
 	if form.note.Sync != nil {
 		primaryButton(canvas, style.action, noteSave.Union(noteSyncSave), r.pairingText("Salvar e sincronizar alterações", "Save and sync changes", "Guardar y sincronizar cambios"), false)
 	} else if r.canSyncReadingNote() {
@@ -149,6 +131,87 @@ func (r *reader) readingNoteCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	paintSettingsText(canvas, style, r.settingsNotice, margin, 1450, right-margin)
 	return canvas
+}
+
+type readingNoteLayout struct {
+	input       image.Rectangle
+	excerpt     []line
+	text        []line
+	page, pages int
+}
+
+func (r *reader) readingNoteLayout() readingNoteLayout {
+	form, style := r.noteForm, r.style
+	excerpt := strings.Join(strings.Fields(selectionText(r.book, form.note.Range)), " ")
+	lines := wrap(style.settingsDetail, excerpt, right-margin-28)
+	limit, bottom := 2, 553
+	if form.keyboardHidden {
+		limit, bottom = 10, 1158
+	}
+	lines = lines[:min(len(lines), limit)]
+	input := image.Rect(margin, 214+len(lines)*42+24, right, bottom)
+	var text []line
+	for _, paragraph := range strings.Split(form.note.Text, "\n") {
+		if paragraph == "" && form.note.Text != "" {
+			text = append(text, line{})
+			continue
+		}
+		text = append(text, wrap(style.detail, paragraph, input.Dx()-48)...)
+	}
+	count := max(1, (input.Dy()-28)/55)
+	if !form.keyboardHidden {
+		return readingNoteLayout{input: input, excerpt: lines, text: text[max(0, len(text)-count):], pages: 1}
+	}
+	pages := max(1, (len(text)+count-1)/count)
+	page := min(max(0, form.page), pages-1)
+	start := page * count
+	return readingNoteLayout{input: input, excerpt: lines, text: text[start:min(start+count, len(text))], page: page, pages: pages}
+}
+
+func (r *reader) paintNoteText(canvas *image.Gray, layout readingNoteLayout) {
+	style := r.style
+	if len(layout.excerpt) != 0 {
+		rect(canvas, image.Rect(margin, 214, margin+6, 214+42*len(layout.excerpt)), ink)
+		for i, row := range layout.excerpt {
+			write(canvas, style.settingsDetail, margin+28, 246+i*42, row.text, muted)
+		}
+	}
+	input := layout.input
+	roundedAction(canvas, input, 8, ink)
+	roundedAction(canvas, input.Inset(3), 5, white)
+	if r.noteForm.note.Text == "" {
+		write(canvas, style.detail, margin+24, input.Min.Y+52, r.pairingText("Digite sua nota", "Write your note", "Escribe tu nota"), muted)
+	}
+	for i, row := range layout.text {
+		write(canvas, style.detail, margin+24, input.Min.Y+52+i*55, row.text, ink)
+	}
+}
+
+func (r *reader) paintNoteKeyboard(canvas *image.Gray, layout readingNoteLayout, pressed image.Rectangle) {
+	form, style := r.noteForm, r.style
+	if form.keyboardHidden {
+		centeredButton(canvas, style.ui, noteKeyboard, r.pairingText("Mostrar teclado", "Show keyboard", "Mostrar teclado"), false)
+		if layout.pages > 1 {
+			if layout.page > 0 {
+				centeredButton(canvas, style.ui, notePrevious, r.labels.previousPage, false)
+			}
+			if layout.page+1 < layout.pages {
+				centeredButton(canvas, style.ui, noteNext, r.labels.nextPage, false)
+			}
+			area := image.Rect(notePrevious.Max.X, notePrevious.Min.Y, noteNext.Min.X, noteNext.Max.Y)
+			centeredText(canvas, style.settingsDetail, area, fmt.Sprintf("%d/%d", layout.page+1, layout.pages), centeredBaseline(style.settingsDetail, area), muted)
+		}
+		return
+	}
+	centeredButton(canvas, style.ui, noteKeyboard, r.pairingText("Recolher teclado", "Hide keyboard", "Ocultar teclado"), false)
+	centeredButton(canvas, style.settingsDetail, noteAccents, r.pairingText("Acentos", "Accents", "Acentos"), form.accent)
+	if !form.accent {
+		form.keys.paint(canvas, style, r.wifiJoinWords().space, pressed)
+		return
+	}
+	for i, letter := range []rune("áãâàéêíóõôúçüñ") {
+		centeredButton(canvas, style.action, noteAccentArea(i), string(letter), false)
+	}
 }
 
 func noteAccentArea(i int) image.Rectangle {
@@ -181,6 +244,20 @@ func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error 
 	case point.In(noteSave.Union(noteSyncSave)):
 		send := point.In(noteSyncSave) && form.note.Sync == nil && r.canSyncReadingNote()
 		return r.saveReadingNote(ctx, false, send)
+	case point.In(noteKeyboard):
+		form.keyboardHidden, form.accent, form.page = !form.keyboardHidden, false, 0
+		return r.show(ctx, false)
+	case form.keyboardHidden:
+		layout := r.readingNoteLayout()
+		switch {
+		case point.In(notePrevious) && layout.page > 0:
+			form.page = layout.page - 1
+		case point.In(noteNext) && layout.page+1 < layout.pages:
+			form.page = layout.page + 1
+		default:
+			return nil
+		}
+		return r.show(ctx, false)
 	case point.In(noteAccents):
 		form.accent = !form.accent
 		return r.show(ctx, false)
@@ -222,7 +299,7 @@ func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error 
 		return r.show(ctx, false)
 	}
 	if form.note.Text != oldText {
-		return r.redrawArea(ctx, noteInput)
+		return r.redrawArea(ctx, r.readingNoteLayout().input)
 	}
 	return nil
 }

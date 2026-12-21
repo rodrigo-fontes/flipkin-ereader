@@ -629,7 +629,8 @@ func (r *reader) readingHighlights() []readingHighlight {
 			}
 		}
 	}
-	if r.settings == settingsHighlight && !r.highlightDraft.existing {
+	showSelection := r.settings == settingsHighlight || r.settings == settingsDictionary && !r.dictionary.card.Empty()
+	if showSelection && !r.highlightDraft.existing {
 		highlights = append(slices.Clone(highlights), r.highlightDraft.value)
 	}
 	return highlights

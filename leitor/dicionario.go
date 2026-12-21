@@ -25,6 +25,7 @@ type dictionaryView struct {
 	lines          []string
 	notice         string
 	page           int
+	card           image.Rectangle
 }
 
 type dictionaryResult struct {
@@ -172,6 +173,9 @@ func (r *reader) openDictionary(ctx context.Context) error {
 	localName := filepath.Join("dicionarios", languages[0]+".tsv")
 	directory := filepath.Join(filepath.Dir(r.data), "dicionarios")
 	r.dictionary = dictionaryView{word: word, filename: localName}
+	if r.reading {
+		r.dictionary.card = r.dictionaryCardArea()
+	}
 	r.settings = settingsDictionary
 	if _, native := r.panel.(regionDisplay); !native {
 		definitions, err := findDictionaryDefinitions(ctx, directory, languages, word)
@@ -219,22 +223,32 @@ func (r *reader) finishDictionary(ctx context.Context, result dictionaryResult, 
 	case len(result.definitions) == 0:
 		view.notice = r.pairingText("Palavra não encontrada neste dicionário.", "Word not found in this dictionary.", "Palabra no encontrada en este diccionario.")
 	default:
+		lineWidth := right - margin
+		if !view.card.Empty() {
+			lineWidth = view.card.Dx() - 2*dictionaryCardPadding
+		}
 		for _, definition := range result.definitions {
 			if len(view.lines) > 0 {
 				view.lines = append(view.lines, "")
 			}
-			for _, row := range wrap(r.style.detail, definition, right-margin) {
+			for _, row := range wrap(r.style.detail, definition, lineWidth) {
 				view.lines = append(view.lines, row.text)
 			}
 		}
 	}
 	if redraw {
+		if !view.card.Empty() {
+			return r.redrawArea(ctx, view.card)
+		}
 		return r.redrawArea(ctx, image.Rect(0, 388, width, height))
 	}
 	return nil
 }
 
 func (r *reader) dictionaryCanvas() *image.Gray {
+	if !r.dictionary.card.Empty() {
+		return r.dictionaryCardCanvas()
+	}
 	canvas := blank()
 	style := r.style
 	view := r.dictionary
@@ -274,23 +288,45 @@ func (r *reader) dictionaryCanvas() *image.Gray {
 func (r *reader) moveDictionary(ctx context.Context, direction int) error {
 	view := &r.dictionary
 	next := view.page + direction
-	if next < 0 || next*dictionaryLinesPerPage >= len(view.lines) {
+	linesPerPage := dictionaryLinesPerPage
+	if !view.card.Empty() {
+		linesPerPage = dictionaryCardLines
+	}
+	if next < 0 || next*linesPerPage >= len(view.lines) {
 		return nil
 	}
 	view.page = next
+	if !view.card.Empty() {
+		return r.redrawArea(ctx, view.card)
+	}
 	return r.show(ctx, false)
 }
 
 func (r *reader) touchDictionary(ctx context.Context, point image.Point) error {
+	if card := r.dictionary.card; !card.Empty() {
+		switch {
+		case !point.In(card), point.In(dictionaryCardClose(card)):
+			return r.closeDictionary(ctx)
+		case point.In(dictionaryCardPrevious(card)):
+			return r.moveDictionary(ctx, -1)
+		case point.In(dictionaryCardNext(card)):
+			return r.moveDictionary(ctx, 1)
+		}
+		return nil
+	}
 	switch {
 	case point.In(footerArea):
-		r.cancelDictionary()
-		r.settings = settingsHighlight
-		return r.show(ctx, false)
+		return r.closeDictionary(ctx)
 	case point.In(chaptersPrevious):
 		return r.moveDictionary(ctx, -1)
 	case point.In(chaptersNext):
 		return r.moveDictionary(ctx, 1)
 	}
 	return nil
+}
+
+func (r *reader) closeDictionary(ctx context.Context) error {
+	r.cancelDictionary()
+	r.settings = settingsHighlight
+	return r.show(ctx, false)
 }

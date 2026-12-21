@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +38,54 @@ func TestNotaLocalPodeSerEditadaERemovida(t *testing.T) {
 	notes, err = changeReadingNote(notes, b, edited, true)
 	if err != nil || len(notes) != 0 {
 		t.Fatalf("a nota local não foi removida: %+v (%v)", notes, err)
+	}
+}
+
+func TestNotaLongaPodeSerLidaPorInteiroComTecladoRecolhido(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	excerpt := strings.TrimSpace(strings.Repeat("O café chegou quente. ", 11))
+	section := chapter{href: "c.xhtml", paragraphs: []string{excerpt}}
+	b := &book{key: "teste", chapters: []chapter{section}}
+	selected := readingHighlight{Start: anchor{section.href, 0, 0}, End: anchor{section.href, 0, len(excerpt)}}
+	note := readingNote{ID: "nota", Range: selected, Text: strings.TrimSpace(strings.Repeat("WWW ", 240))}
+	r := reader{data: t.TempDir(), book: b, style: style, labels: translations["pt"], panel: &testDisplay{}}
+	r.highlightDraft.value = selected
+	if err := storeReadingNotes(r.data, b, []readingNote{note}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := r.openReadingNote(ctx); err != nil || !r.noteForm.keyboardHidden {
+		t.Fatalf("a nota existente deve abrir em leitura: %v", err)
+	}
+	layout := r.readingNoteLayout()
+	var words []string
+	for _, line := range layout.excerpt {
+		words = append(words, strings.Fields(line.text)...)
+	}
+	if !slices.Equal(words, strings.Fields(excerpt)) || layout.pages < 2 {
+		t.Fatal("o trecho deve aparecer inteiro e a nota longa deve ter paginação")
+	}
+	words = nil
+	for page := 0; page < layout.pages; page++ {
+		for _, line := range layout.text {
+			words = append(words, strings.Fields(line.text)...)
+		}
+		if err := r.touchReadingNote(ctx, noteNext.Min.Add(image.Pt(10, 10))); err != nil {
+			t.Fatal(err)
+		}
+		layout = r.readingNoteLayout()
+	}
+	if !slices.Equal(words, strings.Fields(note.Text)) {
+		t.Fatal("a leitura paginada perdeu parte da nota")
+	}
+	if err := r.touchReadingNote(ctx, noteKeyboard.Min.Add(image.Pt(10, 10))); err != nil || r.noteForm.keyboardHidden {
+		t.Fatalf("o teclado deve reabrir: %v", err)
+	}
+	if err := r.touchReadingNote(ctx, keySpace.Min.Add(image.Pt(10, 10))); err != nil || r.noteForm.note.Text != note.Text+" " {
+		t.Fatalf("reabrir o teclado deve permitir editar sem substituir a nota: %v", err)
 	}
 }
 
