@@ -603,19 +603,7 @@ func (r *reader) readingCanvas(pressed bool) *image.Gray {
 func (r *reader) readingCanvasBelow(pressed bool, y int) *image.Gray {
 	labels := r.labels
 	labels.home = r.readingDestination()
-	highlights := r.highlights
-	if len(r.notes) > 0 {
-		highlights = slices.Clone(highlights)
-		for _, note := range r.notes {
-			if !note.Deleted && note.Range.validFor(r.book) && !slices.Contains(highlights, note.Range) {
-				highlights = append(highlights, note.Range)
-			}
-		}
-	}
-	if r.settings == settingsHighlight && !r.highlightDraft.existing {
-		highlights = append(slices.Clone(highlights), r.highlightDraft.value)
-	}
-	canvas := paintPage(r.style, labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), y, r.touchLocked, r.readingFooter(), highlights)
+	canvas := paintPage(r.style, labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), y, r.touchLocked, r.readingFooter(), r.readingHighlights())
 	r.paintQuickHandle(canvas)
 	if y == 0 {
 		r.paintReaderBattery(canvas)
@@ -628,6 +616,30 @@ func (r *reader) readingCanvasBelow(pressed bool, y int) *image.Gray {
 		clock := time.Now().Format("15:04")
 		write(canvas, r.style.settingsDetail, right-measure(r.style.settingsDetail, clock), 76, clock, muted)
 	}
+	return canvas
+}
+
+func (r *reader) readingHighlights() []readingHighlight {
+	highlights := r.highlights
+	if len(r.notes) > 0 {
+		highlights = slices.Clone(highlights)
+		for _, note := range r.notes {
+			if !note.Deleted && note.Range.validFor(r.book) && !slices.Contains(highlights, note.Range) {
+				highlights = append(highlights, note.Range)
+			}
+		}
+	}
+	if r.settings == settingsHighlight && !r.highlightDraft.existing {
+		highlights = append(slices.Clone(highlights), r.highlightDraft.value)
+	}
+	return highlights
+}
+
+func (r *reader) readingSelectionRegion(area image.Rectangle) *image.Gray {
+	canvas := image.NewGray(area)
+	rect(canvas, area, white)
+	page := r.pages[r.current]
+	paintReadingLines(canvas, page, r.book.chapters[page.chapter], r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), 0, r.readingHighlights())
 	return canvas
 }
 

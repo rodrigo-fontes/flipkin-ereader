@@ -372,7 +372,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	var usbFinalRefresh bool
 	var libraryPress time.Time
 	var touchStart *image.Point
-	var touchStartedAt time.Time
+	var selection highlightGesture
 	var wifiKeyPress image.Rectangle
 	var settingsBackPress settingsState
 	paintSettingsBack := func(pressed bool) error {
@@ -556,6 +556,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			switch {
 			case !available && !usb:
+				selection.cancel(app)
 				app.focus = readingFocus{}
 				app.session = localReadingSession{last: app.session.last, lastLocalPath: app.session.lastLocalPath, lastLocalSource: app.session.lastLocalSource}
 				sleepSync.stop()
@@ -673,6 +674,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					app.finishReadingSession(time.Now())
 					app.saveRecentShelf()
 				}
+				selection.cancel(app)
 				asleep, wake, transitionRefresh = true, nil, nil
 				sleepFrame = nil
 				app.touchLocked = false
@@ -827,6 +829,16 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				usbFinalRefresh = false
 				transitionRefresh = time.After(1250 * time.Millisecond)
 			}
+		case <-selection.timer:
+			// Antes de abrir a seleção, respeite um movimento ou uma
+			// soltura já registrados durante o desenho anterior.
+			if len(out) != 0 {
+				selection.timer = time.After(10 * time.Millisecond)
+				continue
+			}
+			if _, err := selection.update(ctx, app, selection.start, selection.deadline, false); err != nil {
+				return err
+			}
 		case event := <-out:
 			if event.key != 0 || event.tap != nil || event.orientation != "" {
 				libraryCovers.pausePrefetch()
@@ -846,6 +858,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			previousOrientation := panel.orientation
 			if applyOrientation(event.orientation) {
+				selection.cancel(app)
 				traceUSBResume("evento de orientação %s → %s", previousOrientation, panel.orientation)
 				libraryPress = time.Time{}
 				settingsBackPress = settingsClosed
@@ -868,6 +881,11 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				continue
 			}
 			if event.touchLost {
+				if selection.cancel(app) {
+					if err := app.show(ctx, false); err != nil {
+						return err
+					}
+				}
 				touchStart = nil
 				if !wifiKeyPress.Empty() && app.settings == settingsWiFiJoin {
 					if err := app.redrawWiFiJoin(ctx, image.Rectangle{}, wifiKeyPress); err != nil {
@@ -890,8 +908,12 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			switch event.key {
 			case keyForward, keyBack:
-				if !libraryPress.IsZero() {
+				if selection.captured || !libraryPress.IsZero() {
 					continue
+				}
+				if selection.timer != nil {
+					selection.cancel(app)
+					touchStart = nil
 				}
 				direction := pageDirection(event.key, panel.orientation)
 				if app.deviceOptions.ReverseButtons {
@@ -906,7 +928,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				isLibrary := app.reading && app.settings == settingsClosed && point.In(readingHomeArea)
 				if event.touchDown {
 					touchStart = &point
-					touchStartedAt = event.enqueuedAt
+					selection.begin(app, point, event.enqueuedAt)
 					if app.settings == settingsWiFiJoin {
 						pressed, err := app.pressWiFiJoinKey(ctx, point)
 						if err != nil {
@@ -932,13 +954,26 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					}
 					continue
 				}
+				// Ignore a soltura de um contato perdido durante rotação, USB ou sono.
+				if touchStart == nil {
+					continue
+				}
 				start := touchStart
-				touchStart = nil
+				if !event.touchMove {
+					touchStart = nil
+				}
+				consumed, err := selection.update(ctx, app, point, event.enqueuedAt, !event.touchMove)
+				if err != nil {
+					return err
+				}
+				if event.touchMove || consumed {
+					continue
+				}
 				pressedKey := wifiKeyPress
 				wifiKeyPress = image.Rectangle{}
 				if app.settings == settingsWiFiJoin && app.wifiWork == nil {
 					releasedKey, _ := app.wifiJoin.keyAt(point)
-					if start != nil && (pressedKey != releasedKey || event.touchDragged) {
+					if pressedKey != releasedKey || event.touchDragged {
 						if !pressedKey.Empty() {
 							if err := app.redrawWiFiJoin(ctx, image.Rectangle{}, pressedKey); err != nil {
 								return err
@@ -962,16 +997,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						continue
 					}
 				}
-				if start == nil && event.touchDragged {
-					continue
-				}
-				if start != nil && libraryPress.IsZero() {
-					if consumed, err := app.holdReading(ctx, *start, point, event.enqueuedAt.Sub(touchStartedAt), event.touchDragged); consumed || err != nil {
-						if err != nil {
-							return err
-						}
-						continue
-					}
+				if libraryPress.IsZero() {
 					consumed, err := app.settingsGesture(ctx, *start, point)
 					if err != nil {
 						return err

@@ -9,7 +9,7 @@ import (
 )
 
 var (
-	interpretSelectionButton = image.Rect(right-314, 21, right, 92)
+	interpretSelectionButton = image.Rect(386, 0, 774, bodyArea.Min.Y)
 	errInterpretPair         = errors.New("pareamento necessário")
 	errInterpretConsent      = errors.New("aceite de IA necessário")
 	errInterpretQuota        = errors.New("cota de IA atingida")

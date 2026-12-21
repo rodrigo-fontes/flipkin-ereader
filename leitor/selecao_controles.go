@@ -1,0 +1,96 @@
+package main
+
+import (
+	"image"
+	"slices"
+)
+
+// A stem sits outside each glyph. The offset grip points away from the
+// selection so even a single narrow letter can be read between the two.
+func (r *reader) paintHighlightHandles(canvas *image.Gray) {
+	start, end := r.highlightHandles()
+	metrics := r.layoutFace().Metrics()
+	lineHeight := metrics.Ascent.Ceil() + metrics.Descent.Ceil()
+	handle := func(at image.Point, side int) {
+		if at == (image.Point{}) {
+			return
+		}
+		stem := image.Rect(at.X, at.Y, at.X+side*5, at.Y-side*lineHeight)
+		rect(canvas, stem.Intersect(bodyArea), ink)
+		center := at.Add(image.Pt(10*side, 6*side))
+		roundedAction(canvas, image.Rect(-15, -15, 15, 15).Add(center), 15, white)
+		roundedAction(canvas, image.Rect(-13, -13, 13, 13).Add(center), 13, ink)
+	}
+	handle(start, -1)
+	handle(end, 1)
+}
+
+func (r *reader) paintHighlightTools(canvas *image.Gray) {
+	style, words := r.style, r.pairingText
+	// Keep the frequently used actions together, with one filled target for
+	// a local highlight. Neither deletion nor sharing is the default.
+	rect(canvas, image.Rect(margin, readingFooterTop, right, readingFooterTop+2), rule)
+	center := highlightCancel.Min.Add(highlightCancel.Size().Div(2))
+	paintControlIcon(canvas, image.Rect(-32, -32, 32, 32).Add(center), iconClose, ink)
+	tool := func(area image.Rectangle, icon settingsIcon, label string, enabled bool) {
+		rect(canvas, image.Rect(area.Min.X, area.Min.Y+30, area.Min.X+2, area.Max.Y-30), rule)
+		shade := ink
+		if !enabled {
+			shade = rule
+		}
+		const size = 48
+		x := area.Min.X + (area.Dx()-measure(style.ui, label)-size-buttonIconGap)/2
+		y := area.Min.Y + (area.Dy()-size)/2
+		paintControlIcon(canvas, image.Rect(x, y, x+size, y+size), icon, shade)
+		write(canvas, style.ui, x+size+buttonIconGap, centeredBaseline(style.ui, area), label, shade)
+	}
+	tool(highlightDictionary, iconReading, words("Dicionário", "Dictionary", "Diccionario"), r.highlightDraft.word != "")
+	note := words("Anotar", "Add note", "Anotar")
+	if slices.ContainsFunc(r.notes, func(n readingNote) bool {
+		return !n.Deleted && !n.Citation && n.Range == r.highlightDraft.value
+	}) {
+		note = words("Ver nota", "View note", "Ver nota")
+	}
+	tool(highlightNote, iconVersion, note, true)
+	save := highlightSave.Inset(12)
+	if r.highlightDraft.existing && r.hasReadingCitation() {
+		centeredButton(canvas, style.ui, save, words("Remover…", "Remove…", "Quitar…"), false)
+	} else if r.highlightDraft.existing {
+		centeredButton(canvas, style.ui, save, words("Remover grifo", "Remove highlight", "Quitar resaltado"), false)
+	} else {
+		primaryButton(canvas, style.action, save, words("Grifar", "Highlight", "Resaltar"), false)
+	}
+
+	if r.settingsNotice != "" {
+		lines := clippedLines(style.settingsDetail, r.settingsNotice, right-margin-84)
+		top := centeredBaseline(style.settingsDetail, readingQuickStrip) - 21*(len(lines)-1)
+		for i, line := range lines {
+			write(canvas, style.settingsDetail, margin, top+42*i, line, ink)
+		}
+		paintControlIcon(canvas, image.Rect(right-56, 26, right, 82), iconClose, ink)
+		return
+	}
+	hintArea := highlightExtend
+	if !r.highlightDraft.existing {
+		hintArea = highlightCitation
+		section := r.book.chapters[r.pages[r.current].chapter]
+		if _, ok := extendHighlight(section, r.highlightDraft.value); ok {
+			centeredButton(canvas, style.ui, highlightExtend.Inset(10), words("+ Frase", "+ Sentence", "+ Frase"), false)
+		}
+	}
+	if r.integrationSync != nil {
+		centeredButton(canvas, style.ui, interpretSelectionButton.Inset(10), words("Interpretar com IA", "Explain with AI", "Interpretar con IA"), false)
+	} else {
+		hintArea = hintArea.Union(interpretSelectionButton)
+	}
+	hint := words("Arraste as alças", "Drag the handles", "Ajusta la selección")
+	centeredText(canvas, style.settingsDetail, hintArea, hint, centeredBaseline(style.settingsDetail, hintArea), muted)
+	if r.canSyncReadingCitation() {
+		area := highlightCitation.Inset(10)
+		if r.hasReadingCitation() {
+			selectedButton(canvas, style.ui, area, words("Citação salva", "Quote saved", "Cita guardada"), false)
+		} else {
+			centeredButton(canvas, style.ui, area, words("Enviar citação", "Send quote", "Enviar cita"), false)
+		}
+	}
+}

@@ -19,11 +19,12 @@ import (
 const readingNoteLimit = 1000
 
 type readingNote struct {
-	ID      string           `json:"id"`
-	Range   readingHighlight `json:"trecho"`
-	Text    string           `json:"texto"`
-	Sync    *readingNoteSync `json:"sincronizacao,omitempty"`
-	Deleted bool             `json:"apagada,omitempty"`
+	ID       string           `json:"id"`
+	Range    readingHighlight `json:"trecho"`
+	Text     string           `json:"texto"`
+	Sync     *readingNoteSync `json:"sincronizacao,omitempty"`
+	Deleted  bool             `json:"apagada,omitempty"`
+	Citation bool             `json:"citacao,omitempty"`
 }
 
 type readingNoteForm struct {
@@ -34,7 +35,7 @@ type readingNoteForm struct {
 }
 
 var (
-	noteInput    = image.Rect(margin, 210, right, 553)
+	noteInput    = image.Rect(margin, 288, right, 553)
 	noteAccents  = image.Rect(margin, 1184, right, 1250)
 	noteSave     = image.Rect(margin, 1270, 580, 1390)
 	noteSyncSave = image.Rect(604, 1270, right, 1390)
@@ -81,14 +82,14 @@ func (r *reader) openReadingNote(ctx context.Context) error {
 	selected := r.highlightDraft.value
 	draft := readingNote{Range: selected}
 	for _, note := range notes {
-		if !note.Deleted && note.Range == selected {
+		if !note.Deleted && !note.Citation && note.Range == selected {
 			draft = note
 			break
 		}
 	}
 	r.notes, r.noteForm = notes, readingNoteForm{note: draft}
 	r.settings, r.settingsNotice = settingsReadingNote, ""
-	return r.show(ctx, true)
+	return r.show(ctx, false)
 }
 
 func (r *reader) readingNoteCanvas(pressed image.Rectangle) *image.Gray {
@@ -101,22 +102,29 @@ func (r *reader) readingNoteCanvas(pressed image.Rectangle) *image.Gray {
 	paintSettingsHeader(canvas, style, title)
 	footer(canvas, style, r.labels.lighting.back, false)
 	if form.confirm {
-		paintSettingsText(canvas, style, r.pairingText("Apagar esta nota do Reader?", "Delete this note from the Reader?", "¿Borrar esta nota del Reader?"), margin, 460, right-margin)
+		question := r.pairingText("Apagar esta nota do Reader?", "Delete this note from the Reader?", "¿Borrar esta nota del Reader?")
+		if form.note.Sync != nil {
+			question = r.pairingText("Apagar esta nota do Reader e do FlipKin?", "Delete this note from the Reader and FlipKin?", "¿Borrar esta nota del Reader y de FlipKin?")
+		}
+		paintSettingsText(canvas, style, question, margin, 460, right-margin)
 		primaryButton(canvas, style.action, noteConfirm, r.pairingText("Apagar nota", "Delete note", "Borrar nota"), false)
 		return canvas
 	}
+	excerpt := strings.Join(strings.Fields(selectionText(r.book, form.note.Range)), " ")
+	rect(canvas, image.Rect(margin, 214, margin+6, 262), ink)
+	write(canvas, style.detail, margin+28, 251, ellipsis(style.detail, excerpt, right-margin-28), muted)
 	roundedAction(canvas, noteInput, 8, ink)
 	roundedAction(canvas, noteInput.Inset(3), 5, white)
 	text := form.note.Text
 	if text == "" {
-		text = r.pairingText("Digite sua nota", "Write your note", "Escribe tu nota")
+		write(canvas, style.detail, margin+24, noteInput.Min.Y+60, r.pairingText("Digite sua nota", "Write your note", "Escribe tu nota"), muted)
 	}
-	lines := wrap(style.ui, text, noteInput.Dx()-48)
+	lines := wrap(style.detail, text, noteInput.Dx()-48)
 	if len(lines) > 4 {
 		lines = lines[len(lines)-4:]
 	}
 	for i, line := range lines {
-		write(canvas, style.ui, margin+24, noteInput.Min.Y+65+i*65, line.text, ink)
+		write(canvas, style.detail, margin+24, noteInput.Min.Y+60+i*57, line.text, ink)
 	}
 	if !form.accent {
 		form.keys.paint(canvas, style, r.wifiJoinWords().space, pressed)
@@ -129,10 +137,10 @@ func (r *reader) readingNoteCanvas(pressed image.Rectangle) *image.Gray {
 		}
 	}
 	if form.note.Sync != nil {
-		primaryButton(canvas, style.action, noteSave.Union(noteSyncSave), r.pairingText("Salvar alterações", "Save changes", "Guardar cambios"), false)
+		primaryButton(canvas, style.action, noteSave.Union(noteSyncSave), r.pairingText("Salvar e sincronizar alterações", "Save and sync changes", "Guardar y sincronizar cambios"), false)
 	} else if r.canSyncReadingNote() {
-		centeredButton(canvas, style.action, noteSave, r.pairingText("Só no Reader", "Reader only", "Solo en el Reader"), false)
-		primaryButton(canvas, style.action, noteSyncSave, r.pairingText("Salvar para sincronizar", "Save for sync", "Guardar para sincronizar"), false)
+		primaryButton(canvas, style.ui, noteSave, r.pairingText("Salvar só no Reader", "Save on Reader only", "Guardar solo en el Reader"), false)
+		centeredButton(canvas, style.ui, noteSyncSave, r.pairingText("Salvar e sincronizar", "Save and sync", "Guardar y sincronizar"), false)
 	} else {
 		primaryButton(canvas, style.action, noteSave.Union(noteSyncSave), r.pairingText("Salvar no Reader", "Save on Reader", "Guardar en el Reader"), false)
 	}
@@ -150,6 +158,7 @@ func noteAccentArea(i int) image.Rectangle {
 
 func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error {
 	form := &r.noteForm
+	hadNotice := r.settingsNotice != ""
 	r.settingsNotice = ""
 	if form.confirm {
 		switch {
@@ -165,7 +174,7 @@ func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error 
 	switch {
 	case point.In(footerArea):
 		r.settings, r.noteForm = settingsHighlight, readingNoteForm{}
-		return r.show(ctx, true)
+		return r.show(ctx, false)
 	case point.In(noteDelete) && form.note.ID != "":
 		form.confirm = true
 		return r.show(ctx, true)
@@ -190,11 +199,14 @@ func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error 
 		return nil
 	}
 	key, char := form.keys.keyAt(point)
+	oldText := form.note.Text
 	switch key {
 	case keyShift:
 		form.keys.upper = !form.keys.upper
+		return r.show(ctx, false)
 	case keySymbols:
 		form.keys.symbols = !form.keys.symbols
+		return r.show(ctx, false)
 	case keyErase:
 		_, size := utf8.DecodeLastRuneInString(form.note.Text)
 		form.note.Text = form.note.Text[:len(form.note.Text)-size]
@@ -206,7 +218,13 @@ func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error 
 		}
 		form.appendRune(rune(char))
 	}
-	return r.show(ctx, false)
+	if hadNotice {
+		return r.show(ctx, false)
+	}
+	if form.note.Text != oldText {
+		return r.redrawArea(ctx, noteInput)
+	}
+	return nil
 }
 
 func (form *readingNoteForm) appendRune(ch rune) {
@@ -233,7 +251,7 @@ func (r *reader) saveReadingNote(ctx context.Context, remove, send bool) error {
 	}
 	notes, err := loadReadingNotes(r.data, r.book)
 	if err == nil && send {
-		note.Sync, err = r.currentNoteSync()
+		note.Sync, err = r.currentAnnotationSync(note.Range.Start)
 	}
 	if err == nil {
 		notes, err = changeReadingNote(notes, r.book, note, remove)
@@ -247,13 +265,11 @@ func (r *reader) saveReadingNote(ctx context.Context, remove, send bool) error {
 		return r.show(ctx, false)
 	}
 	if note.Sync != nil && r.integrationSync != nil {
-		client, data := *r.integrationSync, r.data
-		// Saving the note is independent of queue I/O. A later sync retries staging.
-		go func() { _ = client.stageReadingNotes(data) }()
+		r.stageReadingAnnotations()
 	}
 	r.notes, r.noteForm = notes, readingNoteForm{}
 	r.settings, r.highlightDraft = settingsClosed, highlightSelection{}
-	return r.show(ctx, true)
+	return r.show(ctx, false)
 }
 
 func changeReadingNote(notes []readingNote, b *book, note readingNote, remove bool) ([]readingNote, error) {

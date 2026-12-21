@@ -67,6 +67,11 @@ func (r *reader) setHighlight(highlight readingHighlight, enabled bool) error {
 	if err != nil {
 		return err
 	}
+	if !enabled {
+		if err := r.removeReadingCitation(highlight); err != nil {
+			return err
+		}
+	}
 	index := slices.Index(highlights, highlight)
 	switch {
 	case enabled && index < 0:

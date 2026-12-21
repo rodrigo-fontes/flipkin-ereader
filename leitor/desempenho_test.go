@@ -16,6 +16,33 @@ func (*performanceTestDisplay) showRegion(context.Context, *image.Gray, image.Re
 	return nil
 }
 
+func TestSelecaoParcialConservaComposicaoDaPagina(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	paragraph := "Café, páginas e palavras compõem a leitura. O trecho selecionado ocupa mais de uma linha."
+	section := chapter{href: "cap.xhtml", paragraphs: []string{paragraph}}
+	volume := &book{key: "amostra", length: len(paragraph), chapters: []chapter{section}}
+	r := reader{data: t.TempDir(), style: style, labels: translations["pt"], reading: true, panel: &performanceTestDisplay{}}
+	r.useBookPages(filepath.Join(r.data, "amostra.epub"), volume, paginate(volume, style))
+	r.settings = settingsHighlight
+	r.highlightDraft.value = readingHighlight{Start: anchor{section.href, 0, 0}, End: anchor{section.href, 0, len(paragraph)}}
+	row := r.pages[0].lines[0]
+	area := image.Rect(margin, row.y-30, right, row.y+42)
+	full, partial := r.readingCanvas(false), r.readingSelectionRegion(area)
+	if partial.Bounds() != area {
+		t.Fatalf("o quadro parcial deve manter as coordenadas da tela: %v", partial.Bounds())
+	}
+	for y := area.Min.Y; y < area.Max.Y; y++ {
+		for x := area.Min.X; x < area.Max.X; x++ {
+			if full.GrayAt(x, y) != partial.GrayAt(x, y) {
+				t.Fatalf("o redesenho parcial alterou o pixel em (%d, %d)", x, y)
+			}
+		}
+	}
+}
+
 func TestAberturaNativaPreparaLivroForaDoLaco(t *testing.T) {
 	dir := t.TempDir()
 	filename := filepath.Join(dir, "livro.epub")

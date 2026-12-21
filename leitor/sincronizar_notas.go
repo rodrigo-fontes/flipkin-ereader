@@ -33,6 +33,7 @@ type noteRecord struct {
 	Created        time.Time            `json:"criado_em"`
 	Position       *readingProgress     `json:"pos_bp,omitempty"`
 	Comment        string               `json:"comentario,omitempty"`
+	Text           string               `json:"texto,omitempty"`
 	Target         string               `json:"alvo_id,omitempty"`
 	TargetType     string               `json:"alvo_tipo,omitempty"`
 	Fields         map[string]string    `json:"campos,omitempty"`
@@ -45,19 +46,22 @@ func (record noteRecord) valid(device string) bool {
 	validComment := func(value string) bool {
 		return strings.TrimSpace(value) != "" && utf8.RuneCountInString(value) <= readingNoteLimit
 	}
+	validPosition := record.Position != nil && *record.Position >= 0 && *record.Position <= fullReadingProgress
 	switch record.Type {
 	case "nota":
-		return record.Position != nil && *record.Position >= 0 && *record.Position <= fullReadingProgress && validComment(record.Comment)
+		return validPosition && validComment(record.Comment)
+	case "citacao":
+		return validPosition && strings.TrimSpace(record.Text) != "" && utf8.RuneCountInString(record.Text) <= highlightMaxChars
 	case "nota_editar":
 		return targetOK && validComment(record.Fields["comentario"]) && !record.FieldsTime["comentario"].IsZero()
 	case "apagado":
-		return targetOK && record.TargetType == "nota"
+		return targetOK && (record.TargetType == "nota" || record.TargetType == "citacao")
 	default:
 		return false
 	}
 }
 
-func (r *reader) currentNoteSync() (*readingNoteSync, error) {
+func (r *reader) currentAnnotationSync(at anchor) (*readingNoteSync, error) {
 	if r.integrationSync == nil || r.progressCapture == nil {
 		return nil, errors.New("Reader sem integração")
 	}
@@ -73,11 +77,17 @@ func (r *reader) currentNoteSync() (*readingNoteSync, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, ok := r.book.progressForAnchor(r.noteForm.note.Range.Start)
+	p, ok := r.book.progressForAnchor(at)
 	if !ok {
-		return nil, errors.New("posição da nota indisponível")
+		return nil, errors.New("posição do trecho indisponível")
 	}
 	return &readingNoteSync{Account: device.Account, BookKey: wireKey, Position: p, Version: 1, Changed: time.Now().UTC()}, nil
+}
+
+func (r *reader) stageReadingAnnotations() {
+	client, data := *r.integrationSync, r.data
+	// The annotation is already durable. The next sync also retries staging.
+	go func() { _ = client.stageReadingNotes(data) }()
 }
 
 // Notes are the durable source. The queue remembers which revision it staged
@@ -167,6 +177,15 @@ func stageReadingNote(queue *offlineQueue, device pairedDevice, note readingNote
 	switch {
 	case note.Deleted:
 		record.Type, record.Target, record.TargetType = "apagado", previous.RemoteID, "nota"
+		if note.Citation {
+			record.TargetType = "citacao"
+		}
+	case note.Citation:
+		if previous.RemoteID != "" {
+			return false, errors.New("citação já enviada")
+		}
+		record.Type, record.Text, record.Position = "citacao", note.Text, &dest.Position
+		previous.RemoteID = id
 	case previous.RemoteID != "":
 		record.Type, record.Target = "nota_editar", previous.RemoteID
 		record.Fields = map[string]string{"comentario": note.Text}
@@ -176,14 +195,14 @@ func stageReadingNote(queue *offlineQueue, device pairedDevice, note readingNote
 		previous.RemoteID = id
 	}
 	if !record.valid(device.DeviceID) {
-		return false, errors.New("nota inválida para a fila")
+		return false, errors.New("trecho inválido para a fila")
 	}
 	raw, err := json.Marshal(record)
 	if err != nil {
 		return false, err
 	}
 	if len(raw) > offlineRecordBytes {
-		return false, errors.New("nota excede o limite de envio")
+		return false, errors.New("trecho excede o limite de envio")
 	}
 	queue.Device, queue.LastSequence = device.DeviceID, sequence
 	queue.Records = append(queue.Records, raw)

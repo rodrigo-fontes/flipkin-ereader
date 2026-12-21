@@ -650,30 +650,16 @@ func paintHome(style *typography, labels words, book *book, progress *page, noti
 func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool, face font.Face, options readingOptions, stroke int, at anchor, minY int, locked bool, status string, highlights []readingHighlight) *image.Gray {
 	canvas := blank()
 	current := pages[index]
+	var section chapter
+	if current.chapter < len(book.chapters) {
+		section = book.chapters[current.chapter]
+	}
 	if current.heading && minY == 0 {
-		for i, row := range clippedLines(style.chapter, book.chapters[current.chapter].title, right-margin) {
+		for i, row := range clippedLines(style.chapter, section.title, right-margin) {
 			write(canvas, style.chapter, margin, 243+i*84, row, ink)
 		}
 	}
-	lineTop := face.Metrics().Ascent.Ceil() + stroke
-	if len(highlights) > 0 && current.chapter < len(book.chapters) {
-		for _, row := range current.lines {
-			if row.y-lineTop >= minY {
-				paintLineHighlights(canvas, face, options, stroke, row, book.chapters[current.chapter], highlights)
-			}
-		}
-	}
-	for i, line := range current.lines {
-		if line.y-lineTop < minY {
-			continue
-		}
-		writeReadingLine(canvas, face, line, options, stroke, ink)
-		if at.Chapter != "" && at != current.start && line.at.Chapter == at.Chapter && line.at.Paragraph == at.Paragraph && line.at.Byte <= at.Byte &&
-			(i+1 == len(current.lines) || current.lines[i+1].at.Paragraph != at.Paragraph || current.lines[i+1].at.Byte > at.Byte) {
-			x := options.margin() - 21
-			rect(canvas, image.Rect(x, line.y-options.Size/2, x+5, line.y+2), muted)
-		}
-	}
+	paintReadingLines(canvas, current, section, face, options, stroke, at, minY, highlights)
 
 	if status == "" || locked {
 		progress := current.progress
@@ -687,6 +673,32 @@ func paintPage(style *typography, labels words, book *book, pages []page, index 
 	paintReadingFooter(canvas, style, labels, status, pressed, locked)
 
 	return canvas
+}
+
+func paintReadingLines(canvas *image.Gray, current page, section chapter, face font.Face, options readingOptions, stroke int, at anchor, minY int, highlights []readingHighlight) {
+	metrics := face.Metrics()
+	lineTop, lineBottom := metrics.Ascent.Ceil()+stroke, metrics.Descent.Ceil()+stroke
+	visible := func(row line) bool {
+		return row.y-lineTop >= minY && row.y-lineTop < canvas.Bounds().Max.Y && row.y+lineBottom >= canvas.Bounds().Min.Y
+	}
+	if len(highlights) > 0 && len(section.paragraphs) > 0 {
+		for _, row := range current.lines {
+			if visible(row) {
+				paintLineHighlights(canvas, face, options, stroke, row, section, highlights)
+			}
+		}
+	}
+	for i, row := range current.lines {
+		if !visible(row) {
+			continue
+		}
+		writeReadingLine(canvas, face, row, options, stroke, ink)
+		if at.Chapter != "" && at != current.start && row.at.Chapter == at.Chapter && row.at.Paragraph == at.Paragraph && row.at.Byte <= at.Byte &&
+			(i+1 == len(current.lines) || current.lines[i+1].at.Paragraph != at.Paragraph || current.lines[i+1].at.Byte > at.Byte) {
+			x := options.margin() - 21
+			rect(canvas, image.Rect(x, row.y-options.Size/2, x+5, row.y+2), muted)
+		}
+	}
 }
 
 type buttonState uint8

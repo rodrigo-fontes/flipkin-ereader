@@ -36,7 +36,7 @@ func TestDicionarioConsultaPalavraAcentuadaERetornaAoGrifo(t *testing.T) {
 	left, spacing, stretch, gaps := readingLineLayout(style.book, row, defaultReadingOptions, 0)
 	x := highlightLineX(style.book, row.text, strings.Index(row.text, "café"), left, spacing, stretch, gaps)
 	point := image.Pt(x+4, row.y-5)
-	if handled, err := r.holdReading(ctx, point, point, time.Second, false); !handled || err != nil {
+	if handled, err := releaseReading(ctx, &r, point, point, time.Second); !handled || err != nil {
 		t.Fatalf("não selecionou a palavra: %t, %v", handled, err)
 	}
 	selection := r.highlightDraft

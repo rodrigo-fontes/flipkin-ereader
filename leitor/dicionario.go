@@ -181,14 +181,14 @@ func (r *reader) openDictionary(ctx context.Context) error {
 	background, cancel := context.WithCancel(ctx)
 	result := make(chan dictionaryResult, 1)
 	r.dictionaryWork, r.dictionaryCancel = result, cancel
-	if err := r.show(ctx, true); err != nil {
-		r.cancelDictionary()
-		return err
-	}
 	go func() {
 		definitions, err := findDictionaryDefinitions(background, directory, languages, word)
 		result <- dictionaryResult{definitions, err}
 	}()
+	if err := r.show(ctx, false); err != nil {
+		r.cancelDictionary()
+		return err
+	}
 	return nil
 }
 
@@ -229,7 +229,7 @@ func (r *reader) finishDictionary(ctx context.Context, result dictionaryResult, 
 		}
 	}
 	if redraw {
-		return r.show(ctx, true)
+		return r.redrawArea(ctx, image.Rect(0, 388, width, height))
 	}
 	return nil
 }
@@ -243,7 +243,7 @@ func (r *reader) dictionaryCanvas() *image.Gray {
 		write(canvas, style.ui, margin, 336, r.pairingText("Explicação gerada por IA", "AI-generated explanation", "Explicación generada por IA"), ink)
 	} else {
 		paintSettingsHeader(canvas, style, r.pairingText("Dicionário", "Dictionary", "Diccionario"))
-		write(canvas, style.shelfHeading, margin, 336, ellipsis(style.shelfHeading, view.word, right-margin), ink)
+		write(canvas, style.finishBook, margin, 336, ellipsis(style.finishBook, view.word, right-margin), ink)
 	}
 	notice := view.notice
 	if r.dictionaryWork != nil {
@@ -257,7 +257,11 @@ func (r *reader) dictionaryCanvas() *image.Gray {
 	for i, row := range view.lines[start:min(start+dictionaryLinesPerPage, len(view.lines))] {
 		write(canvas, style.detail, margin, 440+i*62, row, ink)
 	}
-	footer(canvas, style, r.labels.lighting.back, false)
+	footer(canvas, style, r.pairingText("Voltar ao trecho", "Back to selection", "Volver al texto"), false)
+	if pages := (len(view.lines) + dictionaryLinesPerPage - 1) / dictionaryLinesPerPage; pages > 1 {
+		label := fmt.Sprintf("%d / %d", view.page+1, pages)
+		write(canvas, style.settingsDetail, right-measure(style.settingsDetail, label), 1428, label, muted)
+	}
 	if view.page > 0 {
 		centeredButton(canvas, style.ui, chaptersPrevious, r.labels.previousPage, false)
 	}
@@ -282,7 +286,7 @@ func (r *reader) touchDictionary(ctx context.Context, point image.Point) error {
 	case point.In(footerArea):
 		r.cancelDictionary()
 		r.settings = settingsHighlight
-		return r.show(ctx, true)
+		return r.show(ctx, false)
 	case point.In(chaptersPrevious):
 		return r.moveDictionary(ctx, -1)
 	case point.In(chaptersNext):

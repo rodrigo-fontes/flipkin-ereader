@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"image"
 	"slices"
 	"strings"
@@ -12,36 +11,97 @@ import (
 )
 
 const (
-	highlightHoldTime = 550 * time.Millisecond
+	highlightHoldTime = 320 * time.Millisecond
 	highlightMaxChars = 280
+	highlightDragSlop = 12
 )
 
+// Keep all actions outside the lines of the book. Neither rail moves as
+// the selection grows, even when it reaches the first or last visible line.
 var (
-	highlightCancel     = image.Rect(margin, readingFooterTop+8, 249, height-8)
-	highlightDictionary = image.Rect(261, readingFooterTop+8, 475, height-8)
-	highlightNote       = image.Rect(487, readingFooterTop+8, 660, height-8)
-	highlightExtend     = image.Rect(672, readingFooterTop+8, 866, height-8)
-	highlightSave       = image.Rect(878, readingFooterTop+8, right, height-8)
+	highlightCancel     = image.Rect(margin, readingFooterTop, 184, height)
+	highlightDictionary = image.Rect(184, readingFooterTop, 520, height)
+	highlightNote       = image.Rect(520, readingFooterTop, 790, height)
+	highlightSave       = image.Rect(806, readingFooterTop, right, height)
+
+	highlightExtend     = image.Rect(margin, 0, 370, bodyArea.Min.Y)
+	highlightCitation   = image.Rect(790, 0, right, bodyArea.Min.Y)
+	highlightRemoveBoth = image.Rect(margin, readingFooterTop, width/2-10, height)
+	highlightKeepBoth   = image.Rect(width/2+10, readingFooterTop, right, height)
 )
 
 type highlightSelection struct {
-	value    readingHighlight
-	existing bool
-	word     string
+	value          readingHighlight
+	existing       bool
+	word           string
+	confirmRemoval bool
 }
 
-func (r *reader) holdReading(ctx context.Context, start, end image.Point, elapsed time.Duration, dragged bool) (bool, error) {
-	if !r.reading || r.settings != settingsClosed || r.touchLocked || dragged || elapsed < highlightHoldTime ||
-		movedBeyondQuickTap(start, end) || !start.In(bodyArea) || !end.In(bodyArea) ||
-		start.In(foldTouchArea) || end.In(foldTouchArea) {
-		return false, nil
+// A seleção temporária pertence ao contato até o dedo sair da tela. Um
+// movimento deliberado antes do prazo devolve todo o gesto à navegação.
+type highlightGesture struct {
+	timer    <-chan time.Time
+	deadline time.Time
+	start    image.Point
+	captured bool
+	dragging bool
+	adjust   int // -1: início, 1: fim, 0: nova seleção
+	original highlightSelection
+	notice   string
+	base     readingHighlight
+}
+
+func (g *highlightGesture) begin(r *reader, point image.Point, now time.Time) {
+	*g = highlightGesture{start: point}
+	if !r.reading || r.touchLocked || r.book == nil || len(r.pages) == 0 {
+		return
 	}
-	at, ok := r.highlightAnchorAt(start)
+	switch r.settings {
+	case settingsClosed:
+		if point.In(bodyArea) && !point.In(foldTouchArea) {
+			g.deadline = now.Add(highlightHoldTime)
+			g.timer = time.After(time.Until(g.deadline))
+		}
+	case settingsHighlight:
+		if r.highlightDraft.confirmRemoval {
+			return
+		}
+		start, end := r.highlightHandles()
+		nearest := 46 * 46
+		for i, center := range []image.Point{start, end} {
+			d := point.Sub(center)
+			if distance := d.X*d.X + d.Y*d.Y; center != (image.Point{}) && distance <= nearest {
+				nearest, g.adjust = distance, 2*i-1
+			}
+		}
+		if g.adjust != 0 {
+			g.captured = true
+			g.original, g.notice = r.highlightDraft, r.settingsNotice
+			g.base = g.original.value
+		}
+	}
+}
+
+func (g *highlightGesture) cancel(r *reader) bool {
+	redraw := g.captured && r.settings == settingsHighlight
+	if redraw {
+		r.highlightDraft, r.settingsNotice = g.original, g.notice
+		if g.adjust == 0 {
+			r.settings = settingsClosed
+		}
+	}
+	*g = highlightGesture{}
+	return redraw
+}
+
+func (g *highlightGesture) open(r *reader) bool {
+	at, ok := r.highlightAnchorAt(g.start, false)
 	if !ok {
-		return true, nil
+		return false
 	}
 	section := r.book.chapters[r.pages[r.current].chapter]
-	selected := highlightSelection{value: sentenceAt(section, at)}
+	g.base = wordRangeAt(section, at)
+	selected := highlightSelection{value: g.base}
 	for _, h := range r.highlights {
 		if highlightContains(h, at) {
 			selected = highlightSelection{value: h, existing: true}
@@ -56,44 +116,213 @@ func (r *reader) holdReading(ctx context.Context, start, end image.Point, elapse
 		}
 	}
 	if !selected.value.validFor(r.book) {
-		return true, nil
+		return false
 	}
-	selected.word = dictionaryWordAt(section, at)
+	selected.word = dictionaryWordAt(section, g.base.Start)
 	r.hideQuickHandle()
 	r.highlightDraft = selected
 	r.settings, r.settingsNotice = settingsHighlight, ""
-	return true, r.show(ctx, false)
+	return true
 }
 
-func (r *reader) highlightAnchorAt(point image.Point) (anchor, bool) {
-	if r.book == nil || len(r.pages) == 0 {
-		return anchor{}, false
+func movedForHighlight(start, end image.Point) bool {
+	shift := end.Sub(start)
+	return shift.X*shift.X+shift.Y*shift.Y > highlightDragSlop*highlightDragSlop
+}
+
+// O horário é o da entrada, inclusive se o e-ink atrasou o processamento do
+// primeiro movimento ou da soltura.
+func (g *highlightGesture) update(ctx context.Context, r *reader, point image.Point, now time.Time, release bool) (bool, error) {
+	if release {
+		defer func() { *g = highlightGesture{} }()
 	}
+	changed := false
+	var dirty image.Rectangle
+	if g.timer != nil {
+		if now.Before(g.deadline) {
+			if release || movedBeyondQuickTap(g.start, point) {
+				g.timer = nil
+			}
+			return false, nil
+		}
+		g.timer = nil
+		if r.settings != settingsClosed || !r.reading || r.touchLocked {
+			return false, nil
+		}
+		g.captured = true
+		changed = g.open(r)
+	}
+	if !g.captured || r.settings != settingsHighlight {
+		return g.captured, nil
+	}
+	g.dragging = g.dragging || movedForHighlight(g.start, point)
+	if g.dragging && g.base.validFor(r.book) {
+		if at, ok := r.highlightAnchorAt(point, true); ok {
+			section := r.book.chapters[r.pages[r.current].chapter]
+			word := wordRangeAt(section, at)
+			next := g.rangeTo(word)
+			if next != r.highlightDraft.value && next.validFor(r.book) && highlightCharCount(section, next) <= highlightMaxChars {
+				dirty = r.highlightRegion()
+				r.highlightDraft = highlightSelection{value: next, existing: slices.Contains(r.highlights, next)}
+				if next == word {
+					r.highlightDraft.word = dictionaryWordAt(section, next.Start)
+				}
+				r.settingsNotice = ""
+				changed = true
+			}
+		}
+	}
+	if release {
+		if g.adjust != 0 && !g.dragging {
+			return true, nil
+		}
+		return true, r.show(ctx, false)
+	}
+	if changed {
+		// Durante o arrasto, atualiza só as linhas afetadas, sem flash. Os
+		// comandos são desenhados uma vez, ao levantar o dedo.
+		if panel, ok := r.panel.(regionDisplay); ok {
+			area := dirty.Union(r.highlightRegion()).Intersect(image.Rect(0, bodyArea.Min.Y, width, readingFooterTop))
+			if area.Empty() {
+				return true, nil
+			}
+			canvas := r.readingSelectionRegion(area)
+			r.paintHighlightHandles(canvas)
+			if err := panel.showRegion(ctx, r.displayFrame(canvas), area); err != nil {
+				return true, err
+			}
+			r.refreshes++
+			return true, nil
+		}
+		canvas := r.readingCanvas(false)
+		r.paintHighlightHandles(canvas)
+		return true, r.panel.show(ctx, r.displayFrame(canvas), false)
+	}
+	return true, nil
+}
+
+func (g *highlightGesture) rangeTo(word readingHighlight) readingHighlight {
+	if word == (readingHighlight{}) {
+		return word
+	}
+	h := g.base
+	before := func(a, b anchor) bool {
+		return a.Paragraph < b.Paragraph || a.Paragraph == b.Paragraph && a.Byte < b.Byte
+	}
+	if g.adjust < 0 || g.adjust == 0 && before(word.Start, h.Start) {
+		h.Start = word.Start
+	} else {
+		h.End = word.End
+	}
+	if !before(h.Start, h.End) {
+		return word
+	}
+	return h
+}
+
+func wordRangeAt(section chapter, at anchor) readingHighlight {
+	text := section.paragraphs[at.Paragraph]
+	part := func(ch rune) bool {
+		return unicode.IsLetter(ch) || unicode.IsMark(ch) || unicode.IsNumber(ch) || strings.ContainsRune("-'’\u00ad", ch)
+	}
+	// Espaço entre palavras ou pontuação: prefere a palavra à esquerda.
+	if ch, _ := utf8.DecodeRuneInString(text[at.Byte:]); !part(ch) {
+		if prev, n := utf8.DecodeLastRuneInString(text[:at.Byte]); part(prev) {
+			at.Byte -= n
+		} else if next := strings.IndexFunc(text[at.Byte:], part); next >= 0 {
+			at.Byte += next
+		} else {
+			return readingHighlight{}
+		}
+	}
+	start, end := at, at
+	for start.Byte > 0 {
+		ch, n := utf8.DecodeLastRuneInString(text[:start.Byte])
+		if !part(ch) {
+			break
+		}
+		start.Byte -= n
+	}
+	for end.Byte < len(text) {
+		ch, n := utf8.DecodeRuneInString(text[end.Byte:])
+		if !part(ch) {
+			break
+		}
+		end.Byte += n
+	}
+	return readingHighlight{Start: start, End: end}
+}
+
+func (r *reader) highlightAnchorAt(point image.Point, drag bool) (anchor, bool) {
 	page := r.pages[r.current]
 	section := r.book.chapters[page.chapter]
 	face, options := r.layoutFace(), r.readingOptions.normalized()
 	metrics := face.Metrics()
+	ascent, descent := metrics.Ascent.Ceil(), metrics.Descent.Ceil()
+	var row line
+	best := height * 2
+	for _, candidate := range page.lines {
+		distance := absSetting(point.Y - (candidate.y + (descent-ascent)/2))
+		if distance < best && candidate.sourceEnd > candidate.at.Byte {
+			row, best = candidate, distance
+		}
+	}
+	if row.sourceEnd == 0 || !drag && best > max(options.lineSpacing(), ascent+descent)/2 {
+		return anchor{}, false
+	}
+	left, spacing, stretch, gaps := readingLineLayout(face, row, options, r.bookStroke)
+	if !drag && (point.X < left-12 || point.X >= highlightLineX(face, row.text, len(row.text), left, spacing, stretch, gaps)+12) {
+		return anchor{}, false
+	}
+	paragraph := section.paragraphs[row.at.Paragraph]
+	at := row.at
+	for offset := range paragraph[row.at.Byte:row.sourceEnd] {
+		source := row.at.Byte + offset
+		x := highlightLineX(face, row.text, textByteAt(row, paragraph, source), left, spacing, stretch, gaps)
+		if x > point.X {
+			break
+		}
+		at.Byte = source
+	}
+	return at, true
+}
+
+func (r *reader) highlightHandles() (start, end image.Point) {
+	page := r.pages[r.current]
+	section := r.book.chapters[page.chapter]
+	face, options := r.layoutFace(), r.readingOptions.normalized()
+	metrics := face.Metrics()
+	h := r.highlightDraft.value
 	for _, row := range page.lines {
-		if point.Y < row.y-metrics.Ascent.Ceil() || point.Y >= row.y+metrics.Descent.Ceil() {
+		if row.at.Chapter != h.Start.Chapter {
+			continue
+		}
+		first := row.at.Paragraph == h.Start.Paragraph && row.at.Byte <= h.Start.Byte && h.Start.Byte < row.sourceEnd
+		last := row.at.Paragraph == h.End.Paragraph && row.at.Byte < h.End.Byte && h.End.Byte <= row.sourceEnd
+		if !first && !last {
 			continue
 		}
 		left, spacing, stretch, gaps := readingLineLayout(face, row, options, r.bookStroke)
-		if point.X < left || point.X >= highlightLineX(face, row.text, len(row.text), left, spacing, stretch, gaps) {
-			continue
+		x := func(at anchor) int {
+			index := textByteAt(row, section.paragraphs[at.Paragraph], at.Byte)
+			return highlightLineX(face, row.text, index, left, spacing, stretch, gaps)
 		}
-		paragraph := section.paragraphs[row.at.Paragraph]
-		at := row.at
-		for offset := range paragraph[row.at.Byte:row.sourceEnd] {
-			source := row.at.Byte + offset
-			x := highlightLineX(face, row.text, textByteAt(row, paragraph, source), left, spacing, stretch, gaps)
-			if x > point.X {
-				break
-			}
-			at.Byte = source
+		if first {
+			start = image.Pt(x(h.Start), row.y-metrics.Ascent.Ceil())
 		}
-		return at, true
+		if last {
+			end = image.Pt(x(h.End)+r.bookStroke, row.y+metrics.Descent.Ceil())
+		}
 	}
-	return anchor{}, false
+	return
+}
+
+func (r *reader) highlightRegion() image.Rectangle {
+	start, end := r.highlightHandles()
+	if start == (image.Point{}) || end == (image.Point{}) {
+		return image.Rect(0, bodyArea.Min.Y-26, width, readingFooterTop+26)
+	}
+	return image.Rect(0, start.Y-26, width, end.Y+26).Intersect(image.Rect(0, 0, width, height))
 }
 
 func highlightContains(h readingHighlight, at anchor) bool {
@@ -179,54 +408,58 @@ func highlightCharCount(section chapter, h readingHighlight) int {
 
 func (r *reader) highlightCanvas() *image.Gray {
 	canvas := r.readingCanvas(false)
+	rect(canvas, readingQuickStrip, white)
 	rect(canvas, image.Rect(0, readingFooterTop, width, height), white)
-	face := r.style.ui
-	section := r.book.chapters[r.pages[r.current].chapter]
-	centeredButton(canvas, face, highlightCancel, r.labels.cancel, false)
-	if r.highlightDraft.word != "" {
-		centeredButton(canvas, face, highlightDictionary, r.pairingText("Dicionário", "Dictionary", "Diccionario"), false)
-	}
-	centeredButton(canvas, face, highlightNote, r.pairingText("Nota", "Note", "Nota"), false)
-	if r.highlightDraft.existing {
-		primaryButton(canvas, face, highlightSave, r.pairingText("Remover grifo", "Remove highlight", "Quitar resaltado"), false)
+	if r.highlightDraft.confirmRemoval {
+		question := r.pairingText("Remover o grifo e a citação do FlipKin?", "Remove the highlight and quote from FlipKin?", "¿Quitar el resaltado y la cita de FlipKin?")
+		centeredText(canvas, r.style.ui, readingQuickStrip, question, centeredBaseline(r.style.ui, readingQuickStrip), ink)
+		centeredButton(canvas, r.style.ui, highlightRemoveBoth.Inset(10), r.pairingText("Remover os dois", "Remove both", "Quitar ambos"), false)
+		primaryButton(canvas, r.style.ui, highlightKeepBoth.Inset(10), r.labels.cancel, false)
 	} else {
-		if _, ok := extendHighlight(section, r.highlightDraft.value); ok {
-			centeredButton(canvas, face, highlightExtend, r.pairingText("+ Frase", "+ Sentence", "+ Frase"), false)
-		}
-		primaryButton(canvas, face, highlightSave, r.pairingText("Grifar", "Highlight", "Resaltar"), false)
+		r.paintHighlightTools(canvas)
+		r.paintHighlightHandles(canvas)
 	}
-	message := r.settingsNotice
-	if message == "" {
-		label := r.pairingText("%d caracteres selecionados", "%d characters selected", "%d caracteres seleccionados")
-		message = fmt.Sprintf(label, highlightCharCount(section, r.highlightDraft.value))
-	}
-	noticeArea := readingQuickStrip
-	if r.integrationSync != nil {
-		noticeArea.Max.X = interpretSelectionButton.Min.X - 16
-		centeredButton(canvas, face, interpretSelectionButton, r.pairingText("Interpretar", "Interpret", "Interpretar"), false)
-	}
-	centeredText(canvas, r.style.settingsDetail, noticeArea, message, 94, ink)
 	return canvas
 }
 
 func (r *reader) touchHighlight(ctx context.Context, point image.Point) error {
+	// A second tap in the same spot must never confirm a deletion.
+	if r.highlightDraft.confirmRemoval && !point.In(highlightRemoveBoth) {
+		if point.In(highlightKeepBoth) || point.In(bodyArea) {
+			r.highlightDraft.confirmRemoval = false
+			return r.show(ctx, false)
+		}
+		return nil
+	}
 	switch {
+	case point.In(highlightSave), r.highlightDraft.confirmRemoval:
+		if r.highlightDraft.existing && !r.highlightDraft.confirmRemoval && r.hasReadingCitation() {
+			r.highlightDraft.confirmRemoval = true
+			r.settingsNotice = ""
+			return r.show(ctx, false)
+		}
+		r.highlightDraft.confirmRemoval = false
+		if err := r.setHighlight(r.highlightDraft.value, !r.highlightDraft.existing); err != nil {
+			r.settingsNotice = r.pairingText("Não foi possível salvar a alteração do grifo.", "Could not save the highlight change.", "No se pudo guardar el cambio del resaltado.")
+			return r.show(ctx, false)
+		}
+	case r.settingsNotice != "" && point.In(readingQuickStrip):
+		r.settingsNotice = ""
+		return r.show(ctx, false)
+	case point.In(highlightCitation) && r.canSyncReadingCitation() && !r.hasReadingCitation():
+		return r.saveReadingCitation(ctx)
 	case point.In(interpretSelectionButton) && r.integrationSync != nil:
 		return r.openInterpretation(ctx)
 	case point.In(highlightNote):
 		return r.openReadingNote(ctx)
 	case point.In(highlightDictionary):
 		return r.openDictionary(ctx)
-	case point.In(highlightSave):
-		if err := r.setHighlight(r.highlightDraft.value, !r.highlightDraft.existing); err != nil {
-			r.settingsNotice = r.pairingText("Não foi possível salvar a alteração do grifo.", "Could not save the highlight change.", "No se pudo guardar el cambio del resaltado.")
-			return r.show(ctx, false)
-		}
 	case point.In(highlightExtend):
 		if !r.highlightDraft.existing {
 			section := r.book.chapters[r.pages[r.current].chapter]
 			if next, ok := extendHighlight(section, r.highlightDraft.value); ok {
 				r.highlightDraft.value = next
+				r.highlightDraft.word = ""
 				r.settingsNotice = ""
 				return r.show(ctx, false)
 			}

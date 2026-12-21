@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"image"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -80,7 +81,61 @@ func TestNotaEnviaSoParaContaEscolhidaENaoDuplicaNoReenvio(t *testing.T) {
 	}
 }
 
-func TestSincronizacaoEnviaSomenteNotaAutorizadaUmaVez(t *testing.T) {
+func TestRemoverGrifoRetiraCitacaoSemApagarNotaNoMesmoTrecho(t *testing.T) {
+	text := "O café chegou quente."
+	b := &book{key: "teste", length: len(text), chapters: []chapter{{href: "c.xhtml", paragraphs: []string{text}}}}
+	selected := readingHighlight{Start: anchor{"c.xhtml", 0, 0}, End: anchor{"c.xhtml", 0, len(text)}}
+	device := pairedDevice{DeviceID: "ACDEFGHJKM", Account: "conta-a"}
+	queue := offlineQueue{Notes: map[string]queuedNoteState{}}
+	quote := readingNote{ID: "citacao", Range: selected, Text: text, Citation: true, Sync: &readingNoteSync{
+		Account: device.Account, BookKey: "k1:bbbb", Position: 2500, Version: 1, Changed: time.Now(),
+	}}
+	if ok, err := stageReadingNote(&queue, device, quote); !ok || err != nil {
+		t.Fatalf("enfileirar citação: %v", err)
+	}
+	note := readingNote{ID: "nota", Range: selected, Text: "Rever a tradução."}
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{data: t.TempDir(), style: style, labels: translations["pt"], reading: true, panel: &testDisplay{}}
+	r.useBookPages(filepath.Join(r.data, "livro.epub"), b, paginate(b, style))
+	r.notes = []readingNote{quote, note}
+	if err := storeReadingNotes(r.data, b, r.notes); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.setHighlight(selected, true); err != nil {
+		t.Fatal(err)
+	}
+	r.settings, r.highlightDraft = settingsHighlight, highlightSelection{value: selected, existing: true}
+	ctx := context.Background()
+	remove := highlightSave.Min.Add(image.Pt(12, 12))
+	if err := r.touchHighlight(ctx, remove); err != nil || !r.highlightDraft.confirmRemoval || len(r.highlights) != 1 {
+		t.Fatalf("o primeiro toque só deve pedir confirmação: %v", err)
+	}
+	if err := r.touchHighlight(ctx, remove); err != nil || r.highlightDraft.confirmRemoval || len(r.highlights) != 1 {
+		t.Fatalf("um toque repetido deve cancelar a confirmação: %v", err)
+	}
+	if err := r.touchHighlight(ctx, remove); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.touchHighlight(ctx, highlightRemoveBoth.Min.Add(image.Pt(12, 12))); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.highlights) != 0 || len(r.notes) != 2 || !r.notes[0].Deleted || r.notes[1] != note {
+		t.Fatalf("a remoção não preservou a nota: %+v", r.notes)
+	}
+	if ok, err := stageReadingNote(&queue, device, r.notes[0]); !ok || err != nil {
+		t.Fatalf("enfileirar remoção da citação: %v", err)
+	}
+	var deletion noteRecord
+	if err := json.Unmarshal(queue.Records[1], &deletion); err != nil || deletion.Type != "apagado" ||
+		deletion.TargetType != "citacao" || deletion.Target != queue.Notes[quote.ID].RemoteID {
+		t.Fatalf("remoção de citação inválida: %+v (%v)", deletion, err)
+	}
+}
+
+func TestSincronizacaoEnviaSomenteNotaECitacaoAutorizadasUmaVez(t *testing.T) {
 	data := t.TempDir()
 	state := filepath.Join(data, "estado.json")
 	device := pairedDevice{
@@ -96,18 +151,22 @@ func TestSincronizacaoEnviaSomenteNotaAutorizadaUmaVez(t *testing.T) {
 			Records []noteRecord `json:"registros"`
 		}
 		if request.URL.Path != "/lote" || request.Header.Get("Authorization") != "Bearer "+device.Token ||
-			json.NewDecoder(request.Body).Decode(&batch) != nil || len(batch.Records) != 1 {
-			t.Error("lote da nota inválido")
+			json.NewDecoder(request.Body).Decode(&batch) != nil || len(batch.Records) != 2 {
+			t.Error("lote de trechos inválido")
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		note := batch.Records[0]
+		note, quote := batch.Records[0], batch.Records[1]
 		if note.Type != "nota" || note.Comment != "Enviar esta nota" || note.Position == nil || *note.Position != 1200 {
 			t.Error("o lote não contém exclusivamente a nota compartilhada")
 		}
+		if quote.Type != "citacao" || quote.Text != "O café chegou quente." || quote.Comment != "" ||
+			quote.Position == nil || *quote.Position != 2500 {
+			t.Error("o lote não contém a citação compartilhada na posição correta")
+		}
 		json.NewEncoder(w).Encode(map[string]any{
 			"hora_servidor": "2026-12-21T12:00:00Z",
-			"resultados":    []recordReview{{ID: note.ID, Status: "aplicado"}},
+			"resultados":    []recordReview{{ID: note.ID, Status: "aplicado"}, {ID: quote.ID, Status: "aplicado"}},
 		})
 	}))
 	defer server.Close()
@@ -125,6 +184,9 @@ func TestSincronizacaoEnviaSomenteNotaAutorizadaUmaVez(t *testing.T) {
 		{ID: "local", Text: "Só no Reader"},
 		{ID: "enviar", Text: "Enviar esta nota", Sync: &readingNoteSync{
 			Account: device.Account, BookKey: "k1:" + strings.Repeat("a", 32), Position: 1200, Version: 1, Changed: time.Now(),
+		}},
+		{ID: "citacao", Text: "O café chegou quente.", Citation: true, Sync: &readingNoteSync{
+			Account: device.Account, BookKey: "k1:" + strings.Repeat("a", 32), Position: 2500, Version: 1, Changed: time.Now(),
 		}},
 	}); err != nil {
 		t.Fatal(err)
