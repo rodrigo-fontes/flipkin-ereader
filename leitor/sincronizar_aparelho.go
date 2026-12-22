@@ -404,7 +404,7 @@ type cachedSyncBook struct {
 }
 
 func (sync *integrationSync) bookMetadata(entry shelfBook, needed map[string]bool) (string, packageXML, error) {
-	if isPlainTextBook(entry.path) {
+	if isPlainTextBook(entry.path) || isPDFBook(entry.path) {
 		return "", packageXML{}, nil
 	}
 	info, err := os.Stat(entry.path)
