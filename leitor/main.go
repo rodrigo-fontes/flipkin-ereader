@@ -908,12 +908,12 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 		return false, nil
 	case !r.reading && r.shelfSearch != nil:
 		return false, r.touchShelfSearch(ctx, point)
+	case r.reading && point.In(foldTouchArea):
+		return false, r.toggleFold(ctx)
 	case r.reading && point.In(readingQuickStrip):
 		return false, r.touchReadingQuick(ctx, point)
 	case !r.reading && point.In(quickHandle) && (r.shelf == nil || !point.In(shelfSettings) && !point.In(shelfSearchButton)):
 		return false, r.openQuick(ctx)
-	case r.reading && point.In(foldTouchArea):
-		return false, r.toggleFold(ctx)
 	case r.reading && point.In(readingJumpButton):
 		r.settings = settingsJump
 		r.readingJump = jumpForm{}
