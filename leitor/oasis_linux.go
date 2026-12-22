@@ -328,7 +328,8 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	if err := app.show(ctx, true); err != nil {
 		return err
 	}
-	app.trackReadingSession(time.Now())
+	firstFrameDrawnAt := time.Now()
+	app.trackReadingSession(firstFrameDrawnAt)
 	defer func() {
 		if available, _ := readingVolumeStatus(bootMarker, volumeMarker); available {
 			app.finishReadingSession(time.Now())
@@ -344,7 +345,11 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
-	var wake, transitionRefresh <-chan time.Time
+	var wake <-chan time.Time
+	// O Kindle pode terminar um refresco parcial da biblioteca depois do primeiro quadro.
+	// Reaproveita o refresco de transição, sem atrasar a abertura nem o primeiro toque.
+	transitionRefresh := time.After(1200 * time.Millisecond)
+	startupQuickRefresh := true
 	var asleep, usb, returningFromUSB, readerSleepScreenShown, usbDisplayHeld bool
 	var sleepFrame *image.Gray
 	var sleepCoverPending bool
@@ -378,9 +383,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		}
 	}
 	var takeoverAttempts int
-	var transitionStart time.Time
-	var firstFrameElapsed time.Duration
-	var transitionSource string
+	transitionStart := firstDisplayStart
+	firstFrameElapsed := firstFrameDrawnAt.Sub(firstDisplayStart)
+	transitionSource := "abertura"
 	var usbFinalRefresh bool
 	var libraryPress time.Time
 	var touchStart *image.Point
@@ -588,7 +593,23 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				return err
 			}
 		case snapshot := <-app.quickProbe:
-			if err := app.finishQuickProbe(ctx, snapshot, !asleep && !usb && wake == nil); err != nil {
+			redraw := !asleep && !usb && wake == nil
+			if redraw && snapshot.target == settingsQuick && app.settings == settingsQuickPending {
+				lostDisplay := !stock.stillOwnsScreen()
+				if lostDisplay {
+					if err := takeDisplay(); err != nil {
+						return err
+					}
+					app.recordProof("controle da tela retomado ao abrir os ajustes rápidos")
+				}
+				startup := startupQuickRefresh && time.Since(firstFrameDrawnAt) < 3*time.Second
+				if lostDisplay || startup {
+					// Limpa também a região de leitura abaixo do painel, onde a biblioteca pode ter desenhado.
+					app.refreshes = partialRefreshLimit
+				}
+				startupQuickRefresh = false
+			}
+			if err := app.finishQuickProbe(ctx, snapshot, redraw); err != nil {
 				return err
 			}
 		case result := <-app.wifiWork:
