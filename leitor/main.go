@@ -44,6 +44,7 @@ type reader struct {
 	readingJournal       readingJournal
 	libraryContent       libraryContentSearch
 	vocabulary           vocabularyReview
+	voice                readingVoice
 	textTab              typographyTab
 	fontSamples          []font.Face
 	closeSamples         []func()
