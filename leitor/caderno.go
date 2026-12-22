@@ -20,13 +20,14 @@ func (r *reader) notebookLabel() string {
 }
 
 func (r *reader) openNotebook(ctx context.Context) error {
-	r.notebook = r.notebookEntries()
+	r.notebookAccount = r.readingNoteDestination()
+	r.notebook = r.notebookEntries(r.notebookAccount)
 	r.notebookScreen = 0
 	r.settings = settingsNotebook
 	return r.show(ctx, true)
 }
 
-func (r *reader) notebookEntries() []notebookEntry {
+func (r *reader) notebookEntries(account string) []notebookEntry {
 	chapters := make(map[string]int, len(r.book.chapters))
 	for index, section := range r.book.chapters {
 		chapters[section.href] = index
@@ -46,7 +47,7 @@ func (r *reader) notebookEntries() []notebookEntry {
 	}
 	queue := r.annotationQueue()
 	for _, note := range r.notes {
-		if note.Deleted {
+		if note.Deleted || note.Sync != nil && (account == "" || note.Sync.Account != account) {
 			continue
 		}
 		label := r.pairingText("Nota", "Note", "Nota")
@@ -68,11 +69,23 @@ func (r *reader) notebookEntries() []notebookEntry {
 	return items
 }
 
+func (r *reader) refreshNotebookAccount() bool {
+	account := r.readingNoteDestination()
+	if account == r.notebookAccount {
+		return false
+	}
+	r.notebookAccount = account
+	r.notebook = r.notebookEntries(account)
+	r.notebookScreen = 0
+	return true
+}
+
 func (r *reader) notebookScreens() int {
 	return max(1, (len(r.notebook)+r.chaptersPerPage()-1)/r.chaptersPerPage())
 }
 
 func (r *reader) notebookCanvas(pressed image.Rectangle) *image.Gray {
+	r.refreshNotebookAccount()
 	canvas, style := blank(), r.listTypography()
 	paintSettingsHeader(canvas, style, r.notebookLabel())
 	if len(r.notebook) == 0 {
@@ -96,6 +109,9 @@ func (r *reader) notebookCanvas(pressed image.Rectangle) *image.Gray {
 }
 
 func (r *reader) touchNotebook(ctx context.Context, point image.Point) error {
+	if r.refreshNotebookAccount() {
+		return r.show(ctx, true)
+	}
 	switch {
 	case point.In(footerArea):
 		r.settings = settingsJump

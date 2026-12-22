@@ -40,6 +40,7 @@ type reader struct {
 	viewAnchor           anchor
 	jumpOrigin           *anchor
 	notebook             []notebookEntry
+	notebookAccount      string
 	notebookScreen       int
 	epubExtras           epubExtras
 	readingReminder      readingReminder

@@ -264,3 +264,41 @@ func TestNotaECitacaoDaContaOriginalFicamIntactasAoTrocarConta(t *testing.T) {
 		}
 	}
 }
+
+func TestCadernoProtegeTextoDasAnotacoesDeOutraConta(t *testing.T) {
+	r := readerForPrivacyTest(t)
+	owner := r.integrationSync.device
+	text := "Uma página."
+	r.book = &book{chapters: []chapter{{href: "c.xhtml", paragraphs: []string{text}}}}
+	r.bookPath = "livro.epub"
+	selected := readingHighlight{Start: anchor{Chapter: "c.xhtml"}, End: anchor{Chapter: "c.xhtml", Byte: len(text)}}
+	r.highlights = []readingHighlight{selected}
+	r.notes = []readingNote{
+		{ID: "privada", Range: selected, Text: "Texto da conta original", Sync: &readingNoteSync{Account: owner.Account}},
+		{ID: "local", Range: selected, Text: "Nota só no Reader"},
+	}
+	r.notebookAccount = r.readingNoteDestination()
+	r.notebook = r.notebookEntries(r.notebookAccount)
+	if len(r.notebook) != 3 || r.notebook[1].text != r.notes[0].Text {
+		t.Fatalf("a conta original deve ver sua anotação: %+v", r.notebook)
+	}
+	other := owner
+	other.Account = "c_0000000000000002"
+	for _, device := range []pairedDevice{other, {DeviceID: owner.DeviceID}} {
+		if err := storePairedDevice(r.integrationSync.statePath, device); err != nil {
+			t.Fatal(err)
+		}
+		r.integrationSync.device = device
+		r.refreshNotebookAccount()
+		if len(r.notebook) != 2 || r.notebook[0].text != text || r.notebook[1].text != r.notes[1].Text {
+			t.Fatalf("só o grifo e a nota local devem aparecer: %+v", r.notebook)
+		}
+	}
+	if err := storePairedDevice(r.integrationSync.statePath, owner); err != nil {
+		t.Fatal(err)
+	}
+	r.integrationSync.device = owner
+	if !r.refreshNotebookAccount() || len(r.notebook) != 3 {
+		t.Fatal("a conta original deve voltar a ver a anotação preservada")
+	}
+}

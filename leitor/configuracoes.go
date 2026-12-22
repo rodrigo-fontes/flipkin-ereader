@@ -727,8 +727,12 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 		r.integrationSync.quotaUntil = completed.client.quotaUntil
 		r.refreshAccount()
 	}
+	notebookChanged := r.settings == settingsNotebook && r.refreshNotebookAccount()
 	if r.manualSyncCancelled {
 		r.manualSyncCancelled = false
+		if redraw && notebookChanged {
+			return r.show(ctx, true)
+		}
 		if redraw && r.settings == settingsClosed {
 			return r.redrawManualSync(ctx)
 		}
@@ -790,6 +794,9 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 	}
 	if r.settings == settingsAutoSync {
 		r.refreshAccountQueue()
+	}
+	if redraw && notebookChanged {
+		return r.show(ctx, true)
 	}
 	if r.settings == r.manualSyncBack {
 		r.settingsNotice = notice
