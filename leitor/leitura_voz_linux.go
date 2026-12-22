@@ -2,30 +2,57 @@ package main
 
 import (
 	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
 
 func oasisVoiceBackend() *voiceBackend {
-	engine, engineErr := exec.LookPath("espeak-ng")
+	engine, dataDir := oasisVoiceEngine()
 	player, playerErr := exec.LookPath("paplay")
 	control, controlErr := exec.LookPath("pactl")
-	if engineErr != nil || playerErr != nil || controlErr != nil {
+	if engine == "" || playerErr != nil || controlErr != nil {
 		return nil
 	}
 	ready := func(ctx context.Context) error {
-		_, err := oasisBluetoothSink(ctx, control)
-		return err
+		if _, err := oasisBluetoothSink(ctx, control); err != nil {
+			return err
+		}
+		return exec.CommandContext(ctx, engine, oasisVoiceArgs(dataDir, "--version")...).Run()
 	}
 	speak := func(ctx context.Context, text, lang string) error {
 		sink, err := oasisBluetoothSink(ctx, control)
 		if err != nil {
 			return err
 		}
-		return speakToOasis(ctx, engine, player, sink, text, lang)
+		return speakToOasis(ctx, engine, dataDir, player, sink, text, lang)
 	}
 	return &voiceBackend{ready, speak}
+}
+
+func oasisVoiceEngine() (string, string) {
+	if executable, err := os.Executable(); err == nil {
+		folder := filepath.Join(filepath.Dir(executable), "voz-offline")
+		engine := filepath.Join(folder, "espeak-ng")
+		voices := filepath.Join(folder, "espeak-ng-data")
+		binary, binaryErr := os.Stat(engine)
+		data, dataErr := os.Stat(voices)
+		if binaryErr == nil && dataErr == nil && binary.Mode().IsRegular() &&
+			binary.Mode().Perm()&0111 != 0 && data.IsDir() {
+			return engine, folder
+		}
+	}
+	path, _ := exec.LookPath("espeak-ng")
+	return path, ""
+}
+
+func oasisVoiceArgs(dataDir string, args ...string) []string {
+	if dataDir != "" {
+		return append([]string{"--path=" + dataDir}, args...)
+	}
+	return args
 }
 
 func oasisBluetoothSink(ctx context.Context, control string) (string, error) {
@@ -38,10 +65,10 @@ func oasisBluetoothSink(ctx context.Context, control string) (string, error) {
 	return readBluetoothSink(string(output))
 }
 
-func speakToOasis(ctx context.Context, engine, player, sink, text, voice string) error {
+func speakToOasis(ctx context.Context, engine, dataDir, player, sink, text, voice string) error {
 	job, cancel := context.WithCancel(ctx)
 	defer cancel()
-	speech := exec.CommandContext(job, engine, "--stdin", "--stdout", "-v", voice)
+	speech := exec.CommandContext(job, engine, oasisVoiceArgs(dataDir, "--stdin", "--stdout", "-v", voice)...)
 	speech.Stdin = strings.NewReader(text)
 	audio, err := speech.StdoutPipe()
 	if err != nil {
