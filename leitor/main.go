@@ -584,7 +584,11 @@ func (r *reader) redrawArea(ctx context.Context, area image.Rectangle) error {
 }
 
 func (r *reader) presentRegion(ctx context.Context, panel regionDisplay, canvas *image.Gray, area image.Rectangle) error {
-	if err := panel.showRegion(ctx, r.displayFrame(canvas), area); err != nil {
+	frame := r.displayFrame(canvas)
+	if r.onLandscapePage() {
+		area = frame.Bounds()
+	}
+	if err := panel.showRegion(ctx, frame, area); err != nil {
 		return err
 	}
 	r.refreshes++
@@ -640,7 +644,7 @@ func (r *reader) readingCanvasBelow(pressed bool, y int) *image.Gray {
 	}
 	if r.deviceOptions.ShowClock && y == 0 {
 		clock := time.Now().Format("15:04")
-		write(canvas, r.style.settingsDetail, right-measure(r.style.settingsDetail, clock), 76, clock, muted)
+		write(canvas, r.style.settingsDetail, canvas.Bounds().Max.X-margin-measure(r.style.settingsDetail, clock), 76, clock, muted)
 	}
 	return canvas
 }
@@ -781,7 +785,7 @@ func (r *reader) showAndSave(ctx context.Context, flash bool) error {
 	before := r.notice
 	r.flushReading()
 	if r.settings == settingsClosed && before != r.notice {
-		return r.redrawArea(ctx, readingFooterArea)
+		return r.redrawArea(ctx, r.screenGeometry().status())
 	}
 	return nil
 }
@@ -986,6 +990,7 @@ func (r *reader) openFromHome(ctx context.Context) error {
 }
 
 func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err error) {
+	g := r.screenGeometry()
 	switch {
 	case r.settings == settingsAbout && !r.automatic && point.In(aboutExitArea):
 		return true, r.confirmSetting(ctx, aboutExitArea)
@@ -995,23 +1000,23 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 		return false, nil
 	case !r.reading && r.shelfSearch != nil:
 		return false, r.touchShelfSearch(ctx, point)
-	case r.reading && point.In(foldTouchArea):
+	case r.reading && point.In(g.topRight(foldTouchArea)):
 		return false, r.toggleFold(ctx)
-	case r.reading && point.In(readingQuickStrip):
+	case r.reading && point.In(g.strip()):
 		return false, r.touchQuickHandle(ctx, point)
 	case !r.reading && point.In(quickHandle) && (r.shelf == nil || !point.In(shelfSettings) && !point.In(shelfSearchButton)):
 		return false, r.touchQuickHandle(ctx, point)
-	case r.reading && point.In(readingJumpButton):
+	case r.reading && point.In(g.jump()):
 		r.settings = settingsJump
 		r.readingJump = jumpForm{}
 		return false, r.show(ctx, false)
-	case r.reading && point.In(readingFooterArea):
+	case r.reading && point.In(g.status()):
 		return false, r.cycleReadingFooter(ctx)
-	case r.reading && point.In(readingHomeArea):
+	case r.reading && point.In(g.home()):
 		return false, r.home(ctx)
-	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < readingFooterTop && point.X < width/3:
+	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < g.footerTop() && point.X < g.w/3:
 		return false, r.turn(ctx, -1)
-	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < readingFooterTop:
+	case r.reading && point.Y >= bodyArea.Min.Y && point.Y < g.footerTop():
 		return false, r.turn(ctx, 1)
 	case !r.reading && r.shelf == nil && !r.automatic && point.In(exitFooterArea):
 		return true, r.confirmButton(ctx, r.homeCanvas(homeExiting))

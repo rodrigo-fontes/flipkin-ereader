@@ -58,7 +58,7 @@ func (g *highlightGesture) begin(r *reader, point image.Point, now time.Time) {
 	}
 	switch r.settings {
 	case settingsClosed:
-		if point.In(bodyArea) && !point.In(foldTouchArea) {
+		if point.In(r.screenGeometry().body()) {
 			g.deadline = now.Add(highlightHoldTime)
 			g.timer = time.After(time.Until(g.deadline))
 		}
@@ -185,7 +185,8 @@ func (g *highlightGesture) update(ctx context.Context, r *reader, point image.Po
 		// Durante o arrasto, atualiza só as linhas afetadas, sem flash. Os
 		// comandos são desenhados uma vez, ao levantar o dedo.
 		if panel, ok := r.panel.(regionDisplay); ok {
-			area := dirty.Union(r.highlightRegion()).Intersect(image.Rect(0, bodyArea.Min.Y, width, readingFooterTop))
+			g := r.screenGeometry()
+			area := dirty.Union(r.highlightRegion()).Intersect(image.Rect(0, bodyArea.Min.Y, g.w, g.footerTop()))
 			if area.Empty() {
 				return true, nil
 			}
@@ -317,11 +318,12 @@ func (r *reader) highlightHandles() (start, end image.Point) {
 }
 
 func (r *reader) highlightRegion() image.Rectangle {
+	g := r.screenGeometry()
 	start, end := r.highlightHandles()
 	if start == (image.Point{}) || end == (image.Point{}) {
-		return image.Rect(0, bodyArea.Min.Y-26, width, readingFooterTop+26)
+		return image.Rect(0, bodyArea.Min.Y-26, g.w, g.footerTop()+26)
 	}
-	return image.Rect(0, start.Y-26, width, end.Y+26).Intersect(image.Rect(0, 0, width, height))
+	return image.Rect(0, start.Y-26, g.w, end.Y+26).Intersect(g.bounds())
 }
 
 func highlightContains(h readingHighlight, at anchor) bool {
@@ -412,13 +414,14 @@ func highlightCharCount(section chapter, h readingHighlight) int {
 
 func (r *reader) highlightCanvas() *image.Gray {
 	canvas := r.readingCanvas(false)
-	rect(canvas, readingQuickStrip, white)
-	rect(canvas, image.Rect(0, readingFooterTop, width, height), white)
+	g := r.screenGeometry()
+	rect(canvas, g.strip(), white)
+	rect(canvas, g.footer(), white)
 	if r.highlightDraft.confirmRemoval {
 		question := r.pairingText("Remover o grifo e a citação do FlipKin?", "Remove the highlight and quote from FlipKin?", "¿Quitar el resaltado y la cita de FlipKin?")
-		centeredText(canvas, r.style.ui, readingQuickStrip, question, centeredBaseline(r.style.ui, readingQuickStrip), ink)
-		centeredButton(canvas, r.style.ui, highlightRemoveBoth.Inset(10), r.pairingText("Remover os dois", "Remove both", "Quitar ambos"), false)
-		primaryButton(canvas, r.style.ui, highlightKeepBoth.Inset(10), r.labels.cancel, false)
+		centeredText(canvas, r.style.ui, g.strip(), question, centeredBaseline(r.style.ui, readingQuickStrip), ink)
+		centeredButton(canvas, r.style.ui, g.bottomCenter(highlightRemoveBoth).Inset(10), r.pairingText("Remover os dois", "Remove both", "Quitar ambos"), false)
+		primaryButton(canvas, r.style.ui, g.bottomCenter(highlightKeepBoth).Inset(10), r.labels.cancel, false)
 	} else {
 		r.paintHighlightTools(canvas)
 		r.paintHighlightHandles(canvas)
@@ -427,16 +430,17 @@ func (r *reader) highlightCanvas() *image.Gray {
 }
 
 func (r *reader) touchHighlight(ctx context.Context, point image.Point) error {
+	g := r.screenGeometry()
 	// A second tap in the same spot must never confirm a deletion.
-	if r.highlightDraft.confirmRemoval && !point.In(highlightRemoveBoth) {
-		if point.In(highlightKeepBoth) || point.In(bodyArea) {
+	if r.highlightDraft.confirmRemoval && !point.In(g.bottomCenter(highlightRemoveBoth)) {
+		if point.In(g.bottomCenter(highlightKeepBoth)) || point.In(g.body()) {
 			r.highlightDraft.confirmRemoval = false
 			return r.show(ctx, false)
 		}
 		return nil
 	}
 	switch {
-	case point.In(highlightSave), r.highlightDraft.confirmRemoval:
+	case point.In(g.bottomCenter(highlightSave)), r.highlightDraft.confirmRemoval:
 		if r.highlightDraft.existing && !r.highlightDraft.confirmRemoval && r.hasReadingCitation() {
 			r.highlightDraft.confirmRemoval = true
 			r.settingsNotice = ""
@@ -447,21 +451,21 @@ func (r *reader) touchHighlight(ctx context.Context, point image.Point) error {
 			r.settingsNotice = r.pairingText("Não foi possível salvar a alteração do grifo.", "Could not save the highlight change.", "No se pudo guardar el cambio del resaltado.")
 			return r.show(ctx, false)
 		}
-	case r.settingsNotice != "" && point.In(readingQuickStrip):
+	case r.settingsNotice != "" && point.In(g.strip()):
 		r.settingsNotice = ""
 		return r.show(ctx, false)
-	case point.In(highlightCitation) && r.canSyncReadingCitation() && !r.hasReadingCitation():
+	case point.In(g.topCenter(highlightCitation)) && r.canSyncReadingCitation() && !r.hasReadingCitation():
 		return r.saveReadingCitation(ctx)
-	case point.In(interpretSelectionButton) && r.canInterpretSelection():
+	case point.In(g.topCenter(interpretSelectionButton)) && r.canInterpretSelection():
 		return r.openInterpretation(ctx)
-	case point.In(highlightNote):
+	case point.In(g.bottomCenter(highlightNote)):
 		return r.openReadingNote(ctx)
-	case point.In(highlightDictionary):
+	case point.In(g.bottomCenter(highlightDictionary)):
 		if r.canOpenDictionary() {
 			return r.openDictionary(ctx)
 		}
 		return nil
-	case point.In(highlightExtend):
+	case point.In(g.topCenter(highlightExtend)):
 		if !r.highlightDraft.existing {
 			section := r.book.chapters[r.pages[r.current].chapter]
 			if next, ok := extendHighlight(section, r.highlightDraft.value); ok {
@@ -472,7 +476,7 @@ func (r *reader) touchHighlight(ctx context.Context, point image.Point) error {
 			}
 		}
 		return nil
-	case point.In(highlightCancel), point.In(bodyArea):
+	case point.In(g.bottomCenter(highlightCancel)), point.In(g.body()):
 	default:
 		return nil
 	}

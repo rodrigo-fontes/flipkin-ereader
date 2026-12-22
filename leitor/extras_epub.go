@@ -234,7 +234,14 @@ const epubNoteRows = 12
 var epubNoteCard = image.Rect(margin, 500, right, 1480)
 
 func (r *reader) epubNoteCanvas(state epubExtras) *image.Gray {
-	canvas, style := r.readingCanvas(false), r.listTypography()
+	style := r.listTypography()
+	var canvas *image.Gray
+	if r.readingOptions.Landscape {
+		canvas = blank()
+		paintSettingsHeader(canvas, style, r.epubExtrasLabel())
+	} else {
+		canvas = r.readingCanvas(false)
+	}
 	petRestPanel(canvas, epubNoteCard)
 	x := epubNoteCard.Min.X + 38
 	item := state.items[state.selected]
