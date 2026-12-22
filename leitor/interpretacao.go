@@ -10,6 +10,7 @@ import (
 )
 
 var (
+	confirmInterpretation    = image.Rect(margin, 665, right, 785)
 	interpretSelectionButton = image.Rect(386, 0, 774, bodyArea.Min.Y)
 	errInterpretPair         = errors.New("pareamento necessário")
 	errInterpretUnavailable  = errors.New("interpretação indisponível")
@@ -75,9 +76,21 @@ func (r *reader) openInterpretation(ctx context.Context) error {
 	if !r.canInterpretSelection() {
 		return nil
 	}
-	selection := selectionText(r.book, r.highlightDraft.value)
-	r.dictionary = dictionaryView{interpretation: true}
+	r.dictionary = dictionaryView{interpretation: true, confirmInterpretation: true}
 	r.settings = settingsDictionary
+	return r.show(ctx, false)
+}
+
+func (r *reader) sendInterpretation(ctx context.Context) error {
+	if !r.dictionary.confirmInterpretation {
+		return nil
+	}
+	r.dictionary.confirmInterpretation = false
+	if !r.canInterpretSelection() {
+		r.dictionary.notice = r.interpretationBlock()
+		return r.show(ctx, false)
+	}
+	selection := selectionText(r.book, r.highlightDraft.value)
 	device, err := loadPairedDevice(r.integrationSync.statePath)
 	if err != nil || device.Token == "" || !device.samePairing(r.integrationSync.device) {
 		return r.finishDictionary(ctx, dictionaryResult{err: errInterpretPair}, true)
@@ -127,7 +140,7 @@ func (api *deviceAPI) interpretSelection(ctx context.Context, token, selection, 
 		State string `json:"situacao"`
 		Text  string `json:"explicacao"`
 	}
-	err := api.post(ctx, route, token, map[string]string{"trecho": selection, "idioma": language}, &result)
+	err := api.post(ctx, route, token, map[string]any{"trecho": selection, "idioma": language, "aceite_gemini_gratuito": true}, &result)
 	if err != nil {
 		return "", err
 	}
