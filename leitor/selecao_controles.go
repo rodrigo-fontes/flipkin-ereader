@@ -75,29 +75,38 @@ func (r *reader) paintHighlightTools(canvas *image.Gray) {
 		paintControlIcon(canvas, g.topRight(image.Rect(right-56, 26, right, 82)), iconClose, ink)
 		return
 	}
-	hintArea := g.topCenter(highlightExtend)
+	extendArea := g.topCenter(highlightExtend)
+	interpretArea := g.topCenter(interpretSelectionButton)
+	translateArea := g.topCenter(translateSelectionButton)
+	citationArea := g.topCenter(highlightCitation)
+	hintArea := extendArea
 	if !r.highlightDraft.existing {
-		hintArea = g.topCenter(highlightCitation)
 		section := r.book.chapters[r.pages[r.current].chapter]
 		if _, ok := extendHighlight(section, r.highlightDraft.value); ok {
-			centeredButton(canvas, style.ui, g.topCenter(highlightExtend).Inset(10), words("+ Frase", "+ Sentence", "+ Frase"), false)
+			centeredButton(canvas, style.ui, extendArea.Inset(10), words("+ Frase", "+ Sentence", "+ Frase"), false)
+			hintArea = citationArea
 		}
 	}
 	if r.integrationSync != nil {
-		area := g.topCenter(interpretSelectionButton).Inset(10)
-		label := words("Interpretar com IA", "Explain with AI", "Interpretar con IA")
+		explain := words("Interpretar", "Explain", "Interpretar")
+		translate := words("Traduzir", "Translate", "Traducir")
 		if reason := r.interpretationBlock(); reason != "" {
+			area := interpretArea.Union(translateArea).Inset(10)
 			shade := lightButtons.paint(canvas, area, buttonDisabled)
-			centeredText(canvas, style.ui, area, label, area.Min.Y+37, shade)
+			centeredText(canvas, style.ui, interpretArea, explain, area.Min.Y+37, shade)
+			centeredText(canvas, style.ui, translateArea, translate, area.Min.Y+37, shade)
 			centeredText(canvas, style.settingsDetail, area, reason, area.Max.Y-14, ink)
 		} else {
-			centeredButton(canvas, style.ui, area, label, false)
+			centeredButton(canvas, style.ui, interpretArea.Inset(10), explain, false)
+			centeredButton(canvas, style.ui, translateArea.Inset(10), translate, false)
 		}
-	} else {
-		hintArea = hintArea.Union(g.topCenter(interpretSelectionButton))
+	} else if hintArea != citationArea {
+		hintArea = hintArea.Union(interpretArea).Union(translateArea)
 	}
-	hint := words("Arraste as alças", "Drag the handles", "Ajusta la selección")
-	centeredText(canvas, style.settingsDetail, hintArea, hint, centeredBaseline(style.settingsDetail, hintArea), muted)
+	if !r.canSyncReadingCitation() || hintArea.Max.X <= citationArea.Min.X {
+		hint := words("Arraste as alças", "Drag the handles", "Ajusta la selección")
+		centeredText(canvas, style.settingsDetail, hintArea, ellipsis(style.settingsDetail, hint, hintArea.Dx()-16), centeredBaseline(style.settingsDetail, hintArea), muted)
+	}
 	if r.canSyncReadingCitation() {
 		area := g.topCenter(highlightCitation).Inset(10)
 		if r.hasReadingCitation() {

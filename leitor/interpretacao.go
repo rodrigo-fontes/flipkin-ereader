@@ -10,8 +10,8 @@ import (
 )
 
 var (
-	confirmInterpretation    = image.Rect(margin, 665, right, 785)
-	interpretSelectionButton = image.Rect(386, 0, 774, bodyArea.Min.Y)
+	confirmSelectionAI       = image.Rect(margin, 665, right, 785)
+	interpretSelectionButton = image.Rect(320, 0, 576, bodyArea.Min.Y)
 	errInterpretPair         = errors.New("pareamento necessário")
 	errInterpretUnavailable  = errors.New("interpretação indisponível")
 	errInterpretConsent      = errors.New("aceite de IA necessário")
@@ -73,19 +73,23 @@ func (r *reader) interpretationBlock() string {
 }
 
 func (r *reader) openInterpretation(ctx context.Context) error {
+	return r.openSelectionAI(ctx, false)
+}
+
+func (r *reader) openSelectionAI(ctx context.Context, translation bool) error {
 	if !r.canInterpretSelection() {
 		return nil
 	}
-	r.dictionary = dictionaryView{interpretation: true, confirmInterpretation: true}
+	r.dictionary = dictionaryView{selectionAI: true, confirmSelectionAI: true, translation: translation}
 	r.settings = settingsDictionary
 	return r.show(ctx, false)
 }
 
-func (r *reader) sendInterpretation(ctx context.Context) error {
-	if !r.dictionary.confirmInterpretation {
+func (r *reader) sendSelectionAI(ctx context.Context) error {
+	if !r.dictionary.confirmSelectionAI || (r.dictionary.translation && r.dictionary.translationLanguage == "") {
 		return nil
 	}
-	r.dictionary.confirmInterpretation = false
+	r.dictionary.confirmSelectionAI = false
 	if !r.canInterpretSelection() {
 		r.dictionary.notice = r.interpretationBlock()
 		return r.show(ctx, false)
@@ -104,9 +108,13 @@ func (r *reader) sendInterpretation(ctx context.Context) error {
 	}
 	api := r.integrationSync.api
 	network, labels := *r.network, r.labels
+	translation := r.dictionary.translation
 	language := r.language
 	if language != "es" && language != "en" {
 		language = "pt"
+	}
+	if translation {
+		language = r.dictionary.translationLanguage
 	}
 	go func() {
 		network.refresh(background)
@@ -114,14 +122,26 @@ func (r *reader) sendInterpretation(ctx context.Context) error {
 			result <- dictionaryResult{err: errInterpretNetwork}
 			return
 		}
-		line, err := api.interpretSelection(background, device.Token, selection, language)
+		request := api.interpretSelection
+		if translation {
+			request = api.translateSelection
+		}
+		line, err := request(background, device.Token, selection, language)
 		result <- dictionaryResult{definitions: []string{line}, err: err}
 	}()
 	return nil
 }
 
 func (api *deviceAPI) interpretSelection(ctx context.Context, token, selection, language string) (string, error) {
-	const route = "leitura/interpretacao"
+	return api.requestSelectionAI(ctx, "leitura/interpretacao", token, selection, language)
+}
+
+func (api *deviceAPI) translateSelection(ctx context.Context, token, selection, language string) (string, error) {
+	return api.requestSelectionAI(ctx, "leitura/traducao", token, selection, language)
+}
+
+func (api *deviceAPI) requestSelectionAI(ctx context.Context, route, token, selection, language string) (string, error) {
+	translation := route == "leitura/traducao"
 	var allowed struct {
 		State string `json:"situacao"`
 	}
@@ -137,10 +157,15 @@ func (api *deviceAPI) interpretSelection(ctx context.Context, token, selection, 
 	}
 
 	var result struct {
-		State string `json:"situacao"`
-		Text  string `json:"explicacao"`
+		State       string `json:"situacao"`
+		Explanation string `json:"explicacao"`
+		Translation string `json:"traducao"`
 	}
-	err := api.post(ctx, route, token, map[string]any{"trecho": selection, "idioma": language, "aceite_gemini_gratuito": true}, &result)
+	payload := map[string]any{"trecho": selection, "idioma": language, "aceite_gemini_gratuito": true}
+	if translation {
+		payload["finalidade"] = "traducao"
+	}
+	err := api.post(ctx, route, token, payload, &result)
 	if err != nil {
 		return "", err
 	}
@@ -150,7 +175,11 @@ func (api *deviceAPI) interpretSelection(ctx context.Context, token, selection, 
 	case "cota":
 		return "", errInterpretQuota
 	case "ok":
-		if text := strings.TrimSpace(result.Text); text != "" {
+		text := result.Explanation
+		if translation {
+			text = result.Translation
+		}
+		if text := strings.TrimSpace(text); text != "" {
 			return text, nil
 		}
 	}
@@ -160,6 +189,9 @@ func (api *deviceAPI) interpretSelection(ctx context.Context, token, selection, 
 func (r *reader) interpretationError(err error) string {
 	switch {
 	case errors.Is(err, errInterpretPair):
+		if r.dictionary.translation {
+			return r.pairingText("Pareie o Reader com o FlipKin para traduzir um trecho.", "Pair Reader with FlipKin to translate a passage.", "Vincula el Reader con FlipKin para traducir un fragmento.")
+		}
 		return r.pairingText("Pareie o Reader com o FlipKin para interpretar um trecho.", "Pair Reader with FlipKin to interpret a passage.", "Vincula el Reader con FlipKin para interpretar un fragmento.")
 	case errors.Is(err, errInterpretConsent):
 		return r.pairingText("No app FlipKin, abra Ajustes e ative a IA.", "Open Settings in FlipKin and enable AI.", "Abre Ajustes en FlipKin y activa la IA.")
@@ -170,6 +202,9 @@ func (r *reader) interpretationError(err error) string {
 	case errors.Is(err, errInterpretNetwork):
 		return r.labels.controls.connectNeeded
 	default:
+		if r.dictionary.translation {
+			return r.pairingText("A tradução está indisponível. Confira a conexão e tente novamente.", "Translation is unavailable. Check your connection and try again.", "La traducción no está disponible. Comprueba tu conexión e inténtalo de nuevo.")
+		}
 		return r.pairingText("A interpretação está indisponível. Confira a conexão e tente novamente.", "Interpretation is unavailable. Check your connection and try again.", "La interpretación no está disponible. Comprueba tu conexión e inténtalo de nuevo.")
 	}
 }

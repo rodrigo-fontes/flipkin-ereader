@@ -63,7 +63,7 @@ func (r *reader) writeVocabulary(cards []vocabularyCard) error {
 
 func (r *reader) canSaveVocabulary() bool {
 	view := r.dictionary
-	return r.dictionaryWork == nil && !view.interpretation && len(view.lines) > 0 && r.data != ""
+	return r.dictionaryWork == nil && !view.selectionAI && view.guide == guideNone && len(view.lines) > 0 && r.data != ""
 }
 
 func (r *reader) dictionarySaveArea() image.Rectangle {

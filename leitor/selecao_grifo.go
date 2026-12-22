@@ -25,8 +25,8 @@ var (
 	highlightNote       = image.Rect(614, readingFooterTop, 790, height)
 	highlightSave       = image.Rect(806, readingFooterTop, right, height)
 
-	highlightExtend     = image.Rect(margin, 0, 370, bodyArea.Min.Y)
-	highlightCitation   = image.Rect(790, 0, right, bodyArea.Min.Y)
+	highlightExtend     = image.Rect(margin, 0, 320, bodyArea.Min.Y)
+	highlightCitation   = image.Rect(832, 0, right, bodyArea.Min.Y)
 	highlightRemoveBoth = image.Rect(margin, readingFooterTop, width/2-10, height)
 	highlightKeepBoth   = image.Rect(width/2+10, readingFooterTop, right, height)
 )
@@ -462,6 +462,8 @@ func (r *reader) touchHighlight(ctx context.Context, point image.Point) error {
 		return r.show(ctx, false)
 	case point.In(g.topCenter(highlightCitation)) && r.canSyncReadingCitation() && !r.hasReadingCitation():
 		return r.saveReadingCitation(ctx)
+	case point.In(g.topCenter(translateSelectionButton)) && r.canInterpretSelection():
+		return r.openSelectionAI(ctx, true)
 	case point.In(g.topCenter(interpretSelectionButton)) && r.canInterpretSelection():
 		return r.openInterpretation(ctx)
 	case point.In(g.bottomCenter(highlightContext)) && r.highlightDraft.word != "":

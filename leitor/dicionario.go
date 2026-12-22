@@ -20,16 +20,18 @@ import (
 const dictionaryLinesPerPage = 15
 
 type dictionaryView struct {
-	guide                 readingGuide
-	entries               []guideEntry
-	interpretation        bool
-	word, filename        string
-	lines                 []string
-	notice                string
-	page                  int
-	card                  image.Rectangle
-	vocabularyStatus      string
-	confirmInterpretation bool
+	guide               readingGuide
+	entries             []guideEntry
+	vocabularyStatus    string
+	selectionAI         bool
+	confirmSelectionAI  bool
+	translation         bool
+	translationLanguage string
+	word, filename      string
+	lines               []string
+	notice              string
+	page                int
+	card                image.Rectangle
 }
 
 type dictionaryResult struct {
@@ -234,10 +236,10 @@ func (r *reader) finishDictionary(ctx context.Context, result dictionaryResult, 
 	}
 	view := &r.dictionary
 	switch {
-	case view.interpretation && errors.Is(result.err, errUpdateReader):
+	case view.selectionAI && errors.Is(result.err, errUpdateReader):
 		r.updateRequired = true
 		view.notice = r.updateMessage()
-	case view.interpretation && result.err != nil:
+	case view.selectionAI && result.err != nil:
 		view.notice = r.interpretationError(result.err)
 	case errors.Is(result.err, os.ErrNotExist):
 		view.notice = fmt.Sprintf(r.pairingText(
@@ -263,7 +265,11 @@ func (r *reader) finishDictionary(ctx context.Context, result dictionaryResult, 
 		if !view.card.Empty() {
 			lineWidth = view.card.Dx() - 2*dictionaryCardPadding
 		}
-		for _, definition := range result.definitions {
+		definitions := result.definitions
+		if view.translation && len(definitions) == 1 {
+			definitions = strings.Split(definitions[0], "\n")
+		}
+		for _, definition := range definitions {
 			if len(view.lines) > 0 {
 				view.lines = append(view.lines, "")
 			}
@@ -291,9 +297,16 @@ func (r *reader) dictionaryCanvas() *image.Gray {
 	canvas := blank()
 	style := r.style
 	view := r.dictionary
-	if view.interpretation {
+	if view.translation && view.confirmSelectionAI {
+		r.paintTranslationConsent(canvas)
+		return canvas
+	}
+	if view.translation {
+		paintSettingsHeader(canvas, style, r.pairingText("Tradução", "Translation", "Traducción"))
+		write(canvas, style.ui, margin, 336, r.pairingText("Tradução gerada por IA", "AI-generated translation", "Traducción generada por IA"), ink)
+	} else if view.selectionAI {
 		paintSettingsHeader(canvas, style, r.pairingText("Interpretação", "Interpretation", "Interpretación"))
-		if view.confirmInterpretation {
+		if view.confirmSelectionAI {
 			message := r.pairingText(
 				"Para interpretar, o trecho selecionado será enviado ao Gemini gratuito. O Google pode usar esse conteúdo para melhorar seus produtos, inclusive com revisão humana. Evite enviar dados pessoais ou sensíveis.",
 				"The selected passage will be sent to Gemini’s free service. Google may use this content to improve its products, including through human review. Avoid sending personal or sensitive information.",
@@ -302,7 +315,7 @@ func (r *reader) dictionaryCanvas() *image.Gray {
 			for i, row := range wrap(style.detail, message, right-margin) {
 				write(canvas, style.detail, margin, 330+i*58, row.text, ink)
 			}
-			primaryButton(canvas, style.action, confirmInterpretation, r.pairingText("Aceito e quero interpretar", "Agree and explain", "Acepto y quiero interpretar"), false)
+			primaryButton(canvas, style.action, confirmSelectionAI, r.pairingText("Aceito e quero interpretar", "Agree and explain", "Acepto y quiero interpretar"), false)
 			footer(canvas, style, r.labels.cancel, false)
 			return canvas
 		}
@@ -314,7 +327,9 @@ func (r *reader) dictionaryCanvas() *image.Gray {
 	notice := view.notice
 	if r.dictionaryWork != nil {
 		notice = r.pairingText("Procurando…", "Looking up…", "Buscando…")
-		if view.interpretation {
+		if view.translation {
+			notice = r.pairingText("Traduzindo…", "Translating…", "Traduciendo…")
+		} else if view.selectionAI {
 			notice = r.pairingText("Preparando a explicação…", "Preparing the explanation…", "Preparando la explicación…")
 		}
 	}
@@ -373,8 +388,20 @@ func (r *reader) touchDictionary(ctx context.Context, point image.Point) error {
 	if r.canSaveVocabulary() && point.In(r.dictionarySaveArea()) {
 		return r.saveVocabularyWord(ctx)
 	}
-	if r.dictionary.confirmInterpretation && point.In(confirmInterpretation) {
-		return r.sendInterpretation(ctx)
+	if r.dictionary.confirmSelectionAI {
+		if r.dictionary.translation {
+			for _, language := range translationLanguages {
+				if point.In(language.button) {
+					r.dictionary.translationLanguage = language.code
+					return r.show(ctx, false)
+				}
+			}
+			if point.In(confirmTranslation) {
+				return r.sendSelectionAI(ctx)
+			}
+		} else if point.In(confirmSelectionAI) {
+			return r.sendSelectionAI(ctx)
+		}
 	}
 	if card := r.dictionary.card; !card.Empty() {
 		switch {
