@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 )
 
@@ -22,14 +23,33 @@ const petMaxBytes = 400 * 1024
 var petVersion = regexp.MustCompile(`^[0-9a-f]{12}$`)
 
 type devicePet struct {
-	Version string `json:"versao"`
-	NoPet   bool   `json:"sem_pet"`
-	Bytes   *int   `json:"png_bytes"`
+	Version      string           `json:"versao"`
+	NoPet        bool             `json:"sem_pet"`
+	Bytes        *int             `json:"png_bytes"`
+	Name         string           `json:"nome"`
+	StateDate    string           `json:"data_estado"`
+	Presentation *petPresentation `json:"descanso"`
 }
 
 type petCache struct {
-	Version string `json:"versao"`
-	PNG     []byte `json:"png"`
+	Version      string           `json:"versao"`
+	PNG          []byte           `json:"png"`
+	Presentation *petPresentation `json:"descanso,omitempty"`
+}
+
+type petReadingStats struct {
+	Minutes *int `json:"minutos"`
+	Days    *int `json:"dias"`
+}
+
+type petPresentation struct {
+	Name     string          `json:"nome"`
+	Date     string          `json:"data"`
+	Health   string          `json:"saude"`
+	Progress *int            `json:"progresso_bp"`
+	Total    petReadingStats `json:"total"`
+	BookKey  string          `json:"chave_livro"`
+	Book     petReadingStats `json:"livro"`
 }
 
 // A conta e a credencial distinguem pareamentos sucessivos do mesmo aparelho.
@@ -44,7 +64,7 @@ func loadPetCache(path string) (petCache, *image.Gray) {
 		return petCache{}, nil
 	}
 	defer file.Close()
-	const limit = (petMaxBytes+2)/3*4 + 256
+	const limit = (petMaxBytes+2)/3*4 + 4096
 	raw, err := io.ReadAll(io.LimitReader(file, limit+1))
 	var cache petCache
 	if err != nil || len(raw) > limit || json.Unmarshal(raw, &cache) != nil || !petVersion.MatchString(cache.Version) {
@@ -81,10 +101,33 @@ func removePetCache(path string) error {
 	return err
 }
 
-func (sync *integrationSync) refreshPet(ctx context.Context) error {
+func petBookKey(path, secret string) string {
+	file, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return ""
+	}
+	partial, err := legacyBookKey(file, info.Size())
+	if err != nil {
+		return ""
+	}
+	key, _ := integrationBookKey(partial, secret)
+	return key
+}
+
+func (sync *integrationSync) refreshPet(ctx context.Context, shelf *shelf) error {
 	var pet devicePet
 	token := sync.device.Token
-	if err := sync.api.request(ctx, http.MethodGet, "pet", token, nil, &pet); err != nil {
+	headers := make(http.Header)
+	headers.Set("X-FK-Descanso", "1")
+	if shelf.selected >= 0 && shelf.selected < len(shelf.books) {
+		headers.Set("X-FK-Livro", petBookKey(shelf.books[shelf.selected].path, sync.device.BookSecret))
+	}
+	if err := sync.api.requestWithHeaders(ctx, http.MethodGet, "pet", token, nil, headers, &pet); err != nil {
 		return err
 	}
 	path := petCachePath(sync.statePath, sync.device)
@@ -97,11 +140,27 @@ func (sync *integrationSync) refreshPet(ctx context.Context) error {
 	if pet.NoPet || !petVersion.MatchString(pet.Version) || *pet.Bytes <= 0 || *pet.Bytes > petMaxBytes {
 		return errors.New("metadados do pet inválidos")
 	}
+	if pet.Presentation == nil && pet.StateDate != "" {
+		pet.Presentation = &petPresentation{Name: pet.Name, Date: pet.StateDate}
+	}
+	if data := pet.Presentation; data != nil {
+		data.Name = cleanLinkText(data.Name, 40)
+		data.Date = cleanLinkText(data.Date, 10)
+		data.Health = cleanLinkText(data.Health, 20)
+		if data.BookKey == "" || data.BookKey != headers.Get("X-FK-Livro") {
+			data.BookKey = ""
+			data.Book = petReadingStats{}
+		}
+	}
 	cached, _ := loadPetCache(path)
 	if cached.Version == pet.Version {
-		return nil
+		if reflect.DeepEqual(cached.Presentation, pet.Presentation) {
+			return nil
+		}
+		cached.Presentation = pet.Presentation
+		return sync.updatePetCache(path, cached)
 	}
-	headers := make(http.Header)
+	headers = make(http.Header)
 	if cached.Version != "" {
 		headers.Set("If-None-Match", `"`+cached.Version+`"`)
 	}
@@ -115,7 +174,7 @@ func (sync *integrationSync) refreshPet(ctx context.Context) error {
 		headers.Get("ETag") != `"`+pet.Version+`"` || len(raw) != *pet.Bytes || decodePetPNG(raw) == nil {
 		return errors.New("PNG do pet inválido ou indisponível")
 	}
-	return sync.updatePetCache(path, petCache{Version: pet.Version, PNG: raw})
+	return sync.updatePetCache(path, petCache{Version: pet.Version, PNG: raw, Presentation: pet.Presentation})
 }
 
 func (sync *integrationSync) updatePetCache(path string, cache petCache) error {
@@ -129,8 +188,8 @@ func (sync *integrationSync) updatePetCache(path string, cache petCache) error {
 	if err != nil {
 		return err
 	}
-	if current != sync.device {
-		return errDeviceToken
+	if !current.samePairing(sync.device) {
+		return errDeviceStateChanged
 	}
 	if cache.Version == "" {
 		return removePetCache(path)
@@ -141,14 +200,23 @@ func (sync *integrationSync) updatePetCache(path string, cache petCache) error {
 }
 
 func (sync *integrationSync) petCanvas() *image.Gray {
+	_, canvas, _ := sync.restPet("", false)
+	return canvas
+}
+
+func (sync *integrationSync) restPet(path string, reading bool) (petCache, *image.Gray, string) {
 	device, err := loadPairedDevice(sync.statePath)
 	if err != nil || device.Token == "" || !deviceAccount.MatchString(device.Account) {
-		return nil
+		return petCache{}, nil, ""
 	}
-	_, canvas := loadPetCache(petCachePath(sync.statePath, device))
+	cache, canvas := loadPetCache(petCachePath(sync.statePath, device))
+	key := ""
+	if reading && cache.Presentation != nil && cache.Presentation.BookKey != "" {
+		key = petBookKey(path, device.BookSecret)
+	}
 	current, err := loadPairedDevice(sync.statePath)
 	if err != nil || current != device {
-		return nil
+		return petCache{}, nil, ""
 	}
-	return canvas
+	return cache, canvas, key
 }

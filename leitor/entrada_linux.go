@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -36,6 +37,7 @@ const (
 )
 
 type inputEvent struct {
+	enqueuedAt   time.Time
 	key          uint16
 	tap          *image.Point
 	rawTouch     *touchInfo
@@ -206,6 +208,7 @@ func ioctl(fd, code, arg uintptr) error {
 
 func (dev device) events(done <-chan struct{}, output chan<- inputEvent) {
 	send := func(event inputEvent) {
+		event.enqueuedAt = time.Now()
 		select {
 		case output <- event:
 		case <-done:

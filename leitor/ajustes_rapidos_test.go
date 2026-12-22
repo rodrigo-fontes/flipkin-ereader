@@ -30,9 +30,6 @@ func TestPainelRapidoPreservaPaginaEOFechaSemNavegar(t *testing.T) {
 	if r.settings != settingsClosed || !r.quickHandleUntil.IsZero() {
 		t.Fatal("toque no canto revelou os ajustes")
 	}
-	if consumed, err := r.settingsGesture(ctx, top, image.Pt(width/2, 205)); !consumed || err != nil || !r.quickHandleUntil.IsZero() {
-		t.Fatalf("arrasto no topo alterou o indicador: %t, %v", consumed, err)
-	}
 	tap(top)
 	if r.settings != settingsClosed || r.quickHandleUntil.IsZero() {
 		t.Fatal("primeiro toque deveria mostrar apenas a alça")
@@ -80,11 +77,50 @@ func TestPainelRapidoPreservaPaginaEOFechaSemNavegar(t *testing.T) {
 	if r.settings != settingsClosed || r.quickHandleUntil.IsZero() {
 		t.Fatal("tocar na alça aberta deveria só recolher o painel")
 	}
+	if consumed, err := r.settingsGesture(ctx, top, image.Pt(width/2, 205)); !consumed || err != nil || r.settings != settingsQuick {
+		t.Fatalf("arrasto no topo deveria abrir os controles: %t, %v", consumed, err)
+	}
+	tap(quickClose.Min)
+	if r.settings != settingsClosed || !r.quickHandleUntil.IsZero() || r.current != 1 {
+		t.Fatal("Fechar deve devolver a página atual pronta para receber toques")
+	}
+	tap(image.Pt(width-10, bodyArea.Min.Y+40))
+	if r.current != 2 {
+		t.Fatal("o primeiro toque depois de Fechar deve virar a página")
+	}
 	tap(top)
-	tap(quickSettings.Min)
+	tap(top)
+	_, _, settings, _ := r.quickActions()
+	tap(settings.Min)
 	tap(r.autoSyncArea().Min)
 	if r.settings != settingsAutoSync {
 		t.Fatalf("sincronização em estado %d", r.settings)
+	}
+}
+
+func TestGradeRapidaPreservaAreasDeToque(t *testing.T) {
+	for _, reading := range []bool{false, true} {
+		r := reader{reading: reading}
+		panel, sync, settings, text := r.quickActions()
+		tiles := []image.Rectangle{quickLight, quickAuto, quickWiFi, quickAirplane, sync, settings}
+		if reading {
+			tiles = append(tiles, text)
+			if text.Dx() >= panel.Dx()/2 || text.Min.Y != sync.Min.Y || text.Min.Y != settings.Min.Y {
+				t.Fatalf("Texto da leitura deveria compartilhar a fileira de ações: %v", text)
+			}
+		} else if !text.Empty() {
+			t.Fatal("a biblioteca não deve reservar espaço para Texto da leitura")
+		}
+		for i, area := range tiles {
+			if !area.In(panel) {
+				t.Fatalf("controle fora do painel: %v", area)
+			}
+			for _, other := range tiles[:i] {
+				if area.Overlaps(other) {
+					t.Fatalf("controles com áreas de toque sobrepostas: %v e %v", area, other)
+				}
+			}
+		}
 	}
 }
 

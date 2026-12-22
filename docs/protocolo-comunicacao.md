@@ -474,6 +474,22 @@ O aparelho chama `GET /pet/png` quando a versão mudou ou o cache válido está 
 - A resposta com arte traz `Content-Type: image/png` e o ETag da versão entre aspas. O servidor desenha o nome e a data e usa a arte “Mistério” para espécie ou fase sem arte.
 - O aparelho confere a versão do ETag, o tamanho informado, o limite de 400 KiB e decodifica o PNG em cinza de 8 bits, com 1264 × 1680 pixels em retrato.
 - Uma gravação atômica guarda a versão e o PNG no mesmo arquivo, isolado por pareamento. Em falha de rede, de servidor ou de validação, o descanso mantém a última arte válida. Sem cache válido, usa a tela de descanso padrão.
+
+#### Extensão planejada para os três layouts do Wing
+
+O Wing solicita os dados com `X-FK-Descanso: 1` no `GET /pet` e pode enviar `X-FK-Livro` com a chave de integração do livro selecionado. O servidor resolve essa chave dentro da conta autenticada. Um livro sem ficha na conta não tem estatísticas por livro.
+
+A resposta existente pode incluir `descanso`. Os campos são opcionais e números ausentes ou nulos aparecem como traço. O zero informado pelo servidor é um valor válido.
+
+| Campo de `descanso` | Origem ou significado |
+|---|---|
+| `nome`, `data` | Nome e data do estado do pet, no formato de data já usado em `data_estado`. |
+| `saude` | Estado do pet no app: `bem`, `ovo`, `fome`, `doente` ou `hiberna`. |
+| `progresso_bp` | Progresso do roteiro vinculado ao pet, de 0 a 10.000. |
+| `total.minutos`, `total.dias` | Duração registrada e dias distintos de leitura da conta. |
+| `chave_livro`, `livro.minutos`, `livro.dias` | Duração registrada e dias distintos do livro solicitado. O Wing confere a chave antes de usar os dados. |
+
+O progresso do livro aberto vem da posição local e funciona mesmo sem conexão. O Wing atualiza os dados do descanso junto ao cache do pet, inclusive quando o ETag do PNG se mantém. Os layouts com cartões usam a região do sprite no PNG atual, nas linhas 250 a 1169. Essa região precisa ser mantida enquanto esse formato estiver em uso.
 - A revogação confirmada apaga a arte do pareamento. A tela de descanso consulta apenas o cache local.
 - As duas rotas ficam fora da cota diária.
 

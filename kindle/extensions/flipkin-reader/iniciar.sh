@@ -13,6 +13,7 @@ esac
 
 trava=/tmp/flipkin-reader-em-execucao
 log=$trava/leitor.log
+marcos=$trava/marcos-manual.log
 destino_log=$pasta/leitor-$modo.log
 if ! mkdir "$trava" 2>> "$destino_log"; then
     printf 'Outra execução está ativa ou deixou uma trava temporária.\n' >> "$destino_log"
@@ -125,8 +126,11 @@ limpar() {
             printf 'Retorno à interface solicitado.\n'
         fi
     fi
+    if [ -s "$marcos" ]; then
+        cat "$marcos" >> "$destino_log" || :
+    fi
     cat "$log" >> "$destino_log" || :
-    rm -f "$trava/leitor" "$trava/awesome-pid" "$trava/pillow-oculto" "$log"
+    rm -f "$trava/leitor" "$trava/awesome-pid" "$trava/pillow-oculto" "$log" "$marcos"
     rmdir "$trava"
 }
 trap limpar EXIT
@@ -138,6 +142,19 @@ cd /tmp
 cp "$pasta/leitor" "$trava/leitor"
 chmod 700 "$trava/leitor"
 set -- -epub "$pasta/o-mapa-das-mares.epub" -library "$pasta/livros" -data "$pasta/posicoes" -display-lease "$trava"
+if [ -r "$pasta/api-aparelho.txt" ]; then
+    IFS= read -r api_aparelho < "$pasta/api-aparelho.txt" || :
+    if [ -n "${api_aparelho:-}" ]; then
+        set -- "$@" -api-aparelho "$api_aparelho"
+    fi
+fi
+for registro in orientacao-desligamento.txt tela-intermediaria-aplicacao.txt orientacao-carregamento.txt; do
+    arquivo=/var/local/flipkin-boot/$registro
+    if [ -s "$arquivo" ]; then
+        printf '\n%s (época de gravação %s)\n' "$registro" "$(stat -c '%Y' "$arquivo" || printf 'indisponível')" >> "$destino_log" || :
+        cat "$arquivo" >> "$destino_log" || :
+    fi
+done
 if [ "$modo" = automatico ]; then
     set -- "$@" -automatic -launch-log "$destino_log" -boot-marker "$pasta/automatico" \
         -orientation-state /var/local/flipkin-boot/orientacao-leitor
@@ -145,23 +162,25 @@ if [ "$modo" = automatico ]; then
         printf '\nGatilho da entrada automática\n' >> "$destino_log" || :
         tail -n 12 /tmp/flipkin-reader-boot.log >> "$destino_log" || :
     fi
-    for registro in orientacao-desligamento.txt tela-intermediaria-aplicacao.txt orientacao-carregamento.txt; do
-        arquivo=/var/local/flipkin-boot/$registro
-        if [ -s "$arquivo" ]; then
-            printf '\n%s (época de gravação %s)\n' "$registro" "$(stat -c '%Y' "$arquivo" || printf 'indisponível')" >> "$destino_log" || :
-            cat "$arquivo" >> "$destino_log" || :
-        fi
-    done
     if ! atualizar_orientacao; then
         printf '%s · não foi possível atualizar a orientação de partida.\n' "$(date)" >> "$destino_log" || :
     fi
-    if ! preparar_imagem_inicial /var/local/flipkin-boot; then
-        printf '%s · não foi possível preparar a imagem inicial para o próximo boot.\n' "$(date)" >> "$destino_log" || :
-    fi
-    atualizar_carregamento
 else
-    set -- "$@" -volume-marker "$pasta/iniciar.sh"
+    : > "$marcos"
+    set -- "$@" -volume-marker "$pasta/iniciar.sh" -launch-log "$marcos"
+    if [ -f /var/local/flipkin-boot/orientacao-ativa ]; then
+        set -- "$@" -orientation-state /var/local/flipkin-boot/orientacao-leitor
+    fi
     sleep 1
+fi
+
+# Os testes pelo KUAL também deixam pronto o quadro que o firmware desenha
+# antes do carregamento, usando a última orientação de retrato registrada.
+if ! preparar_imagem_inicial /var/local/flipkin-boot; then
+    printf '%s · não foi possível preparar a imagem inicial para o próximo boot.\n' "$(date)" >> "$destino_log" || :
+fi
+if [ "$modo" = automatico ]; then
+    atualizar_carregamento
 fi
 
 printf 'FlipKin Wing (%s): %s\n' "$modo" "$(date)"
@@ -174,11 +193,7 @@ if command -v lipc-get-prop >/dev/null 2>&1; then
         printf 'Wi-Fi: %s\n' "$wifi"
     fi
 fi
-if [ "$modo" = manual ]; then
-    timeout 240 "$trava/leitor" "$@" &
-else
-    "$trava/leitor" "$@" &
-fi
+"$trava/leitor" "$@" &
 pid=$!
 status=0
 wait "$pid" || status=$?
@@ -187,6 +202,12 @@ if [ "$modo" = automatico ] && [ "$status" -eq 0 ] &&
    [ -f "$pasta/iniciar.sh" ] && [ ! -f "$pasta/automatico" ]; then
     # Ao desativar pelo USB, restaura também o quadro visível do Kindle.
     voltar_interface=1
+fi
+if [ "$modo" = manual ] && [ "$status" -eq 0 ] && [ -r "$pasta/iniciar.sh" ]; then
+    # A leitura pode ter mudado de lado desde a abertura do KUAL.
+    if ! preparar_imagem_inicial /var/local/flipkin-boot; then
+        printf '%s · não foi possível preparar a imagem inicial ao sair.\n' "$(date)" >> "$destino_log" || :
+    fi
 fi
 printf 'Processo do leitor encerrado com status %s.\n' "$status"
 exit "$status"

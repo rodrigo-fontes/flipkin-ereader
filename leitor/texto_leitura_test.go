@@ -85,8 +85,8 @@ func TestTipografiaPreservaAncoraEPreferencias(t *testing.T) {
 	if err := r.changeReadingOptions(ctx, options); err != nil {
 		t.Fatal(err)
 	}
-	if len(r.pages) <= originalPages || r.activeAnchor() != original || r.current != findPage(r.pages, volume.chapters, original) {
-		t.Fatalf("a nova paginação não reteve a posição: %d/%d, %+v", r.current, len(r.pages), r.activeAnchor())
+	if len(r.pages) != originalPages || r.activeAnchor() != original || r.typographyOptions() != options {
+		t.Fatalf("a prévia deve preservar as páginas e a âncora: %d/%d, %+v", r.current, len(r.pages), r.activeAnchor())
 	}
 	if err := r.finishTypography(ctx, false); err != nil {
 		t.Fatal(err)
@@ -102,6 +102,9 @@ func TestTipografiaPreservaAncoraEPreferencias(t *testing.T) {
 	}
 	if err := r.finishTypography(ctx, true); err != nil {
 		t.Fatal(err)
+	}
+	if len(r.pages) <= originalPages || r.activeAnchor() != original || r.current != findPage(r.pages, volume.chapters, original) {
+		t.Fatal("a paginação aplicada deve preservar a âncora")
 	}
 	after, err := os.ReadFile(r.position)
 	if err != nil || string(after) != string(before) {

@@ -10,7 +10,6 @@ Nota: KOReader e Kindle são nome técnico interno; não usar em produto nem em 
 - Interface da fase 1: KOReader, com plugin Lua, no Kindle Oasis 9 com jailbreak. A UI própria do FlipKin, com os dados do app, é a fase 2.
 - Tela: e-Ink, só cinza, sem animação contínua.
 - Resolução: 1264 × 1680 px em pé, medida em 11/12/2026 (ver `assets/README.md`).
-- Layout da tela de descanso: o aprovado do sapo (referência do app). Só esse layout por enquanto.
 - Primeira abertura sem pareamento (decidido em 12/12/2026): a tela de pareamento abre primeiro, com a opção "Ler sem conectar". A leitura funciona e a fila guarda tudo até o pareamento.
 - Ajuda [?] por tela: fora da regra (decisão do Rodrigo, 12/12/2026). Os textos em pt, en e es continuam.
 
@@ -29,7 +28,7 @@ Legenda: vazio, carregando, sem conexão, erro e o que a pessoa vê.
 
 | Tela | Vazio | Carregando | Sem conexão | Erro |
 |---|---|---|---|---|
-| Tela de descanso | Sem sincronização nenhuma: pet "Mistério" e texto "Sem sincronização" | Não há; mostra a imagem pronta | Mantém o último estado e a data dele | Imagem ilegível: fallback "Mistério" |
+| Tela de descanso | Sem pet sincronizado: tela padrão do Wing | Não há | Mantém o último estado válido e a data dele | Sem imagem válida no cache: tela padrão do Wing |
 | Pareamento | Código novo aguardando digitação | "Conectando..." depois da digitação no app | "Sem Wi-Fi. Ligue o Wi-Fi para parear" e botão "Ler sem conectar" | Código inválido, expirado ou bloqueado, com a instrução do que fazer |
 | Ajustes | Fila 0, "Apagados recentemente: 0", sem "Avisos ignorados" | "Sincronizando..." no botão | Botão "Sincronizar" avisa "Sem Wi-Fi"; o resto funciona | "Falha ao sincronizar. Tentar de novo"; aviso "Conexão perdida" |
 | Estante | Nenhum livro: "Nenhum livro no aparelho" | Rótulos de estado aparecem quando chegam | Rótulos mostram o último estado conhecido; livro sem ficha e sem Wi-Fi: "aguardando ficha" | Rótulo "erro", com detalhe na caixa |
@@ -40,6 +39,16 @@ Legenda: vazio, carregando, sem conexão, erro e o que a pessoa vê.
 ## Telas
 
 ### 1. Tela de descanso (pet)
+
+Layouts aprovados para o Wing em 16/12/2026:
+
+| Estado | Layout |
+|---|---|
+| Sem pet ativo | Tela padrão anterior do Wing. Com livro em leitura, mostra título, autor, página, barra de progresso e percentual. |
+| Pet ativo, sem livro aberto | [Arte com dois painéis de estatísticas](../assets/tela-descanso/proposta-estatisticas.png). |
+| Pet ativo, com livro aberto | [Arte com a faixa de progresso do livro e três cartões de estatísticas](../assets/tela-descanso/proposta-estatisticas-v2.png). |
+
+As artes com o sapo são referências de layout. A espécie e a fase vêm do app, e os números das referências são exemplos. A API atual fornece uma única imagem pronta do pet, sem os dados de leitura necessários para preencher os cartões.
 
 - Mostra o pet no estado atual do app: mesma espécie e fase, em pose de sono estática, preto e branco.
 - Nome da fase no centro, com o pet.

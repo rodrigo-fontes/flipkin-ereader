@@ -10,15 +10,13 @@ import (
 )
 
 const (
-	shelfCoverWidth       = 340
-	shelfCoverHeight      = 520
-	shelfGap              = 32
-	shelfSlotWidth        = (right - margin - 2*shelfGap) / shelfPageSize
-	shelfDetailX          = 474
-	shelfSlotCoverWidth   = 190
-	shelfCoverInset       = (shelfSlotWidth - shelfSlotCoverWidth) / 2
-	shelfSlotCoverHeight  = 260
-	shelfHeaderTitleRight = 805
+	shelfCoverWidth      = 480
+	shelfCoverHeight     = 720
+	shelfGap             = 32
+	shelfSlotWidth       = (right - margin - 2*shelfGap) / 3
+	shelfSlotCoverWidth  = 250
+	shelfCoverInset      = (shelfSlotWidth - shelfSlotCoverWidth) / 2
+	shelfSlotCoverHeight = 355
 )
 
 type shelfFeedback uint8
@@ -26,144 +24,161 @@ type shelfFeedback uint8
 const (
 	shelfReady shelfFeedback = iota
 	shelfOpening
-	shelfAtStart
-	shelfAtEnd
 	shelfPreviousPressed
 	shelfNextPressed
 	shelfExit
 	shelfSettingsPressed
+	shelfHomePressed
 )
 
 var (
-	shelfRead       = image.Rect(shelfDetailX, 641, right, 745)
-	shelfPanelCover = image.Rect(margin, 225, margin+shelfCoverWidth, 225+shelfCoverHeight)
-	shelfSettings   = image.Rect(right-96, deviceHeaderCenterY-39, right, deviceHeaderCenterY+39)
+	shelfRead         = image.Rect(width/2-315, 1280, width/2+315, 1384)
+	shelfPanelCover   = image.Rect((width-shelfCoverWidth)/2, 208, (width+shelfCoverWidth)/2, 208+shelfCoverHeight)
+	shelfSettings     = image.Rect(right-96, deviceHeaderCenterY-39, right, deviceHeaderCenterY+39)
+	shelfSearchButton = shelfSettings.Sub(image.Pt(116, 0))
+	shelfBrowse       = image.Rect(width/2-315, 1394, width/2+315, 1497)
+	shelfHome         = image.Rect(margin, 187, margin+294, 269)
+	shelfClear        = image.Rect(right-275, 181, right, 268)
 )
 
 func shelfSlot(index int) image.Rectangle {
-	x := margin + index*(shelfSlotWidth+shelfGap)
-	return image.Rect(x, 810, x+shelfSlotWidth, 1274)
+	x := margin + (index%3)*(shelfSlotWidth+shelfGap)
+	y := 278 + (index/3)*548
+	return image.Rect(x, y, x+shelfSlotWidth, y+528)
 }
 
-func paintShelf(style *typography, labels words, shelf *shelf, notice string, manual bool, feedback shelfFeedback) *image.Gray {
+func shelfSlotCover(area image.Rectangle) image.Rectangle {
+	topLeft := area.Min.Add(image.Pt(shelfCoverInset, 18))
+	return image.Rectangle{Min: topLeft, Max: topLeft.Add(image.Pt(shelfSlotCoverWidth, shelfSlotCoverHeight))}
+}
+
+func shelfText(labels words, pt, en, es string) string {
+	switch labels.resumeTitle {
+	case translations["pt"].resumeTitle:
+		return pt
+	case translations["es"].resumeTitle:
+		return es
+	default:
+		return en
+	}
+}
+
+func paintShelf(style *typography, labels words, shelf *shelf, notice string, manual bool, feedback shelfFeedback, openingIndex ...int) *image.Gray {
 	canvas := blank()
 	paintMark(canvas, style)
-	write(canvas, style.ui, shelfHeaderTitleRight-measure(style.ui, labels.library), deviceHeaderLabelY, labels.library, ink)
+	title := labels.library
+	active := shelf.activeBook()
+	detail := shelf.continueView && active >= 0
+	if detail {
+		title = shelfText(labels, "Início", "Home", "Inicio")
+	}
+	headerRight := shelfSearchButton.Min.X - 26
+	write(canvas, style.ui, headerRight-measure(style.ui, title), deviceHeaderLabelY, title, ink)
 	settingsShade := plainAction(canvas, shelfSettings, feedback == shelfSettingsPressed)
 	gearInset := image.Pt((shelfSettings.Dx()-settingsGearSize)/2, (shelfSettings.Dy()-settingsGearSize)/2)
 	paintSettingsGear(canvas, shelfSettings.Min.Add(gearInset), settingsShade)
+	center := image.Pt(shelfSearchButton.Min.X+42, deviceHeaderCenterY-6)
+	for y := -19; y <= 19; y++ {
+		for x := -19; x <= 19; x++ {
+			if d := x*x + y*y; d >= 14*14 && d <= 19*19 {
+				canvas.SetGray(center.X+x, center.Y+y, ink)
+			}
+		}
+	}
+	for i := 11; i < 28; i++ {
+		rect(canvas, image.Rect(center.X+i, center.Y+i, center.X+i+6, center.Y+i+6), ink)
+	}
 	rect(canvas, image.Rect(margin, 177, right, 180), rule)
-
-	if len(shelf.books) == 0 {
-		if notice == "" {
-			notice = labels.emptyShelf
-		}
-		write(canvas, style.detail, margin, 281, notice, ink)
-		if manual {
-			footer(canvas, style, labels.exit, feedback == shelfExit)
-		}
-		return canvas
-	}
-
-	book := shelf.books[shelf.selected]
-	paintShelfPanel(canvas, style, labels, book, shelf.routeNames(book), notice, feedback == shelfOpening)
-	if len(shelf.books) > 1 {
-		rect(canvas, image.Rect(margin, 780, right, 783), rule)
-		for slot, index := range shelf.visibleOtherBooks() {
-			paintShelfSlot(canvas, style, shelf.books[index], shelfSlot(slot))
-		}
-		paintShelfNavigation(canvas, style, labels, shelf, feedback)
-	}
-
 	if manual {
 		footer(canvas, style, labels.exit, feedback == shelfExit)
+	}
+	if detail {
+		paintShelfPanel(canvas, style, labels, shelf.books[active], shelf.routeNames(shelf.books[active]), feedback == shelfOpening && len(openingIndex) > 0 && openingIndex[0] == active)
+		text := shelfText(labels, "Ver biblioteca", "View library", "Ver biblioteca")
+		write(canvas, style.action, (width-measure(style.action, text))/2, 1460, text, ink)
+	} else {
+		if active >= 0 {
+			label := shelfText(labels, "Início", "Home", "Inicio")
+			shade := lightButtons.paint(canvas, shelfHome, buttonPressState(feedback == shelfHomePressed))
+			x := shelfHome.Min.X + (shelfHome.Dx()-measure(style.action, label)-43)/2
+			arrow(canvas, x, shelfHome.Min.Y+(shelfHome.Dy()-21)/2, true, shade, 3)
+			write(canvas, style.action, x+43, centeredBaseline(style.action, shelfHome), label, shade)
+		}
+		if shelf.query != "" {
+			left := margin
+			if active >= 0 {
+				left = shelfHome.Max.X + 24
+			}
+			write(canvas, style.ui, left, 240, ellipsis(style.ui, shelf.query, shelfClear.Min.X-left-24), ink)
+			text := shelfText(labels, "Limpar busca", "Clear search", "Borrar búsqueda")
+			write(canvas, style.ui, shelfClear.Max.X-measure(style.ui, text), 240, text, ink)
+		}
+		if len(shelf.books) == 0 {
+			write(canvas, style.detail, margin, 340, labels.emptyShelf, ink)
+		} else if shelf.pageCount() == 0 {
+			write(canvas, style.detail, margin, 340, shelfText(labels, "Nenhum livro encontrado", "No books found", "No se encontraron libros"), ink)
+		}
+		for slot, index := range shelf.visibleBooks() {
+			opening := feedback == shelfOpening && len(openingIndex) > 0 && openingIndex[0] == index
+			paintShelfSlot(canvas, style, labels, shelf.books[index], shelfSlot(slot), opening)
+		}
+		if shelf.pageCount() > 1 {
+			paintShelfNavigation(canvas, style, labels, shelf, feedback)
+		}
+	}
+	if notice != "" {
+		left := margin
+		if manual {
+			left = footerArea.Max.X + 24
+		}
+		paintSettingsText(canvas, style, notice, left, footerTop+55, right-left)
 	}
 	return canvas
 }
 
-func paintShelfPanel(canvas *image.Gray, style *typography, labels words, book shelfBook, route, notice string, opening bool) {
+func paintShelfPanel(canvas *image.Gray, style *typography, labels words, book shelfBook, route string, opening bool) {
 	paintShelfCover(canvas, style, book.title, book.panelCover, shelfPanelCover)
-	x := shelfDetailX
-	width := right - x
-	title := clippedLines(style.shelfHeading, book.title, width)
-	for i, line := range title {
-		write(canvas, style.shelfHeading, x, 275+i*62, line, ink)
+	for i, line := range clippedLines(style.shelfHeading, book.title, right-margin) {
+		write(canvas, style.shelfHeading, (width-measure(style.shelfHeading, line))/2, 1004+i*63, line, ink)
 	}
-	authorY := 334 + (max(1, len(title))-1)*62
-	routeY := authorY + 59
-	if book.author != "" {
-		write(canvas, style.detail, x, authorY, ellipsis(style.detail, book.author, width), muted)
-	} else {
-		routeY = authorY
-	}
+	author := ellipsis(style.detail, book.author, right-margin)
+	write(canvas, style.detail, (width-measure(style.detail, author))/2, 1142, author, muted)
 	if route != "" {
-		for i, row := range clippedLines(style.detail, fmt.Sprintf(labels.shelfRoute, route), width) {
-			write(canvas, style.detail, x, routeY+i*45, row, ink)
-		}
+		line := ellipsis(style.ui, fmt.Sprintf(labels.shelfRoute, route), right-margin)
+		write(canvas, style.ui, (width-measure(style.ui, line))/2, 1194, line, muted)
 	}
-
-	const progressY = 567
-	label := labels.shelfRead
-	if book.savedPage >= 0 && book.pages > 0 {
-		label = labels.resumeTitle
-		position := fmt.Sprintf(labels.shelfPosition, book.savedPage+1, book.pages)
-		percent := fmt.Sprintf("%d%%", book.progress.percent())
-		positionWidth := width - measure(style.ui, percent) - 29
-		write(canvas, style.ui, x, progressY, ellipsis(style.ui, position, positionWidth), ink)
-		write(canvas, style.ui, right-measure(style.ui, percent), progressY, percent, ink)
-		track := image.Rect(x, progressY+21, right, progressY+32)
-		rect(canvas, track, rule)
-		progress := track.Dx() * book.progress.percent() / 100
-		rect(canvas, image.Rect(track.Min.X, track.Min.Y, track.Min.X+progress, track.Max.Y), ink)
-	} else if book.counted {
-		total := shelfPages(labels, book.pages)
-		if book.pages > 0 {
-			total = fmt.Sprintf(labels.shelfLocalPages, total)
-		}
-		write(canvas, style.ui, x, progressY, total, muted)
-	}
-
-	state := buttonReady
+	position := fmt.Sprintf(labels.shelfPosition, book.savedPage+1, book.pages)
+	progress := fmt.Sprintf("%s · %d%%", position, book.progress.percent())
+	write(canvas, style.ui, (width-measure(style.ui, progress))/2, 1238, progress, ink)
+	state, label := buttonReady, labels.resumeTitle
 	if opening {
-		state = buttonPressed
-		label = labels.shelfOpening
+		state, label = buttonPressed, labels.shelfOpening
 	}
 	shade := lightButtons.paint(canvas, shelfRead, state)
-	write(canvas, style.action, x+31, 705, ellipsis(style.action, label, width-130), shade)
-	if !opening {
-		arrow(canvas, shelfRead.Max.X-77, 691, false, shade, 4)
-	}
-	if notice != "" {
-		write(canvas, style.ui, x, 760, ellipsis(style.ui, notice, width), ink)
-	}
+	write(canvas, style.action, (width-measure(style.action, label))/2, 1348, label, shade)
 }
 
-func paintShelfSlot(canvas *image.Gray, style *typography, book shelfBook, area image.Rectangle) {
+func paintShelfSlot(canvas *image.Gray, style *typography, labels words, book shelfBook, area image.Rectangle, opening bool) {
 	rect(canvas, area, rule)
 	rect(canvas, area.Inset(2), white)
-	coverTop := area.Min.Y + 28
-	coverLeft := area.Min.X + shelfCoverInset
-	cover := image.Rect(coverLeft, coverTop, coverLeft+shelfSlotCoverWidth, coverTop+shelfSlotCoverHeight)
-	paintShelfCover(canvas, style, book.title, book.slotCover, cover)
-
-	x := area.Min.X + 22
-	for i, line := range clippedLines(style.shelfTitle, book.title, area.Dx()-44) {
-		write(canvas, style.shelfTitle, x, area.Min.Y+335+i*43, line, ink)
+	paintShelfCover(canvas, style, book.title, book.slotCover, shelfSlotCover(area))
+	x := area.Min.X + 17
+	if opening {
+		rect(canvas, image.Rect(area.Min.X, area.Max.Y-138, area.Max.X, area.Max.Y), ink)
+		write(canvas, style.shelfTitle, x, area.Max.Y-62, labels.shelfOpening, white)
+		return
 	}
+	for i, line := range clippedLines(style.shelfTitle, book.title, area.Dx()-34) {
+		write(canvas, style.shelfTitle, x, area.Min.Y+415+i*43, line, ink)
+	}
+	write(canvas, style.ui, x, area.Min.Y+506, ellipsis(style.ui, book.author, area.Dx()-34), muted)
 }
 
 func paintShelfNavigation(canvas *image.Gray, style *typography, labels words, shelf *shelf, feedback shelfFeedback) {
-	status := fmt.Sprintf("%d / %d", shelf.selected+1, len(shelf.books))
-	shade := muted
-	switch feedback {
-	case shelfAtStart:
-		status, shade = labels.shelfFirst, ink
-	case shelfAtEnd:
-		status, shade = labels.shelfLast, ink
-	}
-	paintPageStatus(canvas, style, status, shade)
-	paintNavigationButton(canvas, style, pageBack, labels.previousPage, true, shelf.selected > 0, feedback == shelfAtStart || feedback == shelfPreviousPressed)
-	paintNavigationButton(canvas, style, pageNext, labels.nextPage, false, shelf.selected+1 < len(shelf.books), feedback == shelfAtEnd || feedback == shelfNextPressed)
+	pages := shelf.pageCount()
+	paintPageStatus(canvas, style, fmt.Sprintf(shelfText(labels, "Tela %d de %d", "Page %d of %d", "Pantalla %d de %d"), shelf.page+1, pages), muted)
+	paintNavigationButton(canvas, style, pageBack, labels.previousPage, true, shelf.page > 0, feedback == shelfPreviousPressed)
+	paintNavigationButton(canvas, style, pageNext, labels.nextPage, false, shelf.page+1 < pages, feedback == shelfNextPressed)
 }
 
 func fitShelfCover(art *image.Gray, size image.Point) *image.Gray {
@@ -208,41 +223,57 @@ func paintShelfCover(canvas *image.Gray, style *typography, title string, art *i
 	}
 }
 
-func shelfPages(labels words, pages int) string {
-	switch {
-	case pages == 1:
-		return labels.onePage
-	case pages > 1:
-		return fmt.Sprintf(labels.pageTotal, pages)
-	default:
-		return labels.pagesUnavailable
-	}
-}
-
 func (r *reader) touchShelf(ctx context.Context, point image.Point) error {
-	if point.In(shelfSettings) {
+	if r.shelfSearch != nil {
+		return r.touchShelfSearch(ctx, point)
+	}
+	s := r.shelf
+	switch {
+	case point.In(shelfSettings):
+		r.cancelBookOpen()
 		if err := r.confirmButton(ctx, r.shelfCanvas(shelfSettingsPressed)); err != nil {
 			return err
 		}
 		r.openSettings(ctx)
 		return r.show(ctx, false)
+	case point.In(shelfSearchButton):
+		r.cancelBookOpen()
+		query := s.query
+		r.shelfSearch = &query
+		return r.showShelf(ctx, shelfReady, false)
 	}
-	s := r.shelf
-	if len(s.books) == 0 {
+	active := s.activeBook()
+	if s.continueView && active >= 0 {
+		switch {
+		case point.In(shelfRead) || point.In(shelfPanelCover):
+			return r.openShelfBook(ctx, active)
+		case point.In(shelfBrowse):
+			return r.navigateShelf(ctx, 1)
+		}
 		return nil
 	}
 	switch {
-	case point.In(shelfRead):
-		return r.openShelfBook(ctx, s.selected)
+	case point.In(shelfHome) && active >= 0:
+		r.cancelBookOpen()
+		if err := r.confirmButton(ctx, r.shelfCanvas(shelfHomePressed)); err != nil {
+			return err
+		}
+		s.continueView = true
+	case point.In(shelfClear) && s.query != "":
+		s.query = ""
+		s.page = min(s.pageBeforeSearch, max(0, s.pageCount()-1))
 	case point.In(pageBack):
 		return r.navigateShelf(ctx, -1)
 	case point.In(pageNext):
 		return r.navigateShelf(ctx, 1)
-	}
-	for slot, index := range s.visibleOtherBooks() {
-		if point.In(shelfSlot(slot)) {
-			return r.moveShelf(ctx, index-s.selected, shelfReady)
+	default:
+		for slot, index := range s.visibleBooks() {
+			if point.In(shelfSlot(slot)) {
+				return r.openShelfBook(ctx, index)
+			}
 		}
+		return nil
 	}
-	return nil
+	r.notice = ""
+	return r.showShelf(ctx, shelfReady, false)
 }

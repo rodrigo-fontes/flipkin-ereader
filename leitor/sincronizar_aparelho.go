@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 type integrationSync struct {
@@ -18,6 +20,8 @@ type integrationSync struct {
 	statePath  string
 	queue      progressCapture
 	quotaUntil time.Time
+	workGate   chan struct{}
+	bookCache  map[string]cachedSyncBook
 }
 
 func newIntegrationSync(api *deviceAPI, statePath string) (*integrationSync, error) {
@@ -45,7 +49,7 @@ func newIntegrationSync(api *deviceAPI, statePath string) (*integrationSync, err
 			return nil, err
 		}
 	}
-	return &integrationSync{api: api, device: device, statePath: statePath, queue: progressCapture{
+	return &integrationSync{api: api, device: device, statePath: statePath, workGate: make(chan struct{}, 1), bookCache: make(map[string]cachedSyncBook), queue: progressCapture{
 		filename: filename, device: device.DeviceID, statePath: statePath,
 	}}, nil
 }
@@ -60,8 +64,8 @@ func (sync *integrationSync) bindQueue() error {
 	if err != nil {
 		return err
 	}
-	if device != sync.device {
-		return errDeviceToken
+	if !device.samePairing(sync.device) {
+		return errDeviceStateChanged
 	}
 	queue, err := sync.queue.loadDeviceQueue()
 	if err != nil || queue.Device == "" {
@@ -70,7 +74,28 @@ func (sync *integrationSync) bindQueue() error {
 	return storeOfflineQueue(sync.queue.filename, queue)
 }
 
-func (sync *integrationSync) send(ctx context.Context, shelf *shelf) (result syncResult, err error) {
+func (sync *integrationSync) acquireSend(ctx context.Context) (func(), error) {
+	if sync.workGate == nil {
+		return func() {}, ctx.Err()
+	}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case sync.workGate <- struct{}{}:
+		return func() { <-sync.workGate }, nil
+	}
+}
+
+func (sync *integrationSync) send(ctx context.Context, shelf *shelf) (syncResult, error) {
+	release, err := sync.acquireSend(ctx)
+	if err != nil {
+		return syncResult{}, err
+	}
+	defer release()
+	return sync.sendLocked(ctx, shelf)
+}
+
+func (sync *integrationSync) sendLocked(ctx context.Context, shelf *shelf) (result syncResult, err error) {
 	defer func() {
 		if errors.Is(err, errDeviceToken) {
 			err = errors.Join(err, sync.clearRevokedDevice())
@@ -90,8 +115,9 @@ func (sync *integrationSync) send(ctx context.Context, shelf *shelf) (result syn
 	if linksErr == nil && !errors.Is(err, errDeviceToken) {
 		linksErr = sync.sendLinks(ctx, shelf, status.ServerTime)
 	}
+	result.serverTime = status.ServerTime
 	if !errors.Is(err, errDeviceToken) && !errors.Is(linksErr, errDeviceToken) {
-		if petErr := sync.refreshPet(ctx); errors.Is(petErr, errDeviceToken) {
+		if petErr := sync.refreshPet(ctx, shelf); errors.Is(petErr, errDeviceToken) {
 			return result, errors.Join(err, linksErr, petErr)
 		} else if petErr != nil {
 			// A arte é opcional e não altera o resultado do envio de leitura.
@@ -146,6 +172,11 @@ func (sync *integrationSync) pendingAutoProgress() bool {
 }
 
 func (sync *integrationSync) sendAutomatic(ctx context.Context, shelf *shelf) (err error) {
+	release, err := sync.acquireSend(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 	defer func() {
 		if errors.Is(err, errDeviceToken) {
 			err = errors.Join(err, sync.clearRevokedDevice())
@@ -162,6 +193,9 @@ func (sync *integrationSync) sendAutomatic(ctx context.Context, shelf *shelf) (e
 		return err
 	}
 	_, err = sync.sendProgress(ctx, shelf, status.Quota.Warning == "cota_proxima")
+	if err == nil {
+		err = sync.saveAccountSync(status.ServerTime, nil)
+	}
 	return err
 }
 
@@ -233,6 +267,9 @@ func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quo
 			result.rejected++
 		default:
 			result.pending++
+			if item.Reason == "livro_sem_ficha" {
+				result.waitingForCard++
+			}
 			quotaFull = quotaFull || item.Status == "retido" && (item.Reason == "cota_cheia" || item.Reason == "cota_diaria")
 		}
 	}
@@ -253,16 +290,26 @@ func (sync *integrationSync) clearRevokedDevice() error {
 	}
 	defer unlock()
 	current, err := loadPairedDevice(sync.statePath)
-	if err != nil || current != sync.device {
+	if err != nil {
 		return err
 	}
-	sync.device = pairedDevice{DeviceID: current.DeviceID, Name: current.Name}
+	if !current.samePairing(sync.device) {
+		return errDeviceStateChanged
+	}
+	cleared := pairedDevice{DeviceID: current.DeviceID, Name: current.Name}
+	if err := storePairedDevice(sync.statePath, cleared); err != nil {
+		return err
+	}
+	sync.device = cleared
 	sync.quotaUntil = time.Time{}
-	return errors.Join(removePetCache(petCachePath(sync.statePath, current)), storePairedDevice(sync.statePath, sync.device))
+	return removePetCache(petCachePath(sync.statePath, current))
 }
 
 func (sync *integrationSync) ensureBookCards(ctx context.Context, shelf *shelf, needed map[string]bool) error {
 	for _, entry := range shelf.books {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if len(needed) == 0 {
 			break
 		}
@@ -274,12 +321,31 @@ func (sync *integrationSync) ensureBookCards(ctx context.Context, shelf *shelf, 
 		if title == "" {
 			continue
 		}
-		body := map[string]string{"chave_livro": key, "titulo": title, "formato": "epub"}
+		body := map[string]any{"chave_livro": key, "titulo": title, "formato": "epub"}
 		if author := epubAuthor(metadata); author != "" {
 			body["autor"] = author
 		}
 		if isbn := epubISBN(metadata); isbn != "" {
 			body["isbn"] = isbn
+		}
+		cached := sync.bookCache[entry.path]
+		if !cached.counted {
+			volume, err := openBookContext(ctx, entry.path)
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err == nil {
+				if !sameEPUBFile(cached.source, volume.source) {
+					continue
+				}
+				cached.estimatedPages = estimatedEPUBPages(volume)
+			}
+			cached.counted = true
+			sync.cacheBook(entry.path, cached)
+		}
+		if cached.estimatedPages > 0 {
+			body["total_paginas_estimado"] = cached.estimatedPages
+			body["total_estimado"] = true
 		}
 		var result struct {
 			ID      string `json:"ficha_id"`
@@ -296,28 +362,91 @@ func (sync *integrationSync) ensureBookCards(ctx context.Context, shelf *shelf, 
 	return nil
 }
 
+func estimatedEPUBPages(volume *book) int {
+	// Count the reader's normalized text independently of the screen layout.
+	const charactersPerPage = 1800
+	characters := 0
+	for _, section := range volume.chapters {
+		for _, paragraph := range section.paragraphs {
+			characters += utf8.RuneCountInString(paragraph) + 1
+		}
+	}
+	return min(20000, (characters+charactersPerPage-1)/charactersPerPage)
+}
+
+type cachedSyncBook struct {
+	source         fs.FileInfo
+	partial        string
+	metadata       packageXML
+	ready          bool
+	counted        bool
+	estimatedPages int
+}
+
 func (sync *integrationSync) bookMetadata(entry shelfBook, needed map[string]bool) (string, packageXML, error) {
-	file, err := os.Open(entry.path)
+	info, err := os.Stat(entry.path)
 	if err != nil {
 		return "", packageXML{}, err
 	}
-	defer file.Close()
-	stat, err := file.Stat()
-	if err != nil {
-		return "", packageXML{}, err
+	cached := sync.bookCache[entry.path]
+	if !sameEPUBFile(cached.source, info) {
+		cached = cachedSyncBook{source: info}
 	}
-	partial, err := legacyBookKey(file, stat.Size())
-	if err != nil {
-		return "", packageXML{}, err
+	if cached.partial == "" || !cached.ready {
+		file, err := os.Open(entry.path)
+		if err != nil {
+			return "", packageXML{}, err
+		}
+		defer file.Close()
+		info, err = file.Stat()
+		if err != nil {
+			return "", packageXML{}, err
+		}
+		if !sameEPUBFile(cached.source, info) {
+			cached = cachedSyncBook{source: info}
+		}
+		if cached.partial == "" {
+			cached.partial, err = legacyBookKey(file, info.Size())
+			if err != nil {
+				return "", packageXML{}, err
+			}
+		}
+		key, err := integrationBookKey(cached.partial, sync.device.BookSecret)
+		if err != nil {
+			return "", packageXML{}, err
+		}
+		if needed != nil && !needed[key] {
+			sync.cacheBook(entry.path, cached)
+			return "", packageXML{}, nil
+		}
+		if !cached.ready {
+			archive, err := zip.NewReader(file, info.Size())
+			if err != nil {
+				return "", packageXML{}, err
+			}
+			_, _, cached.metadata, err = epubPackage(archive)
+			if err != nil {
+				return "", packageXML{}, err
+			}
+			cached.ready = true
+			cached.metadata.Manifest, cached.metadata.Spine.Items, cached.metadata.Guide = nil, nil, nil
+		}
+		sync.cacheBook(entry.path, cached)
+		return key, cached.metadata, nil
 	}
-	key, err := integrationBookKey(partial, sync.device.BookSecret)
+	key, err := integrationBookKey(cached.partial, sync.device.BookSecret)
 	if err != nil || needed != nil && !needed[key] {
 		return "", packageXML{}, err
 	}
-	archive, err := zip.NewReader(file, stat.Size())
-	if err != nil {
-		return "", packageXML{}, err
+	return key, cached.metadata, nil
+}
+
+func (sync *integrationSync) cacheBook(path string, book cachedSyncBook) {
+	if sync.bookCache == nil {
+		sync.bookCache = make(map[string]cachedSyncBook)
 	}
-	_, _, metadata, err := epubPackage(archive)
-	return key, metadata, err
+	if len(sync.bookCache) >= 512 {
+		clear(sync.bookCache)
+	}
+	sync.bookCache[path] = book
 }
