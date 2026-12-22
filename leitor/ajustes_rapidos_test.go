@@ -241,6 +241,40 @@ func (d *quickTestDisplay) showRegion(_ context.Context, _ *image.Gray, area ima
 	return nil
 }
 
+func TestAlcaEscureceNoToqueEClareiaNaSoltura(t *testing.T) {
+	ctx := context.Background()
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &quickTestDisplay{}
+	r := reader{style: style, labels: translations["pt"], panel: panel, reading: true,
+		book: &book{}, pages: []page{{}}, quickHandleUntil: time.Now().Add(quickHandleDuration)}
+	point := image.Pt(quickTab.Min.X+30, quickTab.Min.Y+15)
+	if !r.quickHandleHit(point) {
+		t.Fatal("um toque dentro da alça visível precisa receber feedback")
+	}
+	normal := blank()
+	r.paintQuickHandle(normal)
+	if err := r.setQuickHandlePressed(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	pressed := blank()
+	r.paintQuickHandle(pressed)
+	if normal.GrayAt(point.X, point.Y) != white || pressed.GrayAt(point.X, point.Y) != ink {
+		t.Fatal("o fundo da alça precisa escurecer durante a pressão")
+	}
+	if err := r.setQuickHandlePressed(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	r.settings = settingsQuickPending
+	pending := blank()
+	r.paintQuickHandle(pending)
+	if !bytes.Equal(normal.Pix, pending.Pix) || !slices.Equal(panel.regions, []image.Rectangle{quickTab, quickTab}) {
+		t.Fatal("ao soltar, a alça precisa clarear sem desenhar um aviso")
+	}
+}
+
 func TestPainelRapidoPodeCancelarAntesDeAbrir(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -267,7 +301,7 @@ func TestPainelRapidoPodeCancelarAntesDeAbrir(t *testing.T) {
 	if err := r.touchQuickHandle(ctx, image.Pt(width/2, 44)); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip, quickPendingArea}) || len(panel.renders) != 0 || r.settings != settingsQuickPending {
+	if !slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip}) || len(panel.renders) != 0 || r.settings != settingsQuickPending {
 		t.Fatal("a sondagem não deve abrir o painel antes da resposta")
 	}
 	pending := r.quickProbe
@@ -284,7 +318,7 @@ func TestPainelRapidoPodeCancelarAntesDeAbrir(t *testing.T) {
 		t.Fatal("sondagem cancelada não encerrou")
 	}
 	if r.settings != settingsClosed || r.quickProbe != nil || len(panel.renders) != 0 ||
-		!slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip, quickPendingArea, readingQuickStrip}) {
+		!slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip, readingQuickStrip}) {
 		t.Fatal("uma sondagem cancelada não deve reabrir os controles")
 	}
 }
@@ -358,7 +392,7 @@ func TestPainelRapidoPrimeiroQuadroUsaEstadoAtual(t *testing.T) {
 	if err := r.openQuick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(panel.renders) != 0 || !slices.Equal(panel.regions, []image.Rectangle{quickPendingArea}) {
+	if len(panel.renders) != 0 || !slices.Equal(panel.regions, []image.Rectangle{quickTab}) {
 		t.Fatal("a abertura deve responder na alça antes de mostrar os controles com o estado atual")
 	}
 	close(release)

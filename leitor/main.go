@@ -129,6 +129,7 @@ type reader struct {
 	deferredRemoteMove   *deferredRemoteMove
 	quickHandleUntil     time.Time
 	quickHandleRedraw    bool
+	quickHandlePressed   bool
 	readingQuickHint     bool
 	quickProbe           <-chan quickDeviceSnapshot
 	quickProbeCancel     context.CancelFunc

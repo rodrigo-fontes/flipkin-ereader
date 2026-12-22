@@ -687,6 +687,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				app.cancelQuickProbe()
 				showReaderScreen := canDrawUSB && !asleep && stock.stillOwnsScreen()
 				usbResumeStarted, usbRefreshAt = time.Time{}, time.Time{}
+				app.quickHandlePressed = false
 				usb, returningFromUSB, wake, transitionRefresh = true, true, nil, nil
 				readerSleepScreenShown, usbDisplayHeld, retryUSBCatalog = false, false, false
 				sleepFrame, sleepCoverPending = nil, false
@@ -788,6 +789,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					persistSession = app.prepareReadingSessionEnd(enteredRest)
 				}
 				selection.cancel(app)
+				app.quickHandlePressed = false
 				asleep, wake, transitionRefresh = true, nil, nil
 				sleepFrame, sleepCoverPending = nil, false
 				app.touchLocked = false
@@ -999,6 +1001,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			previousOrientation := panel.orientation
 			if applyOrientation(event.orientation) {
+				app.quickHandlePressed = false
 				selection.cancel(app)
 				traceUSBResume("evento de orientação %s → %s", previousOrientation, panel.orientation)
 				libraryPress = time.Time{}
@@ -1022,6 +1025,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				continue
 			}
 			if event.touchLost {
+				if err := app.setQuickHandlePressed(ctx, false); err != nil {
+					return err
+				}
 				if selection.cancel(app) {
 					if err := app.show(ctx, false); err != nil {
 						return err
@@ -1071,6 +1077,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					touchStart = &point
 					touchLandscape = app.onLandscapePage()
 					selection.begin(app, point, event.enqueuedAt)
+					if err := app.setQuickHandlePressed(ctx, app.quickHandleHit(point)); err != nil {
+						return err
+					}
 					if app.settings == settingsWiFiJoin {
 						pressed, err := app.pressWiFiJoinKey(ctx, point)
 						if err != nil {
@@ -1106,6 +1115,11 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					continue
 				}
 				start := touchStart
+				if app.quickHandlePressed && (!event.touchMove || !app.quickHandleHit(point) || movedBeyondQuickTap(*start, point)) {
+					if err := app.setQuickHandlePressed(ctx, false); err != nil {
+						return err
+					}
+				}
 				if !event.touchMove {
 					touchStart = nil
 				}

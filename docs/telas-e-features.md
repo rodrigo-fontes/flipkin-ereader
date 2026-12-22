@@ -199,7 +199,7 @@ Use **Travar rotação** para manter a orientação atual. Desative a opção pa
 
 Durante a leitura, a alça fica oculta. Toque na margem acima do texto para revelá-la e depois toque na alça para abrir os Controles rápidos. Na primeira leitura, uma dica mostra o caminho. A alça e a dica se recolhem após cinco segundos. Fechar o painel ou virar a página oculta a alça novamente. Na Biblioteca e no Início, toque no topo para revelar a alça.
 
-Ao abrir os Controles rápidos, o FlipKin Reader consulta luz e rede antes de desenhar o painel. Enquanto o aparelho consulta os controles, a alça indica a atualização. Toques na alça mantêm a abertura em andamento. Toque fora do topo para cancelar. Se a consulta demorar, o painel abre com o último estado conhecido.
+Ao abrir os Controles rápidos, o FlipKin Reader consulta luz e rede antes de desenhar o painel. A alça escurece ao pressionar e clareia ao soltar. Toques na alça mantêm a abertura em andamento. Toque fora do topo para cancelar. Se a consulta demorar, o painel abre com o último estado conhecido.
 
 
 ## Interface maior
