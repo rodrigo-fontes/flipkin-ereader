@@ -51,6 +51,8 @@ telas=../kindle/extensions/flipkin-tela
 mkdir -p "$destino/flipkin-tela/wing"
 cp "$telas"/*.sh "$telas"/*.conf "$telas"/*.png "$telas"/*.svg "$telas"/*.raw.gz "$destino/flipkin-tela/"
 cp "$telas"/wing/*.sh "$telas"/wing/*.png "$telas"/wing/*.svg "$telas"/wing/*.raw.gz "$destino/flipkin-tela/wing/"
+mkdir -p "$destino/licencas"
+cp "$extensao"/licencas/*.txt "$destino/licencas/"
 mkdir -p "$destino/licencas-fontes"
 cp recursos/fontes/*.txt "$destino/licencas-fontes/"
 mkdir -p "$destino/licencas-hifenizacao"
