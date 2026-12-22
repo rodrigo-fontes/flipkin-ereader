@@ -116,7 +116,7 @@ As seções citadas remetem à [API do aparelho v1](https://github.com/rodrigo-f
 
 - **Decisão:** o servidor entrega o PNG pronto; o aparelho só guarda e mostra.
 - **Pedido:** devolver espécie, fase, nome do pet, data do estado e o PNG da tela de descanso em 8 bits cinza, 1264 × 1680 em pé, com nome e data já desenhados (texto de pelo menos 28 px, fundo liso). Espécie ou fase sem arte devolve o fallback "Mistério". Pode vir embutido na resposta do envio.
-- **Arte disponível:** pets em `assets/tela-descanso/pets/` deste repositório. Faixa R0 do eReader (8 espécies aprovadas): sapo, joaninha, água-viva, borboleta, mariposa, bicho-da-seda, besouro, vaga-lume. Faixa R1 (12 pendentes) usa o fallback. Estas faixas são do eReader, separadas das releases do produto.
+- **Arte disponível:** pets em `assets/tela-descanso/pets/` deste repositório. Faixa R0 do eReader (8 espécies aprovadas): sapo, joaninha, água-viva, borboleta, mariposa, bicho-da-seda, besouro, vaga-lume. A faixa R1 acrescenta 12 espécies com arte de descanso aprovada em todas as fases. Estas faixas são do eReader, separadas das releases do produto.
 - **Atenção:** os sprites são 600 × 460 em modo `LA` (com transparência); a composição para a tela cheia (ampliação inteira sobre fundo branco) precisa de um passo próprio.
 - **Pronto quando:** o PNG tem o tamanho e o modo exatos; espécie sem arte nunca devolve erro.
 - **Resposta contratual (§4.10)**. O estado do pet e o download do PNG têm rotas distintas. O Reader usa cache e compõe o descanso com os dados disponíveis.
