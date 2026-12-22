@@ -32,7 +32,7 @@ func TestQuadroParcialDoBotaoBiblioteca(t *testing.T) {
 	for _, pressed := range []bool{false, true} {
 		full := blank()
 		paintReadingFooter(full, style, labels, "1 / 7 · 0%", pressed, false)
-		frame := footerButtonFrame(style, labels.home, pressed)
+		frame := defaultReadingOptions.geometry().footerButtonFrame(style, labels.home, pressed)
 		area := frame.Bounds()
 		if !readingHomeArea.Inset(8).In(area) || !area.In(readingHomeArea) {
 			t.Fatalf("área parcial inesperada: %v", area)

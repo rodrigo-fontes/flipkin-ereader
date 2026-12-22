@@ -69,17 +69,11 @@ func textSizeArea(row, col int) image.Rectangle {
 	return image.Rect(x, y, x+280, y+120)
 }
 
-func textOptionArea(row, col, count int) image.Rectangle {
+func textCompositionArea(row, col, count int) image.Rectangle {
 	start := margin + 277
 	w := (right - start - (count-1)*12) / count
-	x, y := start+col*(w+12), 1010+row*153
-	return image.Rect(x, y, x+w, y+110)
-}
-
-func textCompositionArea(row, col, count int) image.Rectangle {
-	area := textOptionArea(0, col, count).Add(image.Pt(0, row*118))
-	area.Max.Y -= 6
-	return area
+	x, y := start+col*(w+12), 1010+row*118
+	return image.Rect(x, y, x+w, y+104)
 }
 
 func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
@@ -136,11 +130,15 @@ func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
 			{words.margins, [3]string{words.narrow, words.normal, words.large}, p.Margins},
 		}
 		for i, row := range rows {
-			write(canvas, style.ui, margin, textOptionArea(i, 0, 3).Min.Y+67, row.label, ink)
+			write(canvas, style.ui, margin, textCompositionArea(i, 0, 3).Min.Y+67, row.label, ink)
 			for j, label := range row.options {
-				paintTextChoice(canvas, style, textOptionArea(i, j, 3), label, j == row.selected, pressed)
+				paintTextChoice(canvas, style, textCompositionArea(i, j, 3), label, j == row.selected, pressed)
 			}
 		}
+		orientation := textCompositionArea(3, 0, 2)
+		write(canvas, style.settingsDetail, margin, orientation.Min.Y+63, r.pairingText("Orientação", "Orientation", "Orientación"), ink)
+		paintTextChoice(canvas, style, orientation, r.pairingText("Retrato", "Portrait", "Vertical"), !p.Landscape, pressed)
+		paintTextChoice(canvas, style, textCompositionArea(3, 1, 2), r.pairingText("Paisagem", "Landscape", "Horizontal"), p.Landscape, pressed)
 	case textComposition:
 		label := func(pt, en, es string) string { return shelfText(r.labels, pt, en, es) }
 		spacing := [3]string{label("Compacto", "Compact", "Compacto"), words.normal, label("Amplo", "Wide", "Amplio")}
@@ -185,7 +183,11 @@ func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
 		write(canvas, style.action, x+64, centeredBaseline(style.action, textDone), words.done, shade)
 	}
 	centeredButton(canvas, style.action, textCancel, words.cancel, pressed == textCancel)
-	write(canvas, style.settingsDetail, margin, 1662, ellipsis(style.settingsDetail, r.settingsNotice, right-margin), ink)
+	notice := r.settingsNotice
+	if notice == "" && p.Landscape && r.textTab == textPage {
+		notice = r.pairingText("Ao concluir, gire o aparelho para a direita. Os menus ficam em retrato.", "Turn the device clockwise when done. Menus stay in portrait.", "Al terminar, gira el dispositivo a la derecha. Los menús siguen en vertical.")
+	}
+	write(canvas, style.settingsDetail, margin, 1662, ellipsis(style.settingsDetail, notice, right-margin), ink)
 	return canvas
 }
 
@@ -262,9 +264,14 @@ func (r *reader) touchTypography(ctx context.Context, point image.Point) error {
 		}
 		return r.changeReadingOptions(ctx, p)
 	case textPage:
+		portrait := point.In(textCompositionArea(3, 0, 2))
+		if portrait || point.In(textCompositionArea(3, 1, 2)) {
+			p.Landscape = !portrait
+			return r.changeReadingOptions(ctx, p)
+		}
 		for row := range 3 {
 			for index := range 3 {
-				if !point.In(textOptionArea(row, index, 3)) {
+				if !point.In(textCompositionArea(row, index, 3)) {
 					continue
 				}
 				switch row {

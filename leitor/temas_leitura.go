@@ -37,6 +37,7 @@ func (r *reader) touchTypographyProfiles(ctx context.Context, point image.Point)
 	for i, profile := range r.typographyProfiles() {
 		if point.In(r.chapterListRow(i)) {
 			r.settings = settingsTypography
+			profile.options.Landscape = r.typographyOptions().Landscape
 			return r.changeReadingOptions(ctx, profile.options)
 		}
 	}

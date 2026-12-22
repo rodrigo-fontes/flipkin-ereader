@@ -353,13 +353,14 @@ func buildPageMap(book *book, style *typography, face font.Face, options reading
 
 func buildPageMapContext(ctx context.Context, book *book, style *typography, face font.Face, options readingOptions, keepLines bool) ([]page, error) {
 	options = options.normalized()
-	bookWidth := width - 2*options.margin() - options.strokeWidth()
+	g := options.geometry()
+	bookWidth := g.w - 2*options.margin() - options.strokeWidth()
 	spacing := options.lineSpacing()
-	lastBaseline := bodyArea.Max.Y - max(options.Size/5-9, 0)
+	lastBaseline := g.body().Max.Y - max(options.Size/5-9, 0)
 	firstBaseline := bodyArea.Min.Y + max(40, options.Size-4)
 	indent := options.firstLineIndent()
 	var pages []page
-	bottom := min(lastBaseline, readingFooterTop-28-face.Metrics().Descent.Ceil()-options.strokeWidth())
+	bottom := min(lastBaseline, g.footerTop()-28-face.Metrics().Descent.Ceil()-options.strokeWidth())
 	appendContinuedPage := func(current page) {
 		intervals := len(current.lines) - 1
 		if intervals > 0 {
@@ -380,7 +381,7 @@ func buildPageMapContext(ctx context.Context, book *book, style *typography, fac
 		hasLines := false
 		y := 275
 		if chapter.title != "" {
-			y += 84 * len(clippedLines(style.chapter, chapter.title, right-margin))
+			y += 84 * len(clippedLines(style.chapter, chapter.title, g.w-2*margin))
 		}
 		offset := chapter.offset
 		for p, paragraph := range chapter.paragraphs {
@@ -649,14 +650,16 @@ func paintHome(style *typography, labels words, book *book, progress *page, noti
 }
 
 func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool, face font.Face, options readingOptions, stroke int, at anchor, minY int, locked bool, status string, marks readingMarks) *image.Gray {
-	canvas := blank()
+	g := options.geometry()
+	canvas := image.NewGray(g.bounds())
+	rect(canvas, canvas.Bounds(), white)
 	current := pages[index]
 	var section chapter
 	if current.chapter < len(book.chapters) {
 		section = book.chapters[current.chapter]
 	}
 	if current.heading && minY == 0 {
-		for i, row := range clippedLines(style.chapter, section.title, right-margin) {
+		for i, row := range clippedLines(style.chapter, section.title, g.w-2*margin) {
 			write(canvas, style.chapter, margin, 243+i*84, row, readingInk)
 		}
 	}
@@ -802,11 +805,11 @@ func alignedFooterButtonRegion(area image.Rectangle) image.Rectangle {
 	return image.Rect(button.Min.X&^7, button.Min.Y&^7, (button.Max.X+7)&^7, (button.Max.Y+7)&^7)
 }
 
-func footerButtonFrame(style *typography, label string, pressed bool) *image.Gray {
-	area := alignedFooterButtonRegion(readingHomeArea)
+func (g pageGeometry) footerButtonFrame(style *typography, label string, pressed bool) *image.Gray {
+	area := alignedFooterButtonRegion(g.home())
 	canvas := image.NewGray(area)
 	rect(canvas, area, white)
-	paintFooterButton(canvas, style, readingHomeArea, label, pressed)
+	paintFooterButton(canvas, style, g.home(), label, pressed)
 	return canvas
 }
 

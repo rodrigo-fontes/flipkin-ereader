@@ -48,6 +48,7 @@ func (r *reader) hasCurrentFold() int {
 }
 
 func (r *reader) paintFold(canvas *image.Gray) {
+	width := canvas.Bounds().Dx()
 	left := width - foldSize
 	if r.hasCurrentFold() < 0 {
 		for y := range foldSize {
@@ -83,7 +84,7 @@ func (r *reader) toggleFold(ctx context.Context) error {
 	if err != nil {
 		r.foldReadFailed = true
 		r.readingWarning = r.pairingText("Dobras indisponíveis", "Bookmarks unavailable", "Marcadores no disponibles")
-		return r.redrawArea(ctx, readingFooterArea)
+		return r.redrawArea(ctx, r.screenGeometry().status())
 	}
 	r.folds, r.foldReadFailed = previous, false
 	folds := slices.Clone(previous[r.book.key])
@@ -104,14 +105,14 @@ func (r *reader) toggleFold(ctx context.Context) error {
 	if err != nil {
 		r.folds, _ = loadFolds(r.data)
 		r.readingWarning = r.pairingText("Não foi possível salvar a dobra", "Couldn’t save the bookmark", "No se pudo guardar el marcador")
-		return r.redrawArea(ctx, readingFooterArea)
+		return r.redrawArea(ctx, r.screenGeometry().status())
 	}
 	r.folds = next
 	if r.readingWarning != "" {
 		r.readingWarning = ""
 		return r.show(ctx, false)
 	}
-	return r.redrawArea(ctx, foldArea)
+	return r.redrawArea(ctx, r.screenGeometry().topRight(foldArea))
 }
 
 type visibleFold struct {

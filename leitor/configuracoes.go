@@ -473,9 +473,9 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 	case settingsDisconnectAccount:
 		return r.touchAccountDisconnect(ctx, point)
 	case settingsQuickPending:
-		if !point.In(quickHandle) {
+		if !point.In(image.Rect(0, 0, r.screenGeometry().w, quickHandle.Max.Y)) {
 			r.cancelQuickProbe()
-			return r.redrawArea(ctx, readingQuickStrip)
+			return r.redrawArea(ctx, r.screenGeometry().strip())
 		}
 		return nil
 	case settingsQuick:

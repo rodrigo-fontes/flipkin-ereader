@@ -13,7 +13,8 @@ const (
 
 func (r *reader) dictionaryCardArea() image.Rectangle {
 	const gap = 28
-	top, bottom := bodyArea.Min.Y+gap, readingFooterTop-gap
+	g := r.readingOptions.geometry()
+	top, bottom := bodyArea.Min.Y+gap, g.footerTop()-gap
 	start, end := r.highlightHandles()
 	y := bottom - dictionaryCardHeight
 	if end.Y != 0 && bottom-end.Y-gap >= dictionaryCardHeight {
@@ -23,7 +24,7 @@ func (r *reader) dictionaryCardArea() image.Rectangle {
 	} else if start.Y > (top+bottom)/2 {
 		y = top
 	}
-	card := image.Rect(margin, y, right, y+dictionaryCardHeight)
+	card := image.Rect(margin, y, g.w-margin, y+dictionaryCardHeight)
 	metrics := r.layoutFace().Metrics()
 	for _, row := range r.pages[r.current].lines {
 		top := row.y - metrics.Ascent.Ceil() - r.bookStroke
@@ -32,7 +33,7 @@ func (r *reader) dictionaryCardArea() image.Rectangle {
 			card.Min.Y = max(top, bodyArea.Min.Y)
 		}
 		if top < card.Max.Y && card.Max.Y < bottom {
-			card.Max.Y = min(bottom, readingFooterTop)
+			card.Max.Y = min(bottom, g.footerTop())
 		}
 	}
 	return card
@@ -54,7 +55,7 @@ func (r *reader) dictionaryCardCanvas() *image.Gray {
 	canvas := r.readingCanvas(false)
 	view, style := r.dictionary, r.style
 	card := view.card
-	rect(canvas, image.Rect(0, readingFooterTop, width, height), white)
+	rect(canvas, r.readingOptions.geometry().footer(), white)
 	rect(canvas, card, white)
 	frame := card.Inset(10)
 	roundedAction(canvas, frame, 14, ink)

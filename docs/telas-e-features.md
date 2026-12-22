@@ -181,6 +181,14 @@ Nas páginas que continuam na próxima tela, o Reader distribui uma pequena part
 
 Por padrão, o canto inferior direito mostra a página atual, o total de páginas e a porcentagem do livro, como em **24 / 180 · 13%**. Toque no indicador para alternar entre o progresso do livro, as páginas do capítulo e o tempo restante estimado no capítulo.
 
+## Leitura em paisagem no Oasis 9
+
+O Reader abre em retrato por padrão. Em **Controles rápidos → Texto → Página**, escolha **Paisagem**, toque em **Concluir** e gire o aparelho um quarto de volta para a direita. Para desfazer, volte à mesma aba e escolha **Retrato**. A escolha vale para os livros seguintes. A quantidade de páginas pode mudar, mas o Reader mantém o trecho pela âncora do texto.
+
+A página, a seleção e o cartão do dicionário usam 1680 × 1264 pixels. Os menus, a Biblioteca, o USB e o descanso continuam em retrato. Para abrir os controles, toque no topo da página e depois na alça central. Ao fechar o painel, a leitura volta à orientação escolhida.
+
+O Reader gira o quadro em memória antes de enviá-lo ao painel de 1264 × 1680. A trava de rotação e a inversão dos botões mantêm a função anterior. A escolha de paisagem é manual. Ainda falta conferir no aparelho o sentido dos botões, os toques nas bordas, o refresco parcial e a retomada após USB e descanso.
+
 ## Alinhamento do texto
 
 Em **Texto da leitura → Página**, escolha o alinhamento **À direita** para encostar as linhas na margem direita, inclusive quando o recuo de parágrafo está ativo. A posição de leitura é preservada ao alternar entre os alinhamentos à esquerda e à direita.

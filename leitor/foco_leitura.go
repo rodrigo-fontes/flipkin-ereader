@@ -46,7 +46,7 @@ func (r *reader) refreshFocusFooter(ctx context.Context, now time.Time) error {
 		}
 		r.focus.displayed = elapsed
 	}
-	return r.redrawArea(ctx, readingFooterArea)
+	return r.redrawArea(ctx, r.screenGeometry().status())
 }
 
 func (r *reader) focusCanvas(pressed image.Rectangle) *image.Gray {

@@ -126,7 +126,7 @@ func paintLineHighlights(canvas *image.Gray, face font.Face, options readingOpti
 			if underline {
 				area.Min.Y = area.Max.Y - 3
 			}
-			rect(canvas, area.Intersect(bodyArea), shade)
+			rect(canvas, area.Intersect(options.geometry().body()), shade)
 		}
 	}
 	for _, highlight := range marks.highlights {
