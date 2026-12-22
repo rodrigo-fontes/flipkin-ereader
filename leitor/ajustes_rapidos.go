@@ -273,23 +273,25 @@ func (r *reader) paintQuickHandle(canvas *image.Gray) {
 	if r.settings == settingsClosed && r.quickHandleUntil.IsZero() && !firstReadingHint {
 		return
 	}
-	roundedAction(canvas, quickTab, 20, ink)
-	roundedAction(canvas, quickTab.Inset(3), 17, white)
-	paintQuickChevron(canvas, quickTab, ink, false)
+	g := r.screenGeometry()
+	tab := g.topCenter(quickTab)
+	roundedAction(canvas, tab, 20, ink)
+	roundedAction(canvas, tab.Inset(3), 17, white)
+	paintQuickChevron(canvas, tab, ink, false)
 	if r.settings == settingsQuickPending {
 		message := r.pairingText("Atualizando…", "Updating…", "Actualizando…")
-		centeredText(canvas, r.style.settingsDetail, quickPendingArea, message, 96, muted)
+		centeredText(canvas, r.style.settingsDetail, g.topCenter(quickPendingArea), message, 96, muted)
 		return
 	}
 	if firstReadingHint {
 		message := r.pairingText("Toque na alça para abrir os controles.", "Tap the handle to open the controls.", "Toca el control para abrir los ajustes.")
-		centeredText(canvas, r.style.settingsDetail, readingQuickStrip, message, 96, muted)
+		centeredText(canvas, r.style.settingsDetail, g.strip(), message, 96, muted)
 	}
 }
 
 func (r *reader) touchQuickHandle(ctx context.Context, point image.Point) error {
 	if !r.quickHandleUntil.IsZero() || r.reading && r.readingQuickHint {
-		if point.In(readingQuickTab) {
+		if point.In(r.screenGeometry().topCenter(readingQuickTab)) {
 			return r.openQuick(ctx)
 		}
 		return nil
@@ -298,7 +300,7 @@ func (r *reader) touchQuickHandle(ctx context.Context, point image.Point) error 
 		r.readingQuickHint = !r.deviceOptions.QuickControlsOpened
 	}
 	r.quickHandleUntil = time.Now().Add(quickHandleDuration)
-	if err := r.redrawArea(ctx, readingQuickStrip); err != nil {
+	if err := r.redrawArea(ctx, r.screenGeometry().strip()); err != nil {
 		r.hideQuickHandle()
 		return err
 	}
@@ -324,7 +326,7 @@ func (r *reader) expireQuickHandle(ctx context.Context, now time.Time, redraw bo
 	if !r.quickHandleRedraw || !redraw || r.settings != settingsClosed || r.touchLocked || r.shelfSearch != nil {
 		return nil
 	}
-	if err := r.redrawArea(ctx, readingQuickStrip); err != nil {
+	if err := r.redrawArea(ctx, r.screenGeometry().strip()); err != nil {
 		return err
 	}
 	r.quickHandleRedraw = false
@@ -544,9 +546,9 @@ func (r *reader) startSettingsProbe(ctx context.Context, target settingsState) e
 	}
 	if target == settingsQuick {
 		r.settings = settingsQuickPending
-		area := quickPendingArea
+		area := r.screenGeometry().topCenter(quickPendingArea)
 		if r.reading && r.readingQuickHint {
-			area = readingQuickStrip
+			area = r.screenGeometry().strip()
 		}
 		if err := r.redrawArea(ctx, area); err != nil {
 			r.cancelQuickProbe()
@@ -668,7 +670,9 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 	panel, syncArea, settingsArea, textArea := r.quickActions()
 	grip := quickGripArea(panel)
 	var canvas *image.Gray
-	if r.reading {
+	if r.reading && r.readingOptions.Landscape {
+		canvas = blank()
+	} else if r.reading {
 		canvas = r.readingCanvasBelow(false, panel.Max.Y+44)
 	} else {
 		canvas = r.baseCanvas()
@@ -1027,7 +1031,7 @@ func (r *reader) settingsGesture(ctx context.Context, start, end image.Point) (b
 	if r.settings == settingsClosed && r.shelfSearch == nil {
 		area := quickHandle
 		if r.reading {
-			area = readingQuickStrip
+			area = r.screenGeometry().strip()
 		}
 		if !r.reading && start.In(area) && vertical && shift.Y > 115 {
 			return true, r.openQuick(ctx)
@@ -1042,7 +1046,7 @@ func (r *reader) settingsGesture(ctx context.Context, start, end image.Point) (b
 			return true, r.collapseQuick(ctx)
 		}
 	}
-	if r.reading && r.settings == settingsClosed && start.Y >= bodyArea.Min.Y && start.Y < readingFooterTop && !vertical && absSetting(shift.X) > 120 {
+	if r.reading && r.settings == settingsClosed && start.Y >= bodyArea.Min.Y && start.Y < r.screenGeometry().footerTop() && !vertical && absSetting(shift.X) > 120 {
 		direction := 1
 		if shift.X > 0 {
 			direction = -1

@@ -375,6 +375,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	var usbFinalRefresh bool
 	var libraryPress time.Time
 	var touchStart *image.Point
+	var touchLandscape bool
 	var selection highlightGesture
 	var wifiKeyPress image.Rectangle
 	var settingsBackPress settingsState
@@ -524,7 +525,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						return err
 					}
 				} else if before != app.notice {
-					if err := app.redrawArea(ctx, readingFooterArea); err != nil {
+					if err := app.redrawArea(ctx, app.screenGeometry().status()); err != nil {
 						return err
 					}
 				}
@@ -1030,10 +1031,11 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 			}
 			if event.tap != nil && !app.touchLocked {
-				point := logicalTouch(*event.tap, *event.rawTouch, panel.orientation)
-				isLibrary := app.reading && app.settings == settingsClosed && point.In(readingHomeArea)
+				point := app.screenTouch(logicalTouch(*event.tap, *event.rawTouch, panel.orientation))
+				isLibrary := app.reading && app.settings == settingsClosed && point.In(app.screenGeometry().home())
 				if event.touchDown {
 					touchStart = &point
+					touchLandscape = app.onLandscapePage()
 					selection.begin(app, point, event.enqueuedAt)
 					if app.settings == settingsWiFiJoin {
 						pressed, err := app.pressWiFiJoinKey(ctx, point)
@@ -1051,7 +1053,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						}
 					}
 					if isLibrary {
-						if err := panel.show(ctx, app.displayFrame(footerButtonFrame(app.style, app.readingDestination(), true)), false); err != nil {
+						if err := panel.show(ctx, app.displayFrame(app.screenGeometry().footerButtonFrame(app.style, app.readingDestination(), true)), false); err != nil {
 							log.Printf("confirmação parcial da Biblioteca: %v", err)
 						} else {
 							app.refreshes++
@@ -1061,7 +1063,12 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					continue
 				}
 				// Ignore a soltura de um contato perdido durante rotação, USB ou sono.
-				if touchStart == nil {
+				if touchStart == nil || touchLandscape != app.onLandscapePage() {
+					// Um painel pode abrir em retrato enquanto o dedo ainda toca a página.
+					touchStart = nil
+					selection.cancel(app)
+					libraryPress = time.Time{}
+					settingsBackPress = settingsClosed
 					continue
 				}
 				start := touchStart
@@ -1121,7 +1128,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						}
 						continue
 					}
-					if err := panel.show(ctx, app.displayFrame(footerButtonFrame(app.style, app.readingDestination(), false)), false); err != nil {
+					if err := panel.show(ctx, app.displayFrame(app.screenGeometry().footerButtonFrame(app.style, app.readingDestination(), false)), false); err != nil {
 						if err := app.show(ctx, false); err != nil {
 							return err
 						}
@@ -1129,7 +1136,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						app.refreshes++
 					}
 				}
-				if event.touchDragged && app.reading && app.settings == settingsClosed && start.In(bodyArea) {
+				if event.touchDragged && app.reading && app.settings == settingsClosed && start.In(app.screenGeometry().body()) {
 					continue
 				}
 				exit, err := app.touch(ctx, point)
@@ -1174,27 +1181,4 @@ func watchPower(ctx context.Context) (<-chan string, error) {
 		}
 	}()
 	return events, nil
-}
-
-func pageDirection(key uint16, orientation string) int {
-	if (key == keyForward) != (orientation == "D") {
-		return 1
-	}
-	return -1
-}
-
-func logicalTouch(raw image.Point, limits touchInfo, orientation string) image.Point {
-	x := normalize(raw.X, limits.x, width)
-	y := normalize(raw.Y, limits.y, height)
-	if limits.x.maximum-limits.x.minimum > limits.y.maximum-limits.y.minimum {
-		x, y = normalize(raw.Y, limits.y, width), normalize(raw.X, limits.x, height)
-	}
-	if orientation == "D" {
-		x, y = width-1-x, height-1-y
-	}
-	return image.Pt(x, y)
-}
-
-func normalize(value int, limits axis, size int) int {
-	return max(0, min(size-1, (value-int(limits.minimum))*(size-1)/int(limits.maximum-limits.minimum)))
 }

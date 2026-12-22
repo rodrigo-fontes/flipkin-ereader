@@ -20,6 +20,7 @@ import (
 var readingFonts embed.FS
 
 type readingOptions struct {
+	Landscape       bool `json:"paisagem,omitempty"`
 	Family          int  `json:"fonte"`
 	Size            int  `json:"tamanho"`
 	Intensity       int  `json:"intensidade"`
@@ -289,7 +290,7 @@ func (r *reader) installReadingLayout(options readingOptions, face font.Face, in
 func readingLineLayout(face font.Face, row line, options readingOptions, stroke int) (int, fixed.Int26_6, fixed.Int26_6, int) {
 	margin := options.margin()
 	left := margin + row.indent
-	maxWidth := width - left - margin - stroke - row.overhang
+	maxWidth := options.geometry().w - left - margin - stroke - row.overhang
 	gaps := strings.Count(row.text, " ")
 	spacing := options.wordSpacingDelta(face)
 	textWidth := font.MeasureString(face, row.text) + fixed.Int26_6(gaps)*spacing
@@ -362,7 +363,10 @@ func (r *reader) typographyOptions() readingOptions {
 
 func (r *reader) typographyPreview() *image.Gray {
 	draft := r.typographyDraft
-	if draft == nil || draft.options.pageLayout() == r.readingOptions.normalized().pageLayout() {
+	if draft == nil && r.readingOptions.Landscape {
+		draft = &typographyDraft{options: r.readingOptions, face: r.layoutFace(), stroke: r.bookStroke}
+	}
+	if draft == nil || !draft.options.Landscape && draft.options.pageLayout() == r.readingOptions.normalized().pageLayout() {
 		// A prévia só mostra linhas inteiras, com a mesma folga da composição nova.
 		current := r.pages[r.current]
 		face := r.layoutFace()
@@ -379,6 +383,8 @@ func (r *reader) typographyPreview() *image.Gray {
 	chapter := r.book.chapters[r.pages[r.current].chapter]
 	hyphenation := r.book.hyphenation(chapter, draft.options)
 	y := bodyArea.Min.Y + max(40, draft.options.Size-4)
+	preview := draft.options
+	preview.Landscape = false // O painel de ajustes permanece em retrato.
 	limit := width - 2*draft.options.margin() - draft.stroke
 	lastBaseline := textPanel.Min.Y - 30 - draft.face.Metrics().Descent.Ceil() - draft.stroke
 	for index := at.Paragraph; index < len(chapter.paragraphs) && y <= lastBaseline; index++ {
@@ -405,7 +411,7 @@ func (r *reader) typographyPreview() *image.Gray {
 				return canvas
 			}
 			row.y = y
-			writeReadingLine(canvas, draft.face, row, draft.options, draft.stroke, ink)
+			writeReadingLine(canvas, draft.face, row, preview, draft.stroke, ink)
 			y += draft.options.lineSpacing()
 		}
 		y += draft.options.gapAfterParagraph()
