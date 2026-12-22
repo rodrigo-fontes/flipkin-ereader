@@ -89,3 +89,16 @@ func TestMultitouchRelease(t *testing.T) {
 		t.Fatalf("toque repetido=%v", point)
 	}
 }
+
+func TestDescansoRespeitaFirmwareESenha(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "userpasswdenabled")
+	if sleepScreenAllowed(false, marker) || !sleepScreenAllowed(true, marker) {
+		t.Fatal("a ausência de senha por si só não autoriza a tela do Reader")
+	}
+	if err := os.WriteFile(marker, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if sleepScreenAllowed(true, marker) || sleepScreenAllowed(true, filepath.Join(marker, "inacessivel")) {
+		t.Fatal("senha presente ou erro de consulta requer descanso nativo")
+	}
+}

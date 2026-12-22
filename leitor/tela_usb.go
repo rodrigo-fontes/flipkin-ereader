@@ -13,18 +13,21 @@ func (r *reader) usbCanvas() *image.Gray {
 	canvas := blank()
 	style := r.style
 	draw.Draw(canvas, canvas.Bounds(), style.usbArt, style.usbArt.Bounds().Min, draw.Src)
+	// Preserva a marca, a ilustração e a linha divisória da arte original.
+	text := r.pairingText
+	background := canvas.GrayAt(0, 0)
+	rect(canvas, image.Rect(0, 950, width, 1260), background)
+	centeredText(canvas, style.detail, canvas.Bounds(), text("Copie EPUB, PDF e TXT para", "Copy EPUB, PDF and TXT files to", "Copia EPUB, PDF y TXT en"), 1000, ink)
+	centeredText(canvas, style.action, canvas.Bounds(), "extensions/flipkin-reader/livros/", 1060, ink)
+	centeredText(canvas, style.detail, canvas.Bounds(), text("Copie MP3 e WAV PCM de 16 bits para", "Copy MP3 and 16-bit PCM WAV files to", "Copia MP3 y WAV PCM de 16 bits en"), 1155, ink)
+	centeredText(canvas, style.action, canvas.Bounds(), "extensions/flipkin-reader/audiolivros/", 1215, ink)
 	if r.labels.resumeTitle == translations["pt"].resumeTitle {
 		return canvas
 	}
 
-	// Mantém a assinatura e a ilustração do quadro original em todos os idiomas.
-	text := r.pairingText
-	background := canvas.GrayAt(0, 0)
-	rect(canvas, image.Rect(0, 806, width, 1240), background)
+	rect(canvas, image.Rect(0, 806, width, 950), background)
 	rect(canvas, image.Rect(0, 1330, width, 1510), background)
 	centeredText(canvas, style.chapter, canvas.Bounds(), text("", "USB drive mode", "Modo de unidad USB"), 909, ink)
-	centeredText(canvas, style.detail, canvas.Bounds(), text("", "Copy EPUB files to the folder", "Copia los EPUB en la carpeta"), 1025, ink)
-	centeredText(canvas, style.action, canvas.Bounds(), "extensions/flipkin-reader/livros/", 1088, ink)
 	centeredText(canvas, style.detail, canvas.Bounds(), text("", "Eject the drive on the computer", "Expulsa la unidad en el ordenador"), 1398, muted)
 	centeredText(canvas, style.detail, canvas.Bounds(), text("", "before disconnecting the cable.", "antes de desconectar el cable."), 1454, muted)
 	return canvas

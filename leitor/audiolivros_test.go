@@ -290,3 +290,48 @@ func TestFonesVoltarAoKindle(t *testing.T) {
 		}
 	}
 }
+
+func TestAudiolivrosPosicaoInvalidaNaoInterrompeCatalogo(t *testing.T) {
+	ctx := context.Background()
+	dir, pos := t.TempDir(), t.TempDir()
+	for _, name := range []string{"01.wav", "02.wav", "03.wav"} {
+		if err := os.WriteFile(filepath.Join(dir, name), trackWAV(2), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tracks, err := audioTracks(ctx, dir, pos)
+	if err != nil || len(tracks) != 3 {
+		t.Fatal(tracks, err)
+	}
+	if err := tracks[2].save(time.Second); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []string{"abc", "-1", "31536000001", string(bytes.Repeat([]byte{'0'}, 128))} {
+		if err := os.WriteFile(tracks[1].bookmark, []byte(invalid), 0600); err != nil {
+			t.Fatal(err)
+		}
+		list, err := audioTracks(ctx, dir, pos)
+		if err != errAudioPosition || len(list) != 3 || list[1].position != 0 || list[2].position != time.Second {
+			t.Fatalf("a posição inválida afetou o catálogo: %v, %v", list, err)
+		}
+		r := reader{settings: settingsAudiobooks, labels: translations["pt"], audio: audioLibrary{active: -1, cancel: func() {}}}
+		r.finishAudio(audioResult{tracks: list, err: err})
+		if len(r.audio.tracks) != 3 || r.settingsNotice == "" {
+			t.Fatal("faltou indicar a falha de posição mantendo as faixas disponíveis")
+		}
+	}
+
+	tracks[1].position = 2 * time.Second
+	if err := tracks[1].save(tracks[1].position); err != nil {
+		t.Fatal(err)
+	}
+	current := tracks[1].position
+	err = playTrack(ctx, dir, tracks[1], "", nil, func(d time.Duration) { current = d })
+	if err != errAudioPositionReset || current != 0 {
+		t.Fatal("posição além do fim", current, err)
+	}
+	list, err := audioTracks(ctx, dir, pos)
+	if err != nil || len(list) != 3 || list[1].position != 0 || list[2].position != time.Second {
+		t.Fatal(list, err)
+	}
+}

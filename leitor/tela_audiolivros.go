@@ -81,6 +81,8 @@ func (r *reader) audioMessage(err error) string {
 		return tr("Use os ajustes Bluetooth do Kindle para parear. PulseAudio indisponível para reprodução.", "Pair in Kindle Bluetooth settings. PulseAudio unavailable for playback.", "Empareja en los ajustes Bluetooth del Kindle. PulseAudio no está disponible.")
 	case errors.Is(err, errAudioServer):
 		return tr("PulseAudio indisponível neste aparelho.", "PulseAudio is unavailable on this device.", "PulseAudio no está disponible en este dispositivo.")
+	case errors.Is(err, errAudioPositionReset):
+		return tr("Posição inválida. Toque na faixa para ouvir do início.", "Invalid position. Tap the track to play from the start.", "Posición no válida. Toca la pista para escuchar desde el inicio.")
 	case errors.Is(err, errAudioPosition):
 		return tr("Verifique o armazenamento da posição.", "Check playback position storage.", "Revisa el almacenamiento de la posición.")
 	case errors.Is(err, errAudioRoute):
@@ -191,6 +193,9 @@ func (r *reader) finishAudio(result audioResult) {
 		a.selected = headphone{}
 	default:
 		a.tracks = result.tracks
+		if errors.Is(result.err, errAudioPosition) {
+			r.settingsNotice = r.pairingText("As faixas sem posição válida começam do início.", "Tracks without a valid position start from the beginning.", "Las pistas sin una posición válida empiezan desde el inicio.")
+		}
 	}
 }
 

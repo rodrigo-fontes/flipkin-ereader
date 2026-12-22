@@ -6,24 +6,51 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
-func oasisVoiceBackend() *voiceBackend {
-	engine, dataDir := oasisVoiceEngine()
+func oasisVoiceBackend(session string) *voiceBackend {
+	engine, source := oasisVoiceEngine()
 	player, playerErr := exec.LookPath("paplay")
 	control, controlErr := exec.LookPath("pactl")
 	if engine == "" || playerErr != nil || controlErr != nil {
 		return nil
 	}
+	// A checagem roda fora do laço da tela. Uma verificação cancelada
+	// deve permitir outra tentativa, sem publicar dados parciais.
+	var mu sync.Mutex
+	var dataDir string
+	prepare := func(ctx context.Context) (string, string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if source != "" && dataDir == "" {
+			dir, err := stageVoiceBundle(ctx, source, session)
+			if err != nil {
+				return "", "", err
+			}
+			dataDir, engine = dir, filepath.Join(dir, "espeak-ng")
+		}
+		return engine, dataDir, nil
+	}
 	ready := func(ctx context.Context) error {
 		if _, err := oasisBluetoothSink(ctx, control); err != nil {
 			return err
 		}
-		return exec.CommandContext(ctx, engine, oasisVoiceArgs(dataDir, "--version")...).Run()
+		engine, dataDir, err := prepare(ctx)
+		if err != nil {
+			return err
+		}
+		check, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		return exec.CommandContext(check, engine, oasisVoiceArgs(dataDir, "--version")...).Run()
 	}
 	speak := func(ctx context.Context, text, lang string) error {
 		sink, err := oasisBluetoothSink(ctx, control)
+		if err != nil {
+			return err
+		}
+		engine, dataDir, err := prepare(ctx)
 		if err != nil {
 			return err
 		}
@@ -44,8 +71,15 @@ func oasisVoiceEngine() (string, string) {
 			return engine, folder
 		}
 	}
-	path, _ := exec.LookPath("espeak-ng")
-	return path, ""
+	path, err := exec.LookPath("espeak-ng")
+	if err != nil {
+		return "", ""
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil || strings.HasPrefix(resolved, "/mnt/us/") {
+		return "", ""
+	}
+	return resolved, ""
 }
 
 func bundledOasisVoice(folder string) string {

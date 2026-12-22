@@ -157,8 +157,18 @@ func savePortrait(filename, orientation string) error {
 	})
 }
 
+const passwordMarker = "/var/local/system/userpasswdenabled"
+
+func sleepScreenAllowed(firmwareAllows bool, marker string) bool {
+	if !firmwareAllows {
+		return false
+	}
+	_, err := os.Stat(marker)
+	return errors.Is(err, os.ErrNotExist)
+}
+
 func readerSleepScreenAllowed(parent context.Context) bool {
-	if _, err := os.Stat("/var/local/system/userpasswdenabled"); !errors.Is(err, os.ErrNotExist) {
+	if !sleepScreenAllowed(true, passwordMarker) {
 		return false
 	}
 	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
@@ -313,7 +323,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	}
 	defer app.cancelBookOpen()
 	defer app.cancelReadingVoice()
-	app.voice.backend = oasisVoiceBackend()
+	app.voice.backend = oasisVoiceBackend(dir)
 	defer app.cancelPDF()
 	defer app.cancelLibraryContentSearch()
 	defer app.cancelDictionary()
@@ -828,7 +838,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				settingsBackPress = settingsClosed
 				touchStart = nil
 				wifiKeyPress = image.Rectangle{}
-				if (useReaderSleepScreen || app.deviceOptions.restMode() != restPet) && !usb && stock.stillOwnsScreen() {
+				// O modo escolhido só muda o conteúdo. Revalide a senha sem
+				// repetir a consulta LIPC de ofertas durante a suspensão.
+				if !usb && sleepScreenAllowed(useReaderSleepScreen, passwordMarker) && stock.stillOwnsScreen() {
 					began := time.Now()
 					applyOrientation(physicalPortrait(devices))
 					frame, acknowledge := app.metamorphosisCanvas(began)
@@ -977,7 +989,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					return err
 				}
 			}
-			if retryUSBCatalog && transitionSource == "USB" {
+			// Dormir antes do refresco USB troca a origem da transição.
+			// A pendência deve ser resolvida no primeiro refresco disponível.
+			if retryUSBCatalog {
 				retryUSBCatalog = false
 				app.refreshAfterUSB()
 				if app.reading && app.notice == app.labels.shelfFailed {

@@ -18,12 +18,13 @@ import (
 )
 
 var (
-	errAudioFile     = errors.New("faixa indisponível")
-	errAudioPosition = errors.New("posição de áudio indisponível")
-	errAudioRoute    = errors.New("saída A2DP indisponível")
-	errAudioServer   = errors.New("PulseAudio indisponível")
-	errHeadphones    = errors.New("não foi possível conectar o fone")
-	errDiscovery     = errors.New("busca de fones indisponível")
+	errAudioFile          = errors.New("faixa indisponível")
+	errAudioPosition      = errors.New("posição de áudio indisponível")
+	errAudioPositionReset = errors.New("posição fora da duração da faixa")
+	errAudioRoute         = errors.New("saída A2DP indisponível")
+	errAudioServer        = errors.New("PulseAudio indisponível")
+	errHeadphones         = errors.New("não foi possível conectar o fone")
+	errDiscovery          = errors.New("busca de fones indisponível")
 )
 
 type audioTrack struct {
@@ -52,9 +53,31 @@ func trackBookmark(dir, file string, info os.FileInfo) string {
 	return filepath.Join(dir, fmt.Sprintf("%x.ms", sha256.Sum256([]byte(id))))
 }
 
+func audioBookmarkPosition(path string) (time.Duration, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, errAudioPosition
+	}
+	defer f.Close()
+	// O marcador é uma única linha de milissegundos, inclusive em faixas longas.
+	b, err := io.ReadAll(io.LimitReader(f, 64))
+	if err != nil || len(b) == 64 {
+		return 0, errAudioPosition
+	}
+	ms, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
+	if err != nil || ms < 0 || ms > int64((365*24*time.Hour)/time.Millisecond) {
+		return 0, errAudioPosition
+	}
+	return time.Duration(ms) * time.Millisecond, nil
+}
+
 // Arquivos avulsos e uma pasta por livro. Nunca abre links da unidade USB.
 func audioTracks(ctx context.Context, dir, positions string) ([]audioTrack, error) {
 	var tracks []audioTrack
+	var warning error
 	err := filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -88,14 +111,10 @@ func audioTracks(ctx context.Context, dir, positions string) ([]audioTrack, erro
 			return err
 		}
 		t := audioTrack{file: name, bookmark: trackBookmark(positions, name, info)}
-		if b, err := os.ReadFile(t.bookmark); err == nil {
-			ms, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
-			if err != nil || ms < 0 || ms > int64((365*24*time.Hour)/time.Millisecond) {
-				return errAudioPosition
-			}
-			t.position = time.Duration(ms) * time.Millisecond
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return errAudioPosition
+		t.position, err = audioBookmarkPosition(t.bookmark)
+		if err != nil {
+			// A posição de uma faixa não impede a descoberta das demais.
+			warning = err
 		}
 		tracks = append(tracks, t)
 		return nil
@@ -103,7 +122,10 @@ func audioTracks(ctx context.Context, dir, positions string) ([]audioTrack, erro
 	if errors.Is(err, os.ErrNotExist) && len(tracks) == 0 {
 		return nil, nil
 	}
-	return tracks, err
+	if err != nil {
+		return tracks, err
+	}
+	return tracks, warning
 }
 
 type audioPCM struct {
@@ -283,7 +305,13 @@ func playTrack(ctx context.Context, dir string, t audioTrack, address string, ou
 	}
 	start := p.offset(t.position)
 	if start >= p.length {
-		return errAudioPosition
+		// A duração só é conhecida após a decodificação. Deixe a próxima
+		// tentativa disponível sem iniciar a reprodução de surpresa.
+		if err := t.save(0); err != nil {
+			return err
+		}
+		report(0)
+		return errAudioPositionReset
 	}
 	if start > 0 {
 		if _, err = p.samples.Seek(start, io.SeekStart); err != nil {

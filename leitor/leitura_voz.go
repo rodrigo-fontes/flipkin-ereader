@@ -51,7 +51,8 @@ func (r *reader) checkReadingVoice(ctx context.Context) error {
 
 func (r *reader) startReadingVoice(ctx context.Context, playing bool, action func(context.Context) error) error {
 	r.cancelReadingVoice()
-	duration := 3 * time.Second
+	// A primeira verificação também prepara o pacote de voz na RAM.
+	duration := 15 * time.Second
 	if playing {
 		duration = 2 * time.Minute
 	}
