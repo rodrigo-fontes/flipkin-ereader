@@ -88,32 +88,35 @@ func TestTraducaoDaSelecaoExigeIdiomaEAceite(t *testing.T) {
 				if err := r.touchHighlight(ctx, translateSelectionButton.Min.Add(image.Pt(1, 1))); err != nil {
 					t.Fatal(err)
 				}
-				if r.settings != settingsDictionary || !r.dictionary.confirmSelectionAI || r.dictionary.translationLanguage != "" {
-					t.Fatal("a tradução deve abrir o aviso sem idioma pré-selecionado")
+				if r.settings != settingsDictionary || (r.dictionary.confirmSelectionAI != (state == "disponivel")) || r.dictionary.translationLanguage != "" {
+					t.Fatal("a tradução deve confirmar a disponibilidade antes de pedir aceite")
+				}
+				if len(calls) != 1 || <-calls != http.MethodGet {
+					t.Fatal("a primeira requisição deve apenas verificar disponibilidade")
 				}
 			}
 			open()
-			tap(confirmTranslation)
-			tap(translationLanguages[1].button)
-			tap(footerArea)
-			if len(calls) != 0 || r.dictionaryWork != nil || r.settings != settingsHighlight || r.highlightDraft.value != sel {
-				t.Fatal("cancelar o aviso deve manter a seleção e evitar a consulta")
-			}
-			open()
-			tap(translationLanguages[1].button)
-			tap(confirmTranslation)
-			select {
-			case result := <-r.dictionaryWork:
-				if err := r.finishDictionary(ctx, result, true); err != nil {
-					t.Fatal(err)
-				}
-			case <-time.After(2 * time.Second):
-				t.Fatal("a confirmação precisa iniciar a consulta")
-			}
-			if len(calls) == 0 || <-calls != http.MethodGet {
-				t.Fatal("a primeira consulta deve apenas verificar disponibilidade")
-			}
 			if state == "disponivel" {
+				tap(confirmTranslation)
+				if len(calls) != 0 || r.dictionaryWork != nil {
+					t.Fatal("é preciso escolher o idioma para confirmar")
+				}
+				tap(translationLanguages[1].button)
+				tap(footerArea)
+				if len(calls) != 0 || r.dictionaryWork != nil || r.settings != settingsHighlight || r.highlightDraft.value != sel {
+					t.Fatal("cancelar o aviso deve manter a seleção e evitar o POST")
+				}
+				open()
+				tap(translationLanguages[1].button)
+				tap(confirmTranslation)
+				select {
+				case result := <-r.dictionaryWork:
+					if err := r.finishDictionary(ctx, result, true); err != nil {
+						t.Fatal(err)
+					}
+				case <-time.After(2 * time.Second):
+					t.Fatal("a confirmação precisa iniciar a requisição")
+				}
 				if len(calls) != 1 || <-calls != http.MethodPost || strings.Join(r.dictionary.lines, " ") != "One paragraph." {
 					t.Fatal("a tradução deve aparecer após um único envio autorizado")
 				}

@@ -805,6 +805,8 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 			r.manualSyncOutcome = r.pairingText("Confira a sincronização", "Check sync result", "Revisa la sincronización")
 		case result.pending > 0 || result.held > 0:
 			r.manualSyncOutcome = r.pairingText("Há envios pendentes", "Some items still pending", "Hay envíos pendientes")
+		case pending > 0 || (r.shelf != nil && shelfHasPendingRemote(r.shelf)):
+			r.manualSyncOutcome = r.pairingText("Escolha a posição no app", "Choose position in app", "Elige la posición en la app")
 		default:
 			r.manualSyncOutcome = r.pairingText("Sincronização concluída", "Sync complete", "Sincronización completa")
 		}

@@ -9,18 +9,19 @@ import (
 )
 
 var (
-	jumpPageMode    = image.Rect(margin, 245, 336, 354)
-	jumpPercentMode = image.Rect(352, 245, 616, 354)
-	jumpChapters    = image.Rect(632, 245, 896, 354)
-	jumpFolds       = image.Rect(912, 245, right, 354)
-	jumpExtras      = image.Rect(margin+10, 361, 600, 428)
-	jumpReminder    = image.Rect(616, 361, right-10, 428)
-	jumpNotebook    = image.Rect(832, 1512, right, 1632)
-	jumpReturn      = image.Rect(margin, 1512, 432, 1632)
-	jumpInput       = image.Rect(margin, 435, right, 566)
-	jumpInputRegion = image.Rect(margin, 435, right, 672)
-	jumpCancel      = image.Rect(margin, 1378, width/2-12, 1492)
-	jumpConfirm     = image.Rect(width/2+12, 1378, right, 1492)
+	jumpPageMode    = image.Rect(margin, 216, 624, 328)
+	jumpPercentMode = image.Rect(640, 216, right, 328)
+	jumpInput       = image.Rect(margin, 344, right, 464)
+	jumpInputRegion = jumpInput
+	jumpConfirm     = image.Rect(margin, 1024, right, 1144)
+	jumpChapters    = image.Rect(margin, 1224, 432, 1336)
+	jumpFolds       = image.Rect(448, 1224, 816, 1336)
+	jumpNotebook    = image.Rect(832, 1224, right, 1336)
+	jumpExtras      = image.Rect(margin, 1352, 556, 1464)
+	jumpReminder    = image.Rect(572, 1352, 888, 1464)
+	jumpFocus       = image.Rect(904, 1352, right, 1464)
+	jumpCancel      = footerArea
+	jumpReturn      = image.Rect(724, 1504, right, 1624)
 )
 
 type jumpForm struct {
@@ -38,47 +39,52 @@ func jumpKeys(visit func(string, image.Rectangle)) {
 	column := (right - margin - 32) / 3
 	for i, key := range keys {
 		x := margin + i%3*(column+16)
-		y := 695 + i/3*158
-		visit(key, image.Rect(x, y, x+column, y+138))
+		y := 488 + i/3*132
+		visit(key, image.Rect(x, y, x+column, y+120))
 	}
 }
 
 func (r *reader) paintJumpInput(canvas *image.Gray) {
 	form, style := r.readingJump, r.style
 	rect(canvas, jumpInputRegion, white)
-	rect(canvas, jumpInput, ink)
-	rect(canvas, jumpInput.Inset(3), white)
+	shade := muted
+	if form.invalid {
+		shade = ink
+	}
+	roundedAction(canvas, jumpInput, 12, ink)
+	roundedAction(canvas, jumpInput.Inset(3), 9, white)
 	value := form.value
 	if form.percent && r.language != "en" {
 		value = strings.ReplaceAll(value, ".", ",")
 	}
-	write(canvas, style.action, jumpInput.Min.X+32, 519, value+"|", ink)
+	x, baseline := jumpInput.Min.X+30, centeredBaseline(style.action, jumpInput)
+	write(canvas, style.action, x, baseline, value, ink)
+	x += measure(style.action, value) + 5
+	rect(canvas, image.Rect(x, 376, x+4, 432), ink)
+	hint := fmt.Sprintf(r.pairingText("De 1 a %d", "1 to %d", "De 1 a %d"), len(r.pages))
 	if form.percent {
-		write(canvas, style.action, jumpInput.Max.X-76, 519, "%", muted)
+		write(canvas, style.action, x+16, baseline, "%", ink)
+		hint = r.pairingText("De 0 a 100%", "0 to 100%", "De 0 a 100%")
 	}
 	if form.invalid {
-		hint := fmt.Sprintf(shelfText(r.labels, "Digite uma página de 1 a %d.", "Enter a page from 1 to %d.", "Escribe una página del 1 al %d."), len(r.pages))
-		if form.percent {
-			hint = shelfText(r.labels, "Digite uma porcentagem de 0 a 100.", "Enter a percentage from 0 to 100.", "Escribe un porcentaje del 0 al 100.")
-		}
-		write(canvas, style.ui, jumpInput.Min.X, 634, hint, ink)
+		hint = r.pairingText("Valor inválido · ", "Invalid value · ", "Valor no válido · ") + hint
 	}
+	write(canvas, style.detail, right-measure(style.detail, hint)-32, centeredBaseline(style.detail, jumpInput), hint, shade)
 }
 
 func (r *reader) jumpCanvas() *image.Gray {
 	canvas := blank()
 	style := r.style
 	paintSettingsHeader(canvas, style, jumpLabel(r.labels))
-	paintTextChoice(canvas, style, jumpPageMode, shelfText(r.labels, "Página", "Page", "Página"), !r.readingJump.percent, image.Rectangle{})
-	paintTextChoice(canvas, style, jumpPercentMode, shelfText(r.labels, "Porcentagem", "Percentage", "Porcentaje"), r.readingJump.percent, image.Rectangle{})
-	centeredButton(canvas, style.ui, jumpChapters, r.pairingText("Sumário", "Contents", "Índice"), false)
-	centeredButton(canvas, style.ui, jumpFolds, r.pairingText("Dobras", "Bookmarks", "Marcadores"), false)
-	if r.bookPath != "" {
-		if !isPlainTextBook(r.bookPath) {
-			centeredButton(canvas, style.settingsDetail, jumpExtras, r.epubExtrasLabel(), false)
+	mode := func(area image.Rectangle, label string, selected bool) {
+		if selected {
+			selectedButton(canvas, style.ui, area, label, false)
+		} else {
+			centeredButton(canvas, style.ui, area, label, false)
 		}
-		centeredButton(canvas, style.settingsDetail, jumpReminder, r.reminderLabel(), false)
 	}
+	mode(jumpPageMode, r.pairingText("Tela", "Screen", "Pantalla"), !r.readingJump.percent)
+	mode(jumpPercentMode, r.pairingText("Porcentagem", "Percentage", "Porcentaje"), r.readingJump.percent)
 	r.paintJumpInput(canvas)
 	jumpKeys(func(key string, area image.Rectangle) {
 		if key == "⌫" {
@@ -94,13 +100,31 @@ func (r *reader) jumpCanvas() *image.Gray {
 		}
 		centeredButton(canvas, style.action, area, key, false)
 	})
-	centeredButton(canvas, style.action, jumpCancel, r.labels.cancel, false)
 	primaryButton(canvas, style.action, jumpConfirm, jumpLabel(r.labels), false)
+	write(canvas, style.groupLabel, margin, 1200, r.pairingText("ATALHOS", "SHORTCUTS", "ATAJOS"), muted)
+	shortcut := func(area image.Rectangle, label string, small bool) {
+		face := style.ui
+		if small {
+			face = style.settingsDetail
+		}
+		shade := lightButtons.paint(canvas, area, buttonReady)
+		write(canvas, face, area.Min.X+20, centeredBaseline(face, area), ellipsis(face, label, area.Dx()-72), shade)
+		arrow(canvas, area.Max.X-42, area.Min.Y+area.Dy()/2-10, false, shade, 3)
+	}
+	shortcut(jumpChapters, r.pairingText("Sumário", "Contents", "Índice"), false)
+	shortcut(jumpFolds, r.pairingText("Dobras", "Bookmarks", "Marcadores"), false)
+	shortcut(jumpNotebook, r.notebookLabel(), false)
+	if r.bookPath != "" {
+		if !isPlainTextBook(r.bookPath) {
+			shortcut(jumpExtras, r.epubExtrasLabel(), true)
+		}
+		shortcut(jumpReminder, r.pairingText("Lembrete", "Reminder", "Recordatorio"), true)
+	}
+	shortcut(jumpFocus, r.focusLabel(), true)
+	footer(canvas, style, r.labels.cancel, false)
 	if r.jumpOrigin != nil {
 		centeredButton(canvas, style.ui, jumpReturn, r.pairingText("Voltar ao trecho", "Return to passage", "Volver al pasaje"), false)
 	}
-	centeredButton(canvas, style.ui, jumpFocus, r.focusLabel(), false)
-	centeredButton(canvas, style.ui, jumpNotebook, r.notebookLabel(), false)
 	return canvas
 }
 

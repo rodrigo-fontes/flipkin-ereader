@@ -17,6 +17,7 @@ var (
 	accountSyncButton     = image.Rect(margin, 1050, right, 1170)
 	accountPairButton     = image.Rect(margin, 560, right, 680)
 	accountResultCard     = image.Rect(margin, 846, right, 1026)
+	accountCancelSync     = image.Rect(376, 1210, 888, 1330)
 	accountDisconnect     = image.Rect(840, footerActionY, right, footerActionY+actionHeight)
 	accountCancel         = image.Rect(margin, 918, width/2-12, 1038)
 	accountConfirm        = image.Rect(width/2+12, 918, right, 1038)
@@ -372,10 +373,8 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 		if r.settings == settingsSyncing || r.manualSync != nil {
 			cardTitle = word("SINCRONIZAÇÃO", "SYNC PROGRESS", "SINCRONIZACIÓN")
 			result = r.syncProgressText()
-			syncLabel = labels.cancel
 			if r.manualSyncCancelled {
 				result = word("Cancelando…", "Cancelling…", "Cancelando…")
-				syncLabel = result
 			}
 		}
 		if result == "" {
@@ -396,14 +395,29 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 		}
 		if r.manualSync != nil && !r.manualSyncCancelled {
 			r.paintSyncProgress(canvas, image.Rect(88, 944, right-24, 956))
-			write(canvas, style.settingsDetail, 88, 997, word("Pode voltar a ler. A sincronização continua.", "You can keep reading. Sync will continue.", "Puedes seguir leyendo. La sincronización continúa."), muted)
+			hint := word("Pode voltar à biblioteca. A sincronização continua.", "You can return to the library. Sync will continue.", "Puedes volver a la biblioteca. La sincronización continúa.")
+			if r.reading {
+				hint = word("Pode voltar a ler. A sincronização continua.", "You can keep reading. Sync will continue.", "Puedes seguir leyendo. La sincronización continúa.")
+			} else if r.shelf == nil {
+				hint = word("Pode voltar ao início. A sincronização continua.", "You can return home. Sync will continue.", "Puedes volver al inicio. La sincronización continúa.")
+			}
+			write(canvas, style.settingsDetail, 88, 997, hint, muted)
 		}
 		syncState := r.onlineActionState(pressed == accountSyncButton)
 		if r.manualSync != nil {
 			syncState = buttonPressState(pressed == accountSyncButton)
-			if r.manualSyncCancelled {
-				syncState = buttonDisabled
+			syncLabel = word("Voltar à biblioteca", "Back to library", "Volver a la biblioteca")
+			if r.reading {
+				syncLabel = word("Voltar à leitura", "Back to reading", "Volver a la lectura")
+			} else if r.shelf == nil {
+				syncLabel = word("Voltar ao início", "Back to home", "Volver al inicio")
 			}
+			cancel := word("Cancelar envio", "Cancel sync", "Cancelar envío")
+			cancelState := buttonPressState(pressed == accountCancelSync)
+			if r.manualSyncCancelled {
+				cancel, cancelState = result, buttonDisabled
+			}
+			centeredButtonState(canvas, style.ui, accountCancelSync, cancel, cancelState)
 		}
 		primaryButtonState(canvas, style.action, accountSyncButton, syncLabel, syncState)
 		hint := word("Envia notas, citações e progresso. Atualiza os livros do app.", "Sends notes, quotes and progress. Updates books from the app.", "Envía notas, citas y progreso. Actualiza los libros de la app.")
@@ -419,11 +433,9 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 				write(canvas, style.settingsDetail, margin, 1216+i*42, row.text, muted)
 			}
 		}
-		disconnectState := r.onlineActionState(pressed == accountDisconnect)
-		if r.manualSync != nil {
-			disconnectState = buttonDisabled
+		if r.manualSync == nil {
+			centeredButtonState(canvas, style.ui, accountDisconnect, word("Desparear", "Unpair", "Desemparejar"), r.onlineActionState(pressed == accountDisconnect))
 		}
-		centeredButtonState(canvas, style.ui, accountDisconnect, word("Desparear", "Unpair", "Desemparejar"), disconnectState)
 	} else {
 		badge := image.Rect(margin, 204, margin+112, 316)
 		rect(canvas, badge, ink)
@@ -452,7 +464,11 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 		}
 	}
 	if r.settings != settingsDisconnectAccount {
-		footer(canvas, style, labels.lighting.back, pressed == footerArea)
+		back := labels.lighting.back
+		if r.manualSync != nil {
+			back = labels.settingsTitle
+		}
+		footer(canvas, style, back, pressed == footerArea)
 	}
 	return canvas
 }
@@ -479,17 +495,15 @@ func (r *reader) touchAccount(ctx context.Context, point image.Point) error {
 		r.accountDetailsBack = settingsAutoSync
 		r.settings = settingsQuickDetails
 		return r.show(ctx, false)
-	case point.In(accountSyncButton) && r.integrationSync != nil && device.Token != "":
-		if r.manualSync != nil {
-			if r.manualSyncCancelled {
-				return nil
-			}
-			if err := r.confirmSetting(ctx, accountSyncButton); err != nil {
-				return err
-			}
-			r.cancelManualSync()
-			return r.show(ctx, false)
+	case point.In(accountCancelSync) && r.manualSync != nil && !r.manualSyncCancelled:
+		if err := r.confirmSetting(ctx, accountCancelSync); err != nil {
+			return err
 		}
+		r.cancelManualSync()
+		return r.show(ctx, false)
+	case point.In(accountSyncButton) && r.manualSync != nil:
+		return r.selectSettings(ctx, settingsClosed, accountSyncButton)
+	case point.In(accountSyncButton) && r.integrationSync != nil && device.Token != "":
 		if r.onlineBlock() != "" {
 			return nil
 		}

@@ -15,6 +15,7 @@ type readingReminder struct {
 	text           string
 	keys           keyboard
 	prompt, failed bool
+	saved          bool
 }
 
 const reminderMaxLength = 160
@@ -52,7 +53,7 @@ func (r *reader) loadReminder() (string, error) {
 
 func (r *reader) openReminder(ctx context.Context) error {
 	text, err := r.loadReminder()
-	r.readingReminder = readingReminder{text: text, failed: err != nil}
+	r.readingReminder = readingReminder{text: text, failed: err != nil, saved: strings.TrimSpace(text) != ""}
 	r.settings = settingsReadingReminder
 	return r.show(ctx, false)
 }
@@ -70,8 +71,16 @@ func (r *reader) reminderCanvas(pressed image.Rectangle) *image.Gray {
 	if reminder.prompt {
 		area.Max.Y = 1030
 	}
-	rect(canvas, area, rule)
-	rect(canvas, area.Inset(2), white)
+	if reminder.prompt {
+		rect(canvas, area, rule)
+		rect(canvas, area.Inset(2), white)
+	} else {
+		roundedAction(canvas, area, 8, ink)
+		roundedAction(canvas, area.Inset(3), 5, white)
+		if reminder.text == "" {
+			write(canvas, style.detail, margin+24, 350, text("Escreva um lembrete", "Write a reminder", "Escribe un recordatorio"), muted)
+		}
+	}
 	rows := wrap(style.settingsDetail, reminder.text, area.Dx()-56)
 	if !reminder.prompt && len(rows) > 5 {
 		rows = rows[len(rows)-5:]
@@ -85,10 +94,13 @@ func (r *reader) reminderCanvas(pressed image.Rectangle) *image.Gray {
 	} else {
 		reminder.keys.paint(canvas, style, text("Espaço", "Space", "Espacio"), pressed)
 		save := text("Salvar no Reader", "Save on Reader", "Guardar en Reader")
-		if strings.TrimSpace(reminder.text) == "" {
+		state := buttonPressState(pressed == keyboardSubmit)
+		if strings.TrimSpace(reminder.text) == "" && !reminder.saved {
+			state = buttonDisabled
+		} else if strings.TrimSpace(reminder.text) == "" {
 			save = text("Apagar lembrete", "Delete reminder", "Borrar recordatorio")
 		}
-		primaryButton(canvas, style.action, keyboardSubmit, save, pressed == keyboardSubmit)
+		primaryButtonState(canvas, style.action, keyboardSubmit, save, state)
 		footer(canvas, style, r.labels.cancel, pressed == footerArea)
 	}
 	return canvas
@@ -114,6 +126,9 @@ func (r *reader) touchReminder(ctx context.Context, point image.Point) error {
 		return r.show(ctx, false)
 	case point.In(keyboardSubmit):
 		value := strings.TrimSpace(form.text)
+		if value == "" && !form.saved {
+			return nil
+		}
 		var err error
 		switch {
 		case value == "":
@@ -133,7 +148,7 @@ func (r *reader) touchReminder(ctx context.Context, point image.Point) error {
 		r.settings = settingsClosed
 		return r.show(ctx, false)
 	case form.keys.edit(point, &form.text, reminderMaxLength):
-		return r.redrawArea(ctx, image.Rect(margin, 292, right, 1316))
+		return r.redrawArea(ctx, image.Rect(margin, 292, right, keyboardSubmit.Max.Y))
 	default:
 		return nil
 	}

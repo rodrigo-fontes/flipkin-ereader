@@ -34,7 +34,7 @@ func (s *restSync) start(ctx context.Context, app *reader, now time.Time) {
 	if app.updateRequired || !app.autoSyncEnabled() || app.integrationSync == nil || app.shelf == nil || app.shelf.dir == "" {
 		return
 	}
-	client := *app.integrationSync
+	client, data := *app.integrationSync, app.shelf.data
 	ctx, cancel := context.WithCancel(ctx)
 	probe := make(chan bool, 1)
 	s.probe, s.cancel = probe, cancel
@@ -42,7 +42,7 @@ func (s *restSync) start(ctx context.Context, app *reader, now time.Time) {
 	s.due = now.Round(0).Add(autoSyncDelay)
 	go func() {
 		defer cancel()
-		if !client.pendingAutoProgress() || ctx.Err() != nil {
+		if ctx.Err() != nil || !client.hasRestSyncWork(data) || ctx.Err() != nil {
 			probe <- false
 			return
 		}
@@ -110,7 +110,7 @@ func (s *restSync) wake(ctx context.Context, app *reader, now time.Time) {
 		if !awaitRestConnection(ctx) {
 			return
 		}
-		if !client.pendingAutoProgress() {
+		if !client.hasRestSyncWork(library.data) {
 			return
 		}
 		result, moves, err := client.sendManual(ctx, &library, nil)

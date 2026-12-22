@@ -128,7 +128,8 @@ func TestNotaLongaPodeSerLidaPorInteiroComTecladoRecolhido(t *testing.T) {
 	if err := r.touchReadingNote(ctx, footerArea.Min); err != nil || !r.noteForm.discard || r.noteForm.note.Text != note.Text+" " {
 		t.Fatalf("Voltar precisa preservar a edição até que a pessoa confirme: %v", err)
 	}
-	if err := r.touchReadingNote(ctx, footerArea.Min); err != nil || r.noteForm.discard || r.noteForm.note.Text != note.Text+" " {
+	_, _, keep := r.noteConfirmationLayout()
+	if err := r.touchReadingNote(ctx, keep.Min); err != nil || r.noteForm.discard || r.noteForm.note.Text != note.Text+" " {
 		t.Fatalf("Continuar editando deve recuperar o rascunho intacto: %v", err)
 	}
 }

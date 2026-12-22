@@ -43,14 +43,13 @@ type readingNoteForm struct {
 }
 
 var (
-	noteAccents  = image.Rect(margin, 1174, 354, 1266)
-	noteKeyboard = image.Rect(770, 1174, right, 1266)
-	notePrevious = image.Rect(margin, 1174, 354, 1266)
-	noteNext     = image.Rect(492, 1174, 744, 1266)
-	noteSave     = image.Rect(margin, 1270, 580, 1390)
-	noteSyncSave = image.Rect(604, 1270, right, 1390)
+	noteAccents  = image.Rect(margin, 1180, 354, 1292)
+	noteKeyboard = image.Rect(770, 1180, right, 1292)
+	notePrevious = image.Rect(margin, 1180, 354, 1292)
+	noteNext     = image.Rect(492, 1180, 744, 1292)
+	noteSave     = image.Rect(margin, 1308, 620, 1428)
+	noteSyncSave = image.Rect(644, 1308, right, 1428)
 	noteDelete   = image.Rect(right-348, footerActionY, right, footerActionY+actionHeight)
-	noteConfirm  = image.Rect(margin, 640, right, 760)
 )
 
 func notesPath(data string, b *book) string {
@@ -117,22 +116,11 @@ func (r *reader) readingNoteCanvas(pressed image.Rectangle) *image.Gray {
 		title = r.pairingText("Editar nota", "Edit note", "Editar nota")
 	}
 	paintSettingsHeader(canvas, style, title)
-	footer(canvas, style, r.labels.lighting.back, false)
-	if form.discard {
-		paintSettingsText(canvas, style, r.pairingText("Descartar alterações nesta nota?", "Discard changes to this note?", "¿Descartar los cambios en esta nota?"), margin, 460, right-margin)
-		centeredButton(canvas, style.action, noteConfirm, r.pairingText("Descartar alterações", "Discard changes", "Descartar cambios"), false)
-		footer(canvas, style, r.pairingText("Continuar editando", "Keep editing", "Seguir editando"), false)
+	if form.discard || form.confirm {
+		r.paintNoteConfirmation(canvas, pressed)
 		return canvas
 	}
-	if form.confirm {
-		question := r.pairingText("Apagar esta nota do Reader?", "Delete this note from the Reader?", "¿Borrar esta nota del Reader?")
-		if form.note.Sync != nil {
-			question = r.pairingText("Apagar esta nota do Reader e do FlipKin?", "Delete this note from the Reader and FlipKin?", "¿Borrar esta nota del Reader y de FlipKin?")
-		}
-		paintSettingsText(canvas, style, question, margin, 460, right-margin)
-		primaryButton(canvas, style.action, noteConfirm, r.pairingText("Apagar nota", "Delete note", "Borrar nota"), false)
-		return canvas
-	}
+	footer(canvas, style, r.labels.lighting.back, pressed == footerArea)
 	layout := r.readingNoteLayout()
 	r.paintNoteText(canvas, layout)
 	r.paintNoteKeyboard(canvas, layout, pressed)
@@ -168,11 +156,53 @@ func (r *reader) readingNoteCanvas(pressed image.Rectangle) *image.Gray {
 		if form.note.ID != "" {
 			notice = form.delivery
 		} else if form.syncAccount != "" {
-			notice = r.pairingText("O envio ocorre na próxima sincronização.", "Sent during the next sync.", "Se envía en la próxima sincronización.")
+			notice = r.pairingText("Se escolher o app, a nota vai na próxima sincronização.", "If you choose the app, the note is sent at the next sync.", "Si eliges la app, la nota se enviará en la próxima sincronización.")
+		} else if r.accountDevice().Token == "" {
+			notice = r.pairingText("Para enviar notas, abra Conta FlipKin em Ajustes e pareie o Reader.", "To send notes, open FlipKin account in Settings and pair the Reader.", "Para enviar notas, abre Cuenta FlipKin en Ajustes y empareja el Reader.")
 		}
 	}
-	paintSettingsText(canvas, style, notice, margin, 1450, right-margin)
+	for i, row := range wrap(style.settingsDetail, notice, right-margin) {
+		write(canvas, style.settingsDetail, margin, 1469+i*38, row.text, muted)
+	}
 	return canvas
+}
+
+func (r *reader) noteConfirmationLayout() ([]line, image.Rectangle, image.Rectangle) {
+	rows := wrap(r.style.detail, strings.Join(strings.Fields(r.noteForm.note.Text), " "), right-margin-52)
+	if len(rows) > 4 {
+		rows = rows[:4]
+		rows[3].text = ellipsis(r.style.detail, rows[3].text+"…", right-margin-52)
+	}
+	y := 674 + 52*max(0, len(rows)-1)
+	return rows, image.Rect(margin, y, 616, y+120), image.Rect(648, y, right, y+120)
+}
+
+func (r *reader) paintNoteConfirmation(canvas *image.Gray, pressed image.Rectangle) {
+	style, word := r.style, r.pairingText
+	question := word("Descartar as alterações?", "Discard changes?", "¿Descartar los cambios?")
+	detail := word("As alterações ainda não foram salvas.", "Your changes haven’t been saved yet.", "Los cambios aún no se han guardado.")
+	confirm := word("Descartar alterações", "Discard changes", "Descartar cambios")
+	keep := word("Continuar editando", "Keep editing", "Seguir editando")
+	if r.noteForm.confirm {
+		question = word("Apagar esta nota?", "Delete this note?", "¿Borrar esta nota?")
+		detail = word("A nota será apagada deste Reader.", "This note will be deleted from this Reader.", "La nota se borrará de este Reader.")
+		if r.noteForm.note.Sync != nil {
+			detail = word("A nota será apagada do Reader e do app.", "The note will be deleted from Reader and app.", "La nota se borrará del Reader y de la app.")
+		}
+		confirm = word("Apagar nota", "Delete note", "Borrar nota")
+		keep = word("Manter nota", "Keep note", "Conservar nota")
+	}
+	write(canvas, style.shelfHeading, margin, 388, question, ink)
+	write(canvas, style.detail, margin, 460, detail, muted)
+	rows, discardArea, keepArea := r.noteConfirmationLayout()
+	if len(rows) != 0 {
+		rect(canvas, image.Rect(margin, 530, margin+6, 594+52*(len(rows)-1)), ink)
+		for i, row := range rows {
+			write(canvas, style.detail, margin+32, 575+i*52, row.text, ink)
+		}
+	}
+	centeredButton(canvas, style.action, discardArea, confirm, pressed == discardArea)
+	primaryButton(canvas, style.action, keepArea, keep, pressed == keepArea)
 }
 
 type readingNoteLayout struct {
@@ -286,7 +316,7 @@ func (r *reader) paintNoteKeyboard(canvas *image.Gray, layout readingNoteLayout,
 		return
 	}
 	centeredButton(canvas, style.ui, noteKeyboard, r.pairingText("Recolher teclado", "Hide keyboard", "Ocultar teclado"), false)
-	centeredButton(canvas, style.settingsDetail, noteAccents, r.pairingText("Acentos", "Accents", "Acentos"), form.accent)
+	centeredButton(canvas, style.ui, noteAccents, r.pairingText("Acentos", "Accents", "Acentos"), form.accent)
 	if !form.accent {
 		form.keys.paint(canvas, style, r.wifiJoinWords().space, pressed)
 		return
@@ -307,23 +337,16 @@ func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error 
 	form := &r.noteForm
 	hadNotice := r.settingsNotice != ""
 	r.settingsNotice = ""
-	if form.discard {
+	if form.discard || form.confirm {
+		_, confirm, keep := r.noteConfirmationLayout()
 		switch {
-		case point.In(footerArea):
-			form.discard = false
-		case point.In(noteConfirm):
+		case point.In(keep):
+			form.discard, form.confirm = false, false
+		case point.In(confirm):
+			if form.confirm {
+				return r.saveReadingNote(ctx, true, false)
+			}
 			r.closeReadingNote()
-		default:
-			return nil
-		}
-		return r.show(ctx, false)
-	}
-	if form.confirm {
-		switch {
-		case point.In(footerArea):
-			form.confirm = false
-		case point.In(noteConfirm):
-			return r.saveReadingNote(ctx, true, false)
 		default:
 			return nil
 		}
@@ -340,7 +363,7 @@ func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error 
 	case point.In(noteDelete) && form.note.ID != "":
 		form.confirm = true
 		return r.show(ctx, true)
-	case point.In(noteSave.Union(noteSyncSave)):
+	case point.In(noteSave), point.In(noteSyncSave), (form.note.Sync != nil || form.syncAccount == "") && point.In(noteSave.Union(noteSyncSave)):
 		if form.note.Sync != nil || form.syncAccount == "" || point.In(noteSave) {
 			return r.saveReadingNote(ctx, false, false)
 		}

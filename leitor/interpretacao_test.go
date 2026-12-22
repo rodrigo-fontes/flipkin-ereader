@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -59,7 +60,13 @@ func TestInterpretacaoSoEnviaTrechoDepoisDoAceite(t *testing.T) {
 				t.Fatal(err)
 			}
 			api.client.Transport = server.Client().Transport
-			explanation, err := api.interpretSelection(context.Background(), strings.Repeat("A", 43), passage, "pt")
+			ctx, token := context.Background(), strings.Repeat("A", 43)
+			route := selectionAIRoute(false)
+			err = api.checkSelectionAI(ctx, route, token)
+			var explanation string
+			if err == nil {
+				explanation, err = api.requestSelectionAI(ctx, route, token, passage, "pt")
+			}
 			if !errors.Is(err, test.err) {
 				t.Fatalf("interpretação: %v, esperado %v", err, test.err)
 			}
@@ -73,10 +80,27 @@ func TestInterpretacaoSoEnviaTrechoDepoisDoAceite(t *testing.T) {
 	}
 }
 
-func TestAvisoDaInterpretacaoPodeSerCanceladoAntesDeConsultar(t *testing.T) {
+func TestAvisoDaInterpretacaoPodeSerCanceladoSemEnviarTrecho(t *testing.T) {
 	r := readerForPositionTest(t)
 	r.reading, r.settings = true, settingsHighlight
-	r.integrationSync = &integrationSync{api: &deviceAPI{}, device: pairedDevice{Token: "pareamento-de-teste"}}
+	device := pairedDevice{DeviceID: "K7MQ3TW4XA", Token: "fkd_" + strings.Repeat("A", 43)}
+	statePath := filepath.Join(r.data, "pareamento.json")
+	if err := storePairedDevice(statePath, device); err != nil {
+		t.Fatal(err)
+	}
+	api, err := newDeviceAPI("https://reader.invalid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	api.client.Transport = translationTransport(func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodGet || req.Body != nil || req.URL.RawQuery != "" {
+			t.Error("a verificação de disponibilidade não pode receber o trecho")
+		}
+		res := httptest.NewRecorder()
+		_ = json.NewEncoder(res).Encode(map[string]any{"situacao": "disponivel", "hora_servidor": time.Now().UTC()})
+		return res.Result(), nil
+	})
+	r.integrationSync = &integrationSync{api: api, device: device, statePath: statePath}
 	r.network = &deviceNetwork{state: [2]int{1, 1}, connected: 1}
 	r.highlightDraft.value = readingHighlight{Start: r.pages[0].start, End: anchor{r.pages[0].start.Chapter, 0, 2}}
 	ctx := context.Background()
@@ -84,12 +108,12 @@ func TestAvisoDaInterpretacaoPodeSerCanceladoAntesDeConsultar(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !r.dictionary.confirmSelectionAI || r.dictionaryWork != nil {
-		t.Fatal("o primeiro toque deve mostrar o aviso sem começar uma consulta")
+		t.Fatal("o aceite fica disponível depois da consulta sem trecho")
 	}
 	if err := r.touchDictionary(ctx, footerArea.Min.Add(image.Pt(1, 1))); err != nil {
 		t.Fatal(err)
 	}
 	if r.settings != settingsHighlight || r.dictionaryWork != nil {
-		t.Fatal("cancelar deve voltar ao trecho sem enviar a consulta")
+		t.Fatal("cancelar deve voltar ao trecho sem enviar o texto")
 	}
 }

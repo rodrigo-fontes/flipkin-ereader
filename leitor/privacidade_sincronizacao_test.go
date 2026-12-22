@@ -179,6 +179,27 @@ func TestCapturaEPUBSobreviveARemocaoSemExporOrigem(t *testing.T) {
 	}
 }
 
+func TestNotaEPUBSozinhaPodeDispararEnvioEmRepouso(t *testing.T) {
+	r := readerForPrivacyTest(t)
+	client := r.integrationSync
+	note := readingNote{
+		ID: "nota", Text: "Uma nota para o app.",
+		Sync: &readingNoteSync{
+			EPUB: true, Account: client.device.Account, BookKey: "k1:" + strings.Repeat("a", 32),
+			Version: 1, Changed: time.Now(),
+		},
+	}
+	if err := storeReadingNotes(r.data, &book{key: "teste"}, []readingNote{note}); err != nil {
+		t.Fatal(err)
+	}
+	if client.pendingAutoProgress() {
+		t.Fatal("o caso deve começar sem eventos na fila")
+	}
+	if !client.hasRestSyncWork(r.data) {
+		t.Fatal("uma nota elegível deve ser preparada para envio em repouso")
+	}
+}
+
 func TestExclusaoAntesDaPrimeiraCapturaNaoInvalidaFila(t *testing.T) {
 	r := readerForPrivacyTest(t)
 	client := r.integrationSync

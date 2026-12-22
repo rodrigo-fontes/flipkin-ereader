@@ -8,7 +8,6 @@ import (
 )
 
 var (
-	jumpFocus    = image.Rect(448, 1512, 816, 1632)
 	focusTargets = [...]int{10, 20, 30}
 )
 

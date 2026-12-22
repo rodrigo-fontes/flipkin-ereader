@@ -24,6 +24,8 @@ type dictionaryView struct {
 	entries             []guideEntry
 	vocabularyStatus    string
 	selectionAI         bool
+	checkingSelectionAI bool
+	selectionAIPair     pairedDevice
 	confirmSelectionAI  bool
 	translation         bool
 	translationLanguage string
@@ -235,12 +237,16 @@ func (r *reader) finishDictionary(ctx context.Context, result dictionaryResult, 
 		return nil
 	}
 	view := &r.dictionary
+	checked := view.checkingSelectionAI
+	view.checkingSelectionAI = false
 	switch {
 	case view.selectionAI && errors.Is(result.err, errUpdateReader):
 		r.updateRequired = true
 		view.notice = r.updateMessage()
 	case view.selectionAI && result.err != nil:
 		view.notice = r.interpretationError(result.err)
+	case checked:
+		view.confirmSelectionAI = true
 	case errors.Is(result.err, os.ErrNotExist):
 		view.notice = fmt.Sprintf(r.pairingText(
 			"Copie %s por USB para a pasta do FlipKin Reader.",
@@ -303,7 +309,9 @@ func (r *reader) dictionaryCanvas() *image.Gray {
 	}
 	if view.translation {
 		paintSettingsHeader(canvas, style, r.pairingText("Tradução", "Translation", "Traducción"))
-		write(canvas, style.ui, margin, 336, r.pairingText("Tradução gerada por IA", "AI-generated translation", "Traducción generada por IA"), ink)
+		if len(view.lines) > 0 {
+			write(canvas, style.ui, margin, 336, r.pairingText("Tradução gerada por IA", "AI-generated translation", "Traducción generada por IA"), ink)
+		}
 	} else if view.selectionAI {
 		paintSettingsHeader(canvas, style, r.pairingText("Interpretação", "Interpretation", "Interpretación"))
 		if view.confirmSelectionAI {
@@ -314,7 +322,9 @@ func (r *reader) dictionaryCanvas() *image.Gray {
 			footer(canvas, style, r.labels.cancel, false)
 			return canvas
 		}
-		write(canvas, style.ui, margin, 336, r.pairingText("Explicação gerada por IA", "AI-generated explanation", "Explicación generada por IA"), ink)
+		if len(view.lines) > 0 {
+			write(canvas, style.ui, margin, 336, r.pairingText("Explicação gerada por IA", "AI-generated explanation", "Explicación generada por IA"), ink)
+		}
 	} else {
 		paintSettingsHeader(canvas, style, r.pairingText("Dicionário", "Dictionary", "Diccionario"))
 		write(canvas, style.finishBook, margin, 336, ellipsis(style.finishBook, view.word, right-margin), ink)
@@ -322,7 +332,9 @@ func (r *reader) dictionaryCanvas() *image.Gray {
 	notice := view.notice
 	if r.dictionaryWork != nil {
 		notice = r.pairingText("Procurando…", "Looking up…", "Buscando…")
-		if view.translation {
+		if view.checkingSelectionAI {
+			notice = r.pairingText("Verificando disponibilidade…", "Checking availability…", "Comprobando disponibilidad…")
+		} else if view.translation {
 			notice = r.pairingText("Traduzindo…", "Translating…", "Traduciendo…")
 		} else if view.selectionAI {
 			notice = r.pairingText("Preparando a explicação…", "Preparing the explanation…", "Preparando la explicación…")

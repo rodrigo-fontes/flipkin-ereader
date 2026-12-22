@@ -79,40 +79,43 @@ func (r *reader) paintHighlightTools(canvas *image.Gray) {
 	interpretArea := g.topCenter(interpretSelectionButton)
 	translateArea := g.topCenter(translateSelectionButton)
 	citationArea := g.topCenter(highlightCitation)
-	hintArea := extendArea
-	if !r.highlightDraft.existing {
+	selection := r.highlightDraft
+	canQuote := r.canSyncReadingCitation()
+	if !selection.existing {
 		section := r.book.chapters[r.pages[r.current].chapter]
-		if _, ok := extendHighlight(section, r.highlightDraft.value); ok {
-			centeredButton(canvas, style.ui, extendArea.Inset(10), words("+ Frase", "+ Sentence", "+ Frase"), false)
-			hintArea = citationArea
+		_, extended := extendHighlight(section, selection.value)
+		if extended {
+			centeredButton(canvas, style.ui, extendArea.Inset(9), words("+ Frase", "+ Sentence", "+ Frase"), false)
 		}
+	} else {
+		label := words("Grifo salvo", "Highlighted", "Resaltado")
+		centeredText(canvas, style.ui, extendArea, label, centeredBaseline(style.ui, extendArea), ink)
 	}
-	if r.integrationSync != nil {
-		explain := words("Interpretar", "Explain", "Interpretar")
-		translate := words("Traduzir", "Translate", "Traducir")
-		if reason := r.interpretationBlock(); reason != "" {
-			area := interpretArea.Union(translateArea).Inset(10)
-			shade := lightButtons.paint(canvas, area, buttonDisabled)
-			centeredText(canvas, style.ui, interpretArea, explain, area.Min.Y+37, shade)
-			centeredText(canvas, style.ui, translateArea, translate, area.Min.Y+37, shade)
-			centeredText(canvas, style.settingsDetail, area, reason, area.Max.Y-14, ink)
-		} else {
-			centeredButton(canvas, style.ui, interpretArea.Inset(10), explain, false)
-			centeredButton(canvas, style.ui, translateArea.Inset(10), translate, false)
-		}
-	} else if hintArea != citationArea {
-		hintArea = hintArea.Union(interpretArea).Union(translateArea)
-	}
-	if !r.canSyncReadingCitation() || hintArea.Max.X <= citationArea.Min.X {
+
+	hasAI := r.integrationSync != nil && r.interpretationBlock() == ""
+	if hasAI {
+		centeredButton(canvas, style.ui, interpretArea.Inset(10), words("Interpretar", "Explain", "Interpretar"), false)
+		centeredButton(canvas, style.ui, translateArea.Inset(10), words("Traduzir", "Translate", "Traducir"), false)
+	} else {
+		middle := g.topCenter(highlightHint)
 		hint := words("Arraste as alças", "Drag the handles", "Ajusta la selección")
-		centeredText(canvas, style.settingsDetail, hintArea, ellipsis(style.settingsDetail, hint, hintArea.Dx()-16), centeredBaseline(style.settingsDetail, hintArea), muted)
+		hintY := centeredBaseline(style.ui, middle)
+		if r.integrationSync != nil {
+			hintY = 44
+			unavailable := words("IA indisponível", "AI unavailable", "IA no disponible")
+			centeredText(canvas, style.settingsDetail, middle, unavailable, 85, muted)
+		}
+		centeredText(canvas, style.ui, middle, hint, hintY, ink)
 	}
-	if r.canSyncReadingCitation() {
-		area := g.topCenter(highlightCitation).Inset(10)
+	if canQuote {
+		area := citationArea.Inset(9)
 		if r.hasReadingCitation() {
 			selectedButton(canvas, style.ui, area, words("Citação salva", "Quote saved", "Cita guardada"), false)
 		} else {
 			centeredButton(canvas, style.ui, area, words("Salvar citação", "Save quote", "Guardar cita"), false)
 		}
+	} else if !selection.existing && r.readingNoteDestination() != "" {
+		centeredText(canvas, style.settingsDetail, citationArea, words("Para citar, segure", "To quote, hold", "Para citar, mantén"), 44, muted)
+		centeredText(canvas, style.settingsDetail, citationArea, words("o grifo salvo.", "the saved highlight.", "pulsado el resaltado."), 85, muted)
 	}
 }

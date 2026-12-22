@@ -47,6 +47,9 @@ func TestLembreteLocalReapareceSemTrocarAncora(t *testing.T) {
 	if err := r.openReminder(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if err := r.touchReminder(ctx, keyboardSubmit.Min); err != nil || r.settings != settingsReadingReminder {
+		t.Fatalf("um lembrete novo e vazio deve manter o editor aberto: %v", err)
+	}
 	r.readingReminder.text = "Rever a viagem"
 	if err := r.touchReminder(ctx, keyboardSubmit.Min); err != nil {
 		t.Fatal(err)

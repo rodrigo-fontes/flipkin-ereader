@@ -78,6 +78,7 @@ func (r *reader) paintSyncBadge(canvas *image.Gray) {
 	}
 	area := r.syncBadgeArea()
 	face := r.style.settingsDetail
+	text = ellipsis(face, text, area.Dx())
 	write(canvas, face, area.Max.X-measure(face, text), centeredBaseline(face, area), text, muted)
 }
 

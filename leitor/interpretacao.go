@@ -88,9 +88,17 @@ func (r *reader) openSelectionAI(ctx context.Context, translation bool) error {
 	if !r.canInterpretSelection() {
 		return nil
 	}
-	r.dictionary = dictionaryView{selectionAI: true, confirmSelectionAI: true, translation: translation}
-	r.settings = settingsDictionary
-	return r.show(ctx, false)
+	r.dictionary = dictionaryView{selectionAI: true, checkingSelectionAI: true, translation: translation}
+	device, err := loadPairedDevice(r.integrationSync.statePath)
+	if err != nil || device.Token == "" || !device.samePairing(r.integrationSync.device) {
+		r.settings = settingsDictionary
+		return r.finishDictionary(ctx, dictionaryResult{err: errInterpretPair}, true)
+	}
+	r.dictionary.selectionAIPair = device
+	api, route := r.integrationSync.api, selectionAIRoute(translation)
+	return r.startLocalLookup(ctx, func(ctx context.Context) dictionaryResult {
+		return dictionaryResult{err: api.checkSelectionAI(ctx, route, device.Token)}
+	})
 }
 
 func (r *reader) sendSelectionAI(ctx context.Context) error {
@@ -104,7 +112,7 @@ func (r *reader) sendSelectionAI(ctx context.Context) error {
 	}
 	selection := selectionText(r.book, r.highlightDraft.value)
 	device, err := loadPairedDevice(r.integrationSync.statePath)
-	if err != nil || device.Token == "" || !device.samePairing(r.integrationSync.device) {
+	if err != nil || device.Token == "" || (!device.samePairing(r.integrationSync.device) || !device.samePairing(r.dictionary.selectionAIPair)) {
 		return r.finishDictionary(ctx, dictionaryResult{err: errInterpretPair}, true)
 	}
 	background, cancel := context.WithCancel(ctx)
@@ -130,41 +138,40 @@ func (r *reader) sendSelectionAI(ctx context.Context) error {
 			result <- dictionaryResult{err: errInterpretNetwork}
 			return
 		}
-		request := api.interpretSelection
-		if translation {
-			request = api.translateSelection
-		}
-		line, err := request(background, device.Token, selection, language)
+		line, err := api.requestSelectionAI(background, selectionAIRoute(translation), device.Token, selection, language)
 		result <- dictionaryResult{definitions: []string{line}, err: err}
 	}()
 	return nil
 }
 
-func (api *deviceAPI) interpretSelection(ctx context.Context, token, selection, language string) (string, error) {
-	return api.requestSelectionAI(ctx, "leitura/interpretacao", token, selection, language)
+func selectionAIRoute(translation bool) string {
+	if translation {
+		return "leitura/traducao"
+	}
+	return "leitura/interpretacao"
 }
 
-func (api *deviceAPI) translateSelection(ctx context.Context, token, selection, language string) (string, error) {
-	return api.requestSelectionAI(ctx, "leitura/traducao", token, selection, language)
-}
-
-func (api *deviceAPI) requestSelectionAI(ctx context.Context, route, token, selection, language string) (string, error) {
-	translation := route == "leitura/traducao"
+func (api *deviceAPI) checkSelectionAI(ctx context.Context, route, token string) error {
 	var allowed struct {
 		State string `json:"situacao"`
 	}
 	if err := api.request(ctx, http.MethodGet, route, token, nil, &allowed); err != nil {
-		return "", err
+		return err
 	}
 	switch allowed.State {
 	case "aceite_ia":
-		return "", errInterpretConsent
+		return errInterpretConsent
 	case "cota":
-		return "", errInterpretQuota
+		return errInterpretQuota
 	case "disponivel":
+		return nil
 	default:
-		return "", errInterpretUnavailable
+		return errInterpretUnavailable
 	}
+}
+
+func (api *deviceAPI) requestSelectionAI(ctx context.Context, route, token, selection, language string) (string, error) {
+	translation := route == selectionAIRoute(true)
 
 	var result struct {
 		State       string `json:"situacao"`

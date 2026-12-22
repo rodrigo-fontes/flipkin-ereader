@@ -26,7 +26,8 @@ var (
 	highlightSave       = image.Rect(806, readingFooterTop, right, height)
 
 	highlightExtend     = image.Rect(margin, 0, 320, bodyArea.Min.Y)
-	highlightCitation   = image.Rect(832, 0, right, bodyArea.Min.Y)
+	highlightCitation   = image.Rect(824, 0, right, bodyArea.Min.Y)
+	highlightHint       = image.Rect(332, 0, 810, bodyArea.Min.Y)
 	highlightRemoveBoth = image.Rect(margin, readingFooterTop, width/2-10, height)
 	highlightKeepBoth   = image.Rect(width/2+10, readingFooterTop, right, height)
 )
@@ -65,7 +66,7 @@ func (g *highlightGesture) begin(r *reader, point image.Point, now time.Time) {
 			g.timer = time.After(time.Until(g.deadline))
 		}
 	case settingsHighlight:
-		if r.highlightDraft.confirmRemoval {
+		if r.highlightDraft.confirmRemoval || !point.In(r.screenGeometry().body()) {
 			return
 		}
 		start, end := r.highlightHandles()
@@ -465,6 +466,9 @@ func (r *reader) touchHighlight(ctx context.Context, point image.Point) error {
 		return r.show(ctx, false)
 	case point.In(g.topCenter(highlightCitation)) && r.canSyncReadingCitation() && !r.hasReadingCitation():
 		return r.saveReadingCitation(ctx)
+	case point.In(g.topCenter(highlightHint)) && r.integrationSync != nil && !r.canInterpretSelection():
+		r.settingsNotice = r.interpretationBlock()
+		return r.show(ctx, false)
 	case point.In(g.topCenter(translateSelectionButton)) && r.canInterpretSelection():
 		return r.openSelectionAI(ctx, true)
 	case point.In(g.topCenter(interpretSelectionButton)) && r.canInterpretSelection():

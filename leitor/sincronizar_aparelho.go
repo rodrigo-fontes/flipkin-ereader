@@ -190,6 +190,15 @@ func (sync *integrationSync) prepareSend(ctx context.Context) (syncDeviceStatus,
 	return status, sync.bindQueue()
 }
 
+// Include durable notes even when their asynchronous queue write is late.
+func (sync *integrationSync) hasRestSyncWork(data string) bool {
+	if sync.pendingAutoProgress() {
+		return true
+	}
+	_ = sync.stageReadingNotes(data)
+	return sync.pendingAutoProgress()
+}
+
 func (sync *integrationSync) pendingAutoProgress() bool {
 	unlock, err := lockOfflineQueue(filepath.Dir(sync.statePath))
 	if err != nil {
