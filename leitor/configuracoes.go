@@ -59,6 +59,9 @@ const (
 	settingsVocabulary
 	settingsReadingVoice
 	settingsPDF
+	settingsAudiobooks
+	settingsHeadphones
+	settingsKindleAudio
 )
 
 var (
@@ -152,6 +155,12 @@ func paintSettingsHeader(canvas *image.Gray, style *typography, title string) {
 }
 
 func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
+	if r.settings == settingsKindleAudio {
+		return r.kindleAudioCanvas(pressed)
+	}
+	if r.settings == settingsAudiobooks || r.settings == settingsHeadphones {
+		return r.audioCanvas(pressed)
+	}
 	switch r.settings {
 	case settingsShelfOrganization:
 		return r.shelfOrganizationCanvas()
@@ -408,7 +417,9 @@ func (r *reader) paintSettingsMenu(canvas *image.Gray, pressed image.Rectangle) 
 	}
 	about = append(about, labels.controls.version+" "+displayedReaderVersion())
 	row(r.aboutArea(), labels.controls.about, strings.Join(about, " · "), iconBattery)
-	if r.bluetooth != nil {
+	if r.audio.output != nil {
+		row(settingsBluetoothArea, r.audioTitle(), r.phonesTitle()+" · MP3 · WAV", iconBluetooth)
+	} else if r.bluetooth != nil {
 		row(settingsBluetoothArea, labels.controls.bluetooth, labels.controls.bluetoothDesc, iconBluetooth)
 	}
 }
@@ -421,6 +432,9 @@ func (r *reader) syncAvailable() bool {
 }
 
 func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
+	if r.settings == settingsAudiobooks || r.settings == settingsHeadphones {
+		return r.touchAudio(ctx, point)
+	}
 	switch r.settings {
 	case settingsShelfOrganization:
 		return r.touchShelfOrganization(ctx, point)
@@ -550,6 +564,8 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 			return r.selectSettings(ctx, settingsNetwork, settingsNetworkArea)
 		case point.In(settingsLight):
 			return r.selectSettings(ctx, settingsLighting, settingsLight)
+		case r.audio.output != nil && point.In(settingsBluetoothArea):
+			return r.openAudio(ctx)
 		case r.bluetooth != nil && point.In(settingsBluetoothArea):
 			return r.selectSettings(ctx, settingsBluetooth, settingsBluetoothArea)
 		case point.In(r.autoSyncArea()):
@@ -572,7 +588,7 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 
 func (r *reader) hasSettingsBack() bool {
 	switch r.settings {
-	case settingsUpdate, settingsReady, settingsLighting, settingsNetwork, settingsWiFiNetworks, settingsWiFiJoin, settingsBluetooth, settingsAutoSync, settingsAbout, settingsReading, settingsLanguage, settingsSessionIdle, settingsRestMode:
+	case settingsAudiobooks, settingsHeadphones, settingsUpdate, settingsReady, settingsLighting, settingsNetwork, settingsWiFiNetworks, settingsWiFiJoin, settingsBluetooth, settingsAutoSync, settingsAbout, settingsReading, settingsLanguage, settingsSessionIdle, settingsRestMode:
 		return true
 	default:
 		return false

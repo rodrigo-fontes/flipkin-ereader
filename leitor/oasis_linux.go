@@ -194,7 +194,11 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	app.deferPageSave = true
 	app.lighting = oasisLighting()
 	app.network = oasisNetwork()
-	// Bluetooth e volume ficam ocultos até a integração de áudio voltar a ser testada.
+	// Não expõe o interruptor antigo nem altera o volume global do firmware.
+	if app.shelf != nil {
+		app.audio = audioLibrary{dir: filepath.Join(filepath.Dir(app.shelf.dir), "audiolivros"), positions: "/var/local/flipkin-wing/audiolivros", probe: probeHeadphones, output: playPulse, active: -1}
+		defer app.stopAudio()
+	}
 	app.discoverBluetooth = nil
 	app.volume = nil
 	app.deviceStorage = oasisFreeSpace
@@ -239,10 +243,19 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		return err
 	}
 	stock := nativeDisplay{lease: lease}
+	returnHome := false
 	useReaderSleepScreen := readerSleepScreenAllowed(ctx)
 	defer func() {
 		if err := stock.release(); err != nil {
 			log.Printf("restaurar interface nativa: %v", err)
+		} else if returnHome {
+			// A abertura manual já pede a tela inicial no iniciar.sh. Na sessão
+			// automática, faça o mesmo só após devolver a tela, sem tocar no marcador.
+			home, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stop()
+			if err := exec.CommandContext(home, "lipc-set-prop", "com.lab126.appmgrd", "start", "app://com.lab126.booklet.home").Run(); err != nil {
+				log.Printf("retornar à tela inicial: %v", err)
+			}
 		}
 	}()
 	applyOrientation := func(orientation string) bool {
@@ -589,6 +602,17 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			if err := app.finishQuickProbe(ctx, snapshot, !asleep && !usb && wake == nil); err != nil {
 				return err
 			}
+		case result := <-app.audio.done:
+			app.finishAudio(result)
+			if !asleep && !usb && wake == nil {
+				if err := app.show(ctx, false); err != nil {
+					return err
+				}
+			}
+		case d := <-app.audio.progress:
+			if err := app.audioProgress(ctx, d); err != nil {
+				return err
+			}
 		case result := <-app.wifiWork:
 			if err := app.finishWiFiWork(ctx, result, !asleep && !usb && wake == nil); err != nil {
 				return err
@@ -638,6 +662,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			switch {
 			case !available && !usb:
+				app.closeAudio()
 				selection.cancel(app)
 				app.cancelBookSearch()
 				if app.wifiJoin != nil {
@@ -774,6 +799,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					app.cancelReadingVoice()
 					app.settings = settingsClosed
 				}
+				app.stopAudio()
 				if app.settings == settingsQuickPending {
 					app.cancelQuickProbe()
 				}
@@ -1168,6 +1194,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					continue
 				}
 				exit, err := app.touch(ctx, point)
+				returnHome = exit && err == nil && app.automatic && app.settings == settingsKindleAudio
 				if err != nil || exit {
 					return err
 				}
