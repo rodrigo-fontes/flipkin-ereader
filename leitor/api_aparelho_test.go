@@ -255,6 +255,74 @@ func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
 	}
 }
 
+func TestProgressSyncSendsLaterBatchesWhenFirstRecordIsRetained(t *testing.T) {
+	dir := t.TempDir()
+	state := filepath.Join(dir, "estado.json")
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_teste", BookSecret: strings.Repeat("cd", 32), Account: "c_1234567890abcdef"}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	const key = "k1:0123456789abcdef0123456789abcdef"
+	const retainedID = "ACDEFGHJK7-000001"
+	releaseRetained := false
+	var sizes []int
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var batch struct {
+			Records []progressRecord `json:"registros"`
+		}
+		if r.URL.Path != "/lote" || json.NewDecoder(r.Body).Decode(&batch) != nil {
+			t.Error("envio inválido")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		sizes = append(sizes, len(batch.Records))
+		results := make([]recordReview, 0, len(batch.Records))
+		for _, record := range batch.Records {
+			result := recordReview{ID: record.ID, Status: "aplicado"}
+			if record.ID == retainedID && !releaseRetained {
+				result.Status, result.Reason = "retido", "livro_sem_ficha"
+			}
+			results = append(results, result)
+		}
+		json.NewEncoder(w).Encode(map[string]any{"resultados": results, "hora_servidor": "2026-12-18T21:00:00Z"})
+	}))
+	defer server.Close()
+	api, err := newDeviceAPI(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api.client.Transport = server.Client().Transport
+	client, err := newIntegrationSync(api, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue := offlineQueue{Format: offlineQueueFormat, Account: device.Account, Device: device.DeviceID, LastSequence: batchCount + 1}
+	for i := 1; i <= batchCount+1; i++ {
+		record, err := json.Marshal(newProgressRecord(device.DeviceID, uint64(i), key, readingProgress(i), time.Now()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		queue.Records = append(queue.Records, record)
+	}
+	if err := storeOfflineQueue(client.queue.filename, queue); err != nil {
+		t.Fatal(err)
+	}
+	result, err := client.sendProgress(context.Background(), &shelf{}, false)
+	if err != nil || result.confirmed != batchCount || result.pending != 1 || result.waitingForCard != 1 ||
+		len(sizes) != 2 || sizes[0] != batchCount || sizes[1] != 1 {
+		t.Fatalf("a sincronização deveria enviar dois lotes e reter um registro: %+v, lotes %v, erro %v", result, sizes, err)
+	}
+	batch, err := nextOfflineBatch(client.queue.filename, device.Account)
+	if err != nil || len(batch.Records) != 1 || string(batch.Records[0]) != string(queue.Records[0]) {
+		t.Fatalf("a fila deve preservar só o registro retido com seu ID: %+v, erro %v", batch, err)
+	}
+	releaseRetained = true
+	result, err = client.sendProgress(context.Background(), &shelf{}, false)
+	if err != nil || result.confirmed != 1 || result.pending != 0 || len(sizes) != 3 || sizes[2] != 1 {
+		t.Fatalf("o reenvio deveria confirmar só o registro retido: %+v, lotes %v, erro %v", result, sizes, err)
+	}
+}
+
 func TestDeviceQueuePreservesOwnerAfterRevocation(t *testing.T) {
 	state := filepath.Join(t.TempDir(), "estado.json")
 	device := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef"}

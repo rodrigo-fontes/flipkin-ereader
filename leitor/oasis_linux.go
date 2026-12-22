@@ -573,9 +573,12 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 				if showReaderScreen {
 					// O firmware monta a unidade enquanto o FlipKin Reader mantém o controle da tela.
-					applyOrientation(physicalPortrait(devices))
+					sensor := physicalPortrait(devices)
+					applyOrientation(sensor)
 					usbCanvas = app.usbCanvas()
 					if err := panel.show(ctx, usbCanvas, true); err == nil {
+						app.recordProof("entrada USB no Reader: orientação=%s, sensor=%q, nativa=%s, framebuffer=%d, quadro girado=%t",
+							panel.orientation, sensor, panel.nativeOrientation, framebufferRotation(), panel.lastFrameRotated)
 						usbDisplayHeld = true
 						continue
 					} else {
@@ -583,6 +586,8 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					}
 				}
 				log.Print("partição de livros indisponível: cedendo a tela ao firmware")
+				app.recordProof("entrada USB na interface nativa: orientação=%s, sensor=%q, framebuffer=%d",
+					panel.orientation, physicalPortrait(devices), framebufferRotation())
 				if err := stock.release(); err != nil {
 					return err
 				}

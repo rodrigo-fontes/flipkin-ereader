@@ -160,6 +160,10 @@ func nextOfflineBatch(filename, account string) (batchPayload, error) {
 	if err != nil {
 		return batchPayload{}, err
 	}
+	return offlineBatch(items)
+}
+
+func offlineBatch(items []offlineItem) (batchPayload, error) {
 	batch := batchPayload{Records: make([]json.RawMessage, 0, min(len(items), batchCount))}
 	size := len("{\"registros\":[]}") + 1
 	if len(items) != 0 {

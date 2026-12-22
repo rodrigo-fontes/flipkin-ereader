@@ -119,7 +119,7 @@ Sem degradês, sem transparência, sem sombras suaves. A única sombra é a dura
 | Ícone | Grade de 24 × 24, traço de 2. Desenhado em 48 ou 56 px. Um ícone por função: elo para parear, setas em ciclo para sincronizar. Resolve N26. |
 | Área que não é alvo | Contorno de 2 px em nível 9. Borda em tinta significa "tocável". |
 | Painel do pet | Cantos em degraus de 8 px, borda de 6 px, sombra dura de 12 px. Só nas telas de descanso. |
-| Seleção | Inversão (abas, idioma) ou moldura de 4 px (livro selecionado na grade). |
+| Seleção | Inversão em abas e opções de idioma. |
 
 ### Alvos de toque
 
@@ -179,7 +179,7 @@ Cada item diz o que muda e por quê. As mudanças de código estão na tabela da
 
 ### Biblioteca e Início
 
-- [08 · Biblioteca](desenho/08-biblioteca.html). Lupa e engrenagem com 120 × 120. Uma faixa de contexto de 106 px sob o cabeçalho recebe **Início** e a contagem de livros (N16). Cada livro mostra o estado: barra e percentual, "Novo" ou "Lido", e a etiqueta LENDO na capa do livro aberto (N15). As molduras cinza dos slots saem; só o livro selecionado tem moldura. **Sair do FlipKin Reader** sai desta tela e vai para Sobre o aparelho, só no modo manual, longe de **Anterior**.
+- [08 · Biblioteca](desenho/08-biblioteca.html). Lupa e engrenagem com 120 × 120. Uma faixa de contexto de 106 px sob o cabeçalho recebe **Início** e a contagem de livros (N16). Cada livro mostra o estado abaixo da capa: barra e percentual, "Novo" ou "Lido". A etiqueta LENDO aparece na capa do livro aberto (N15). Livros sem imagem usam uma capa tipográfica com título e autor. Quando o EPUB traz uma capa, o título e o autor aparecem abaixo dela. Um toque abre o livro. **Sair do FlipKin Reader** sai desta tela e vai para Sobre o aparelho, só no modo manual, longe de **Anterior**.
 - [09 · Biblioteca vazia, em espanhol](desenho/09-biblioteca-vazia-es.html). O livro em pixel art, o título e três passos numerados para copiar EPUBs por USB, com a pasta escrita por extenso (N2).
 - [10 · Resultado da busca](desenho/10-biblioteca-busca-resultado.html). A faixa de contexto mostra o termo, a quantidade de resultados e **Limpar busca** com moldura. Sem resultado, a mesma faixa e a frase "Nenhum livro com esse termo" no lugar da grade.
 - [11 · Início](desenho/11-inicio.html). **Continuar leitura** é o botão principal. **Ver biblioteca** ganha moldura e seta (N17). O progresso vira "Página 2 de 4 · 26%" com barra (N29).
@@ -204,7 +204,7 @@ Cada item diz o que muda e por quê. As mudanças de código estão na tabela da
 
 ### USB, abertura e reinício
 
-- [22 · USB conectado](desenho/22-usb.html) e [23 · em espanhol](desenho/23-usb-es.html). Texto do documento base: "USB conectado" e "Ejete no computador para voltar à leitura". Ilustração em pixel art feita de retângulos, para o código desenhar a tela nos três idiomas (N14).
+- [22 · USB conectado](desenho/22-usb.html) e [23 · em espanhol](desenho/23-usb-es.html) registram a proposta v2. Após a prova no Kindle, foi escolhida a ilustração anterior do cabo em traço suave, com textos em português, inglês e espanhol (N14).
 - [24 · Primeiro quadro](desenho/24-primeiro-quadro.html), [25 · Carregamento](desenho/25-carregamento.html), [26 · Reiniciando](desenho/26-reiniciando.html). A assinatura fica sempre no mesmo lugar: 642 × 80, centrada, topo em y 420, em tinta (N22). O carregamento acrescenta a página em voo na versão pixelada. A arte não traz barra desenhada (N21). O reinício acrescenta uma frase só, abaixo da assinatura.
 
 ### Descanso com pet e modo escuro
@@ -257,7 +257,7 @@ Tipo: **D** só desenho (coordenadas, tamanhos, textos), **C** comportamento, **
 | Redes Wi-Fi | Ordem conectada, salvas, demais. | C | `redes_wifi_linux.go:110-113` |
 | Redes Wi-Fi | Força do sinal. `wifiNetwork` não guarda esse dado. Se a varredura não o fornecer, manter o ícone de Wi-Fi atual. | N | `redes_wifi.go:11-15`; `redes_wifi_lipc.go` |
 | Texto da leitura | Abas, botões e rótulos novos. | D | `tela_texto_leitura.go:48-59`, `:74` `typographyCanvas`, `:80` |
-| USB | Tela desenhada pelo código nos três idiomas, no lugar do PNG. | C | `oasis_linux.go:174-202`, `:540-570` |
+| USB | Ilustração original do cabo com textos renderizados pelo Reader nos três idiomas. | C | `leitor/tela_usb.go` |
 | Abertura e reinício | Artes regeradas com a assinatura na posição única e sem barra. | D | `kindle/extensions/flipkin-tela/arte-boot-wing.sh`, `abertura.png`, `wing/*.png`, `*.raw.gz` |
 | Reinício | Frase única abaixo da assinatura, sem o cabeçalho de Ajustes. | D | `configuracoes.go:204-206` |
 | Descanso com pet | Painel único nos casos sem dado. Cartões só com valor. | D | `tela_descanso_pet.go:57` `paintPetRest`, `:147-174` |
@@ -333,7 +333,9 @@ As regras do documento base continuam. O que muda é a arte e o texto.
 | Bloqueio e despertar | Sem mudança de regra. O toque bloqueado é liberado ao entrar em descanso, e a tela [03](desenho/03-leitura-toque-bloqueado.html) passa a dizer isso. |
 | USB | Telas [22](desenho/22-usb.html) e [23](desenho/23-usb-es.html), desenhadas pelo código. Se o livro aberto foi removido, avisar na Biblioteca: "O arquivo deste livro não está mais no aparelho." |
 
-A versão pixelada da página em voo (`carregamento-pagina-em-voo.png`) foi a escolhida por combinar com o livro e o pet. A versão em traço suave e a ilustração de cabo da tela USB atual saem.
+A página em voo usa a versão pixelada (`carregamento-pagina-em-voo.png`). A tela USB usa a ilustração anterior do cabo, em traço suave.
+
+Na rodada com os botões à esquerda, a página e a tela USB apareceram invertidas. Depois de ajustar **Bloquear orientação**, em **Ajustes → Leitura e tela**, a página e a tela USB voltaram a ficar na posição correta. A tela USB apresenta **flipkin-reader/livros/** como o caminho dentro de **extensions**.
 
 ## Descanso
 
@@ -346,7 +348,9 @@ A versão pixelada da página em voo (`carregamento-pagina-em-voo.png`) foi a es
 
 ## Critérios de aceitação e provas no aparelho
 
-Nenhuma destas provas foi executada. As seis do documento base continuam, com os critérios ajustados, e entram quatro novas.
+As seis provas do documento base continuam, com os critérios ajustados, e entram quatro novas. A prova 9 foi executada parcialmente no Kindle Oasis. Com um livro aberto, após reconectar o USB, ejetar o volume no Mac e retirar o cabo, o Reader voltou ao mesmo trecho.
+
+Em 18/12/2026, Rodrigo abriu o **FlipKin Reader Teste** pelo KUAL no Kindle Oasis e aprovou a Biblioteca com capas tipográficas, sem o contorno de seleção.
 
 | # | Prova no aparelho | Critério de aprovação |
 | --- | --- | --- |
