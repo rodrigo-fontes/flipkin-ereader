@@ -30,10 +30,21 @@ type offlineQueue struct {
 	Records      []json.RawMessage          `json:"registros"`
 	LastCapture  map[string]readingProgress `json:"ultima_captura,omitempty"`
 	Notes        map[string]queuedNoteState `json:"notas_enfileiradas,omitempty"`
+	// A origem é local e por sequência. Nunca inferir a origem de um registro
+	// antigo a partir de uma captura nova com a mesma chave parcial.
+	EPUB map[uint64]bool `json:"origem_epub,omitempty"`
+}
+
+func (queue *offlineQueue) markEPUB(sequence uint64) {
+	if queue.EPUB == nil {
+		queue.EPUB = make(map[uint64]bool)
+	}
+	queue.EPUB[sequence] = true
 }
 
 type offlineItem struct {
 	device, sequenceText string
+	bookKey              string
 	sequence             uint64
 	raw                  json.RawMessage
 }
@@ -112,7 +123,7 @@ func offlineItems(records []json.RawMessage) ([]offlineItem, error) {
 		if len(normalized) > offlineRecordBytes {
 			return nil, fmt.Errorf("registro da fila offline excede %d bytes", offlineRecordBytes)
 		}
-		items = append(items, offlineItem{device: device, sequenceText: seqText, sequence: sequence, raw: normalized})
+		items = append(items, offlineItem{device: device, sequenceText: seqText, sequence: sequence, bookKey: record.BookKey, raw: normalized})
 		previous = sequence
 	}
 	return items, nil
@@ -170,6 +181,10 @@ func nextOfflineBatch(filename, account string) (batchPayload, error) {
 	if err != nil {
 		return batchPayload{}, err
 	}
+	return offlineBatch(items)
+}
+
+func offlineBatch(items []offlineItem) (batchPayload, error) {
 	batch := batchPayload{Records: make([]json.RawMessage, 0, min(len(items), batchCount))}
 	size := len("{\"registros\":[]}") + 1
 	if len(items) != 0 {
@@ -261,6 +276,8 @@ func updateOfflineQueue(filename, account string, request batchPayload, review *
 		for _, item := range pending {
 			if !retired[item.sequence] {
 				queue.Records = append(queue.Records, item.raw)
+			} else {
+				delete(queue.EPUB, item.sequence)
 			}
 		}
 	}

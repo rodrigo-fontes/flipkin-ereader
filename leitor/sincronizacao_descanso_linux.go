@@ -31,7 +31,7 @@ func (s *restSync) stop() {
 
 func (s *restSync) start(ctx context.Context, app *reader, now time.Time) {
 	s.stop()
-	if app.updateRequired || !app.autoSync || app.integrationSync == nil || app.shelf == nil || app.shelf.dir == "" {
+	if app.updateRequired || !app.autoSyncEnabled() || app.integrationSync == nil || app.shelf == nil || app.shelf.dir == "" {
 		return
 	}
 	client := *app.integrationSync
@@ -86,7 +86,7 @@ func (s *restSync) wake(ctx context.Context, app *reader, now time.Time) {
 	}
 	s.due = time.Time{}
 	s.alarm = false
-	if app.updateRequired || !app.autoSync || app.integrationSync == nil || app.shelf == nil || !app.lastSyncAt.IsZero() && now.Sub(app.lastSyncAt) < minSyncInterval {
+	if app.updateRequired || !app.autoSyncEnabled() || app.integrationSync == nil || app.shelf == nil || !app.lastSyncAt.IsZero() && now.Sub(app.lastSyncAt) < minSyncInterval {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)

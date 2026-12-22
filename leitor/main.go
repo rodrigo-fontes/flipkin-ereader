@@ -24,6 +24,7 @@ import (
 )
 
 type reader struct {
+	oasisIntegration     bool
 	focus                readingFocus
 	readingFooterView    readingFooterView
 	book                 *book
@@ -139,6 +140,8 @@ type reader struct {
 	wifiPage             int
 	wifiJoin             *wifiJoinForm
 	autoSync             bool
+	autoSyncAccount      string
+	autoSyncDevice       string
 	lastSyncAt           time.Time
 	audio                audioLibrary
 	bluetooth            *deviceBluetooth
@@ -419,7 +422,7 @@ func run() error {
 		language, labels = prefs.Language, savedLabels
 	}
 	folds, foldErr := loadFolds(*data)
-	app := reader{style: style, folds: folds, foldReadFailed: foldErr != nil, launchedAt: launchedAt, language: language, labels: labels, data: *data, session: localReadingSession{last: readSessionSummary(*data)}, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device, readingQuickHint: !prefs.Device.QuickControlsOpened}
+	app := reader{style: style, folds: folds, foldReadFailed: foldErr != nil, launchedAt: launchedAt, language: language, labels: labels, data: *data, session: localReadingSession{last: readSessionSummary(*data)}, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, oasisIntegration: *oasisIntegration, autoSync: prefs.AutoSync, autoSyncAccount: prefs.AutoSyncAccount, autoSyncDevice: prefs.AutoSyncDevice, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device, readingQuickHint: !prefs.Device.QuickControlsOpened}
 	app.readingJournal.load(*data)
 	if !*info {
 		if err := app.applyReadingOptions(prefs.Reading); err != nil {

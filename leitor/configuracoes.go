@@ -327,6 +327,10 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		export := settingsRow(storageRow + 3)
 		paintSettingsEntry(canvas, style, export, shelfText(labels, "Exportar log", "Export log", "Exportar registro"), "", iconStorage, pressed)
 		noticeY = export.Max.Y + 66
+		if integration := r.oasisIntegrationNotice(); integration != "" {
+			write(canvas, style.settingsDetail, margin, noticeY, integration, muted)
+			noticeY += 50
+		}
 	case settingsConfirm:
 		write(canvas, style.shelfHeading, margin, 480, labels.restartQuestion, ink)
 		write(canvas, style.settingsDetail, margin, 540, r.pairingText("A leitura volta na mesma página.", "Your reading resumes on the same page.", "La lectura vuelve en la misma página."), muted)
@@ -367,7 +371,19 @@ func settingsMenuRow(index int) image.Rectangle {
 	return image.Rect(margin, top, right, top+152)
 }
 
-func (r *reader) autoSyncArea() image.Rectangle        { return settingsAutoSyncArea }
+func (r *reader) autoSyncArea() image.Rectangle { return settingsAutoSyncArea }
+
+// Explica a indisponibilidade sem impedir que a leitura local continue.
+func (r *reader) oasisIntegrationNotice() string {
+	if !r.oasisIntegration || r.integrationSync != nil {
+		return ""
+	}
+	if oasisDeviceAPI == "" {
+		return r.pairingText("Pacote local. Sem sincronização com o FlipKin.", "Local package. FlipKin sync is unavailable.", "Paquete local. La sincronización con FlipKin no está disponible.")
+	}
+	return r.pairingText("Integração indisponível. A leitura continua local.", "Integration unavailable. Reading stays local.", "Integración no disponible. La lectura sigue siendo local.")
+}
+
 func (r *reader) aboutArea() image.Rectangle           { return settingsAboutArea }
 func (r *reader) readingSettingsArea() image.Rectangle { return settingsMenuRow(0) }
 func (r *reader) languageArea() image.Rectangle        { return settingsMenuRow(4) }

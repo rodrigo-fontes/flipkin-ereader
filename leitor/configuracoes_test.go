@@ -127,3 +127,21 @@ func TestSobreExibeSaudeSomenteComValorDisponivel(t *testing.T) {
 		t.Fatal("a linha de saúde deveria aparecer quando há um valor")
 	}
 }
+
+func TestSobreDistinguePacoteLocalDeIntegracaoIndisponivel(t *testing.T) {
+	original := oasisDeviceAPI
+	t.Cleanup(func() { oasisDeviceAPI = original })
+	r := reader{oasisIntegration: true, labels: translations["pt"]}
+	oasisDeviceAPI = ""
+	if got := r.oasisIntegrationNotice(); got != "Pacote local. Sem sincronização com o FlipKin." {
+		t.Fatalf("aviso do pacote local: %q", got)
+	}
+	oasisDeviceAPI = "https://example.invalid"
+	if got := r.oasisIntegrationNotice(); got != "Integração indisponível. A leitura continua local." {
+		t.Fatalf("aviso de falha ao preparar integração: %q", got)
+	}
+	r.integrationSync = &integrationSync{}
+	if got := r.oasisIntegrationNotice(); got != "" {
+		t.Fatalf("aviso inesperado para a integração ativa: %q", got)
+	}
+}

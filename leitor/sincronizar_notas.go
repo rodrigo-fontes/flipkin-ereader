@@ -13,6 +13,7 @@ import (
 )
 
 type readingNoteSync struct {
+	EPUB     bool            `json:"origem_epub,omitempty"`
 	Account  string          `json:"conta"`
 	BookKey  string          `json:"livro"`
 	Position readingProgress `json:"pos_bp"`
@@ -66,7 +67,7 @@ func (r *reader) currentAnnotationSync(at anchor) (*readingNoteSync, error) {
 		return nil, errors.New("Reader sem integração")
 	}
 	device, err := loadPairedDevice(r.integrationSync.statePath)
-	if err != nil || device.Token == "" || !deviceAccount.MatchString(device.Account) || !deviceSecret.MatchString(device.BookSecret) {
+	if err != nil || !device.samePairing(r.integrationSync.device) || device.Token == "" || !deviceAccount.MatchString(device.Account) || !deviceSecret.MatchString(device.BookSecret) {
 		return nil, errors.New("Reader não pareado")
 	}
 	key, err := r.currentCaptureKey()
@@ -81,7 +82,7 @@ func (r *reader) currentAnnotationSync(at anchor) (*readingNoteSync, error) {
 	if !ok {
 		return nil, errors.New("posição do trecho indisponível")
 	}
-	return &readingNoteSync{Account: device.Account, BookKey: wireKey, Position: p, Version: 1, Changed: time.Now().UTC()}, nil
+	return &readingNoteSync{EPUB: true, Account: device.Account, BookKey: wireKey, Position: p, Version: 1, Changed: time.Now().UTC()}, nil
 }
 
 func (r *reader) stageReadingAnnotations() {
@@ -164,8 +165,9 @@ func stageReadingNote(queue *offlineQueue, device pairedDevice, note readingNote
 		return false, nil
 	}
 	if note.Deleted && previous.RemoteID == "" {
-		queue.Notes[note.ID] = queuedNoteState{Version: dest.Version}
-		return true, nil
+		// Nunca houve envio a desfazer. Uma exclusão sozinha não pode
+		// criar uma fila sem aparelho nem sequência.
+		return false, nil
 	}
 	if queue.LastSequence == math.MaxUint64 || len(queue.Records) >= offlineQueueCount {
 		return false, errors.New("fila offline cheia")
@@ -206,6 +208,9 @@ func stageReadingNote(queue *offlineQueue, device pairedDevice, note readingNote
 	}
 	queue.Device, queue.LastSequence = device.DeviceID, sequence
 	queue.Records = append(queue.Records, raw)
+	if dest.EPUB {
+		queue.markEPUB(sequence)
+	}
 	previous.Version = dest.Version
 	queue.Notes[note.ID] = previous
 	return true, nil

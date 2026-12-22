@@ -178,7 +178,7 @@ func TestRemoverGrifoRetiraCitacaoSemApagarNotaNoMesmoTrecho(t *testing.T) {
 	text := "O café chegou quente."
 	b := &book{key: "teste", length: len(text), chapters: []chapter{{href: "c.xhtml", paragraphs: []string{text}}}}
 	selected := readingHighlight{Start: anchor{"c.xhtml", 0, 0}, End: anchor{"c.xhtml", 0, len(text)}}
-	device := pairedDevice{DeviceID: "ACDEFGHJKM", Account: "conta-a"}
+	device := pairedDevice{DeviceID: "ACDEFGHJKM", Account: "c_1234567890abcdef", Token: "fkd_teste", BookSecret: strings.Repeat("cd", 32)}
 	queue := offlineQueue{Notes: map[string]queuedNoteState{}}
 	quote := readingNote{ID: "citacao", Range: selected, Text: text, Citation: true, Sync: &readingNoteSync{
 		Account: device.Account, BookKey: "k1:bbbb", Position: 2500, Version: 1, Changed: time.Now(),
@@ -192,6 +192,15 @@ func TestRemoverGrifoRetiraCitacaoSemApagarNotaNoMesmoTrecho(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := reader{data: t.TempDir(), style: style, labels: translations["pt"], reading: true, panel: &testDisplay{}}
+	state := filepath.Join(r.data, "estado.json")
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	client, err := newIntegrationSync(nil, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.integrationSync, r.progressCapture = client, &client.queue
 	r.useBookPages(filepath.Join(r.data, "livro.epub"), b, paginate(b, style))
 	r.notes = []readingNote{quote, note}
 	if err := storeReadingNotes(r.data, b, r.notes); err != nil {
@@ -276,10 +285,10 @@ func TestSincronizacaoEnviaSomenteNotaECitacaoAutorizadasUmaVez(t *testing.T) {
 	if err := storeReadingNotes(data, b, []readingNote{
 		{ID: "local", Text: "Só no Reader"},
 		{ID: "enviar", Text: "Enviar esta nota", Sync: &readingNoteSync{
-			Account: device.Account, BookKey: "k1:" + strings.Repeat("a", 32), Position: 1200, Version: 1, Changed: time.Now(),
+			EPUB: true, Account: device.Account, BookKey: "k1:" + strings.Repeat("a", 32), Position: 1200, Version: 1, Changed: time.Now(),
 		}},
 		{ID: "citacao", Text: "O café chegou quente.", Citation: true, Sync: &readingNoteSync{
-			Account: device.Account, BookKey: "k1:" + strings.Repeat("a", 32), Position: 2500, Version: 1, Changed: time.Now(),
+			EPUB: true, Account: device.Account, BookKey: "k1:" + strings.Repeat("a", 32), Position: 2500, Version: 1, Changed: time.Now(),
 		}},
 	}); err != nil {
 		t.Fatal(err)

@@ -22,6 +22,7 @@ type testSync struct {
 
 type syncResult struct {
 	confirmed, pending, rejected int
+	held                         int
 	waitingForCard               int
 	quotaNear                    bool
 	serverTime                   time.Time

@@ -76,6 +76,9 @@ func (r *reader) removeReadingCitation(selected readingHighlight) error {
 		if !selected.isActiveCitation(note) {
 			continue
 		}
+		if !r.canChangeReadingNote(note) {
+			return errDeviceStateChanged
+		}
 		notes, err = changeReadingNote(notes, r.book, note, true)
 		if err != nil {
 			return err

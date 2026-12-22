@@ -124,7 +124,14 @@ func (sync *integrationSync) sendLocked(ctx context.Context, shelf *shelf) (resu
 	if errors.Is(noteErr, errDeviceStateChanged) {
 		return result, noteErr
 	}
-	result, err = sync.sendProgress(ctx, shelf, status.Quota.Warning == "cota_proxima")
+	progressShelf := shelf
+	if linksErr != nil {
+		// Uma fotografia desatualizada não comprova a origem dos registros antigos.
+		empty := *shelf
+		empty.books = nil
+		progressShelf = &empty
+	}
+	result, err = sync.sendProgress(ctx, progressShelf, status.Quota.Warning == "cota_proxima")
 	if errors.Is(err, errUpdateReader) {
 		return result, err
 	}
@@ -194,16 +201,86 @@ func (sync *integrationSync) pendingAutoProgress() bool {
 		return false
 	}
 	queue, err := sync.queue.loadDeviceQueue()
-	if err == nil && len(queue.Records) != 0 {
+	// Só o legado não arma o despertador. A sincronização manual e o
+	// próximo envio de EPUBs conferem esses registros com a Biblioteca.
+	if err == nil && len(queue.EPUB) != 0 {
 		return true
 	}
 	completions, err := loadPendingCompletions(completionQueuePath(sync.statePath, device))
 	return err == nil && len(completions) != 0
 }
 
+func (sync *integrationSync) wireBookKey(key string) (string, error) {
+	if strings.HasPrefix(key, "k1:") {
+		return key, nil
+	}
+	return integrationBookKey(key, sync.device.BookSecret)
+}
+
+// A fila antiga não distingue TXT de EPUB. Só uma correspondência única
+// com um EPUB válido autoriza o envio. Também contamos arquivos locais
+// para detectar ambiguidades, sem incluir suas chaves na requisição.
+func (sync *integrationSync) legacyEPUBs(ctx context.Context, library *shelf, needed map[string]bool) map[string]bool {
+	verified := make(map[string]bool)
+	for _, entry := range library.books {
+		if ctx.Err() != nil {
+			return nil
+		}
+		key := localBookKey(entry.path, sync.device.BookSecret)
+		if key == "" {
+			return nil
+		}
+		if !needed[key] {
+			continue
+		}
+		if _, seen := verified[key]; seen || !isSyncEPUB(entry.path) {
+			verified[key] = false
+			continue
+		}
+		confirmed, _, err := sync.bookMetadata(entry, needed)
+		verified[key] = err == nil && confirmed == key
+	}
+	return verified
+}
+
+func (sync *integrationSync) progressBatch(ctx context.Context, library *shelf) (batchPayload, int, error) {
+	queue, items, err := loadOfflineQueue(sync.queue.filename, sync.device.Account)
+	if err != nil {
+		return batchPayload{}, 0, err
+	}
+	legacy := make(map[string]bool)
+	for i, item := range items {
+		if !queue.EPUB[item.sequence] {
+			key, err := sync.wireBookKey(item.bookKey)
+			if err == nil {
+				legacy[key] = true
+			}
+			items[i].bookKey = key
+		}
+	}
+	var verified map[string]bool
+	if len(legacy) != 0 {
+		verified = sync.legacyEPUBs(ctx, library, legacy)
+	}
+	if err := ctx.Err(); err != nil {
+		return batchPayload{}, 0, err
+	}
+	// Filtrar antes dos limites. O recibo deve se referir exatamente aos
+	// registros originais enviados, inclusive quando há lacunas nos IDs.
+	eligible := items[:0]
+	for _, item := range items {
+		if queue.EPUB[item.sequence] || verified[item.bookKey] {
+			eligible = append(eligible, item)
+		}
+	}
+	batch, err := offlineBatch(eligible)
+	return batch, len(items) - len(eligible), err
+}
+
 func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quotaNear bool) (result syncResult, err error) {
 	result.quotaNear = quotaNear
-	batch, err := nextOfflineBatch(sync.queue.filename, sync.device.Account)
+	batch, held, err := sync.progressBatch(ctx, shelf)
+	result.held = held
 	if err != nil || len(batch.Records) == 0 {
 		return result, err
 	}
@@ -219,12 +296,9 @@ func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quo
 		}
 		// Fila anterior à decisão já podia ter k1 calculada. A fila só é
 		// adotada pela conta original, então a chave do reenvio permanece.
-		if !strings.HasPrefix(record.BookKey, "k1:") {
-			key, err := integrationBookKey(record.BookKey, sync.device.BookSecret)
-			if err != nil {
-				return result, err
-			}
-			record.BookKey = key
+		record.BookKey, err = sync.wireBookKey(record.BookKey)
+		if err != nil {
+			return result, err
 		}
 		var encoded json.RawMessage
 		if record.Type == "progresso" {
@@ -404,7 +478,7 @@ type cachedSyncBook struct {
 }
 
 func (sync *integrationSync) bookMetadata(entry shelfBook, needed map[string]bool) (string, packageXML, error) {
-	if isPlainTextBook(entry.path) || isPDFBook(entry.path) {
+	if !isSyncEPUB(entry.path) {
 		return "", packageXML{}, nil
 	}
 	info, err := os.Stat(entry.path)

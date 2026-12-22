@@ -24,6 +24,7 @@ var (
 
 type accountSyncReport struct {
 	Confirmed, Rejected, Pending, WaitingForCard int
+	Held                                         int
 	Advanced, WaitingChoice                      int
 	QuotaNear                                    bool
 }
@@ -31,7 +32,7 @@ type accountSyncReport struct {
 func captureSyncReport(result syncResult, advanced, waitingChoice int) accountSyncReport {
 	return accountSyncReport{
 		Confirmed: result.confirmed, Rejected: result.rejected, Pending: result.pending,
-		WaitingForCard: result.waitingForCard, Advanced: advanced, WaitingChoice: waitingChoice,
+		WaitingForCard: result.waitingForCard, Held: result.held, Advanced: advanced, WaitingChoice: waitingChoice,
 		QuotaNear: result.quotaNear,
 	}
 }
@@ -40,6 +41,14 @@ func (report accountSyncReport) text(labels words) string {
 	message := syncReadingNotice(labels, syncResult{
 		confirmed: report.Confirmed, rejected: report.Rejected, pending: report.Pending, waitingForCard: report.WaitingForCard,
 	})
+	if report.Held > 0 {
+		held := fmt.Sprintf(shelfText(labels, "%d sem EPUB confirmado. Mantidos no Reader.", "%d without a confirmed EPUB. Kept on Reader.", "%d sin EPUB confirmado. Se guardan en el Reader."), report.Held)
+		if report.Confirmed+report.Rejected+report.Pending == 0 {
+			message = held
+		} else {
+			message += " " + held
+		}
+	}
 	if report.QuotaNear {
 		message += " " + labels.syncQuotaNear
 	}
@@ -317,7 +326,7 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 		paintSettingsInfo(canvas, style, accountRow(0), word("Última sincronização", "Last sync", "Última sincronización"), accountDate(labels, device.LastSyncAt), iconClock)
 		paintSettingsInfo(canvas, style, accountRow(1), word("Livros sincronizados", "Synced books", "Libros sincronizados"), books, iconReading)
 		paintSettingsInfo(canvas, style, accountRow(2), word("Aguardando envio", "Waiting to upload", "En espera de envío"), pending, iconAccount)
-		paintSettingsSwitch(canvas, style, accountAuto, word("Envio automático", "Automatic uploads", "Envío automático"), iconSync, r.autoSync, true, pressed)
+		paintSettingsSwitch(canvas, style, accountAuto, word("Envio automático", "Automatic uploads", "Envío automático"), iconSync, r.autoSyncEnabled(), autoSyncPairingAvailable(device), pressed)
 
 		roundedAction(canvas, accountResultCard, 8, rule)
 		roundedAction(canvas, accountResultCard.Inset(2), 6, white)
@@ -407,12 +416,12 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 func (r *reader) touchAccount(ctx context.Context, point image.Point) error {
 	device := r.accountDevice()
 	switch {
-	case point.In(accountAuto) && device.Token != "":
+	case point.In(accountAuto) && autoSyncPairingAvailable(device):
 		if err := r.confirmSetting(ctx, accountAuto); err != nil {
 			return err
 		}
 		r.settingsNotice = ""
-		if err := r.setAutoSync(!r.autoSync); err != nil {
+		if err := r.setAutoSync(!r.autoSyncEnabled()); err != nil {
 			log.Printf("salvar sincronização automática: %v", err)
 			r.settingsNotice = r.labels.controls.autoSaveFailed
 		}

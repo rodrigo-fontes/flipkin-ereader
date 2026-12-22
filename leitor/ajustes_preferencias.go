@@ -22,10 +22,12 @@ type deviceOptions struct {
 }
 
 type readerPreferences struct {
-	Language string         `json:"idioma,omitempty"`
-	AutoSync bool           `json:"sincronizacao_automatica"`
-	Reading  readingOptions `json:"leitura"`
-	Device   deviceOptions  `json:"aparelho"`
+	Language        string         `json:"idioma,omitempty"`
+	AutoSync        bool           `json:"sincronizacao_automatica"`
+	AutoSyncAccount string         `json:"sincronizacao_conta,omitempty"`
+	AutoSyncDevice  string         `json:"sincronizacao_aparelho,omitempty"`
+	Reading         readingOptions `json:"leitura"`
+	Device          deviceOptions  `json:"aparelho"`
 }
 
 func loadReaderPreferences(data string) readerPreferences {
@@ -66,13 +68,27 @@ func saveReaderPreferences(data string, prefs readerPreferences) error {
 	})
 }
 
+func autoSyncPairingAvailable(device pairedDevice) bool {
+	return device.Token != "" && deviceAccount.MatchString(device.Account) && validDeviceID(device.DeviceID)
+}
+
+func (r *reader) autoSyncEnabled() bool {
+	device := r.accountDevice()
+	return r.autoSync && autoSyncPairingAvailable(device) &&
+		device.Account == r.autoSyncAccount && device.DeviceID == r.autoSyncDevice
+}
+
 func (r *reader) setAutoSync(value bool) error {
 	prefs := loadReaderPreferences(r.data)
 	prefs.AutoSync = value
+	prefs.AutoSyncAccount, prefs.AutoSyncDevice = "", ""
+	if device := r.accountDevice(); value && autoSyncPairingAvailable(device) {
+		prefs.AutoSyncAccount, prefs.AutoSyncDevice = device.Account, device.DeviceID
+	}
 	if err := saveReaderPreferences(r.data, prefs); err != nil {
 		return err
 	}
-	r.autoSync = value
+	r.autoSync, r.autoSyncAccount, r.autoSyncDevice = value, prefs.AutoSyncAccount, prefs.AutoSyncDevice
 	return nil
 }
 

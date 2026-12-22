@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -60,7 +61,14 @@ func persistedCaptureKey(filename, expectedContent string, partial bool) (string
 	return "sha256:" + hash, nil
 }
 
+func isSyncEPUB(path string) bool {
+	return strings.EqualFold(filepath.Ext(path), ".epub")
+}
+
 func (r *reader) currentCaptureKey() (string, error) {
+	if !isSyncEPUB(r.bookPath) {
+		return "", fmt.Errorf("livro apenas local")
+	}
 	if r.progressCapture.statePath != "" && r.book.source != nil {
 		file, err := os.Open(r.bookPath)
 		if err != nil {
@@ -95,6 +103,9 @@ func (r *reader) captureReading() {
 }
 
 func (r *reader) captureSavedProgress() error {
+	if !isSyncEPUB(r.bookPath) {
+		return nil
+	}
 	position, err := loadAnchor(r.position)
 	if err != nil {
 		return err
@@ -158,6 +169,9 @@ func (capture progressCapture) store(key string, progress readingProgress, creat
 		return err
 	}
 	queue.Records = append(queue.Records, record)
+	if capture.statePath != "" {
+		queue.markEPUB(queue.LastSequence)
+	}
 	if queue.LastCapture == nil {
 		queue.LastCapture = make(map[string]readingProgress)
 	}

@@ -31,3 +31,30 @@ func TestPerfilDeLeituraPadraoEPreservacaoDasPreferencias(t *testing.T) {
 		t.Fatalf("preferências alteradas ao gravar e recarregar: %+v", got)
 	}
 }
+
+func TestEnvioAutomaticoRespeitaContaEIdentidadeDoAparelho(t *testing.T) {
+	a := pairedDevice{Token: "teste-a", Account: "c_1234567890abcdef", DeviceID: "ACDEFGHJK7"}
+	b := pairedDevice{Token: "teste-b", Account: "c_2234567890abcdef", DeviceID: "ACDEFGHJK7"}
+	r := reader{data: t.TempDir(), integrationSync: &integrationSync{device: a}, autoSync: true}
+	if r.autoSyncEnabled() {
+		t.Fatal("preferência antiga sem conta identificada não deve ativar a sincronização")
+	}
+	if err := r.setAutoSync(true); err != nil || !r.autoSyncEnabled() {
+		t.Fatalf("preferência da conta atual não foi ativada: %v", err)
+	}
+	prefs := loadReaderPreferences(r.data)
+	r = reader{data: r.data, integrationSync: &integrationSync{device: a},
+		autoSync: prefs.AutoSync, autoSyncAccount: prefs.AutoSyncAccount, autoSyncDevice: prefs.AutoSyncDevice}
+	if !r.autoSyncEnabled() {
+		t.Fatal("a preferência deve sobreviver ao reinício com o mesmo pareamento")
+	}
+	r.integrationSync.device = b
+	if r.autoSyncEnabled() {
+		t.Fatal("outra conta não deve herdar o envio automático")
+	}
+	r.integrationSync.device = a
+	r.integrationSync.device.DeviceID = "ACDEFGHJK8"
+	if r.autoSyncEnabled() {
+		t.Fatal("outro pareamento não deve herdar o envio automático")
+	}
+}

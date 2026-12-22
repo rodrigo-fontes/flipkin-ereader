@@ -455,6 +455,9 @@ func (r *reader) touchHighlight(ctx context.Context, point image.Point) error {
 		r.highlightDraft.confirmRemoval = false
 		if err := r.setHighlight(r.highlightDraft.value, !r.highlightDraft.existing); err != nil {
 			r.settingsNotice = r.pairingText("Não foi possível salvar a alteração do grifo.", "Could not save the highlight change.", "No se pudo guardar el cambio del resaltado.")
+			if err == errDeviceStateChanged {
+				r.settingsNotice = r.annotationOwnerNotice()
+			}
 			return r.show(ctx, false)
 		}
 	case r.settingsNotice != "" && point.In(g.strip()):

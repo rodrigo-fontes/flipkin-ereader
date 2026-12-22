@@ -92,6 +92,10 @@ func (r *reader) openReadingNote(ctx context.Context) error {
 	draft := readingNote{Range: selected}
 	for _, note := range notes {
 		if !note.Deleted && !note.Citation && note.Range == selected {
+			if !r.canChangeReadingNote(note) {
+				r.settingsNotice = r.annotationOwnerNotice()
+				return r.show(ctx, false)
+			}
 			draft = note
 			break
 		}
@@ -446,14 +450,22 @@ func (r *reader) canSyncReadingNote() bool {
 }
 
 func (r *reader) readingNoteDestination() string {
-	if r.integrationSync == nil || r.progressCapture == nil {
+	if !isSyncEPUB(r.bookPath) || r.integrationSync == nil || r.progressCapture == nil {
 		return ""
 	}
 	device, err := loadPairedDevice(r.integrationSync.statePath)
-	if err != nil || device.Token == "" || !deviceAccount.MatchString(device.Account) || !deviceSecret.MatchString(device.BookSecret) {
+	if err != nil || !device.samePairing(r.integrationSync.device) || device.Token == "" || !deviceAccount.MatchString(device.Account) || !deviceSecret.MatchString(device.BookSecret) {
 		return ""
 	}
 	return device.Account
+}
+
+func (r *reader) canChangeReadingNote(note readingNote) bool {
+	return note.Sync == nil || note.Sync.Account != "" && note.Sync.Account == r.readingNoteDestination()
+}
+
+func (r *reader) annotationOwnerNotice() string {
+	return r.pairingText("Pareie com a conta original para alterar este item.", "Pair with the original account to change this item.", "Vincula la cuenta original para modificar este elemento.")
 }
 
 func (r *reader) saveReadingNote(ctx context.Context, remove, send bool) error {
@@ -465,6 +477,13 @@ func (r *reader) saveReadingNote(ctx context.Context, remove, send bool) error {
 		return r.show(ctx, false)
 	}
 	notes, err := loadReadingNotes(r.data, r.book)
+	if !r.canChangeReadingNote(note) || slices.ContainsFunc(notes, func(saved readingNote) bool {
+		return saved.ID == note.ID && !r.canChangeReadingNote(saved)
+	}) {
+		r.settingsNotice = r.annotationOwnerNotice()
+		form.confirm = false
+		return r.show(ctx, false)
+	}
 	if err == nil && send {
 		note.Sync, err = r.currentAnnotationSync(note.Range.Start)
 		if err == nil && note.Sync.Account != form.syncAccount {

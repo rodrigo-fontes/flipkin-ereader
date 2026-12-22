@@ -142,6 +142,13 @@ func removePairingCache(path string) error {
 }
 
 func petBookKey(path, secret string) string {
+	if !isSyncEPUB(path) {
+		return ""
+	}
+	return localBookKey(path, secret)
+}
+
+func localBookKey(path, secret string) string {
 	file, err := os.Open(path)
 	if err != nil {
 		return ""
@@ -165,7 +172,9 @@ func (sync *integrationSync) refreshPet(ctx context.Context, shelf *shelf) error
 	headers := make(http.Header)
 	headers.Set("X-FK-Descanso", "1")
 	if shelf.selected >= 0 && shelf.selected < len(shelf.books) {
-		headers.Set("X-FK-Livro", petBookKey(shelf.books[shelf.selected].path, sync.device.BookSecret))
+		if key := petBookKey(shelf.books[shelf.selected].path, sync.device.BookSecret); key != "" {
+			headers.Set("X-FK-Livro", key)
+		}
 	}
 	if err := sync.api.requestWithHeaders(ctx, http.MethodGet, "pet", token, nil, headers, &pet); err != nil {
 		return err
