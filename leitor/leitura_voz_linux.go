@@ -33,19 +33,30 @@ func oasisVoiceBackend() *voiceBackend {
 }
 
 func oasisVoiceEngine() (string, string) {
+	if folder := os.Getenv("FLIPKIN_READER_VOZ_OFFLINE"); folder != "" {
+		if engine := bundledOasisVoice(folder); engine != "" {
+			return engine, folder
+		}
+	}
 	if executable, err := os.Executable(); err == nil {
 		folder := filepath.Join(filepath.Dir(executable), "voz-offline")
-		engine := filepath.Join(folder, "espeak-ng")
-		voices := filepath.Join(folder, "espeak-ng-data")
-		binary, binaryErr := os.Stat(engine)
-		data, dataErr := os.Stat(voices)
-		if binaryErr == nil && dataErr == nil && binary.Mode().IsRegular() &&
-			binary.Mode().Perm()&0111 != 0 && data.IsDir() {
+		if engine := bundledOasisVoice(folder); engine != "" {
 			return engine, folder
 		}
 	}
 	path, _ := exec.LookPath("espeak-ng")
 	return path, ""
+}
+
+func bundledOasisVoice(folder string) string {
+	engine := filepath.Join(folder, "espeak-ng")
+	binary, binaryErr := os.Stat(engine)
+	data, dataErr := os.Stat(filepath.Join(folder, "espeak-ng-data"))
+	if binaryErr != nil || dataErr != nil || !binary.Mode().IsRegular() ||
+		binary.Mode().Perm()&0111 == 0 || !data.IsDir() {
+		return ""
+	}
+	return engine
 }
 
 func oasisVoiceArgs(dataDir string, args ...string) []string {
