@@ -35,8 +35,6 @@ type localReadingSession struct {
 	first, latest     readingProgress
 	lastLocalPath     string
 	lastLocalSource   fs.FileInfo
-	pageReadingTime   time.Duration
-	timedPages        int
 	last              sessionSummary
 }
 
@@ -113,7 +111,6 @@ func (r *reader) prepareReadingSessionEnd(end time.Time) func() {
 	}
 	start, book, pages := session.started, session.book, session.pages
 	session.started, session.activity, session.book, session.pages = time.Time{}, time.Time{}, "", 0
-	session.pageReadingTime, session.timedPages = 0, 0
 	duration := end.Sub(start)
 	if duration < time.Minute {
 		return nil

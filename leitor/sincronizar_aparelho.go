@@ -101,10 +101,10 @@ func (sync *integrationSync) send(ctx context.Context, shelf *shelf) (syncResult
 		return syncResult{}, err
 	}
 	defer release()
-	return sync.sendLocked(ctx, shelf)
+	return sync.sendLocked(ctx, shelf, nil)
 }
 
-func (sync *integrationSync) sendLocked(ctx context.Context, shelf *shelf) (result syncResult, err error) {
+func (sync *integrationSync) sendLocked(ctx context.Context, shelf *shelf, report syncReporter) (result syncResult, err error) {
 	defer func() {
 		if errors.Is(err, errDeviceToken) {
 			err = errors.Join(err, sync.clearPairing(true))
@@ -114,6 +114,7 @@ func (sync *integrationSync) sendLocked(ctx context.Context, shelf *shelf) (resu
 	if err != nil {
 		return result, err
 	}
+	report.stage(syncSending)
 	var linksErr error
 	if shelf.dir != "" {
 		if err := shelf.refresh(); err != nil {

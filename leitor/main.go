@@ -27,6 +27,7 @@ type reader struct {
 	oasisIntegration     bool
 	focus                readingFocus
 	readingFooterView    readingFooterView
+	readingPace          readingPace
 	book                 *book
 	bookFace             font.Face
 	bookStroke           int
@@ -114,12 +115,17 @@ type reader struct {
 	pairingBack          settingsState
 	accountProfileWork   <-chan accountProfileResult
 	accountPending       int
+	accountPendingReview int
 	accountPendingKnown  bool
 	accountDetailsBack   settingsState
 	accountProfileCancel context.CancelFunc
 	disconnectWork       <-chan accountDisconnectResult
 	disconnectCancel     context.CancelFunc
 	manualSync           <-chan manualSyncResult
+	manualSyncUpdates    <-chan syncProgress
+	manualSyncProgress   syncProgress
+	manualSyncOutcome    string
+	manualSyncBadgeUntil time.Time
 	manualSyncCancel     context.CancelFunc
 	manualSyncCancelled  bool
 	updateRequired       bool
@@ -129,6 +135,7 @@ type reader struct {
 	deferredRemoteMove   *deferredRemoteMove
 	quickHandleUntil     time.Time
 	quickHandleRedraw    bool
+	lastSettingsFrame    settingsState
 	quickHandlePressed   bool
 	readingQuickHint     bool
 	quickProbe           <-chan quickDeviceSnapshot
@@ -601,7 +608,9 @@ func (r *reader) screenCanvas() *image.Gray {
 	if r.settings != settingsClosed && r.settings != settingsQuickPending {
 		return r.settingsCanvas(image.Rectangle{})
 	}
-	return r.baseCanvas()
+	canvas := r.baseCanvas()
+	r.paintSyncBadge(canvas)
+	return canvas
 }
 
 func (r *reader) baseCanvas() *image.Gray {
@@ -704,10 +713,14 @@ func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
 }
 
 func (r *reader) present(ctx context.Context, canvas *image.Gray, flash bool) error {
-	full := flash || r.refreshes >= partialRefreshLimit
+	settingsFrame := r.settingsFrame()
+	settingsTransition := settingsFrame != r.lastSettingsFrame &&
+		(settingsFrame.needsCleanTransition() || r.lastSettingsFrame.needsCleanTransition())
+	full := flash || settingsTransition || r.refreshes >= partialRefreshLimit
 	if err := r.panel.show(ctx, r.displayFrame(canvas), full); err != nil {
 		return err
 	}
+	r.lastSettingsFrame = settingsFrame
 	r.quickHandleRedraw = false
 	if full {
 		r.refreshes = 0

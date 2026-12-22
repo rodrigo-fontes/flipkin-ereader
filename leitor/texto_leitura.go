@@ -273,6 +273,7 @@ func (r *reader) installReadingLayout(options readingOptions, face font.Face, in
 		prepared = paginateWithOptions(r.book, r.style, face, options)
 	}
 	r.pages = prepared
+	r.readingPace = readingPace{}
 	if current := findPage(r.pages, r.book.chapters, at); current >= 0 {
 		r.current, r.viewAnchor = current, at
 	} else {

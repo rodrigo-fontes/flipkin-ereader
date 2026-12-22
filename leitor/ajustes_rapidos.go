@@ -194,14 +194,11 @@ func paintControlIcon(canvas *image.Gray, area image.Rectangle, icon settingsIco
 		for _, q := range []image.Point{p(1, 0), p(-1, 0), p(0, 1), p(0, -1), p(1, 1), p(-1, -1), p(1, -1), p(-1, 1)} {
 			stroke(q.Mul(17), q.Mul(25))
 		}
-	case iconBattery:
-		stroke(p(-25, -15), p(18, -15), p(18, 15), p(-25, 15), p(-25, -15))
-		stroke(p(23, -7), p(23, 7))
-		stroke(p(-16, 0), p(5, 0))
-	case iconBatteryHealth:
-		stroke(p(-26, -15), p(19, -15), p(19, 15), p(-26, 15), p(-26, -15))
-		stroke(p(25, -6), p(25, 6))
-		stroke(p(-19, 0), p(-12, 0), p(-7, -8), p(0, 8), p(5, 0), p(12, 0))
+	case iconBattery, iconBatteryHealth:
+		paintBatteryGlyph(canvas, center, area.Dx()*3/4, -1, shade)
+		if icon == iconBatteryHealth {
+			stroke(p(-16, 0), p(-10, 0), p(-6, -5), p(-1, 5), p(3, 0), p(10, 0))
+		}
 	case iconVersion:
 		stroke(p(-18, -26), p(7, -26), p(20, -13), p(20, 26), p(-18, 26), p(-18, -26))
 		stroke(p(7, -25), p(7, -13), p(19, -13))
@@ -607,7 +604,7 @@ func (r *reader) quickSyncAvailable() bool {
 
 func (r *reader) quickNotice() string {
 	if r.settings == settingsSyncing || r.manualSync != nil {
-		return r.labels.syncing
+		return r.syncProgressText()
 	}
 	if r.accountDevice().Revoked {
 		return r.revokedMessage()
@@ -742,6 +739,9 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 		lines := wrap(style.settingsDetail, notice, textRight-136)
 		for i, row := range lines[:min(3, len(lines))] {
 			write(canvas, style.settingsDetail, 136, noticeY+30+i*42, row.text, ink)
+		}
+		if r.manualSync != nil && !r.manualSyncCancelled {
+			r.paintSyncProgress(canvas, image.Rect(136, noticeY+54, right, noticeY+66))
 		}
 	}
 	return canvas

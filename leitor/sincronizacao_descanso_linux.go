@@ -113,7 +113,7 @@ func (s *restSync) wake(ctx context.Context, app *reader, now time.Time) {
 		if !client.pendingAutoProgress() {
 			return
 		}
-		result, moves, err := client.sendManual(ctx, &library)
+		result, moves, err := client.sendManual(ctx, &library, nil)
 		if ctx.Err() == nil {
 			results <- manualSyncResult{client: &client, result: result, moves: moves, err: err}
 		}

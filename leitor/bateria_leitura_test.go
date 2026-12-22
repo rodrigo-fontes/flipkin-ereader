@@ -44,3 +44,22 @@ func TestBateriaMantemPosicaoNasTelasPrincipais(t *testing.T) {
 		})
 	}
 }
+
+func TestBateriaPreencheDeAcordoComCarga(t *testing.T) {
+	area := image.Rect(0, 0, 60, 32)
+	countMiddle := func(percent int) int {
+		canvas := image.NewGray(area)
+		rect(canvas, area, white)
+		paintBatteryGlyph(canvas, image.Pt(30, 16), 50, percent, ink)
+		count := 0
+		for x := 10; x < 44; x++ {
+			if canvas.GrayAt(x, 16) == ink {
+				count++
+			}
+		}
+		return count
+	}
+	if empty, half, full := countMiddle(0), countMiddle(50), countMiddle(100); empty != 0 || half <= empty || full <= half {
+		t.Fatalf("preenchimento vazio, parcial e cheio = %d, %d e %d", empty, half, full)
+	}
+}

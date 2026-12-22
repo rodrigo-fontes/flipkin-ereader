@@ -76,7 +76,11 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 	ctx := context.Background()
 	sync := func(wantMoved, wantPending int) {
 		t.Helper()
-		moves, count, err := client.readProgress(ctx, library)
+		var seen []syncProgress
+		moves, count, err := client.readProgress(ctx, library, func(value syncProgress) { seen = append(seen, value) })
+		if len(seen) != 1 || seen[0] != (syncProgress{stage: syncConsulting, books: 1, total: 1}) {
+			t.Fatalf("contagem deve refletir os livros consultados no app: %+v", seen)
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -109,7 +113,7 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 	if r.current == 0 || r.deferredRemoteMove != nil {
 		t.Fatal("ao voltar à leitura, o avanço pendente precisa ser aplicado")
 	}
-	if got, _ := r.editionLinkNotice(); got != "Sem vínculo. Vincule no app e sincronize." {
+	if got, _ := r.editionLinkNotice(); got != "Vínculo não confirmado. Confira no app." {
 		t.Fatal("ficha na estante confundida com edição vinculada")
 	}
 	for _, language := range []string{"pt", "en", "es"} {
@@ -148,8 +152,8 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 	volume.partialKey = previousKey
 	known = false
 	sync(0, 0)
-	if notice := r.quickNotice(); notice != "Sem vínculo. Vincule no app e sincronize." {
-		t.Fatalf("o aviso precisa indicar como vincular e sincronizar: %q", notice)
+	if notice := r.quickNotice(); notice != "Vínculo não confirmado. Confira no app." {
+		t.Fatalf("o aviso precisa orientar a conferência no app: %q", notice)
 	}
 	after, err := loadAnchor(r.position)
 	if err != nil || after != local {
@@ -237,7 +241,7 @@ func TestJanelaDeSincronizacaoComCota(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			result, moves, err := client.sendManual(context.Background(), library)
+			result, moves, err := client.sendManual(context.Background(), library, nil)
 			var quota *deviceQuotaError
 			if !errors.As(err, &quota) || quota.Delay <= 0 {
 				t.Fatalf("recuo da cota ausente: %v", err)

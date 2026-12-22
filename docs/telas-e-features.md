@@ -179,7 +179,7 @@ Nas páginas que continuam na próxima tela, o Reader distribui uma pequena part
 
 ## Rodapé da leitura
 
-Por padrão, o canto inferior direito mostra a página atual, o total de páginas e a porcentagem do livro, como em **24 / 180 · 13%**. Toque no indicador para alternar entre o progresso do livro, as páginas do capítulo e o tempo restante estimado no capítulo.
+Toque no indicador no canto inferior direito para alternar entre **Páginas**, **Progresso** e **Ritmo**. O ritmo mostra páginas por hora após duas viradas de página com tempo de leitura observado. Viradas rápidas e pausas acima do limite de inatividade ficam fora da estimativa. A medição fica em memória e é reiniciada ao mudar de livro ou repaginar o texto.
 
 ## Leitura em paisagem no Oasis 9
 

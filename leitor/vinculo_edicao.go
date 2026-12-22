@@ -92,5 +92,5 @@ func (r *reader) editionLinkNotice() (text string, needsAttention bool) {
 	if linked {
 		return r.pairingText("Livro vinculado ao FlipKin", "Book linked to FlipKin", "Libro vinculado a FlipKin"), false
 	}
-	return r.pairingText("Sem vínculo. Vincule no app e sincronize.", "Unlinked. Link in the app and sync.", "Sin vínculo. Vincula en la app y sincroniza."), true
+	return r.pairingText("Vínculo não confirmado. Confira no app.", "Link not confirmed. Check the app.", "Vínculo sin confirmar. Revisa la app."), true
 }

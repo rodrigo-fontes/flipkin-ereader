@@ -42,7 +42,11 @@ func (report accountSyncReport) text(labels words) string {
 		confirmed: report.Confirmed, rejected: report.Rejected, pending: report.Pending, waitingForCard: report.WaitingForCard,
 	})
 	if report.Held > 0 {
-		held := fmt.Sprintf(shelfText(labels, "%d sem EPUB confirmado. Mantidos no Reader.", "%d without a confirmed EPUB. Kept on Reader.", "%d sin EPUB confirmado. Se guardan en el Reader."), report.Held)
+		held := shelfText(labels, "%d registros sem EPUB confirmado ficaram no Reader.", "%d records without a confirmed EPUB stayed on the Reader.", "%d registros sin EPUB confirmado se guardaron en el Reader.")
+		if report.Held == 1 {
+			held = shelfText(labels, "%d registro sem EPUB confirmado ficou no Reader.", "%d record without a confirmed EPUB stayed on the Reader.", "%d registro sin EPUB confirmado se guardó en el Reader.")
+		}
+		held = fmt.Sprintf(held, report.Held)
 		if report.Confirmed+report.Rejected+report.Pending == 0 {
 			message = held
 		} else {
@@ -72,15 +76,23 @@ func (r *reader) refreshAccountQueue() {
 	if client == nil || !deviceAccount.MatchString(client.device.Account) || client.queue.filename == "" {
 		return
 	}
-	_, items, err := loadOfflineQueue(client.queue.filename, client.device.Account)
+	queue, items, err := loadOfflineQueue(client.queue.filename, client.device.Account)
 	if err == nil {
-		r.accountPending, r.accountPendingKnown = len(items), true
+		r.accountPending, r.accountPendingReview, r.accountPendingKnown = len(items), 0, true
+		for _, item := range items {
+			if !queue.EPUB[item.sequence] {
+				r.accountPendingReview++
+			}
+		}
 	}
 }
 
 func (r *reader) accountResultText() string {
 	if r.settingsNotice != "" {
 		return r.settingsNotice
+	}
+	if r.manualSyncNotice != "" {
+		return r.manualSyncNotice
 	}
 	if report := r.accountDevice().LastSyncReport; report != nil {
 		return report.text(r.labels)
@@ -322,19 +334,23 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 			if r.accountPending == 1 {
 				pending = word("1 registro", "1 record", "1 registro")
 			}
+			if r.accountPendingReview > 0 {
+				pending = fmt.Sprintf(word("%d com EPUB · %d a conferir", "%d with EPUB · %d to check", "%d con EPUB · %d por revisar"), r.accountPending-r.accountPendingReview, r.accountPendingReview)
+			}
 		}
 		paintSettingsInfo(canvas, style, accountRow(0), word("Última sincronização", "Last sync", "Última sincronización"), accountDate(labels, device.LastSyncAt), iconClock)
-		paintSettingsInfo(canvas, style, accountRow(1), word("Livros sincronizados", "Synced books", "Libros sincronizados"), books, iconReading)
-		paintSettingsInfo(canvas, style, accountRow(2), word("Aguardando envio", "Waiting to upload", "En espera de envío"), pending, iconAccount)
+		paintSettingsInfo(canvas, style, accountRow(1), word("Livros na estante do app", "Books in the app library", "Libros en la biblioteca de la app"), books, iconReading)
+		paintSettingsInfo(canvas, style, accountRow(2), word("Registros salvos no Reader", "Saved records on the Reader", "Registros guardados en el Reader"), pending, iconAccount)
 		paintSettingsSwitch(canvas, style, accountAuto, word("Envio automático", "Automatic uploads", "Envío automático"), iconSync, r.autoSyncEnabled(), autoSyncPairingAvailable(device), pressed)
 
 		roundedAction(canvas, accountResultCard, 8, rule)
 		roundedAction(canvas, accountResultCard.Inset(2), 6, white)
-		write(canvas, style.groupLabel, 88, 883, word("RESULTADO", "RESULT", "RESULTADO"), muted)
+		cardTitle := word("ÚLTIMO RESULTADO", "LAST RESULT", "ÚLTIMO RESULTADO")
 		result := r.accountResultText()
 		syncLabel := labels.controls.syncLibrary
 		if r.settings == settingsSyncing || r.manualSync != nil {
-			result = labels.syncing
+			cardTitle = word("SINCRONIZAÇÃO", "SYNC PROGRESS", "SINCRONIZACIÓN")
+			result = r.syncProgressText()
 			syncLabel = labels.cancel
 			if r.manualSyncCancelled {
 				result = word("Cancelando…", "Cancelling…", "Cancelando…")
@@ -344,6 +360,7 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 		if result == "" {
 			result = word("Ainda não há resultado de sincronização.", "No sync result yet.", "Aún no hay un resultado de sincronización.")
 		}
+		write(canvas, style.groupLabel, 88, 883, cardTitle, muted)
 		rows := wrap(style.settingsDetail, result, 1088)
 		if len(rows) > 3 {
 			details := word("Detalhes", "Details", "Detalles")
@@ -355,6 +372,10 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 				text = ellipsis(style.settingsDetail, text+"…", 1088)
 			}
 			write(canvas, style.settingsDetail, 88, 924+i*42, text, ink)
+		}
+		if r.manualSync != nil && !r.manualSyncCancelled {
+			r.paintSyncProgress(canvas, image.Rect(88, 944, right-24, 956))
+			write(canvas, style.settingsDetail, 88, 997, word("Pode voltar a ler. A sincronização continua.", "You can keep reading. Sync will continue.", "Puedes seguir leyendo. La sincronización continúa."), muted)
 		}
 		syncState := r.onlineActionState(pressed == accountSyncButton)
 		if r.manualSync != nil {
@@ -372,8 +393,10 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 			format := word("02/01/2006", "01/02/2006", "02/01/2006")
 			hint += " " + fmt.Sprintf(word("Pareado desde %s.", "Paired since %s.", "Emparejado desde %s."), date.Local().Format(format))
 		}
-		for i, row := range wrap(style.settingsDetail, hint, right-margin) {
-			write(canvas, style.settingsDetail, margin, 1216+i*42, row.text, muted)
+		if r.manualSync == nil {
+			for i, row := range wrap(style.settingsDetail, hint, right-margin) {
+				write(canvas, style.settingsDetail, margin, 1216+i*42, row.text, muted)
+			}
 		}
 		disconnectState := r.onlineActionState(pressed == accountDisconnect)
 		if r.manualSync != nil {
@@ -431,7 +454,7 @@ func (r *reader) touchAccount(ctx context.Context, point image.Point) error {
 			return err
 		}
 		return r.startReaderPairing(ctx)
-	case point.In(accountResultCard) && device.Token != "" && r.accountResultText() != "":
+	case point.In(accountResultCard) && device.Token != "" && r.manualSync == nil && r.accountResultText() != "":
 		r.accountDetailsBack = settingsAutoSync
 		r.settings = settingsQuickDetails
 		return r.show(ctx, false)

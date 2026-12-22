@@ -569,6 +569,13 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			if asleep && !usb {
 				sleepSync.finish(app, result)
 			}
+		case progress := <-app.manualSyncUpdates:
+			app.manualSyncProgress = progress
+			if !asleep && !usb && wake == nil && stock.stillOwnsScreen() && !app.manualSyncCancelled {
+				if err := app.redrawManualSync(ctx); err != nil {
+					return err
+				}
+			}
 		case result := <-app.manualSync:
 			redraw := !asleep && !usb && wake == nil
 			recoverDisplay := redraw && !stock.stillOwnsScreen()
@@ -629,6 +636,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 		case <-ticker.C:
 			now := time.Now()
+			if err := app.expireSyncBadge(ctx, now, !asleep && !usb && wake == nil && stock.stillOwnsScreen()); err != nil {
+				return err
+			}
 			if app.quickHandleRedraw || !app.quickHandleUntil.IsZero() && !now.Before(app.quickHandleUntil) {
 				visible := !asleep && !usb && wake == nil && !returningFromUSB && stock.stillOwnsScreen()
 				if err := app.expireQuickHandle(ctx, now, visible); err != nil {

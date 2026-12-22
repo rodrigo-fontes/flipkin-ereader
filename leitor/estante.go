@@ -218,6 +218,9 @@ func (r *reader) loadBook(path string, volume *book) {
 }
 
 func (r *reader) useBookPages(path string, volume *book, pages []page) {
+	if r.readingPace.book != volume.key {
+		r.readingPace = readingPace{}
+	}
 	r.bookPath, r.book, r.pages = path, volume, pages
 	r.deferredRemoteMove = nil
 	r.cancelBookSearch()

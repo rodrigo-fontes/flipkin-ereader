@@ -13,7 +13,7 @@ func TestReadingFooterCyclesWithoutMovingTheBook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	paragraph := strings.Repeat("Um trecho para conferir a posição no capítulo. ", 32)
+	paragraph := strings.Repeat("Um trecho para conferir a posição na leitura. ", 32)
 	volume := &book{
 		key: "livro", length: 20 * (len(paragraph) + 1),
 		chapters: []chapter{{href: "capitulo.xhtml"}},
@@ -28,31 +28,34 @@ func TestReadingFooterCyclesWithoutMovingTheBook(t *testing.T) {
 	if len(r.pages) < 3 {
 		t.Fatalf("a prova exige pelo menos três páginas, tem %d", len(r.pages))
 	}
-	if r.readingFooterView != footerBookProgress || r.readingFooter() != "" {
-		t.Fatal("a leitura deve abrir com páginas e porcentagem do livro")
+	if r.readingFooterView != footerBookPages || !strings.HasPrefix(r.readingFooter(), "Páginas · 1 /") {
+		t.Fatal("a leitura deve abrir com a contagem de páginas do livro")
 	}
-	r.readingFooterView = footerChapterTime
-	if status := r.readingFooter(); status != "Medindo ritmo…" {
+	r.readingFooterView = footerReadingPace
+	if status := r.readingFooter(); status != "Medindo ritmo · 0/2" {
 		t.Fatal(status)
 	}
 	now := time.Now().Add(-2 * time.Minute)
 	r.trackReadingSession(now)
 	r.recordReadingPace(now.Add(2 * time.Second))
 	r.recordReadingPace(now.Add(r.deviceOptions.sessionIdleLimit()))
-	if r.session.timedPages != 0 {
+	if r.readingPace.pages != 0 {
 		t.Fatal("troca imediata ou inatividade não pode calibrar o ritmo")
 	}
 	r.recordReadingPace(now.Add(time.Minute))
+	if status := r.readingFooter(); status != "Medindo ritmo · 1/2" {
+		t.Fatal(status)
+	}
 	r.trackReadingSession(now.Add(time.Minute))
 	r.recordReadingPace(now.Add(2 * time.Minute))
-	if status := r.readingFooter(); !strings.HasPrefix(status, "~") {
+	if status := r.readingFooter(); status != "Ritmo · 60 pág/h" {
 		t.Fatal(status)
 	}
 
 	point := readingFooterArea.Min.Add(image.Pt(2, 2))
-	for _, expected := range []readingFooterView{footerBookTime, footerBookProgress, footerChapterPages, footerChapterTime} {
+	for _, expected := range []readingFooterView{footerBookPages, footerBookProgress, footerReadingPace} {
 		exit, err := r.touch(context.Background(), point)
-		if expected == footerBookTime && !strings.Contains(r.readingFooter(), "no livro") {
+		if expected == footerBookProgress && !strings.HasPrefix(r.readingFooter(), "Progresso ·") {
 			t.Fatal(r.readingFooter())
 		}
 		if err != nil || exit || r.readingFooterView != expected || r.current != 0 || !r.reading || r.settings != settingsClosed {
@@ -64,14 +67,13 @@ func TestReadingFooterCyclesWithoutMovingTheBook(t *testing.T) {
 	if err != nil || exit || r.current != 1 || !r.reading {
 		t.Fatalf("a faixa liberada deve virar a página: página=%d, saída=%t, erro=%v", r.current, exit, err)
 	}
-	r.current = len(r.pages) - 1
-	if status := r.readingFooter(); status != "Fim do capítulo" {
-		t.Fatal(status)
-	}
 	r.finishReadingSession(time.Now())
-	r.current = 0
-	if r.session.timedPages != 0 || r.session.pageReadingTime != 0 || r.readingFooter() != "Medindo ritmo…" {
-		t.Fatal("encerrar a sessão precisa reiniciar a estimativa do rodapé")
+	if r.readingPace.pages < 2 || !strings.HasPrefix(r.readingFooter(), "Ritmo · ") {
+		t.Fatal("pausar a leitura não deve descartar o ritmo deste livro em memória")
+	}
+	r.book = &book{key: "outro livro"}
+	if status := r.readingFooter(); status != "Medindo ritmo · 0/2" {
+		t.Fatal("o ritmo não pode passar para outro livro", status)
 	}
 	if !readSessionSummary(r.data).Ended.IsZero() {
 		t.Fatal("a estimativa do rodapé não deve persistir tempo de um livro sem vínculo")

@@ -145,3 +145,24 @@ func TestSobreDistinguePacoteLocalDeIntegracaoIndisponivel(t *testing.T) {
 		t.Fatalf("aviso inesperado para a integração ativa: %q", got)
 	}
 }
+
+func TestAjustesRefrescoCompletoSoNaTrocaDeLayout(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &testDisplay{}
+	r := reader{panel: panel, style: style, labels: translations["pt"], book: &book{}, pages: []page{{}}, saved: -1}
+	for _, state := range []settingsState{settingsReady, settingsLighting, settingsLighting, settingsReady, settingsClosed} {
+		r.settings = state
+		if err := r.show(context.Background(), false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []bool{true, true, false, true, true}
+	for i, full := range want {
+		if panel.renders[i] != full {
+			t.Fatalf("refrescos=%v, esperado %v", panel.renders, want)
+		}
+	}
+}

@@ -4,17 +4,15 @@ import (
 	"context"
 	"fmt"
 	"image"
-	"sort"
 	"time"
 )
 
 type readingFooterView uint8
 
 const (
-	footerBookProgress readingFooterView = iota
-	footerChapterPages
-	footerChapterTime
-	footerBookTime
+	footerBookPages readingFooterView = iota
+	footerBookProgress
+	footerReadingPace
 	readingFooterViews
 )
 
@@ -45,44 +43,30 @@ func (r *reader) readingFooter() string {
 	if r.focus.active() {
 		return r.focusFooter(time.Now())
 	}
-	if r.readingFooterView == footerBookProgress {
+	if r.book == nil || r.current < 0 || r.current >= len(r.pages) {
 		return ""
 	}
-
-	chapter := r.pages[r.current].chapter
-	end := sort.Search(len(r.pages), func(i int) bool { return r.pages[i].chapter > chapter })
-	remaining := end - r.current
-	if r.readingFooterView == footerChapterPages {
-		start := sort.Search(end, func(i int) bool { return r.pages[i].chapter >= chapter })
-		return fmt.Sprintf(r.pairingText("Capítulo · %d / %d", "Chapter · %d / %d", "Capítulo · %d / %d"),
-			r.current-start+1, end-start)
-	}
-
-	bookTime := r.readingFooterView == footerBookTime
-	if bookTime {
-		remaining = len(r.pages) - r.current
-	}
-	if remaining == 1 {
-		if bookTime {
-			return r.pairingText("Fim do livro", "End of book", "Fin del libro")
+	switch r.readingFooterView {
+	case footerBookProgress:
+		progress := r.pages[r.current].progress
+		if exact, ok := r.book.progressForAnchor(r.activeAnchor()); ok {
+			progress = exact
 		}
-		return r.pairingText("Fim do capítulo", "End of chapter", "Fin del capítulo")
-	}
-
-	pace := r.session
-	if r.book == nil || r.book.key != pace.book || pace.timedPages < 2 {
-		return r.pairingText("Medindo ritmo…", "Measuring pace…", "Midiendo ritmo…")
-	}
-
-	duration := pace.pageReadingTime / time.Duration(pace.timedPages) * time.Duration(remaining)
-	minutes := (duration + time.Minute - 1) / time.Minute
-	if bookTime {
-		if minutes >= 60 {
-			return fmt.Sprintf(r.pairingText("~%d h %02d min no livro", "~%d h %02d min in book", "~%d h %02d min del libro"), minutes/60, minutes%60)
+		return fmt.Sprintf(r.pairingText("Progresso · %d%%", "Progress · %d%%", "Progreso · %d%%"), progress.percent())
+	case footerReadingPace:
+		pace := r.readingPace
+		if pace.book != r.book.key || pace.pages < 2 {
+			count := 0
+			if pace.book == r.book.key {
+				count = pace.pages
+			}
+			return fmt.Sprintf(r.pairingText("Medindo ritmo · %d/2", "Measuring pace · %d/2", "Midiendo ritmo · %d/2"), count)
 		}
-		return fmt.Sprintf(r.pairingText("~%d min no livro", "~%d min in book", "~%d min del libro"), minutes)
+		rate := float64(pace.pages) / pace.elapsed.Hours()
+		return fmt.Sprintf(r.pairingText("Ritmo · %.0f pág/h", "Pace · %.0f pages/h", "Ritmo · %.0f pág/h"), rate)
+	default:
+		return fmt.Sprintf(r.pairingText("Páginas · %d / %d", "Pages · %d / %d", "Páginas · %d / %d"), r.current+1, len(r.pages))
 	}
-	return fmt.Sprintf(r.pairingText("~%d min no capítulo", "~%d min in chapter", "~%d min del capítulo"), minutes)
 }
 
 func paintReadingFooter(canvas *image.Gray, style *typography, labels words, status string, pressed, locked bool) {
@@ -112,12 +96,21 @@ func paintReadingFooter(canvas *image.Gray, style *typography, labels words, sta
 	}
 }
 
+type readingPace struct {
+	book    string
+	pages   int
+	elapsed time.Duration
+}
+
 func (r *reader) recordReadingPace(now time.Time) {
-	session := &r.session
-	elapsed := now.Sub(session.activity)
-	if r.book != nil && r.book.key == session.book && elapsed >= 5*time.Second &&
-		elapsed < r.deviceOptions.sessionIdleLimit() {
-		session.pageReadingTime += elapsed
-		session.timedPages++
+	elapsed := now.Sub(r.session.activity)
+	if r.book == nil || r.book.key != r.session.book || elapsed < 5*time.Second ||
+		elapsed >= r.deviceOptions.sessionIdleLimit() {
+		return
 	}
+	if r.readingPace.book != r.book.key {
+		r.readingPace = readingPace{book: r.book.key}
+	}
+	r.readingPace.elapsed += elapsed
+	r.readingPace.pages++
 }

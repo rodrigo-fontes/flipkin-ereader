@@ -54,19 +54,23 @@ func (r *reader) applyDeferredRemoteMove() {
 	}
 }
 
-func (sync *integrationSync) sendManual(ctx context.Context, library *shelf) (syncResult, []remoteMove, error) {
+func (sync *integrationSync) sendManual(ctx context.Context, library *shelf, report syncReporter) (syncResult, []remoteMove, error) {
 	release, err := sync.acquireSend(ctx)
 	if err != nil {
 		return syncResult{}, nil, err
 	}
 	defer release()
-	result, sendErr := sync.sendLocked(ctx, library)
+	result, sendErr := sync.sendLocked(ctx, library, report)
 	var quota *deviceQuotaError
 	if errors.Is(sendErr, errDeviceToken) || errors.Is(sendErr, errUpdateReader) ||
 		(sendErr != nil && !errors.As(sendErr, &quota)) {
 		return result, nil, sendErr
 	}
-	moves, count, err := sync.readProgress(ctx, library)
+	report.stage(syncConsulting)
+	moves, count, err := sync.readProgress(ctx, library, report)
+	if err == nil {
+		report.stage(syncFinalizing)
+	}
 	result.bookCount = count
 	if errors.Is(err, errDeviceToken) {
 		err = errors.Join(err, sync.clearPairing(true))
@@ -74,7 +78,7 @@ func (sync *integrationSync) sendManual(ctx context.Context, library *shelf) (sy
 	return result, moves, errors.Join(sendErr, err)
 }
 
-func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) ([]remoteMove, *int, error) {
+func (sync *integrationSync) readProgress(ctx context.Context, library *shelf, report syncReporter) ([]remoteMove, *int, error) {
 	keys := make([]string, 0, len(library.books))
 	byKey := make(map[string][]shelfBook)
 	for _, entry := range library.books {
@@ -96,6 +100,7 @@ func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) (
 	links := make(map[string]bool, len(keys))
 	refs := make(map[string]string)
 	completeCount := true
+	consulted := 0
 	for group := range slices.Chunk(keys, 200) {
 		var response struct {
 			Books []consultedBook `json:"livros"`
@@ -174,6 +179,10 @@ func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) (
 				}
 				moves = append(moves, move)
 			}
+		}
+		consulted += len(group)
+		if report != nil {
+			report(syncProgress{stage: syncConsulting, books: consulted, total: len(keys)})
 		}
 	}
 	if err := ctx.Err(); err != nil {

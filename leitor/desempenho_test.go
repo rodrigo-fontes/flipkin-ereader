@@ -184,6 +184,9 @@ func TestSincronizacaoNativaPermiteFecharAjustesECancelar(t *testing.T) {
 	if err := r.collapseQuick(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if r.manualSync == nil || r.manualSyncCancelled || r.manualSyncProgress.stage != syncPreparing {
+		t.Fatal("fechar o painel deve manter a sincronização e o progresso disponíveis em segundo plano")
+	}
 	r.cancelManualSync()
 	select {
 	case result := <-r.manualSync:

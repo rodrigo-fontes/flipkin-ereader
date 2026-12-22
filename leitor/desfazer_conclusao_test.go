@@ -77,7 +77,7 @@ func TestRemoteCompletionUndoRequiresReceiptAndCurrentLink(t *testing.T) {
 	}
 	read := func() []remoteMove {
 		t.Helper()
-		moves, _, err := client.readProgress(context.Background(), library)
+		moves, _, err := client.readProgress(context.Background(), library, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
