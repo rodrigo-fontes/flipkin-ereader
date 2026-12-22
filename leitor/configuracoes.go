@@ -57,6 +57,7 @@ const (
 	settingsLibraryContentSearch
 	settingsTypographyProfiles
 	settingsVocabulary
+	settingsReadingVoice
 )
 
 var (
@@ -193,6 +194,9 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	if r.settings == settingsTypographyProfiles {
 		return r.typographyProfilesCanvas(pressed)
+	}
+	if r.settings == settingsReadingVoice {
+		return r.readingVoiceCanvas(pressed)
 	}
 	if r.settings == settingsVocabulary {
 		return r.vocabularyCanvas(pressed)
@@ -442,6 +446,8 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.touchLibraryContentSearch(ctx, point)
 	case settingsTypographyProfiles:
 		return r.touchTypographyProfiles(ctx, point)
+	case settingsReadingVoice:
+		return r.touchReadingVoice(ctx, point)
 	case settingsVocabulary:
 		return r.touchVocabulary(ctx, point)
 	case settingsReadingJournal:
