@@ -225,3 +225,7 @@ Durante a leitura, abra **Ir para → Sumário → Buscar**. Digite uma palavra 
 ### Interpretar uma seleção
 
 Em um Reader pareado, toque em **Interpretar** na barra da seleção. A consulta envia só o trecho selecionado e o idioma da interface após autorização em **Ajustes → IA** no app. Voltar cancela a espera e preserva a seleção. O dicionário local continua disponível quando a IA ou a internet estiver indisponível.
+
+### Traduzir uma seleção
+
+Com o Reader pareado e conectado ao Wi-Fi, selecione até 280 caracteres e toque em **Traduzir**. Escolha **Português**, **English** ou **Español** e leia o aviso. O trecho só segue ao Gemini gratuito após **Aceito e quero traduzir** e com a IA autorizada nos Ajustes do app. Traduções e interpretações compartilham a cota de 10 tentativas por conta a cada dia, no horário de Brasília. Use **Voltar ao trecho** para fechar a tradução e voltar à seleção.

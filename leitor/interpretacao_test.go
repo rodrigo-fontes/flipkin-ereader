@@ -83,7 +83,7 @@ func TestAvisoDaInterpretacaoPodeSerCanceladoAntesDeConsultar(t *testing.T) {
 	if err := r.openInterpretation(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if !r.dictionary.confirmInterpretation || r.dictionaryWork != nil {
+	if !r.dictionary.confirmSelectionAI || r.dictionaryWork != nil {
 		t.Fatal("o primeiro toque deve mostrar o aviso sem começar uma consulta")
 	}
 	if err := r.touchDictionary(ctx, footerArea.Min.Add(image.Pt(1, 1))); err != nil {
