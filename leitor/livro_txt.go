@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"hash/crc32"
 	"io"
 	"os"
 	"path/filepath"
@@ -58,7 +59,21 @@ func openReaderBookContext(ctx context.Context, filename string) (*book, error) 
 		return nil, err
 	}
 	volume.source = info
+	volume.txtChecksum = crc32.ChecksumIEEE(data)
 	return volume, nil
+}
+
+// Na volta do USB, confira os bytes originais sem montar de novo os
+// parágrafos ou converter um TXT UTF-16 inteiro para UTF-8.
+func unchangedPlainText(path string, checksum uint32) bool {
+	file, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	digest := crc32.NewIEEE()
+	n, err := io.Copy(digest, io.LimitReader(file, maxPlainTextBytes+1))
+	return err == nil && n <= maxPlainTextBytes && digest.Sum32() == checksum
 }
 
 func parsePlainTextBook(ctx context.Context, title string, data []byte) (*book, error) {

@@ -50,6 +50,7 @@ type book struct {
 	chapters                            []chapter
 	length                              int
 	source                              fs.FileInfo
+	txtChecksum                         uint32
 }
 
 type chapter struct {

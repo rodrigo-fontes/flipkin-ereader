@@ -164,3 +164,34 @@ func TestAberturaNaoInventaNumeroDeCapitulo(t *testing.T) {
 		}
 	}
 }
+
+func TestUltimaLinhaRespeitaDescidaDaFonteAntesDoRodape(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	volume, err := parsePlainTextBook(t.Context(), "Texto", []byte(strings.Repeat("páginas joão queixo ypg fã ", 300)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, landscape := range []bool{false, true} {
+		for _, size := range []int{37, 59, 66, 110} {
+			options := defaultReaderProfile
+			options.Size, options.Landscape = size, landscape
+			face, stroke, closeFace, err := options.openFace(style)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for spacing := range 3 {
+				options.Spacing = spacing
+				for _, p := range paginateWithOptions(volume, style, face, options) {
+					last := p.lines[len(p.lines)-1]
+					if bottom := last.y + face.Metrics().Descent.Ceil() + stroke; bottom > options.geometry().body().Max.Y {
+						t.Fatalf("paisagem=%v, tamanho=%d, entrelinha=%d, fim do texto=%d", landscape, size, spacing, bottom)
+					}
+				}
+			}
+			closeFace()
+		}
+	}
+}

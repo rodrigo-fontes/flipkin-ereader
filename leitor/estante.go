@@ -36,6 +36,7 @@ type shelfBook struct {
 	path, title, author, coverPath, key string
 	coverTag                            string
 	collectionKey                       string
+	txtChecksum                         uint32
 	completed                           bool
 	info                                fs.FileInfo
 	readAt                              time.Time
@@ -76,6 +77,24 @@ type lastBook struct {
 }
 
 func (s *shelf) refresh() error {
+	return s.refreshChecking("")
+}
+
+// O USB pode substituir o livro aberto preservando tamanho e data. Confira
+// o conteúdo do TXT ou o diretório do ZIP sem descompactar capítulos.
+func (b shelfBook) unchangedContent() bool {
+	if isPlainTextBook(b.path) {
+		return unchangedPlainText(b.path, b.txtChecksum)
+	}
+	archive, err := zip.OpenReader(b.path)
+	if err != nil {
+		return false
+	}
+	defer archive.Close()
+	return collectionBookKey(archive.File) == b.collectionKey
+}
+
+func (s *shelf) refreshChecking(openPath string) error {
 	entries, err := os.ReadDir(s.dir)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -88,8 +107,8 @@ func (s *shelf) refresh() error {
 	s.loadCollections()
 	var books []shelfBook
 	add := func(filename string, info fs.FileInfo) {
-		if previous, ok := old[filename]; ok && previous.info.Size() == info.Size() &&
-			previous.info.ModTime().Equal(info.ModTime()) {
+		previous, known := old[filename]
+		if known && sameEPUBFile(previous.info, info) && (filename != openPath || previous.unchangedContent()) {
 			previous.completed = s.completionOnDisk(previous.key)
 			books = append(books, previous)
 			return
@@ -111,8 +130,13 @@ func (s *shelf) refresh() error {
 			archive.Close()
 		}
 		if entry := recent[filename]; entry.matches(info) {
-			book.readAt, book.progress, book.key = entry.ReadAt, entry.Progress, entry.Key
-			book.completed = s.completionOnDisk(book.key)
+			if known {
+				// A cópia persistida também pertence ao arquivo antigo.
+				s.recentDirty = true
+			} else {
+				book.readAt, book.progress, book.key = entry.ReadAt, entry.Progress, entry.Key
+				book.completed = s.completionOnDisk(book.key)
+			}
 		}
 		books = append(books, book)
 	}
@@ -317,7 +341,11 @@ func (s *shelf) resumeBookContext(ctx context.Context, target, key string) (int,
 			if ctx.Err() != nil {
 				return index, nil
 			}
-			if candidate == index || s.last.Key == key && s.last.Title != "" && entry.title != s.last.Title {
+			if candidate == index || !readerBookFile(entry.path) || isPlainTextBook(target) != isPlainTextBook(entry.path) {
+				continue
+			}
+			// No TXT o título acompanha o nome do arquivo e muda ao renomear.
+			if !isPlainTextBook(target) && s.last.Key == key && s.last.Title != "" && entry.title != s.last.Title {
 				continue
 			}
 			if volume, err := openReaderBookContext(ctx, entry.path); err == nil && volume.key == key {
@@ -454,10 +482,14 @@ func (r *reader) confirmShelfNavigation(ctx context.Context, backward bool) erro
 }
 
 func (r *reader) refreshShelf() bool {
+	return r.refreshShelfChecking("")
+}
+
+func (r *reader) refreshShelfChecking(openPath string) bool {
 	if r.shelf == nil {
 		return false
 	}
-	if err := r.shelf.refresh(); err != nil {
+	if err := r.shelf.refreshChecking(openPath); err != nil {
 		log.Printf("estante: %v", err)
 		r.notice = r.labels.shelfFailed
 		return false
@@ -471,8 +503,11 @@ func (r *reader) refreshAfterUSB() {
 	if !r.reading && s != nil && s.selected >= 0 && s.selected < len(s.books) {
 		selected = s.books[s.selected]
 	}
-	if !r.refreshShelf() {
+	if !r.refreshShelfChecking(r.bookPath) {
 		return
+	}
+	if s.recentDirty {
+		defer r.saveRecentShelf()
 	}
 	r.forgetDeletedLocalSession()
 	if r.notice == r.labels.shelfFailed {
@@ -484,7 +519,7 @@ func (r *reader) refreshAfterUSB() {
 				s.selected = index
 				if selected.key == s.last.Key && r.book != nil && r.book.key == volume.key {
 					r.bookPath = s.books[index].path
-					r.book.source = volume.source
+					r.book = volume
 					r.updateShelfProgress()
 					if err := r.rememberBook(); err != nil {
 						log.Printf("retomada após USB: %v", err)
@@ -496,7 +531,8 @@ func (r *reader) refreshAfterUSB() {
 		}
 		return
 	}
-	if index := slices.IndexFunc(s.books, func(entry shelfBook) bool { return entry.path == r.bookPath }); index >= 0 && sameEPUBFile(r.book.source, s.books[index].info) {
+	index := slices.IndexFunc(s.books, func(entry shelfBook) bool { return entry.path == r.bookPath })
+	if index >= 0 && s.books[index].key == r.book.key && sameEPUBFile(r.book.source, s.books[index].info) {
 		s.selected = index
 		r.updateShelfProgress()
 		r.flushReading()
@@ -509,15 +545,20 @@ func (r *reader) refreshAfterUSB() {
 	}
 	index, volume := s.resumeBook(r.bookPath, r.book.key)
 	if volume == nil {
+		// Uma gravação pendente ainda pertence ao livro removido. Não
+		// publique essa posição no livro novo que herdou o mesmo caminho.
+		selectedIndex := s.selected
+		s.selected = -1
 		if err := r.saveReading(); err != nil {
 			log.Printf("salvar posição após USB: %v", err)
 		}
+		s.selected = selectedIndex
 		r.leaveUnavailableBook()
 		return
 	}
 	// A chave confirma o conteúdo. Mantenha a página já aberta em memória.
 	s.selected, r.bookPath = index, s.books[index].path
-	r.book.source = volume.source
+	r.book = volume
 	r.captureKey = ""
 	r.updateShelfProgress()
 	if err := r.saveReading(); err != nil {
@@ -552,6 +593,7 @@ func (r *reader) updateShelfProgress() {
 		book.positionKnown = r.saved >= 0
 		book.countedLayout = r.readingOptions.pageLayout()
 		book.key = r.book.key
+		book.txtChecksum = r.book.txtChecksum
 		book.completed = r.shelf.completionOnDisk(book.key)
 		r.shelf.matched = nil
 		if r.saved >= 0 {

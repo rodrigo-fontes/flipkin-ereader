@@ -50,3 +50,18 @@ func TestBuscaNoLivroPaginaParagrafoLongoEPodeCancelar(t *testing.T) {
 		t.Fatal("uma busca já cancelada não deve produzir resultados")
 	}
 }
+
+func TestBuscaIgnoraHifenOpcionalSemDeslocarAncoras(t *testing.T) {
+	const word = "compo\u00adsição"
+	volume := &book{chapters: []chapter{{href: "c.xhtml", paragraphs: []string{strings.Repeat(word+" ", bookSearchPerScreen+1) + "compo-sição"}}}}
+	for _, query := range []string{"composicao", word} {
+		first := searchBookPage(t.Context(), volume, query, bookSearchCursor{})
+		if len(first.hits) != bookSearchPerScreen || first.next == nil {
+			t.Fatal("a busca não encontrou todas as ocorrências")
+		}
+		second := searchBookPage(t.Context(), volume, query, *first.next)
+		if len(second.hits) != 1 || second.hits[0].position.Byte != bookSearchPerScreen*len(word+" ") {
+			t.Fatalf("âncora incorreta ou hífen visível ignorado: %+v", second)
+		}
+	}
+}

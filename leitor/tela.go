@@ -356,7 +356,7 @@ func buildPageMapContext(ctx context.Context, book *book, style *typography, fac
 	g := options.geometry()
 	bookWidth := g.w - 2*options.margin() - options.strokeWidth()
 	spacing := options.lineSpacing()
-	lastBaseline := g.body().Max.Y - max(options.Size/5-9, 0)
+	lastBaseline := g.body().Max.Y - face.Metrics().Descent.Ceil() - options.strokeWidth()
 	firstBaseline := bodyArea.Min.Y + max(40, options.Size-4)
 	indent := options.firstLineIndent()
 	var pages []page

@@ -40,7 +40,7 @@ type bookSearchPage struct {
 
 func searchLetters(text string) string {
 	return strings.Map(func(ch rune) rune {
-		if unicode.Is(unicode.Mn, ch) {
+		if ch == '\u00ad' || unicode.Is(unicode.Mn, ch) {
 			return -1
 		}
 		return unicode.ToLower(ch)
@@ -88,7 +88,7 @@ func searchBookPage(ctx context.Context, volume *book, query string, from bookSe
 					letters = norm.NFD.String(letters)
 				}
 				for _, part := range letters {
-					if unicode.Is(unicode.Mn, part) {
+					if part == '\u00ad' || unicode.Is(unicode.Mn, part) {
 						continue
 					}
 					letter := unicode.ToLower(part)
