@@ -121,7 +121,7 @@ func (s *shelf) refresh() error {
 	}
 	for _, entry := range entries {
 		filename := filepath.Join(s.dir, entry.Name())
-		if strings.HasPrefix(entry.Name(), "._") || !entry.Type().IsRegular() || !readerBookFile(filename) || filename == s.sample {
+		if strings.HasPrefix(entry.Name(), "._") || !entry.Type().IsRegular() || (!readerBookFile(filename) && !isPDFBook(filename)) || filename == s.sample {
 			continue
 		}
 		if info, err := entry.Info(); err == nil {
@@ -357,6 +357,9 @@ func (r *reader) openShelfBookAt(ctx context.Context, index int, match *libraryC
 		return nil
 	}
 	r.cancelBookOpen()
+	if entry := r.shelf.books[index]; isPDFBook(entry.path) {
+		return r.openPDF(ctx, entry)
+	}
 	if r.deferManualResume && !r.hasBookPages(index) {
 		return r.startBookOpen(ctx, index, nil, match)
 	}
