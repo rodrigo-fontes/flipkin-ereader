@@ -42,9 +42,9 @@ func (report accountSyncReport) text(labels words) string {
 		confirmed: report.Confirmed, rejected: report.Rejected, pending: report.Pending, waitingForCard: report.WaitingForCard,
 	})
 	if report.Held > 0 {
-		held := shelfText(labels, "%d registros sem EPUB confirmado ficaram no Reader.", "%d records without a confirmed EPUB stayed on the Reader.", "%d registros sin EPUB confirmado se guardaron en el Reader.")
+		held := shelfText(labels, "%d atualizações ficaram no Reader porque ele não identificou os livros.", "%d updates stayed on the Reader because it could not identify the books.", "%d actualizaciones quedaron en el Reader porque no pudo identificar los libros.")
 		if report.Held == 1 {
-			held = shelfText(labels, "%d registro sem EPUB confirmado ficou no Reader.", "%d record without a confirmed EPUB stayed on the Reader.", "%d registro sin EPUB confirmado se guardó en el Reader.")
+			held = shelfText(labels, "%d atualização ficou no Reader porque ele não identificou o livro.", "%d update stayed on the Reader because it could not identify the book.", "%d actualización quedó en el Reader porque no pudo identificar el libro.")
 		}
 		held = fmt.Sprintf(held, report.Held)
 		if report.Confirmed+report.Rejected+report.Pending == 0 {
@@ -85,6 +85,28 @@ func (r *reader) refreshAccountQueue() {
 			}
 		}
 	}
+}
+
+func (r *reader) accountQueueText() (title, detail string) {
+	word := r.pairingText
+	switch {
+	case !r.accountPendingKnown:
+		return word("Envios pendentes: indisponível", "Pending uploads unavailable", "Envíos pendientes no disponibles"), ""
+	case r.accountPending == 0:
+		return word("Nada para enviar", "Nothing to upload", "Nada por enviar"), ""
+	case r.accountPending == 1:
+		title = word("1 atualização de leitura pendente", "1 reading update pending", "1 actualización de lectura pendiente")
+	default:
+		title = fmt.Sprintf(word("%d atualizações de leitura pendentes", "%d reading updates pending", "%d actualizaciones de lectura pendientes"), r.accountPending)
+	}
+	switch {
+	case r.accountPendingReview == r.accountPending:
+		detail = word("Ao sincronizar, o Reader vai conferir os arquivos.", "The Reader will check the files when you sync.", "El Reader revisará los archivos al sincronizar.")
+	case r.accountPendingReview > 0:
+		detail = fmt.Sprintf(word("Prontas para enviar: %d. O Reader vai conferir as outras %d.", "Ready to upload: %d. The Reader will check the other %d.", "Listas para enviar: %d. El Reader revisará las otras %d."),
+			r.accountPending-r.accountPendingReview, r.accountPendingReview)
+	}
+	return title, detail
 }
 
 func (r *reader) accountResultText() string {
@@ -328,19 +350,18 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 		if device.BooksKnown {
 			books = fmt.Sprint(device.SyncedBooks)
 		}
-		pending := word("Sem registro", "Unavailable", "Sin registro")
-		if r.accountPendingKnown {
-			pending = fmt.Sprintf(word("%d registros", "%d records", "%d registros"), r.accountPending)
-			if r.accountPending == 1 {
-				pending = word("1 registro", "1 record", "1 registro")
-			}
-			if r.accountPendingReview > 0 {
-				pending = fmt.Sprintf(word("%d com EPUB · %d a conferir", "%d with EPUB · %d to check", "%d con EPUB · %d por revisar"), r.accountPending-r.accountPendingReview, r.accountPendingReview)
-			}
-		}
 		paintSettingsInfo(canvas, style, accountRow(0), word("Última sincronização", "Last sync", "Última sincronización"), accountDate(labels, device.LastSyncAt), iconClock)
 		paintSettingsInfo(canvas, style, accountRow(1), word("Livros na estante do app", "Books in the app library", "Libros en la biblioteca de la app"), books, iconReading)
-		paintSettingsInfo(canvas, style, accountRow(2), word("Registros salvos no Reader", "Saved records on the Reader", "Registros guardados en el Reader"), pending, iconAccount)
+		queueRow := accountRow(2)
+		queueTitle, queueDetail := r.accountQueueText()
+		x := paintSettingsRowIcon(canvas, queueRow, iconStorage, ink)
+		baseline := centeredBaseline(style.ui, queueRow)
+		if queueDetail != "" {
+			baseline = queueRow.Min.Y + 48
+			write(canvas, style.settingsDetail, x, queueRow.Min.Y+91, queueDetail, muted)
+		}
+		write(canvas, style.ui, x, baseline, queueTitle, ink)
+		paintSettingsRowRule(canvas, queueRow)
 		paintSettingsSwitch(canvas, style, accountAuto, word("Envio automático", "Automatic uploads", "Envío automático"), iconSync, r.autoSyncEnabled(), autoSyncPairingAvailable(device), pressed)
 
 		roundedAction(canvas, accountResultCard, 8, rule)

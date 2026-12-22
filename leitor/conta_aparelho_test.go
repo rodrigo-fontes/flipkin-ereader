@@ -155,3 +155,23 @@ func TestPerfilAtualizaVinculoAntigoPreservandoHistorico(t *testing.T) {
 		t.Fatalf("a resposta de um vínculo anterior não deve ser gravada: %v", err)
 	}
 }
+
+func TestFilaDaContaExplicaPendenciasSemCortarOTexto(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	available := right - margin - 124
+	for _, language := range []string{"pt", "en", "es"} {
+		for _, counts := range [][2]int{{0, 0}, {1, 1}, {2, 2}, {5, 2}, {10000, 981}} {
+			r := reader{labels: translations[language], accountPendingKnown: true, accountPending: counts[0], accountPendingReview: counts[1]}
+			title, detail := r.accountQueueText()
+			if title == "" || (counts[1] > 0 && detail == "") {
+				t.Errorf("%s: fila %v sem a explicação esperada", language, counts)
+			}
+			if measure(style.ui, title) > available || measure(style.settingsDetail, detail) > available {
+				t.Errorf("%s: fila %v fora da margem: %q / %q", language, counts, title, detail)
+			}
+		}
+	}
+}
