@@ -260,6 +260,20 @@ func (r *reader) finishDictionary(ctx context.Context, result dictionaryResult, 
 	return nil
 }
 
+const (
+	interpretationNoticeTop  = 330
+	interpretationNoticeStep = 58
+)
+
+func (r *reader) interpretationNoticeLines() []line {
+	message := r.pairingText(
+		"O trecho vai ao Gemini gratuito, do Google, e pode sair do Brasil. O Google pode usá-lo para melhorar seus produtos, com revisão humana. Não envie dados pessoais ou sensíveis. Só para maiores de 18 anos.",
+		"This passage goes to Google’s free Gemini service and may leave Brazil. Google may use it to improve its products, with human review. Do not send personal or sensitive data. For people 18 or older only.",
+		"El fragmento va al Gemini gratuito, de Google, y puede salir de Brasil. Google puede usarlo para mejorar sus productos, con revisión humana. No envíes datos personales o sensibles. Solo para mayores de 18 años.",
+	)
+	return wrap(r.style.detail, message, right-margin)
+}
+
 func (r *reader) dictionaryCanvas() *image.Gray {
 	if !r.dictionary.card.Empty() {
 		return r.dictionaryCardCanvas()
@@ -270,13 +284,8 @@ func (r *reader) dictionaryCanvas() *image.Gray {
 	if view.interpretation {
 		paintSettingsHeader(canvas, style, r.pairingText("Interpretação", "Interpretation", "Interpretación"))
 		if view.confirmInterpretation {
-			message := r.pairingText(
-				"Para interpretar, o trecho selecionado será enviado ao Gemini gratuito. O Google pode usar esse conteúdo para melhorar seus produtos, inclusive com revisão humana. Evite enviar dados pessoais ou sensíveis.",
-				"The selected passage will be sent to Gemini’s free service. Google may use this content to improve its products, including through human review. Avoid sending personal or sensitive information.",
-				"El fragmento seleccionado se enviará al servicio gratuito de Gemini. Google puede usar ese contenido para mejorar sus productos, incluida la revisión humana. Evita enviar datos personales o sensibles.",
-			)
-			for i, row := range wrap(style.detail, message, right-margin) {
-				write(canvas, style.detail, margin, 330+i*58, row.text, ink)
+			for i, row := range r.interpretationNoticeLines() {
+				write(canvas, style.detail, margin, interpretationNoticeTop+i*interpretationNoticeStep, row.text, ink)
 			}
 			primaryButton(canvas, style.action, confirmInterpretation, r.pairingText("Aceito e quero interpretar", "Agree and explain", "Acepto y quiero interpretar"), false)
 			footer(canvas, style, r.labels.cancel, false)

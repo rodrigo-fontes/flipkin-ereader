@@ -93,3 +93,20 @@ func TestAvisoDaInterpretacaoPodeSerCanceladoAntesDeConsultar(t *testing.T) {
 		t.Fatal("cancelar deve voltar ao trecho sem enviar a consulta")
 	}
 }
+
+func TestAvisoDaInterpretacaoCabeAcimaDoBotao(t *testing.T) {
+	r := readerForPositionTest(t)
+	for _, language := range []string{"pt", "en", "es"} {
+		r.labels = translations[language]
+		lines := r.interpretationNoticeLines()
+		lastBaseline := interpretationNoticeTop + (len(lines)-1)*interpretationNoticeStep
+		if lastBaseline+r.style.detail.Metrics().Descent.Ceil()+12 >= confirmInterpretation.Min.Y {
+			t.Errorf("aviso em %s ocupa %d linhas e encosta no botão", language, len(lines))
+		}
+		for _, row := range lines {
+			if measure(r.style.detail, row.text) > right-margin {
+				t.Errorf("linha do aviso em %s ultrapassa a margem: %q", language, row.text)
+			}
+		}
+	}
+}
