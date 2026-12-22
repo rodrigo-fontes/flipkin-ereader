@@ -20,3 +20,5 @@ A compatibilidade física do Oasis de 9ª geração ainda precisa de confirmaç�
 Execute `go test ./...` em `leitor/`. O teste adicional `TestPulseAudiolivro` exige um contêiner descartável com PulseAudio local, uma gravação MP3 ou WAV de 32 segundos em `/fixtures` e duas saídas virtuais. Defina `FLIPKIN_PULSE_QA_SINK=bluez_output.00_11_22_33_44_55.a2dp_sink` e `FLIPKIN_PULSE_QA_OTHER_SINK=reader_qa_alternative` somente nesse ambiente. A prova silencia a primeira saída, verifica a pausa e volta a habilitá-la.
 
 No aparelho, conferir descoberta, pareamento, reconexão, áudio audível no fone escolhido, pausa ao desligar o fone, retomada após descanso, entrada USB e custo de abrir MP3 longo. Não substituir a validação física por resultados do servidor virtual.
+
+Para conferir a compatibilidade do aparelho, use **KUAL → Manutenção do FlipKin Reader → Diagnosticar áudio**. O resultado fica em `extensions/flipkin-reader/audio-oasis.log` e registra capacidades e contagens, sem nomes ou endereços de fones.
