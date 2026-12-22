@@ -370,7 +370,8 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	}
 	var retryUSBCatalog bool
 	var usbBootActionsLog string
-	var usbResumeStarted time.Time
+	var usbResumeStarted, usbRefreshAt time.Time
+	const usbRefreshDelay = 800 * time.Millisecond
 	const usbResumeTraceWindow = 8 * time.Second
 	traceUSBResume := func(format string, args ...any) {
 		if usbResumeStarted.IsZero() || time.Since(usbResumeStarted) > usbResumeTraceWindow {
@@ -713,7 +714,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				app.idleSleepCover.schedule(sleepCoverSource{})
 				app.cancelQuickProbe()
 				showReaderScreen := canDrawUSB && !asleep && stock.stillOwnsScreen()
-				usbResumeStarted = time.Time{}
+				usbResumeStarted, usbRefreshAt = time.Time{}, time.Time{}
 				usb, returningFromUSB, wake, transitionRefresh = true, true, nil, nil
 				readerSleepScreenShown, usbDisplayHeld, retryUSBCatalog = false, false, false
 				sleepFrame, sleepCoverPending = nil, false
@@ -740,6 +741,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					usbCanvas = app.usbCanvas()
 					if err := panel.show(ctx, usbCanvas, true); err == nil {
 						usbDisplayHeld = true
+						// O firmware ainda pode desenhar a barra nativa durante a montagem.
+						// Reaplica o quadro uma vez, sem atrasar a primeira exibição.
+						usbRefreshAt = time.Now().Add(usbRefreshDelay)
 						continue
 					} else {
 						log.Printf("tela USB do FlipKin Reader: %v", err)
@@ -754,6 +758,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				return nil
 			case available && usb:
 				usb = false
+				usbRefreshAt = time.Time{}
 				ticker.Reset(500 * time.Millisecond)
 				log.Print("partição de livros disponível após USB")
 				if earlyBoot {
@@ -774,7 +779,11 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				changed := !app.deviceOptions.PortraitLock && applyOrientation(physicalPortrait(devices))
 				current := framebufferRotation()
 				frameTurned := current >= 0 && panel.lastFrameRotated != needsRotation(panel.orientation, panel.nativeOrientation, panel.nativeRotation, current)
-				if changed || frameTurned {
+				refreshUSB := usb && usbDisplayHeld && !usbRefreshAt.IsZero() && !now.Before(usbRefreshAt)
+				if refreshUSB {
+					usbRefreshAt = time.Time{}
+				}
+				if changed || frameTurned || refreshUSB {
 					if usb || asleep {
 						redrawTransition()
 					} else if err := app.show(ctx, true); err != nil {
