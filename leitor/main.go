@@ -698,8 +698,8 @@ func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
 	if totals != nil {
 		r.paintReadingTotalsBand(canvas, totals, image.Rect(margin, 1230, right, 1428))
 	} else if r.shelfShowsReadingDetails() {
-		for line, text := range r.editionLinkLines() {
-			centeredText(canvas, r.style.settingsDetail, canvas.Bounds(), text, 1532+line*44, muted)
+		if notice, _ := r.editionLinkNotice(); notice != "" {
+			centeredText(canvas, r.style.settingsDetail, canvas.Bounds(), notice, 1532, muted)
 		}
 	}
 	r.paintReaderBattery(canvas)

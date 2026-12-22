@@ -95,7 +95,7 @@ func (r *reader) jumpCanvas() *image.Gray {
 		}
 		centeredButton(canvas, style.action, area, key, false)
 	})
-	if r.reading && r.book != nil {
+	if r.voice.backend != nil && r.reading && r.book != nil {
 		centeredButton(canvas, style.settingsDetail, jumpVoice, r.readingVoiceLabel(), false)
 	}
 	centeredButton(canvas, style.action, jumpCancel, r.labels.cancel, false)
@@ -184,7 +184,7 @@ func (r *reader) touchJump(ctx context.Context, point image.Point) error {
 		return r.finishReadingJump(ctx, page, at)
 	case point.In(jumpExtras) && r.book != nil && r.bookPath != "" && !isPlainTextBook(r.bookPath):
 		return r.openEPUBExtras(ctx)
-	case point.In(jumpVoice) && r.reading && r.book != nil:
+	case point.In(jumpVoice) && r.voice.backend != nil && r.reading && r.book != nil:
 		return r.openReadingVoice(ctx)
 	case point.In(jumpReminder) && r.book != nil:
 		return r.openReminder(ctx)

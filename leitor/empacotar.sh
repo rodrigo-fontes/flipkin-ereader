@@ -42,7 +42,7 @@ flags="-s -w -X main.readerVersion=${versao:-0.0.0} -X main.oasisDeviceAPI=$api"
 GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -trimpath -ldflags="$flags" -o "$destino/leitor" .
 python3 teste/gerar_epub.py "$destino/o-mapa-das-mares.epub"
 go run . -epub "$destino/o-mapa-das-mares.epub" -data "$destino/posicoes" -preview "$destino/abertura-teste.png" </dev/null
-for arquivo in config.xml menu.json testar-abertura.sh iniciar.sh configurar-entrada.sh diagnosticar-entrada.sh diagnosticar-audio.sh voltar-ao-kindle.sh flipkin-reader.conf pagina-em-voo-v2.png; do
+for arquivo in config.xml menu.json testar-abertura.sh iniciar.sh configurar-entrada.sh diagnosticar-entrada.sh voltar-ao-kindle.sh flipkin-reader.conf pagina-em-voo-v2.png; do
     cp "$extensao/$arquivo" "$destino/$arquivo"
 done
 # O instalador de boot continua separado do menu do leitor, mas viaja

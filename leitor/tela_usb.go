@@ -19,8 +19,6 @@ func (r *reader) usbCanvas() *image.Gray {
 	rect(canvas, image.Rect(0, 950, width, 1260), background)
 	centeredText(canvas, style.detail, canvas.Bounds(), text("Copie EPUB, PDF e TXT para", "Copy EPUB, PDF and TXT files to", "Copia EPUB, PDF y TXT en"), 1000, ink)
 	centeredText(canvas, style.action, canvas.Bounds(), "extensions/flipkin-reader/livros/", 1060, ink)
-	centeredText(canvas, style.detail, canvas.Bounds(), text("Copie MP3 e WAV PCM de 16 bits para", "Copy MP3 and 16-bit PCM WAV files to", "Copia MP3 y WAV PCM de 16 bits en"), 1155, ink)
-	centeredText(canvas, style.action, canvas.Bounds(), "extensions/flipkin-reader/audiolivros/", 1215, ink)
 	if r.labels.resumeTitle == translations["pt"].resumeTitle {
 		return canvas
 	}

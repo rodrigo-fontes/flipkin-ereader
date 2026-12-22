@@ -230,8 +230,7 @@ fi
 
 printf 'FlipKin Reader (%s): %s\n' "$modo" "$(date)"
 uname -smr
-# O caminho indica a origem. O Reader prepara a voz em RAM no primeiro uso.
-FLIPKIN_READER_VOZ_OFFLINE="$pasta/voz-offline" "$trava/leitor" "$@" &
+"$trava/leitor" "$@" &
 pid=$!
 if [ "$modo" = manual ]; then
     vigiar_leitor "$pid" &

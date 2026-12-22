@@ -57,12 +57,6 @@
           "priority": 6,
           "action": "/bin/sh /mnt/us/extensions/flipkin-tela/configurar-orientacao-boot.sh desativar",
           "exitmenu": false
-        },
-        {
-          "name": "Diagnosticar áudio",
-          "priority": 7,
-          "action": "/bin/sh /mnt/us/extensions/flipkin-reader/diagnosticar-audio.sh",
-          "exitmenu": false
         }
       ]
     }

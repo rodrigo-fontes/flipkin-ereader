@@ -72,36 +72,25 @@ func (sync *integrationSync) replaceEditionLinks(books map[string]bool, refs map
 	_ = discardSessionsWithChangedLinks(readingSessionsPath(sync.statePath, current), books, refs)
 }
 
-func (r *reader) editionLinkLines() []string {
+func (r *reader) editionLinkNotice() (text string, needsAttention bool) {
 	if isPlainTextBook(r.bookPath) {
-		return []string{
-			r.pairingText("Livro TXT local", "Local TXT book", "Libro TXT local"),
-			r.pairingText("O progresso deste TXT fica no Reader.", "Reading progress for this TXT stays on the Reader.", "El progreso de este TXT queda en el Reader."),
-		}
+		return r.pairingText("TXT local. Progresso salvo no Reader.", "Local TXT. Progress stays on the Reader.", "TXT local. El progreso queda en el Reader."), true
 	}
 	client := r.integrationSync
 	if client == nil || r.book == nil {
-		return nil
+		return "", false
 	}
 	device := client.device
-	unlinked := r.pairingText("Livro sem vínculo: não entra nas estatísticas", "Unlinked book: excluded from statistics", "Libro sin vínculo: no cuenta en las estadísticas")
 	if device.Token == "" {
-		return []string{
-			r.pairingText("Reader sem pareamento", "Reader not paired", "Reader sin emparejar"),
-			r.pairingText("Pareie o Reader e vincule o livro para ter estatísticas.", "Pair the Reader and link the book for statistics.", "Empareja el Reader y vincula el libro para ver estadísticas."),
-		}
+		return r.pairingText("Pareie o Reader e vincule o livro.", "Pair the Reader and link the book.", "Empareja el Reader y vincula el libro."), true
 	}
 	key, err := integrationBookKey(r.book.partialKey, device.BookSecret)
 	linked, known := client.links.books[key]
 	if err != nil || !known || client.links.path != pairingCachePath(client.statePath, device, "vinculos") {
-		return []string{r.pairingText("Vínculo ainda não confirmado", "Book link not yet confirmed", "Vínculo aún sin confirmar"), r.pairingText("Se já vinculou no app, abra Ajustes → Conta FlipKin → Sincronizar.", "If you linked it in the app, open Settings → FlipKin account → Sync.", "Si ya lo vinculaste en la app, abre Ajustes → Cuenta FlipKin → Sincronizar.")}
+		return r.pairingText("Vínculo pendente. Vincule no app e sincronize.", "Link pending. Link in the app and sync.", "Vínculo pendiente. Vincula en la app y sincroniza."), true
 	}
 	if linked {
-		return []string{r.pairingText("Livro vinculado ao FlipKin", "Book linked to FlipKin", "Libro vinculado a FlipKin")}
+		return r.pairingText("Livro vinculado ao FlipKin", "Book linked to FlipKin", "Libro vinculado a FlipKin"), false
 	}
-	return []string{
-		unlinked,
-		r.pairingText("No app: Biblioteca → Livros do FlipKin Reader", "In the app: Library → FlipKin Reader Books", "En la app: Biblioteca → Libros del FlipKin Reader"),
-		r.pairingText("Já vinculou? Ajustes → Conta FlipKin → Sincronizar", "Already linked? Settings → FlipKin account → Sync", "¿Ya lo vinculaste? Ajustes → Cuenta FlipKin → Sincronizar"),
-	}
+	return r.pairingText("Sem vínculo. Vincule no app e sincronize.", "Unlinked. Link in the app and sync.", "Sin vínculo. Vincula en la app y sincroniza."), true
 }

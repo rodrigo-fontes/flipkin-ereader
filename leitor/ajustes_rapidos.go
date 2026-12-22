@@ -6,7 +6,6 @@ import (
 	"image/color"
 	"log"
 	"runtime/debug"
-	"strings"
 	"sync"
 	"time"
 
@@ -639,8 +638,8 @@ func (r *reader) quickNotice() string {
 			return r.labels.controls.syncUnavailable
 		}
 		if r.reading {
-			if lines := r.editionLinkLines(); len(lines) > 1 {
-				return strings.Join(lines, ". ")
+			if notice, needsAttention := r.editionLinkNotice(); needsAttention {
+				return notice
 			}
 		}
 		if notice := r.onlineBlock(); notice != "" && r.testSync == nil {
@@ -761,7 +760,8 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	if notice := r.quickNotice(); notice != "" {
 		icon := iconClock
-		if r.reading && r.settingsNotice == "" && r.manualSync == nil && r.settings != settingsSyncing && len(r.editionLinkLines()) > 1 {
+		editionNotice, needsAttention := r.editionLinkNotice()
+		if r.reading && needsAttention && notice == editionNotice {
 			icon = iconReading
 		}
 		paintControlIcon(canvas, image.Rect(margin, noticeY, margin+56, noticeY+56), icon, ink)

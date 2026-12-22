@@ -204,13 +204,6 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	app.deferPageSave = true
 	app.lighting = oasisLighting()
 	app.network = oasisNetwork()
-	// Não expõe o interruptor antigo nem altera o volume global do firmware.
-	if app.shelf != nil {
-		app.audio = audioLibrary{dir: filepath.Join(filepath.Dir(app.shelf.dir), "audiolivros"), positions: "/var/local/flipkin-wing/audiolivros", probe: probeHeadphones, output: playPulse, active: -1}
-		defer app.stopAudio()
-	}
-	app.discoverBluetooth = nil
-	app.volume = nil
 	app.deviceStorage = oasisFreeSpace
 	app.batteryHealth = func() int { return batteryHealthFromSupply("/sys/class/power_supply") }
 	app.batteryLevel = func(ctx context.Context) int {
@@ -322,8 +315,6 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		return nil
 	}
 	defer app.cancelBookOpen()
-	defer app.cancelReadingVoice()
-	app.voice.backend = oasisVoiceBackend(dir)
 	defer app.cancelPDF()
 	defer app.cancelLibraryContentSearch()
 	defer app.cancelDictionary()

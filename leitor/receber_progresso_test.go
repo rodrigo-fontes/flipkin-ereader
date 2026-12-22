@@ -89,7 +89,7 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 		}
 	}
 	sync(0, 1)
-	if got := r.editionLinkLines()[0]; got != "Vínculo ainda não confirmado" {
+	if got, _ := r.editionLinkNotice(); got != "Vínculo pendente. Vincule no app e sincronize." {
 		t.Fatal("API anterior confundida com livro sem vínculo")
 	}
 	extra = `"vinculado":false,`
@@ -109,18 +109,17 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 	if r.current == 0 || r.deferredRemoteMove != nil {
 		t.Fatal("ao voltar à leitura, o avanço pendente precisa ser aplicado")
 	}
-	if got := r.editionLinkLines()[0]; got != "Livro sem vínculo: não entra nas estatísticas" {
+	if got, _ := r.editionLinkNotice(); got != "Sem vínculo. Vincule no app e sincronize." {
 		t.Fatal("ficha na estante confundida com edição vinculada")
 	}
 	for _, language := range []string{"pt", "en", "es"} {
 		r.labels = translations[language]
-		for _, line := range r.editionLinkLines() {
-			if measure(style.settingsDetail, line) > right-margin {
-				t.Errorf("aviso fora da margem em %s", language)
-			}
+		notice, needsAttention := r.editionLinkNotice()
+		if !needsAttention || r.quickNotice() != notice {
+			t.Errorf("aviso de vínculo ausente nos controles em %s", language)
 		}
-		if len(wrap(style.settingsDetail, r.quickNotice(), right-136)) > 3 {
-			t.Errorf("aviso cortado nos controles em %s", language)
+		if measure(style.settingsDetail, notice) > right-136 {
+			t.Errorf("aviso precisa caber em uma linha em %s", language)
 		}
 	}
 	r.labels = translations["pt"]
@@ -132,26 +131,25 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 	remote = 1200
 	sync(0, 0)
 	client.links = loadEditionLinks(client.statePath, client.device)
-	if r.editionLinkLines()[0] != "Livro vinculado ao FlipKin" {
+	if got, _ := r.editionLinkNotice(); got != "Livro vinculado ao FlipKin" {
 		t.Fatal("vínculo confirmado não persistiu")
 	}
 	original := client.device
 	client.device.Account = "c_aaaaaaaaaaaaaaaa"
-	if r.editionLinkLines()[0] != "Vínculo ainda não confirmado" {
+	if got, _ := r.editionLinkNotice(); got != "Vínculo pendente. Vincule no app e sincronize." {
 		t.Fatal("mostrou vínculo de outra conta")
 	}
 	client.device = original
 	previousKey := volume.partialKey
 	volume.partialKey = strings.Repeat("b", 32)
-	if r.editionLinkLines()[0] != "Vínculo ainda não confirmado" {
+	if got, _ := r.editionLinkNotice(); got != "Vínculo pendente. Vincule no app e sincronize." {
 		t.Fatal("mostrou vínculo de outro arquivo")
 	}
 	volume.partialKey = previousKey
 	known = false
 	sync(0, 0)
-	if notice := r.quickNotice(); !strings.Contains(notice, "Biblioteca → Livros do FlipKin Reader") ||
-		!strings.Contains(notice, "Conta FlipKin → Sincronizar") {
-		t.Fatal("o aviso precisa indicar como vincular e como atualizar um vínculo já feito")
+	if notice := r.quickNotice(); notice != "Sem vínculo. Vincule no app e sincronize." {
+		t.Fatalf("o aviso precisa indicar como vincular e sincronizar: %q", notice)
 	}
 	after, err := loadAnchor(r.position)
 	if err != nil || after != local {
