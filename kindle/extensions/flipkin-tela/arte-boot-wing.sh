@@ -11,10 +11,12 @@ raiz_blanket=/usr/share/blanket
 compartilhado=$raiz_blanket/bg_default.png
 persistente=/var/local/flipkin-boot
 fundo=/mnt/wfm/images/splash.raw.gz
+reinicio_wfm=/mnt/wfm/images/reboot.raw.gz
 trava_wfm=/tmp/flipkin-splash-wfm.lock
 trava_boot=/tmp/flipkin-bootactions.lock
 trava_blanket=/tmp/flipkin-blanket-wing.lock
 lista='marca ave reinicio carregamento intermediaria'
+lista_reserva='marca-reserva carregamento-reserva reinicio-reserva reinicio-local reinicio-wfm'
 
 falhar() { printf '%s\n' "$*" >&2; exit 1; }
 
@@ -39,6 +41,11 @@ alvo() {
         reinicio) printf '%s\n' "$raiz_blanket/shutdown/bg_reboot.png" ;;
         carregamento) printf '%s\n' "$raiz_blanket/splash/bg_default.png" ;;
         intermediaria) printf '%s\n' "$fundo" ;;
+        marca-reserva) printf '%s\n' "$raiz_blanket/splash/bg_logo.png" ;;
+        carregamento-reserva) printf '%s\n' /opt/amazon/low_level_screens/splash.png ;;
+        reinicio-reserva) printf '%s\n' /opt/amazon/low_level_screens/reboot.png ;;
+        reinicio-local) printf '%s\n' /var/local/blanket/low_level_screens/images/reboot.raw.gz ;;
+        reinicio-wfm) printf '%s\n' "$reinicio_wfm" ;;
         local-esquerda) printf '%s\n' "$persistente/intermediaria-pagina-em-voo.raw.gz" ;;
         local-direita) printf '%s\n' "$persistente/intermediaria-botoes-direita.raw.gz" ;;
         local-script) printf '%s\n' "$persistente/tela-intermediaria.sh" ;;
@@ -52,6 +59,9 @@ fonte() {
         ave) printf '%s\n' "$arte/bootactions-ave.svg" ;;
         reinicio|carregamento) printf '%s/%s.png\n' "$arte" "$1" ;;
         intermediaria) printf '%s/intermediaria-%s.raw.gz\n' "$arte" "$lado" ;;
+        marca-reserva|carregamento-reserva) printf '%s\n' marca-firmware.png ;;
+        reinicio-reserva) printf '%s\n' abertura.png ;;
+        reinicio-local|reinicio-wfm) printf '%s\n' "$arte/reinicio.raw.gz" ;;
         local-esquerda) printf '%s\n' "$arte/intermediaria-esquerda.raw.gz" ;;
         local-direita) printf '%s\n' "$arte/intermediaria-direita.raw.gz" ;;
         local-script) printf '%s\n' "$arte/wfm.sh" ;;
@@ -66,6 +76,11 @@ aceita_arquivo() {
         'reinicio:1347861142 7507'|'reinicio:310848686 15398'|'reinicio:1221758359 8568'|'reinicio:4256019975 7184'|'reinicio:158339899 9575'|'reinicio:3200310260 9571'|'reinicio:1605093114 16441'|'reinicio:3199350647 15398') ;;
         'carregamento:4114673346 19876'|'carregamento:2926097627 28738'|'carregamento:3347813843 27538'|'carregamento:2841658928 29908'|'carregamento:1527943574 25827'|'carregamento:341380921 34252') ;;
         'intermediaria:3126030626 32446'|'intermediaria:2280790960 24565'|'intermediaria:2524216984 24664'|'intermediaria:127774286 18362'|'intermediaria:2464867470 25914'|'intermediaria:52640958 18352'|'intermediaria:1988713613 25675'|'intermediaria:104861565 32300'|'intermediaria:1299772278 34247'|'intermediaria:765318347 32224'|'intermediaria:2145574981 33965') ;;
+        'marca-reserva:3061495642 9643'|'marca-reserva:1628806932 16844'|'marca-reserva:2037529236 19354') ;;
+        'carregamento-reserva:528532315 31105'|'carregamento-reserva:1628806932 16844'|'carregamento-reserva:2037529236 19354') ;;
+        'reinicio-reserva:1050774084 45823'|'reinicio-reserva:4061581371 11405'|'reinicio-reserva:3387816083 18642') ;;
+        'reinicio-local:3038019679 27465'|'reinicio-local:432955602 18177'|'reinicio-local:728964045 20300'|'reinicio-local:2795728915 16003') ;;
+        'reinicio-wfm:3038019679 27465'|'reinicio-wfm:2795728915 16003') ;;
         'local-esquerda:127774286 18362'|'local-esquerda:2464867470 25914'|'local-esquerda:104861565 32300'|'local-esquerda:1299772278 34247') ;;
         'local-direita:52640958 18352'|'local-direita:1988713613 25675'|'local-direita:765318347 32224'|'local-direita:2145574981 33965') ;;
         'local-script:3824293741 2393'|'local-script:3737029007 2539') ;;
@@ -99,7 +114,15 @@ validar() {
     if [ -f "$pacote.link" ]; then
         [ ! -e "$pacote.file" ] && aceita_link "$id" "$(cat "$pacote.link")"
     elif [ -f "$pacote.file" ] && [ ! -L "$pacote.file" ]; then
-        aceita_arquivo "$id" "$(cksum < "$pacote.file")"
+        soma=$(cksum < "$pacote.file") || return 1
+        case "$id:$soma" in
+            # Quadros com a marca anterior exportados do Oasis 5.16.2.1.1.
+            'intermediaria:2463397122 17185') esperado=98a3b0affcea58740fcb78de414f47cc069221a7c02bab93276db92444090dad ;;
+            'reinicio-local:320859583 18635'|'reinicio-wfm:320859583 18635') esperado=c7fcd38f73d4f18d120d967893929c870b499439ae828f084df77df61c423a8f ;;
+            *) aceita_arquivo "$id" "$soma"; return $? ;;
+        esac
+        hash=$(sha256sum < "$pacote.file") || return 1
+        [ "${hash%% *}" = "$esperado" ]
     else
         return 1
     fi
@@ -111,7 +134,7 @@ aplicar() {
     tmp_alvo=$(mktemp -d "${dest%/*}/.wing.XXXXXX") || return 1
     if [ -f "$pacote.link" ]; then
         ln -s "$(cat "$pacote.link")" "$tmp_alvo/novo" || return 1
-    elif [ "$dest" = "$fundo" ]; then
+    elif [ "$dest" = "$fundo" ] || [ "$dest" = "$reinicio_wfm" ]; then
         # A partição VFAT aplica as permissões da montagem.
         cp "$pacote.file" "$tmp_alvo/novo" || return 1
         cmp -s "$pacote.file" "$tmp_alvo/novo" || return 1
@@ -129,10 +152,39 @@ aplicar() {
     mv -f "$tmp_alvo/novo" "$dest" || return 1
     rmdir "$tmp_alvo" || return 1
     tmp_alvo=
+    conferir_gravacao "$dest" "$pacote"
+}
+
+conferir_gravacao() {
+    dest=$1
+    pacote=$2
     if [ -f "$pacote.link" ]; then
         [ -L "$dest" ] && [ "$(readlink "$dest")" = "$(cat "$pacote.link")" ]
     else
         [ ! -L "$dest" ] && cmp -s "$pacote.file" "$dest"
+    fi
+}
+
+copiar_backup() {
+    for id_backup in $1; do
+        for extensao in file link mode; do
+            arquivo_backup=$trabalho/$id_backup.anterior.$extensao
+            if [ -f "$arquivo_backup" ]; then
+                cp "$arquivo_backup" "$2/$id_backup.$extensao" || return 1
+                cmp "$arquivo_backup" "$2/$id_backup.$extensao" || return 1
+            fi
+        done
+    done
+}
+
+pacote_da_operacao() {
+    if [ "$acao" != restaurar ]; then
+        printf '%s/%s.novo\n' "$trabalho" "$1"
+    else
+        case " $lista_reserva " in
+            *" $1 "*) printf '%s/reserva/%s\n' "$backup" "$1" ;;
+            *) printf '%s/%s\n' "$backup" "$1" ;;
+        esac
     fi
 }
 
@@ -143,6 +195,7 @@ travas=
 alterados=
 tmp_alvo=
 pendente_novo=0
+backup_temporario=
 
 limpar() {
     codigo=$?
@@ -181,6 +234,7 @@ limpar() {
         umount /mnt/wfm || codigo=1
     fi
     for lock in $travas; do rmdir "$lock" || codigo=1; done
+    if [ -n "$backup_temporario" ]; then rm -rf "$backup_temporario"; fi
     rm -rf "$trabalho"
     exit "$codigo"
 }
@@ -250,32 +304,60 @@ else
     printf 'Orientação antes da atualização: %s (%s).\n' "$orientacao" "$lado"
 fi
 
+lista_base=$lista
+if [ "$acao" = instalar ] || { [ "$acao" = restaurar ] && [ -d "$backup/reserva" ]; }; then
+    lista="$lista $lista_reserva"
+fi
+if [ "$acao" = instalar ]; then
+    [ "$(cksum < marca-firmware.png)" = '2037529236 19354' ] &&
+        [ "$(cksum < abertura.png)" = '3387816083 18642' ] &&
+        [ "$(cksum < "$arte/reinicio.raw.gz")" = '2795728915 16003' ] ||
+        falhar 'Os arquivos de reserva divergem do pacote FlipKin Reader.'
+    gzip -t "$arte/reinicio.raw.gz"
+    [ "$(gzip -dc "$arte/reinicio.raw.gz" | wc -c)" -eq 2150400 ] ||
+        falhar 'O quadro de reserva do reinício tem tamanho incompatível.'
+fi
+
+preparacao_falhou=0
 for item in $lista; do
     destino=$(alvo "$item")
-    [ -f "$destino" ] || falhar "Alvo de boot indisponível: $destino."
+    if [ ! -f "$destino" ]; then
+        printf 'Alvo de boot indisponível: %s.\n' "$destino" >&2
+        preparacao_falhou=1
+        continue
+    fi
     guardar "$destino" "$trabalho/$item.anterior"
-    validar "$item" "$trabalho/$item.anterior" || falhar "Conteúdo instalado desconhecido: $destino."
+    if ! validar "$item" "$trabalho/$item.anterior"; then
+        printf 'Conteúdo instalado desconhecido: %s (%s).\n' "$destino" "$(cksum < "$destino")" >&2
+        preparacao_falhou=1
+        continue
+    fi
     if [ "$acao" = restaurar ]; then
-        validar "$item" "$backup/$item" || falhar "Backup inválido: $item."
+        validar "$item" "$(pacote_da_operacao "$item")" || falhar "Backup inválido: $item."
     else
         cp "$(fonte "$item")" "$trabalho/$item.novo.file"
-        chmod 644 "$trabalho/$item.novo.file"
+        if [ -f "$trabalho/$item.anterior.mode" ]; then
+            cp "$trabalho/$item.anterior.mode" "$trabalho/$item.novo.mode"
+        else
+            chmod 644 "$trabalho/$item.novo.file"
+        fi
     fi
 done
+[ "$preparacao_falhou" -eq 0 ] || falhar 'A verificação encontrou alvos incompatíveis. Nenhuma tela foi alterada.'
 
 if [ "$acao" = instalar ] && [ -z "$backup" ]; then
     backup=$(mktemp -d "$arte/backup.XXXXXX")
-    for item in $lista; do
-        for extensao in file link mode; do
-            if [ -f "$trabalho/$item.anterior.$extensao" ]; then
-                cp "$trabalho/$item.anterior.$extensao" "$backup/$item.$extensao"
-                cmp "$trabalho/$item.anterior.$extensao" "$backup/$item.$extensao"
-            fi
-        done
-    done
-    case "$lista" in *local-script) touch "$backup/persistente" ;; esac
+    copiar_backup "$lista_base" "$backup"
+    case "$lista_base" in *local-script) touch "$backup/persistente" ;; esac
     printf '%s\n' "${backup##*/}" > "$arte/pendente"
     pendente_novo=1
+    sync
+fi
+if [ "$acao" = instalar ] && [ ! -d "$backup/reserva" ]; then
+    backup_temporario=$(mktemp -d "$backup/.reserva.XXXXXX")
+    copiar_backup "$lista_reserva" "$backup_temporario"
+    mv "$backup_temporario" "$backup/reserva"
+    backup_temporario=
     sync
 fi
 
@@ -284,11 +366,7 @@ mntroot rw
 raiz_em_modo rw || falhar 'Raiz do firmware não abriu para gravação.'
 for item in $lista; do
     destino=$(alvo "$item")
-    if [ "$acao" = restaurar ]; then
-        pacote="$backup/$item"
-    else
-        pacote="$trabalho/$item.novo"
-    fi
+    pacote=$(pacote_da_operacao "$item")
     alterados="$item $alterados"
     aplicar "$destino" "$pacote" || falhar "A gravação falhou: $destino."
     printf '%s: ' "$item"
@@ -299,6 +377,11 @@ sync
 mntroot ro
 raiz_em_modo ro || falhar 'A raiz não voltou para somente leitura.'
 raiz_rw=0
+for item in $lista; do
+    pacote=$(pacote_da_operacao "$item")
+    destino=$(alvo "$item")
+    conferir_gravacao "$destino" "$pacote" || falhar "O arquivo gravado diverge após sincronizar: $destino."
+done
 case "$acao" in
     restaurar)
         rm -f "$arte/ativo" "$arte/pendente" "$arte/carregamento-pendente"
