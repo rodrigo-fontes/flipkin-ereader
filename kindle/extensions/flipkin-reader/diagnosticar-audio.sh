@@ -85,17 +85,24 @@ capacidade_pulse() {
     date
     capacidade_bluez
     sockets_pulse
-    for programa in paplay pacat; do
+    for programa in paplay pacat gst-launch-0.10 gst-launch-1.0; do
         if command -v "$programa" >/dev/null 2>&1; then
             printf '%s=disponivel\n' "$programa"
         else
             printf '%s=ausente\n' "$programa"
         fi
     done
-    for servico in com.lab126.audiomgrd com.lab126.btfd; do
+    for processo in btfd bsa_server audiomgrd playermgr; do
+        estado=nao-detectado
+        if command -v pidof >/dev/null 2>&1 && timeout 3 pidof "$processo" >/dev/null 2>&1; then
+            estado=detectado
+        fi
+        printf 'processo-%s=%s\n' "$processo" "$estado"
+    done
+    for servico in com.lab126.audiomgrd com.lab126.btfd com.lab126.playermgr; do
         printf '\n%s\n' "$servico"
         timeout 3 lipc-probe -v "$servico" 2>/dev/null |
-            awk '$NF ~ /^(speakerVolume|audioOutputConnected|audioCurrentOutput|BTstate|BTenable|btEnabled|BTconnectedDevName|DiscoverA2DP|ListDiscovered|ListPaired|ListConnected|Bond|Connect|Disconnect|Unbond|PairUserConfirmation)$/ {
+            awk '$NF ~ /^(speakerVolume|audioOutputConnected|audioCurrentOutput|BTstate|BTenable|btEnabled|BTconnectedDevName|DiscoverA2DP|ListDiscovered|ListPaired|ListConnected|Bond|Connect|Disconnect|Unbond|PairUserConfirmation|Open|Close|Play|Stop|Pause|Seek|InPlayback|Position|Duration|gstLogLevel)$/ {
                 if (tolower($1) ~ /^[rw]+$/ && tolower($2) ~ /^(int|str|hash)$/) print $1, $2, $NF
                 else print $NF
             }'
@@ -107,6 +114,9 @@ capacidade_pulse() {
         esac
         printf '%s=%s\n' "$atributo" "$valor"
     done
+    valor=$(timeout 3 lipc-get-prop com.lab126.playermgr InPlayback 2>/dev/null) || valor=
+    case "$valor" in ''|*[!0-9]*) valor=indisponivel ;; esac
+    printf 'playermgr-InPlayback=%s\n' "$valor"
     nome=$(timeout 3 lipc-get-prop com.lab126.btfd BTconnectedDevName 2>/dev/null) && {
         if [ -n "$nome" ]; then echo 'btfd=conectado'; else echo 'btfd=sem-nome'; fi
     } || echo 'btfd=indisponivel'

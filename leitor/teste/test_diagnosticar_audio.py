@@ -27,7 +27,7 @@ class AudioDiagnosticTest(unittest.TestCase):
                 executable.chmod(0o755)
 
             command("timeout", 'shift\nexec "$@"\n')
-            command("lipc-probe", "printf 'rw int BTenable\n'\n")
+            command("lipc-probe", """case "$2" in *playermgr) printf 'w str Open\nrc int InPlayback\n';; *) printf 'rw int BTenable\n';; esac\n""")
             command(
                 "lipc-get-prop",
                 f'case "$2" in BTconnectedDevName) printf "%s\\n" "{FAKE_NAME}";; *) echo 1;; esac\n',
@@ -114,6 +114,8 @@ esac
             "perfis-a2dp=1",
             "perfis-chamada=1",
             "perfis-off=0",
+            "com.lab126.playermgr\nw str Open",
+            "playermgr-InPlayback=1",
             "saida-bt=2 estado=SUSPENDED",
             "fluxo-na-saida=2",
         ):
