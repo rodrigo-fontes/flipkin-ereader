@@ -299,11 +299,12 @@ func readingLineLayout(face font.Face, row line, options readingOptions, stroke 
 	}
 	var stretch fixed.Int26_6
 	if options.Align == alignJustified && gaps > 0 {
+		natural, _ := face.GlyphAdvance(' ')
+		gapWidth := max(fixed.Int26_6(0), natural+spacing)
 		if leftover < 0 {
-			natural, _ := face.GlyphAdvance(' ')
-			stretch = max(leftover, -fixed.Int26_6(gaps)*((natural+spacing)*15/100))
+			stretch = max(leftover, -fixed.Int26_6(gaps)*(gapWidth*15/100))
 		} else if !row.lastInParagraph {
-			stretch = leftover
+			stretch = min(leftover, fixed.Int26_6(gaps)*(gapWidth*3/4))
 		}
 	}
 	return left, spacing, stretch, gaps
@@ -371,7 +372,7 @@ func (r *reader) typographyPreview() *image.Gray {
 				break
 			}
 		}
-		return paintPage(r.style, r.labels, r.book, []page{current}, 0, false, face, r.typographyOptions(), r.bookStroke, r.activeAnchor(), 0, r.touchLocked, "", r.highlights)
+		return paintPage(r.style, r.labels, r.book, []page{current}, 0, false, face, r.typographyOptions(), r.bookStroke, r.activeAnchor(), 0, r.touchLocked, "", r.readingMarks())
 	}
 	canvas := blank()
 	at := r.activeAnchor()

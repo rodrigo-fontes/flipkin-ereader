@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	dictionaryCardHeight  = 554
+	dictionaryCardHeight  = 606
 	dictionaryCardPadding = 34
 	dictionaryCardLines   = 6
 )
@@ -27,23 +27,25 @@ func (r *reader) dictionaryCardArea() image.Rectangle {
 }
 
 func dictionaryCardClose(card image.Rectangle) image.Rectangle {
-	return image.Rect(card.Max.X-230, card.Min.Y+24, card.Max.X-24, card.Min.Y+102)
+	return image.Rect(card.Max.X-230, card.Min.Y+16, card.Max.X-24, card.Min.Y+122)
 }
 
 func dictionaryCardPrevious(card image.Rectangle) image.Rectangle {
-	return image.Rect(card.Min.X+24, card.Max.Y-94, card.Min.X+310, card.Max.Y-18)
+	return image.Rect(card.Min.X+24, card.Max.Y-122, card.Min.X+310, card.Max.Y-18)
 }
 
 func dictionaryCardNext(card image.Rectangle) image.Rectangle {
-	return image.Rect(card.Max.X-310, card.Max.Y-94, card.Max.X-24, card.Max.Y-18)
+	return image.Rect(card.Max.X-310, card.Max.Y-122, card.Max.X-24, card.Max.Y-18)
 }
 
 func (r *reader) dictionaryCardCanvas() *image.Gray {
 	canvas := r.readingCanvas(false)
 	view, style := r.dictionary, r.style
 	card := view.card
-	roundedAction(canvas, card, 14, ink)
-	roundedAction(canvas, card.Inset(4), 10, white)
+	rect(canvas, card, white)
+	frame := card.Inset(10)
+	roundedAction(canvas, frame, 14, ink)
+	roundedAction(canvas, frame.Inset(4), 10, white)
 	x := card.Min.X + dictionaryCardPadding
 	titleWidth := dictionaryCardClose(card).Min.X - x - 15
 	write(canvas, style.settingsDetail, x, card.Min.Y+49, r.pairingText("Dicionário", "Dictionary", "Diccionario"), muted)

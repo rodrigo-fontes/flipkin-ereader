@@ -7,41 +7,32 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/image/font"
 	"golang.org/x/image/font/basicfont"
 )
 
-func TestJustificacaoAlinhaLinhaComSobraGrande(t *testing.T) {
+func TestJustificacaoLimitaSobraGrandeEAlinhaSobraPequena(t *testing.T) {
 	options := defaultReadingOptions
 	options.Align = alignJustified
 	face := basicfont.Face7x13
-	shade := color.Gray{Y: 255}
-	const baseline = 20
-	end := width - options.margin()
+	ordinary := line{text: "Um parágrafo justificado distribui espaços."}
+	const spare = 12
+	ordinary.overhang = width - 2*options.margin() - font.MeasureString(face, ordinary.text).Round() - spare
+	_, _, stretch, _ := readingLineLayout(face, ordinary, options, 0)
+	if fit := stretch; fit.Round() != spare {
+		t.Fatalf("linha com sobra moderada não encostou na margem: %v", fit)
+	}
 
-	for _, last := range []bool{false, true} {
-		canvas := image.NewGray(image.Rect(0, 0, width, 30))
-		expected := image.NewGray(canvas.Bounds())
-		row := line{text: "Uma frase curta", y: baseline, lastInParagraph: last}
-		writeReadingLine(canvas, face, row, options, 0, shade)
-		if last {
-			optionsLeft := options
-			optionsLeft.Align = alignLeft
-			writeReadingLine(expected, face, row, optionsLeft, 0, shade)
-			if !slices.Equal(canvas.Pix, expected.Pix) {
-				t.Fatal("a última linha deve manter o alinhamento à esquerda")
-			}
-			continue
-		}
-		word := "curta"
-		writeReadingRun(expected, face, end-len(word)*face.Advance, baseline, word, 0, shade)
-		wordRegion := image.Rect(end-len(word)*face.Advance, 0, end, canvas.Bounds().Max.Y)
-		for y := wordRegion.Min.Y; y < wordRegion.Max.Y; y++ {
-			for x := wordRegion.Min.X; x < wordRegion.Max.X; x++ {
-				if canvas.GrayAt(x, y) != expected.GrayAt(x, y) {
-					t.Fatal("a linha justificada deve encostar na margem direita")
-				}
-			}
-		}
+	short := line{text: "Uma frase curta"}
+	_, _, stretch, gaps := readingLineLayout(face, short, options, 0)
+	if stretch.Round() > 11 || stretch <= 0 || gaps != 2 {
+		t.Fatalf("espaçamento fora do limite: %v em %d espaços", stretch, gaps)
+	}
+
+	short.lastInParagraph = true
+	_, _, stretch, _ = readingLineLayout(face, short, options, 0)
+	if stretch != 0 {
+		t.Fatal("a última linha deve manter os espaços naturais")
 	}
 }
 
@@ -164,7 +155,7 @@ func TestAberturaNaoInventaNumeroDeCapitulo(t *testing.T) {
 	pages := paginate(volume, style)
 	labels := translations["pt"]
 	for i, page := range pages {
-		frame := paintPage(style, labels, volume, pages, i, false, style.book, defaultReadingOptions, 0, page.start, 0, false, "", nil)
+		frame := paintPage(style, labels, volume, pages, i, false, style.book, defaultReadingOptions, 0, page.start, 0, false, "", readingMarks{})
 		if !whiteMarkBackground(frame, image.Rect(margin, 98, right, 160)) {
 			t.Fatalf("a seção %d ganhou um rótulo que não veio do EPUB", i)
 		}

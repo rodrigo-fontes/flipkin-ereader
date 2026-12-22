@@ -105,7 +105,10 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 		}
 	}
 	r.settings = settingsClosed
-	sync(1, 0)
+	r.applyDeferredRemoteMove()
+	if r.current == 0 || r.deferredRemoteMove != nil {
+		t.Fatal("ao voltar à leitura, o avanço pendente precisa ser aplicado")
+	}
 	if got := r.editionLinkLines()[0]; got != "Livro sem vínculo: não entra nas estatísticas" {
 		t.Fatal("ficha na estante confundida com edição vinculada")
 	}

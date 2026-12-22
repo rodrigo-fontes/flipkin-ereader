@@ -48,6 +48,7 @@ const (
 	settingsFocus
 	settingsRestMode
 	settingsReadingNote
+	settingsPositionRecovery
 )
 
 var (
@@ -148,6 +149,8 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		return r.collectionNameCanvas()
 	case settingsCollectionMembers:
 		return r.collectionMembersCanvas()
+	case settingsPositionRecovery:
+		return r.positionRecoveryCanvas(pressed)
 	}
 	if r.settings == settingsBookFinish {
 		return r.bookFinishCanvas(pressed)
@@ -187,7 +190,13 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		canvas := blank()
 		paintSettingsHeader(canvas, r.style, r.pairingText("Conta FlipKin", "FlipKin account", "Cuenta FlipKin"))
 		write(canvas, r.style.shelfHeading, margin, 288, r.pairingText("Resultado da sincronização", "Sync result", "Resultado de la sincronización"), ink)
-		paintSettingsText(canvas, r.style, r.accountResultText(), margin, 384, right-margin)
+		message := r.accountResultText()
+		if r.accountDetailsBack == settingsQuick {
+			message = r.quickNotice()
+		}
+		for i, row := range wrap(r.style.detail, message, right-margin) {
+			write(canvas, r.style.detail, margin, 384+i*55, row.text, ink)
+		}
 		footer(canvas, r.style, r.labels.lighting.back, pressed == footerArea)
 		return canvas
 	}
@@ -286,7 +295,6 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	case settingsReading:
 		r.deviceControlsCanvas(canvas, pressed)
 		noticeY = 1494
-		noticeY = 1430
 	case settingsRestarting:
 		return r.restartingCanvas()
 	case settingsSyncing:
@@ -380,6 +388,8 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.touchCollectionName(ctx, point)
 	case settingsCollectionMembers:
 		return r.touchCollectionMembers(ctx, point)
+	case settingsPositionRecovery:
+		return r.touchPositionRecovery(ctx, point)
 	case settingsHighlight:
 		return r.touchHighlight(ctx, point)
 	case settingsReadingNote:

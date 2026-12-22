@@ -212,8 +212,16 @@ func (r *reader) requestReaderPairing(ctx context.Context, verify bool) error {
 			return err
 		}
 	}
+	network, labels := r.quickSnapshot().network, r.labels
+	_, native := r.panel.(regionDisplay)
 	go func() {
 		var result readerPairResult
+		if native {
+			if err := network.verifyWiFi(background, labels); err != nil {
+				results <- readerPairResult{err: err}
+				return
+			}
+		}
 		if verify {
 			result.exchange, result.err = api.exchangePairing(background, id, form.request.WaitSecret)
 		} else {

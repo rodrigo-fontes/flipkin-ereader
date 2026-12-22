@@ -14,41 +14,61 @@ const (
 )
 
 type restSync struct {
-	due      time.Time
-	alarm    bool
-	cancel   context.CancelFunc
-	finished <-chan manualSyncResult
+	due          time.Time
+	alarm        bool
+	armRequested bool
+	cancel       context.CancelFunc
+	probe        <-chan bool
+	finished     <-chan manualSyncResult
 }
 
 func (s *restSync) stop() {
-	s.due = time.Time{}
-	s.alarm = false
-	s.finished = nil
 	if s.cancel != nil {
 		s.cancel()
-		s.cancel = nil
 	}
+	*s = restSync{}
 }
 
 func (s *restSync) start(ctx context.Context, app *reader, now time.Time) {
 	s.stop()
-	client := app.integrationSync
-	if !app.autoSync || client == nil || app.shelf == nil || app.shelf.dir == "" || !client.pendingAutoProgress() {
+	if app.updateRequired || !app.autoSync || app.integrationSync == nil || app.shelf == nil || app.shelf.dir == "" {
 		return
 	}
-	radio := oasisNetwork()
-	if mode, err := radio.read(ctx, wirelessRadio); err != nil || mode != 1 {
-		return
-	}
-	if wifi, err := radio.read(ctx, wifiRadio); err != nil || wifi != 1 {
-		return
-	}
-	// Compare wall time because the monotonic clock may stop during suspension.
+	client := *app.integrationSync
+	ctx, cancel := context.WithCancel(ctx)
+	probe := make(chan bool, 1)
+	s.probe, s.cancel = probe, cancel
+	// Wall time continues across suspension even if the monotonic clock stops.
 	s.due = now.Round(0).Add(autoSyncDelay)
+	go func() {
+		defer cancel()
+		if !client.pendingAutoProgress() || ctx.Err() != nil {
+			probe <- false
+			return
+		}
+		radio := oasisNetwork()
+		radio.refresh(ctx)
+		probe <- ctx.Err() == nil && radio.state == [2]int{1, 1} && radio.connected == 1
+	}()
+}
+
+func (s *restSync) finishProbe(ctx context.Context, available bool) {
+	s.probe, s.cancel = nil, nil
+	if !available {
+		s.stop()
+		return
+	}
+	if s.armRequested {
+		s.arm(ctx, time.Now())
+	}
 }
 
 func (s *restSync) arm(ctx context.Context, now time.Time) {
 	if s.due.IsZero() || !now.Before(s.due) {
+		return
+	}
+	if s.probe != nil {
+		s.armRequested = true
 		return
 	}
 	delay := s.due.Sub(now)
@@ -66,7 +86,7 @@ func (s *restSync) wake(ctx context.Context, app *reader, now time.Time) {
 	}
 	s.due = time.Time{}
 	s.alarm = false
-	if !app.autoSync || !app.lastSyncAt.IsZero() && now.Sub(app.lastSyncAt) < minSyncInterval {
+	if app.updateRequired || !app.autoSync || app.integrationSync == nil || app.shelf == nil || !app.lastSyncAt.IsZero() && now.Sub(app.lastSyncAt) < minSyncInterval {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -115,6 +135,10 @@ func (s *restSync) finish(app *reader, completed manualSyncResult) {
 	sync.readingTotals = completed.client.readingTotals
 	sync.quotaUntil = completed.client.quotaUntil
 	app.refreshAccount()
+	if errors.Is(completed.err, errUpdateReader) {
+		app.updateRequired = true
+		return
+	}
 	if current.Token == "" {
 		return
 	}

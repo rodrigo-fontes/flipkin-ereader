@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"log"
 	"time"
 )
+
+var errWiFiNotConfirmed = errors.New("conexão Wi-Fi não confirmada")
 
 type networkRadio uint8
 
@@ -61,9 +64,26 @@ func (d *deviceNetwork) wifiBlock(labels words) string {
 	return ""
 }
 
+func (d *deviceNetwork) verifyWiFi(ctx context.Context, labels words) error {
+	if d != nil {
+		d.refresh(ctx)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if d.wifiBlock(labels) != "" {
+		return errWiFiNotConfirmed
+	}
+	return nil
+}
+
 func (r *reader) onlineBlock() string {
 	if r.updateRequired {
 		return r.updateMessage()
+	}
+	if d := r.network; d != nil && d.state[wirelessRadio] != 0 && d.state[wifiRadio] != 0 &&
+		(d.state != [2]int{1, 1} || d.connected < 0) && (r.quickProbe != nil || r.wifiWork != nil) {
+		return r.pairingText("Verificando conexão…", "Checking connection…", "Comprobando conexión…")
 	}
 	return r.network.wifiBlock(r.labels)
 }

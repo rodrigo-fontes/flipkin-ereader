@@ -31,6 +31,29 @@ type remoteMove struct {
 	advance                 readingProgress
 }
 
+type deferredRemoteMove struct {
+	move   remoteMove
+	device pairedDevice
+}
+
+func (r *reader) canApplyDeferredMove() bool {
+	return r.deferredRemoteMove != nil && r.settings == settingsClosed && !r.readingPending && r.pageSaveWork == nil
+}
+
+func (r *reader) applyDeferredRemoteMove() {
+	if !r.canApplyDeferredMove() {
+		return
+	}
+	deferred := r.deferredRemoteMove
+	r.deferredRemoteMove = nil
+	if !deferred.device.samePairing(r.accountDevice()) || deferred.move.path != r.bookPath {
+		return
+	}
+	if _, _, err := r.applyRemoteMoves([]remoteMove{deferred.move}); err != nil {
+		r.readingWarning = r.pairingText("Posição do app não aplicada", "App position not applied", "Posición de la app no aplicada")
+	}
+}
+
 func (sync *integrationSync) sendManual(ctx context.Context, library *shelf) (syncResult, []remoteMove, error) {
 	release, err := sync.acquireSend(ctx)
 	if err != nil {
@@ -243,12 +266,16 @@ func (r *reader) applyRemoteMoves(moves []remoteMove) (advanced, pending int, er
 		active := r.book != nil && r.book.key == move.key && r.bookPath == move.path
 		nextPage := -1
 		if active {
-			// Selection, note and dictionary still refer to the page on screen.
-			if r.reading && (r.settings == settingsHighlight || r.settings == settingsReadingNote || r.settings == settingsDictionary) {
-				continue
-			}
 			current, ok := r.book.progressForAnchor(r.activeAnchor())
 			if ok && current >= move.advance {
+				continue
+			}
+			// Keep the page stable while the reader is editing or saving it.
+			if r.reading && (r.readingPending || r.pageSaveWork != nil || r.settings == settingsHighlight ||
+				r.settings == settingsReadingNote || r.settings == settingsDictionary || r.settings == settingsBookSearch) {
+				if r.deferredRemoteMove == nil || r.deferredRemoteMove.move.advance <= move.advance {
+					r.deferredRemoteMove = &deferredRemoteMove{move: move, device: r.accountDevice()}
+				}
 				continue
 			}
 			nextPage = findPage(r.pages, r.book.chapters, move.target)

@@ -89,7 +89,7 @@ func TestGrifoUsaCoordenadasDoEPUBSemAlterarTexto(t *testing.T) {
 		options := defaultReadingOptions
 		options.Align = align
 		canvas := blank()
-		paintLineHighlights(canvas, style.book, options, 0, row, section, []readingHighlight{h})
+		paintLineHighlights(canvas, style.book, options, 0, row, section, readingMarks{highlights: []readingHighlight{h}})
 		left, spacing, stretch, gaps := readingLineLayout(style.book, row, options, 0)
 		x1 := highlightLineX(style.book, row.text, strings.Index(row.text, "café"), left, spacing, stretch, gaps)
 		x2 := highlightLineX(style.book, row.text, strings.Index(row.text, " depois"), left, spacing, stretch, gaps)

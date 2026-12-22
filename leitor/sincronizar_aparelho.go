@@ -24,6 +24,7 @@ type integrationSync struct {
 	bookCache     map[string]cachedSyncBook
 	links         editionLinks
 	poseRetry     *poseRetryState
+	preparedPet   *preparedRestPet
 	readingTotals *readingTotals
 }
 

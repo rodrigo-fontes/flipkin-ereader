@@ -59,23 +59,62 @@ func petCachePath(statePath string, device pairedDevice) string {
 	return pairingCachePath(statePath, device, "pet")
 }
 
-func loadPetCache(path string) (petCache, *image.Gray) {
+func readPetCache(path string) petCache {
 	file, err := os.Open(path)
 	if err != nil {
-		return petCache{}, nil
+		return petCache{}
 	}
 	defer file.Close()
 	const limit = (petMaxBytes+2)/3*4 + 4096
 	raw, err := io.ReadAll(io.LimitReader(file, limit+1))
 	var cache petCache
 	if err != nil || len(raw) > limit || json.Unmarshal(raw, &cache) != nil || !petVersion.MatchString(cache.Version) {
-		return petCache{}, nil
+		return petCache{}
 	}
+	return cache
+}
+
+func loadPetCache(path string) (petCache, *image.Gray) {
+	cache := readPetCache(path)
 	canvas := decodePetPNG(cache.PNG)
 	if canvas == nil {
 		return petCache{}, nil
 	}
 	return cache, canvas
+}
+
+type preparedRestPet struct {
+	path   string
+	file   os.FileInfo
+	cache  petCache
+	canvas *image.Gray
+}
+
+func (p *preparedRestPet) current(path string, file os.FileInfo) bool {
+	return p != nil && p.path == path && file != nil && os.SameFile(p.file, file) &&
+		p.file.Size() == file.Size() && p.file.ModTime().Equal(file.ModTime())
+}
+
+func loadPreparedRestPet(statePath string, previous *preparedRestPet) *preparedRestPet {
+	device, err := loadPairedDevice(statePath)
+	if err != nil || device.Token == "" {
+		return nil
+	}
+	path := petCachePath(statePath, device)
+	file, err := os.Stat(path)
+	if err != nil {
+		return nil
+	}
+	if previous.current(path, file) {
+		return previous
+	}
+	cache, canvas := loadPetCache(path)
+	cache.PNG = nil
+	current, err := os.Stat(path)
+	if err != nil || !os.SameFile(file, current) {
+		return nil
+	}
+	return &preparedRestPet{path: path, file: current, cache: cache, canvas: canvas}
 }
 
 func decodePetPNG(raw []byte) *image.Gray {
@@ -218,7 +257,17 @@ func (sync *integrationSync) restPet(path string, reading bool) (petCache, *imag
 	if err != nil || device.Token == "" || !deviceAccount.MatchString(device.Account) {
 		return petCache{}, nil, ""
 	}
-	cache, canvas := loadPetCache(petCachePath(sync.statePath, device))
+	pathCache := petCachePath(sync.statePath, device)
+	var cache petCache
+	var canvas *image.Gray
+	if prepared := sync.preparedPet; prepared != nil {
+		if current, err := os.Stat(pathCache); err == nil && prepared.current(pathCache, current) {
+			cache, canvas = prepared.cache, prepared.canvas
+		}
+	}
+	if canvas == nil {
+		cache, canvas = loadPetCache(pathCache)
+	}
 	key := ""
 	if reading && cache.Presentation != nil && cache.Presentation.BookKey != "" {
 		key = petBookKey(path, device.BookSecret)

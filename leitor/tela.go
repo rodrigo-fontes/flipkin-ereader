@@ -648,7 +648,7 @@ func paintHome(style *typography, labels words, book *book, progress *page, noti
 	return canvas
 }
 
-func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool, face font.Face, options readingOptions, stroke int, at anchor, minY int, locked bool, status string, highlights []readingHighlight) *image.Gray {
+func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool, face font.Face, options readingOptions, stroke int, at anchor, minY int, locked bool, status string, marks readingMarks) *image.Gray {
 	canvas := blank()
 	current := pages[index]
 	var section chapter
@@ -660,7 +660,7 @@ func paintPage(style *typography, labels words, book *book, pages []page, index 
 			write(canvas, style.chapter, margin, 243+i*84, row, readingInk)
 		}
 	}
-	paintReadingLines(canvas, current, section, face, options, stroke, at, minY, highlights)
+	paintReadingLines(canvas, current, section, face, options, stroke, at, minY, marks)
 
 	if status == "" || locked {
 		progress := current.progress
@@ -676,16 +676,16 @@ func paintPage(style *typography, labels words, book *book, pages []page, index 
 	return canvas
 }
 
-func paintReadingLines(canvas *image.Gray, current page, section chapter, face font.Face, options readingOptions, stroke int, at anchor, minY int, highlights []readingHighlight) {
+func paintReadingLines(canvas *image.Gray, current page, section chapter, face font.Face, options readingOptions, stroke int, at anchor, minY int, marks readingMarks) {
 	metrics := face.Metrics()
 	lineTop, lineBottom := metrics.Ascent.Ceil()+stroke, metrics.Descent.Ceil()+stroke
 	visible := func(row line) bool {
 		return row.y-lineTop >= minY && row.y-lineTop < canvas.Bounds().Max.Y && row.y+lineBottom >= canvas.Bounds().Min.Y
 	}
-	if len(highlights) > 0 && len(section.paragraphs) > 0 {
+	if (len(marks.highlights) > 0 || len(marks.notes) > 0 || marks.selection.Start.Chapter != "") && len(section.paragraphs) > 0 {
 		for _, row := range current.lines {
 			if visible(row) {
-				paintLineHighlights(canvas, face, options, stroke, row, section, highlights)
+				paintLineHighlights(canvas, face, options, stroke, row, section, marks)
 			}
 		}
 	}

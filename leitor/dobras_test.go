@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"image"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -36,7 +37,8 @@ func TestDobraNoCantoSuperiorDireito(t *testing.T) {
 	if r.current != 0 || !r.quickHandleUntil.IsZero() || len(panel.regions) != 1 || panel.regions[0] != foldArea {
 		t.Fatalf("o toque deve redesenhar somente o canto, na mesma página: %v", panel.regions)
 	}
-	if folds := loadFolds(dir)[volume.key]; len(folds) != 1 || folds[0] != r.activeAnchor() {
+	all, err := loadFolds(dir)
+	if folds := all[volume.key]; err != nil || len(folds) != 1 || folds[0] != r.activeAnchor() {
 		t.Fatalf("dobra não persistiu no trecho atual: %v", folds)
 	}
 	frame := r.readingCanvas(false)
@@ -55,7 +57,27 @@ func TestDobraNoCantoSuperiorDireito(t *testing.T) {
 	if _, err := r.touch(ctx, corner); err != nil {
 		t.Fatal(err)
 	}
-	if len(loadFolds(dir)[volume.key]) != 0 || r.readingCanvas(false).GrayAt(corner.X, corner.Y) != white {
+	all, err = loadFolds(dir)
+	if err != nil || len(all[volume.key]) != 0 || r.readingCanvas(false).GrayAt(corner.X, corner.Y) != white {
 		t.Fatal("um segundo toque deve retirar a dobra e limpar o preenchimento")
+	}
+}
+
+func TestDobraPreservaArquivoCorrompido(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{style: style, labels: translations["pt"], data: t.TempDir(), panel: &testDisplay{}, reading: true, book: &book{}, pages: []page{{}}}
+	path := filepath.Join(r.data, foldFile)
+	const damaged = `{"outro-livro": [ `
+	if err := os.WriteFile(path, []byte(damaged), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.toggleFold(context.Background()); err != nil || !r.foldReadFailed || r.readingWarning == "" {
+		t.Fatalf("o leitor precisa avisar da falha: %v", err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != damaged {
+		t.Fatal("o arquivo de dobras não pode ser sobrescrito")
 	}
 }

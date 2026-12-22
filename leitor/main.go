@@ -15,7 +15,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -42,6 +41,7 @@ type reader struct {
 	closeSamples         []func()
 	deviceOptions        deviceOptions
 	nightHint            bool
+	nightWork            <-chan nightResult
 	nightHintDay         int
 	touchLocked          bool
 	shelf                *shelf
@@ -66,10 +66,16 @@ type reader struct {
 	reading              bool
 	readingPending       bool
 	readingAnchorPending bool
+	deferPageSave        bool
+	pageSaveDue          time.Time
+	pageSaveWork         <-chan pageSaveResult
+	positionRecovery     bool
 	readingJump          jumpForm
 	chaptersScreen       int
 	foldsScreen          int
 	folds                map[string][]anchor
+	foldReadFailed       bool
+	readingWarning       string
 	highlights           []readingHighlight
 	highlightDraft       highlightSelection
 	notes                []readingNote
@@ -80,6 +86,8 @@ type reader struct {
 	session              localReadingSession
 	finishBook           bookFinish
 	bookSearch           bookSearch
+	bookSearchWork       <-chan bookSearchPage
+	bookSearchCancel     context.CancelFunc
 	automatic            bool
 	notice               string
 	proofLog             string
@@ -108,6 +116,7 @@ type reader struct {
 	manualSyncNotice     string
 	wifiRadioBusy        bool
 	manualSyncBack       settingsState
+	deferredRemoteMove   *deferredRemoteMove
 	quickHandleUntil     time.Time
 	quickHandleRedraw    bool
 	readingQuickHint     bool
@@ -255,14 +264,15 @@ func run() error {
 			log.Printf("integração do aparelho indisponível: %v", err)
 		} else if oasisDeviceAPI != "" {
 			api, err := newDeviceAPI(oasisDeviceAPI)
-			if err != nil {
-				return err
+			if err == nil {
+				var configured *integrationSync
+				configured, err = newIntegrationSync(api, filepath.Join(oasisIntegrationDir, integrationState))
+				if err == nil {
+					integration, capture = configured, &configured.queue
+				}
 			}
-			configured, err := newIntegrationSync(api, filepath.Join(oasisIntegrationDir, integrationState))
 			if err != nil {
 				log.Printf("integração do aparelho indisponível: %v", err)
-			} else {
-				integration, capture = configured, &configured.queue
 			}
 		}
 	}
@@ -397,7 +407,8 @@ func run() error {
 	if savedLabels, valid := translations[prefs.Language]; valid && !explicitLanguage && !*info {
 		language, labels = prefs.Language, savedLabels
 	}
-	app := reader{style: style, folds: loadFolds(*data), launchedAt: launchedAt, language: language, labels: labels, data: *data, session: localReadingSession{last: readSessionSummary(*data)}, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device, readingQuickHint: !prefs.Device.QuickHintShown}
+	folds, foldErr := loadFolds(*data)
+	app := reader{style: style, folds: folds, foldReadFailed: foldErr != nil, launchedAt: launchedAt, language: language, labels: labels, data: *data, session: localReadingSession{last: readSessionSummary(*data)}, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device, readingQuickHint: !prefs.Device.QuickHintShown}
 	if !*info {
 		if err := app.applyReadingOptions(prefs.Reading); err != nil {
 			log.Printf("tipografia salva: %v", err)
@@ -549,6 +560,7 @@ func (r *reader) writeEPUBInfo(output io.Writer, filename string, options epubIn
 }
 
 func (r *reader) show(ctx context.Context, flash bool) error {
+	r.applyDeferredRemoteMove()
 	return r.present(ctx, r.screenCanvas(), flash)
 }
 
@@ -608,7 +620,7 @@ func (r *reader) readingCanvas(pressed bool) *image.Gray {
 func (r *reader) readingCanvasBelow(pressed bool, y int) *image.Gray {
 	labels := r.labels
 	labels.home = r.readingDestination()
-	canvas := paintPage(r.style, labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), y, r.touchLocked, r.readingFooter(), r.readingHighlights())
+	canvas := paintPage(r.style, labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), y, r.touchLocked, r.readingFooter(), r.readingMarks())
 	r.paintQuickHandle(canvas)
 	if y == 0 {
 		r.paintReaderBattery(canvas)
@@ -624,28 +636,19 @@ func (r *reader) readingCanvasBelow(pressed bool, y int) *image.Gray {
 	return canvas
 }
 
-func (r *reader) readingHighlights() []readingHighlight {
-	highlights := r.highlights
-	if len(r.notes) > 0 {
-		highlights = slices.Clone(highlights)
-		for _, note := range r.notes {
-			if !note.Deleted && note.Range.validFor(r.book) && !slices.Contains(highlights, note.Range) {
-				highlights = append(highlights, note.Range)
-			}
-		}
+func (r *reader) readingMarks() readingMarks {
+	marks := readingMarks{highlights: r.highlights, notes: r.notes}
+	if r.settings == settingsHighlight || r.settings == settingsDictionary && !r.dictionary.card.Empty() {
+		marks.selection = r.highlightDraft.value
 	}
-	showSelection := r.settings == settingsHighlight || r.settings == settingsDictionary && !r.dictionary.card.Empty()
-	if showSelection && !r.highlightDraft.existing {
-		highlights = append(slices.Clone(highlights), r.highlightDraft.value)
-	}
-	return highlights
+	return marks
 }
 
 func (r *reader) readingSelectionRegion(area image.Rectangle) *image.Gray {
 	canvas := image.NewGray(area)
 	rect(canvas, area, white)
 	page := r.pages[r.current]
-	paintReadingLines(canvas, page, r.book.chapters[page.chapter], r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), 0, r.readingHighlights())
+	paintReadingLines(canvas, page, r.book.chapters[page.chapter], r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), 0, r.readingMarks())
 	return canvas
 }
 
@@ -760,8 +763,18 @@ func (r *reader) showAndSave(ctx context.Context, flash bool) error {
 	}
 	r.trackReadingSession(time.Now())
 	r.readingPending = true
-	r.notice = ""
+	if r.notice != r.labels.saveFailed {
+		r.notice = ""
+	}
+	if r.canDeferPageSave() {
+		r.pageSaveDue = time.Now().Add(220 * time.Millisecond)
+		return nil
+	}
+	before := r.notice
 	r.flushReading()
+	if r.settings == settingsClosed && before != r.notice {
+		return r.redrawArea(ctx, readingFooterArea)
+	}
 	return nil
 }
 
@@ -775,6 +788,10 @@ func (r *reader) flushReading() {
 }
 
 func (r *reader) saveReading() error {
+	r.pageSaveDue = time.Time{}
+	if r.pageSaveWork != nil {
+		r.finishPageSave(<-r.pageSaveWork)
+	}
 	if !r.readingPending {
 		return nil
 	}
@@ -805,6 +822,10 @@ func (r *reader) activate(ctx context.Context, flash bool) error {
 	if !r.reading {
 		r.quickHandleUntil = time.Time{}
 	}
+	if r.positionRecovery {
+		r.settings = settingsPositionRecovery
+		return r.show(ctx, false)
+	}
 	r.current = max(r.saved, 0)
 	r.reading = true
 	return r.showAndSave(ctx, flash)
@@ -813,6 +834,9 @@ func (r *reader) activate(ctx context.Context, flash bool) error {
 func (r *reader) turn(ctx context.Context, delta int) error {
 	if r.settings == settingsDictionary {
 		return r.moveDictionary(ctx, delta)
+	}
+	if r.settings == settingsBookSearch {
+		return r.moveBookSearch(ctx, delta)
 	}
 	if r.settings == settingsChapters {
 		return r.moveChapters(ctx, delta)
@@ -838,6 +862,7 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 	}
 	r.hideQuickHandle()
 	r.nightHint = false
+	r.readingWarning = ""
 	now := time.Now()
 	r.expireReadingSession(now)
 	if delta == 1 {

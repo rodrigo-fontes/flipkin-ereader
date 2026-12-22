@@ -454,7 +454,7 @@ func (r *reader) touchShelf(ctx context.Context, point image.Point) error {
 	switch {
 	case point.In(shelfOrganize) && len(s.books) > 0:
 		return r.openShelfOrganization(ctx)
-	case point.In(shelfHome) && active >= 0:
+	case point.In(shelfHome) && active >= 0 && s.query == "":
 		r.cancelBookOpen()
 		if err := r.confirmButton(ctx, r.shelfCanvas(shelfHomePressed)); err != nil {
 			return err

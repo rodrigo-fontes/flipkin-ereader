@@ -679,7 +679,9 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 
 	write(canvas, style.shelfHeading, margin, 117, r.pairingText("Controles rápidos", "Quick controls", "Controles rápidos"), ink)
 	nightLabel := r.pairingText("Noite", "Night", "Noche")
-	if r.deviceOptions.Night != nil {
+	if r.nightWork != nil {
+		centeredButtonState(canvas, style.settingsDetail, quickNight, r.pairingText("Ajustando…", "Adjusting…", "Ajustando…"), buttonDisabled)
+	} else if r.deviceOptions.Night != nil {
 		selectedButton(canvas, style.ui, quickNight, nightLabel, pressed == quickNight)
 	} else {
 		centeredButton(canvas, style.ui, quickNight, nightLabel, pressed == quickNight)

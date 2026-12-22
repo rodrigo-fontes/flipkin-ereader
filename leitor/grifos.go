@@ -95,10 +95,16 @@ func (r *reader) setHighlight(highlight readingHighlight, enabled bool) error {
 	return nil
 }
 
-func paintLineHighlights(canvas *image.Gray, face font.Face, options readingOptions, stroke int, row line, section chapter, highlights []readingHighlight) {
-	for _, h := range highlights {
+type readingMarks struct {
+	highlights []readingHighlight
+	notes      []readingNote
+	selection  readingHighlight
+}
+
+func paintLineHighlights(canvas *image.Gray, face font.Face, options readingOptions, stroke int, row line, section chapter, marks readingMarks) {
+	paint := func(h readingHighlight, underline bool, shade color.Gray) {
 		if h.Start.Chapter != row.at.Chapter || row.at.Paragraph < h.Start.Paragraph || row.at.Paragraph > h.End.Paragraph {
-			continue
+			return
 		}
 		start, end := row.at.Byte, row.sourceEnd
 		if row.at.Paragraph == h.Start.Paragraph {
@@ -108,7 +114,7 @@ func paintLineHighlights(canvas *image.Gray, face font.Face, options readingOpti
 			end = min(end, h.End.Byte)
 		}
 		if start >= end {
-			continue
+			return
 		}
 		paragraph := section.paragraphs[row.at.Paragraph]
 		left, spacing, stretch, gaps := readingLineLayout(face, row, options, stroke)
@@ -117,7 +123,21 @@ func paintLineHighlights(canvas *image.Gray, face font.Face, options readingOpti
 		if x2 > x1 {
 			metrics := face.Metrics()
 			area := image.Rect(x1, row.y-metrics.Ascent.Ceil(), x2+stroke, row.y+metrics.Descent.Ceil())
-			rect(canvas, area.Intersect(bodyArea), color.Gray{Y: 204})
+			if underline {
+				area.Min.Y = area.Max.Y - 3
+			}
+			rect(canvas, area.Intersect(bodyArea), shade)
+		}
+	}
+	for _, highlight := range marks.highlights {
+		paint(highlight, false, color.Gray{Y: 204})
+	}
+	if marks.selection.Start.Chapter != "" {
+		paint(marks.selection, false, color.Gray{Y: 168})
+	}
+	for _, note := range marks.notes {
+		if !note.Deleted && !note.Citation {
+			paint(note.Range, true, muted)
 		}
 	}
 }

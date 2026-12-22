@@ -76,8 +76,15 @@ func (r *reader) paintLightLevel(canvas *image.Gray, area, pressed image.Rectang
 		return
 	}
 	decrease, increase, track := lightControls(area)
-	centeredButton(canvas, style.action, decrease, "−", pressed == decrease)
-	centeredButton(canvas, style.action, increase, "+", pressed == increase)
+	down, up := buttonPressState(pressed == decrease), buttonPressState(pressed == increase)
+	if r.lighting.level == 0 {
+		down = buttonDisabled
+	}
+	if r.lighting.level == frontlightMax {
+		up = buttonDisabled
+	}
+	centeredButtonState(canvas, style.action, decrease, "−", down)
+	centeredButtonState(canvas, style.action, increase, "+", up)
 	center := track.Min.Y + track.Dy()/2
 	position := track.Min.X + track.Dx()*r.lighting.level/frontlightMax
 	rect(canvas, image.Rect(track.Min.X, center-5, track.Max.X, center+6), rule)
@@ -143,6 +150,9 @@ func (r *reader) changeAutoLight(ctx context.Context, pressed image.Rectangle) e
 
 func (r *reader) changeLighting(ctx context.Context, area image.Rectangle, property lightProperty, value int) error {
 	d := r.lighting
+	if r.nightWork != nil {
+		return nil
+	}
 	if (property == frontlightLevel && d.level == value) || (property == frontlightAuto && d.auto == value) {
 		return nil
 	}

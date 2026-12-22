@@ -148,9 +148,12 @@ func (r *reader) startAccountProfile(ctx context.Context) {
 	background, cancel := context.WithTimeout(ctx, 8*time.Second)
 	results := make(chan accountProfileResult, 1)
 	r.accountProfileWork, r.accountProfileCancel = results, cancel
+	network, labels := r.quickSnapshot().network, r.labels
 	go func() {
 		result := accountProfileResult{pairing: device}
-		result.err = api.post(background, "aparelho/conta", device.Token, struct{}{}, &result.profile)
+		if result.err = network.verifyWiFi(background, labels); result.err == nil {
+			result.err = api.post(background, "aparelho/conta", device.Token, struct{}{}, &result.profile)
+		}
 		results <- result
 	}()
 }
@@ -177,8 +180,11 @@ func (r *reader) finishAccountProfile(ctx context.Context, result accountProfile
 		}
 		return nil
 	}
-	if errors.Is(result.err, errUpdateReader) && r.settings == settingsAutoSync {
-		return r.showUpdate(ctx, redraw)
+	if errors.Is(result.err, errUpdateReader) {
+		r.updateRequired = true
+		if r.settings == settingsAutoSync {
+			return r.showUpdate(ctx, redraw)
+		}
 	}
 	if result.err != nil || result.profile.PairedAt.IsZero() {
 		return nil
@@ -511,7 +517,14 @@ func (r *reader) touchAccountDisconnect(ctx context.Context, point image.Point) 
 		r.disconnectWork = nil
 		return err
 	}
-	go func() { results <- worker.disconnectAccount(background) }()
+	network, labels := r.quickSnapshot().network, r.labels
+	go func() {
+		if err := network.verifyWiFi(background, labels); err != nil {
+			results <- accountDisconnectResult{before: worker.device, after: worker.device, remoteErr: err}
+			return
+		}
+		results <- worker.disconnectAccount(background)
+	}()
 	return nil
 }
 

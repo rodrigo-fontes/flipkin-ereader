@@ -124,6 +124,13 @@ func (r *reader) finishBookOpen(ctx context.Context, result bookOpenResult, redr
 		return nil
 	}
 	r.shelf.selected = result.index
+	if r.positionRecovery {
+		r.settings = settingsPositionRecovery
+		if redraw {
+			return r.show(ctx, false)
+		}
+		return nil
+	}
 	if redraw {
 		return r.activate(ctx, false)
 	}

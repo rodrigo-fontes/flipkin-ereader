@@ -163,15 +163,26 @@ func findDictionaryDefinitions(ctx context.Context, dir string, languages []stri
 	return definitions, nil
 }
 
+func (r *reader) dictionarySource() (string, []string) {
+	section := r.book.chapters[r.pages[r.current].chapter]
+	return filepath.Join(filepath.Dir(r.data), "dicionarios"), dictionaryLanguages(section, r.book, r.language)
+}
+
+func (r *reader) canOpenDictionary() bool {
+	if r.highlightDraft.word == "" {
+		return false
+	}
+	directory, languages := r.dictionarySource()
+	return len(installedDictionaries(directory, languages)) > 0
+}
+
 func (r *reader) openDictionary(ctx context.Context) error {
 	word := r.highlightDraft.word
 	if word == "" {
 		return nil
 	}
-	section := r.book.chapters[r.pages[r.current].chapter]
-	languages := dictionaryLanguages(section, r.book, r.language)
+	directory, languages := r.dictionarySource()
 	localName := filepath.Join("dicionarios", languages[0]+".tsv")
-	directory := filepath.Join(filepath.Dir(r.data), "dicionarios")
 	r.dictionary = dictionaryView{word: word, filename: localName}
 	if r.reading {
 		r.dictionary.card = r.dictionaryCardArea()
@@ -210,6 +221,9 @@ func (r *reader) finishDictionary(ctx context.Context, result dictionaryResult, 
 	}
 	view := &r.dictionary
 	switch {
+	case view.interpretation && errors.Is(result.err, errUpdateReader):
+		r.updateRequired = true
+		view.notice = r.updateMessage()
 	case view.interpretation && result.err != nil:
 		view.notice = r.interpretationError(result.err)
 	case errors.Is(result.err, os.ErrNotExist):

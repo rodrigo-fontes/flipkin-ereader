@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"image"
+	"net/http"
 	"strings"
 	"unicode/utf8"
 )
@@ -11,6 +12,7 @@ import (
 var (
 	interpretSelectionButton = image.Rect(386, 0, 774, bodyArea.Min.Y)
 	errInterpretPair         = errors.New("pareamento necessário")
+	errInterpretUnavailable  = errors.New("interpretação indisponível")
 	errInterpretConsent      = errors.New("aceite de IA necessário")
 	errInterpretQuota        = errors.New("cota de IA atingida")
 	errInterpretLength       = errors.New("trecho muito longo")
@@ -86,11 +88,26 @@ func (r *reader) openInterpretation(ctx context.Context) error {
 }
 
 func (api *deviceAPI) interpretSelection(ctx context.Context, token, selection, language string) (string, error) {
+	const route = "leitura/interpretacao"
+	var allowed struct {
+		State string `json:"situacao"`
+	}
+	if err := api.request(ctx, http.MethodGet, route, token, nil, &allowed); err != nil {
+		return "", err
+	}
+	switch allowed.State {
+	case "aceite_ia":
+		return "", errInterpretConsent
+	case "disponivel":
+	default:
+		return "", errInterpretUnavailable
+	}
+
 	var result struct {
 		State string `json:"situacao"`
 		Text  string `json:"explicacao"`
 	}
-	err := api.post(ctx, "leitura/interpretacao", token, map[string]string{"trecho": selection, "idioma": language}, &result)
+	err := api.post(ctx, route, token, map[string]string{"trecho": selection, "idioma": language}, &result)
 	if err != nil {
 		return "", err
 	}
@@ -104,7 +121,7 @@ func (api *deviceAPI) interpretSelection(ctx context.Context, token, selection, 
 			return text, nil
 		}
 	}
-	return "", errors.New("interpretação indisponível")
+	return "", errInterpretUnavailable
 }
 
 func (r *reader) interpretationError(err error) string {

@@ -41,8 +41,8 @@ type readingNoteForm struct {
 }
 
 var (
-	noteAccents  = image.Rect(margin, 1184, 354, 1250)
-	noteKeyboard = image.Rect(770, 1184, right, 1250)
+	noteAccents  = image.Rect(margin, 1178, 354, 1258)
+	noteKeyboard = image.Rect(770, 1178, right, 1258)
 	notePrevious = image.Rect(margin, 1184, 354, 1250)
 	noteNext     = image.Rect(492, 1184, 744, 1250)
 	noteSave     = image.Rect(margin, 1270, 580, 1390)
@@ -247,7 +247,7 @@ func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error 
 		case point.In(footerArea):
 			form.discard = false
 		case point.In(noteConfirm):
-			r.settings, r.noteForm = settingsHighlight, readingNoteForm{}
+			r.closeReadingNote()
 		default:
 			return nil
 		}
@@ -270,7 +270,7 @@ func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error 
 			form.discard = true
 			return r.show(ctx, false)
 		}
-		r.settings, r.noteForm = settingsHighlight, readingNoteForm{}
+		r.closeReadingNote()
 		return r.show(ctx, false)
 	case point.In(noteDelete) && form.note.ID != "":
 		form.confirm = true
@@ -353,6 +353,15 @@ func (form *readingNoteForm) appendRune(ch rune) {
 	}
 }
 
+func (r *reader) closeReadingNote() {
+	r.noteForm = readingNoteForm{}
+	if r.reading {
+		r.settings = settingsHighlight
+		return
+	}
+	r.settings, r.highlightDraft = settingsClosed, highlightSelection{}
+}
+
 func (r *reader) canSyncReadingNote() bool {
 	return r.readingNoteDestination() != ""
 }
@@ -398,6 +407,12 @@ func (r *reader) saveReadingNote(ctx context.Context, remove, send bool) error {
 		r.stageReadingAnnotations()
 	}
 	r.notes, r.noteForm = notes, readingNoteForm{}
+	r.readingWarning = r.pairingText("Nota salva no Reader.", "Note saved on Reader.", "Nota guardada en el Reader.")
+	if remove {
+		r.readingWarning = r.pairingText("Nota removida.", "Note removed.", "Nota eliminada.")
+	} else if send {
+		r.readingWarning = r.pairingText("Nota salva. Sincronização pendente.", "Note saved. Sync pending.", "Nota guardada. Sincronización pendiente.")
+	}
 	r.settings, r.highlightDraft = settingsClosed, highlightSelection{}
 	return r.show(ctx, false)
 }

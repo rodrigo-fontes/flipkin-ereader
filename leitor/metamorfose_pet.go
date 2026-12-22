@@ -38,7 +38,7 @@ func (r *reader) metamorphosisCanvas(now time.Time) (*image.Gray, func()) {
 	if remaining <= 0 || remaining > metamorphosisLifetime {
 		return nil, nil
 	}
-	pet, _ := loadPetCache(petCachePath(client.statePath, device))
+	pet := readPetCache(petCachePath(client.statePath, device))
 	data := pet.Presentation
 	if data == nil || data.Species != cache.Species || data.Phase == nil || *data.Phase != cache.Phase {
 		return nil, nil

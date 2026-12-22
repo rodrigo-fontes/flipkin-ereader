@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,17 +23,19 @@ var (
 	foldTouchArea = image.Rect(width-96, 0, width, 96)
 )
 
-func loadFolds(data string) map[string][]anchor {
+func loadFolds(data string) (map[string][]anchor, error) {
 	all := make(map[string][]anchor)
-	file, err := os.Open(filepath.Join(data, foldFile))
+	raw, err := os.ReadFile(filepath.Join(data, foldFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return all, nil
+	}
 	if err != nil {
-		return all
+		return nil, err
 	}
-	defer file.Close()
-	if json.NewDecoder(file).Decode(&all) != nil {
-		return nil
+	if err := json.Unmarshal(raw, &all); err != nil || all == nil {
+		return nil, errors.New("arquivo de dobras inválido")
 	}
-	return all
+	return all, nil
 }
 
 func (r *reader) hasCurrentFold() int {
@@ -77,29 +79,38 @@ func (r *reader) toggleFold(ctx context.Context) error {
 	if r.book == nil || len(r.pages) == 0 {
 		return nil
 	}
-	folds := slices.Clone(r.folds[r.book.key])
+	previous, err := loadFolds(r.data)
+	if err != nil {
+		r.foldReadFailed = true
+		r.readingWarning = r.pairingText("Dobras indisponíveis", "Bookmarks unavailable", "Marcadores no disponibles")
+		return r.redrawArea(ctx, readingFooterArea)
+	}
+	r.folds, r.foldReadFailed = previous, false
+	folds := slices.Clone(previous[r.book.key])
 	if index := r.hasCurrentFold(); index >= 0 {
 		folds = slices.Delete(folds, index, index+1)
 	} else {
 		folds = append(folds, r.activeAnchor())
 	}
-	next := maps.Clone(r.folds)
-	if next == nil {
-		next = make(map[string][]anchor)
-	}
+	next := previous
 	if len(folds) == 0 {
 		delete(next, r.book.key)
 	} else {
 		next[r.book.key] = folds
 	}
-	err := writeAtomic(r.data, filepath.Join(r.data, foldFile), func(file *os.File) error {
+	err = writeAtomic(r.data, filepath.Join(r.data, foldFile), func(file *os.File) error {
 		return json.NewEncoder(file).Encode(next)
 	})
 	if err != nil {
-		r.notice = r.labels.saveFailed
-		return r.show(ctx, false)
+		r.folds, _ = loadFolds(r.data)
+		r.readingWarning = r.pairingText("Não foi possível salvar a dobra", "Couldn’t save the bookmark", "No se pudo guardar el marcador")
+		return r.redrawArea(ctx, readingFooterArea)
 	}
 	r.folds = next
+	if r.readingWarning != "" {
+		r.readingWarning = ""
+		return r.show(ctx, false)
+	}
 	return r.redrawArea(ctx, foldArea)
 }
 
@@ -123,7 +134,9 @@ func (r *reader) foldsCanvas(pressed image.Rectangle) *image.Gray {
 	style := r.listTypography()
 	paintSettingsHeader(canvas, style, r.pairingText("Dobras", "Bookmarks", "Marcadores"))
 	items := r.visibleFolds()
-	if len(items) == 0 {
+	if r.foldReadFailed {
+		paintSettingsText(canvas, style, r.pairingText("Não foi possível abrir as dobras salvas.", "Couldn’t open saved bookmarks.", "No se pudieron abrir los marcadores guardados."), margin, 344, right-margin)
+	} else if len(items) == 0 {
 		write(canvas, style.detail, margin, 344, r.pairingText("Nenhuma dobra neste livro.", "No bookmarks in this book.", "Este libro no tiene marcadores."), ink)
 	}
 	start := r.foldsScreen * r.chaptersPerPage()

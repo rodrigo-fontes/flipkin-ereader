@@ -457,7 +457,10 @@ func (r *reader) touchHighlight(ctx context.Context, point image.Point) error {
 	case point.In(highlightNote):
 		return r.openReadingNote(ctx)
 	case point.In(highlightDictionary):
-		return r.openDictionary(ctx)
+		if r.canOpenDictionary() {
+			return r.openDictionary(ctx)
+		}
+		return nil
 	case point.In(highlightExtend):
 		if !r.highlightDraft.existing {
 			section := r.book.chapters[r.pages[r.current].chapter]
