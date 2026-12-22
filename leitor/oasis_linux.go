@@ -301,6 +301,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	defer app.cancelBookOpen()
 	defer app.cancelReadingVoice()
 	app.voice.backend = oasisVoiceBackend()
+	defer app.cancelPDF()
 	defer app.cancelLibraryContentSearch()
 	defer app.cancelDictionary()
 	defer app.cancelTypographyWork()
@@ -513,6 +514,10 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			if err := app.finishReadingVoice(ctx, result, !asleep && !usb && wake == nil); err != nil {
 				return err
 			}
+		case result := <-app.pdf.work:
+			if err := app.finishPDF(ctx, result, !asleep && !usb && wake == nil); err != nil {
+				return err
+			}
 		case result := <-app.libraryContent.work:
 			if err := app.finishLibraryContentSearch(ctx, result, !asleep && !usb && wake == nil); err != nil {
 				return err
@@ -650,6 +655,11 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				app.cancelBookOpen()
 				if app.settings == settingsReadingVoice {
 					app.cancelReadingVoice()
+					app.settings = settingsClosed
+				}
+				if app.settings == settingsPDF {
+					app.cancelPDF()
+					app.pdf = pdfReading{}
 					app.settings = settingsClosed
 				}
 				if app.settings == settingsLibraryContentSearch {
