@@ -15,7 +15,13 @@ func TestTelaUSBPreservaArteDoCabo(t *testing.T) {
 	original := style.usbArt.(*image.Gray)
 	for _, language := range []string{"pt", "en", "es"} {
 		t.Run(language, func(t *testing.T) {
-			reader := reader{style: style, labels: translations[language]}
+			// Um pacote antigo pode ter instruções impressas abaixo da pasta de livros.
+			withOldText := image.NewGray(original.Bounds())
+			draw.Draw(withOldText, withOldText.Bounds(), original, image.Point{}, draw.Src)
+			centeredText(withOldText, style.detail, withOldText.Bounds(), "Instrução antiga", 1200, ink)
+			usbStyle := *style
+			usbStyle.usbArt = withOldText
+			reader := reader{style: &usbStyle, labels: translations[language]}
 			frame := reader.usbCanvas()
 			for _, interval := range [][2]int{{0, 800}, {1260, 1330}, {1510, height}} {
 				start, end := interval[0]*original.Stride, interval[1]*original.Stride

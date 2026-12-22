@@ -28,7 +28,7 @@ func (r *reader) quickFinishArea() image.Rectangle {
 		r.pages[r.current].progress < 9*fullReadingProgress/10 {
 		return image.Rectangle{}
 	}
-	y := quickRotation.Max.Y + 20 + r.quickVolumeOffset()
+	y := quickRotation.Max.Y + 20
 	return image.Rect(margin, y, right, y+120)
 }
 

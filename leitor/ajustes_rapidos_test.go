@@ -126,7 +126,7 @@ func TestGradeRapidaPreservaAreasDeToque(t *testing.T) {
 	for _, reading := range []bool{false, true} {
 		r := reader{reading: reading}
 		panel, sync, settings, text := r.quickActions()
-		tiles := []image.Rectangle{quickLight, quickAuto, quickWiFi, quickAirplane, sync, settings, quickRotation, quickBluetooth}
+		tiles := []image.Rectangle{quickLight, quickAuto, quickWiFi, quickAirplane, sync, settings, quickRotation}
 		if reading {
 			tiles = append(tiles, text)
 			if text.Dx() >= panel.Dx()/2 || text.Min.Y != sync.Min.Y || text.Min.Y != settings.Min.Y {
@@ -157,13 +157,12 @@ func TestTravaRotacaoNosControlesRapidosGravaAMesmaPreferencia(t *testing.T) {
 	r := reader{style: style, labels: translations["pt"], panel: panel, data: t.TempDir(),
 		settings: settingsQuick, deviceOptions: deviceOptions{PortraitLock: true},
 		reading: true, book: &book{}, pages: []page{{progress: fullReadingProgress}},
-		volume: &deviceVolume{level: 10}, bluetooth: &deviceBluetooth{value: 1},
 	}
 	prefs := readerPreferences{AutoSync: true, Device: r.deviceOptions}
 	if err := saveReaderPreferences(r.data, prefs); err != nil {
 		t.Fatal(err)
 	}
-	rotation := quickRotation.Add(image.Pt(0, r.quickVolumeOffset()))
+	rotation := quickRotation
 	body, _, _, _ := r.quickActions()
 	finish := r.quickFinishArea()
 	if rotation.Overlaps(finish) || !rotation.In(body) || !finish.In(body) {

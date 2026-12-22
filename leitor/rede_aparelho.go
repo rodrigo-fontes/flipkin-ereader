@@ -260,7 +260,7 @@ func (r *reader) changeRadio(ctx context.Context, area image.Rectangle, radio ne
 	}
 	r.cancelQuickProbe()
 	r.cancelWiFiWork()
-	if _, native := r.panel.(regionDisplay); native && r.bluetooth == nil && r.volume == nil {
+	if _, native := r.panel.(regionDisplay); native {
 		copy := *d
 		value := 1 - copy.state[radio]
 		err := r.runWiFiWork(ctx, "", func(ctx context.Context) wifiResult {
@@ -276,15 +276,9 @@ func (r *reader) changeRadio(ctx context.Context, area image.Rectangle, radio ne
 	r.settingsNotice = ""
 	value := 1 - d.state[radio]
 	err := d.setRadio(ctx, radio, value)
-	if r.bluetooth != nil && radio == wirelessRadio {
-		r.bluetooth.refresh(ctx)
-	}
 	if d.state[radio] != value {
 		log.Printf("ajustar rádio %d para %d: estado %d, erro %v", radio, value, d.state[radio], err)
 		r.settingsNotice = r.labels.network.failed
-	}
-	if radio == wirelessRadio {
-		r.refreshVolume(ctx)
 	}
 	if r.settings == settingsNetwork {
 		return r.showNetwork(ctx)

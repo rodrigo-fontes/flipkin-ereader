@@ -14,7 +14,6 @@ var (
 	jumpChapters    = image.Rect(632, 245, 896, 354)
 	jumpFolds       = image.Rect(912, 245, right, 354)
 	jumpExtras      = image.Rect(margin+10, 361, 600, 428)
-	jumpVoice       = image.Rect(margin, 1312, right, 1372)
 	jumpReminder    = image.Rect(616, 361, right-10, 428)
 	jumpNotebook    = image.Rect(832, 1512, right, 1632)
 	jumpReturn      = image.Rect(margin, 1512, 432, 1632)
@@ -95,9 +94,6 @@ func (r *reader) jumpCanvas() *image.Gray {
 		}
 		centeredButton(canvas, style.action, area, key, false)
 	})
-	if r.voice.backend != nil && r.reading && r.book != nil {
-		centeredButton(canvas, style.settingsDetail, jumpVoice, r.readingVoiceLabel(), false)
-	}
 	centeredButton(canvas, style.action, jumpCancel, r.labels.cancel, false)
 	primaryButton(canvas, style.action, jumpConfirm, jumpLabel(r.labels), false)
 	if r.jumpOrigin != nil {
@@ -184,8 +180,6 @@ func (r *reader) touchJump(ctx context.Context, point image.Point) error {
 		return r.finishReadingJump(ctx, page, at)
 	case point.In(jumpExtras) && r.book != nil && r.bookPath != "" && !isPlainTextBook(r.bookPath):
 		return r.openEPUBExtras(ctx)
-	case point.In(jumpVoice) && r.voice.backend != nil && r.reading && r.book != nil:
-		return r.openReadingVoice(ctx)
 	case point.In(jumpReminder) && r.book != nil:
 		return r.openReminder(ctx)
 	case point.In(jumpNotebook) && r.book != nil:

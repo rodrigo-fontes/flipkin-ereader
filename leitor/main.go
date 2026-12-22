@@ -45,7 +45,6 @@ type reader struct {
 	readingJournal       readingJournal
 	libraryContent       libraryContentSearch
 	vocabulary           vocabularyReview
-	voice                readingVoice
 	pdf                  pdfReading
 	textTab              typographyTab
 	fontSamples          []font.Face
@@ -143,10 +142,6 @@ type reader struct {
 	autoSyncAccount      string
 	autoSyncDevice       string
 	lastSyncAt           time.Time
-	audio                audioLibrary
-	bluetooth            *deviceBluetooth
-	volume               *deviceVolume
-	discoverBluetooth    func(context.Context) *deviceBluetooth
 	deviceStorage        func() string
 	batteryHealth        func() int
 	deviceBatteryHealth  int
@@ -857,9 +852,6 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 	if r.settings == settingsPDF {
 		return r.turnPDF(ctx, delta)
 	}
-	if r.settings == settingsAudiobooks || r.settings == settingsHeadphones {
-		return r.turnAudio(ctx, delta)
-	}
 	if r.settings == settingsDictionary {
 		return r.moveDictionary(ctx, delta)
 	}
@@ -1004,8 +996,6 @@ func (r *reader) openFromHome(ctx context.Context) error {
 func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err error) {
 	g := r.screenGeometry()
 	switch {
-	case r.settings == settingsKindleAudio:
-		return r.touchKindleAudio(ctx, point)
 	case r.settings == settingsAbout && !r.automatic && point.In(aboutExitArea):
 		return true, r.confirmSetting(ctx, aboutExitArea)
 	case r.settings != settingsClosed:

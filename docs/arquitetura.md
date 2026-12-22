@@ -110,7 +110,7 @@ Rodrigo validou a proporção das capas, o botão **Voltar** e o alinhamento da 
 
 Durante a leitura, um toque na margem superior revela a alça dos **Controles rápidos**. Toque na alça para abrir o painel e use **Fechar** para voltar à página. O leitor oferece tamanho, intensidade, alinhamento e fontes da seleção do Reader. Os controles de aparelho consultam os serviços do firmware.
 
-Rodrigo confirmou no Oasis a conexão a uma rede salva, o cadastro de uma rede nova pelo Reader, o feedback das teclas, o olho de senha e a reconexão sem digitar a senha novamente. O Reader consulta os perfis do firmware e guarda a chave derivada de redes cadastradas nele em um diretório privado do armazenamento interno. As telas de conectividade permanecem no Reader durante o cadastro. O pareamento inicial de fones dentro do Reader e a validação física de Bluetooth e volume seguem pendentes.
+Rodrigo confirmou no Oasis a conexão a uma rede salva, o cadastro de uma rede nova pelo Reader, o feedback das teclas, o olho de senha e a reconexão sem digitar a senha novamente. O Reader consulta os perfis do firmware e guarda a chave derivada de redes cadastradas nele em um diretório privado do armazenamento interno. As telas de conectividade permanecem no Reader durante o cadastro.
 
 O Reader preserva os mecanismos de recuperação do firmware. Em 15/12/2026, com a versão `8e8e474` instalada e a entrada automática habilitada, Rodrigo reiniciou o Oasis e confirmou que o Reader abriu direto na última página lida. As transições de suspensão e USB ainda precisam ser conferidas com essa versão no modo automático.
 

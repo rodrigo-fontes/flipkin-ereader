@@ -383,7 +383,6 @@ Critérios que valem para qualquer tela:
 - **Arquivos `.raw.gz`** das telas intermediárias não foram abertos. Qual arte está instalada no aparelho não foi verificado.
 - **Paisagem.** Tudo foi desenhado em retrato, a única orientação que o código aceita segundo a auditoria.
 - **Telas não redesenhadas.** Ir para, Iluminação, Conexão, Leitura e tela, Sobre, Idioma, Descanso padrão e as confirmações receberam só a lista de ajustes.
-- **Bluetooth e volume** seguem ocultos no Oasis e não entraram.
 
 ## Referências
 

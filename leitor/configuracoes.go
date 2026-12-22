@@ -18,7 +18,6 @@ const (
 	settingsReady
 	settingsNetwork
 	settingsLighting
-	settingsBluetooth
 	settingsAutoSync
 	settingsAbout
 	settingsConfirm
@@ -57,23 +56,17 @@ const (
 	settingsLibraryContentSearch
 	settingsTypographyProfiles
 	settingsVocabulary
-	settingsReadingVoice
 	settingsPDF
-	settingsAudiobooks
-	settingsHeadphones
-	settingsKindleAudio
 )
 
 var (
-	aboutExitArea           = image.Rect(right-512, footerActionY, right, footerActionY+actionHeight)
-	settingsCancelButton    = image.Rect(margin, 590, 616, 710)
-	settingsConfirmButton   = image.Rect(648, 590, right, 710)
-	settingsNetworkArea     = settingsMenuRow(2)
-	settingsLight           = settingsMenuRow(1)
-	settingsBluetoothArea   = settingsMenuRow(6)
-	settingsAutoSyncArea    = settingsMenuRow(3)
-	settingsAboutArea       = settingsMenuRow(5)
-	settingsBluetoothSwitch = settingsRow(0)
+	aboutExitArea         = image.Rect(right-512, footerActionY, right, footerActionY+actionHeight)
+	settingsCancelButton  = image.Rect(margin, 590, 616, 710)
+	settingsConfirmButton = image.Rect(648, 590, right, 710)
+	settingsNetworkArea   = settingsMenuRow(2)
+	settingsLight         = settingsMenuRow(1)
+	settingsAutoSyncArea  = settingsMenuRow(3)
+	settingsAboutArea     = settingsMenuRow(5)
 )
 
 func settingsRow(index int) image.Rectangle {
@@ -82,8 +75,8 @@ func settingsRow(index int) image.Rectangle {
 }
 
 type controlWords struct {
-	syncLibrary, syncTitle, connectionDesc, lightDesc, bluetoothDesc, syncDesc, about, aboutDesc                               string
-	bluetooth, battery, batteryHealth, version, storage, autoLightHint                                                         string
+	syncLibrary, syncTitle, connectionDesc, lightDesc, syncDesc, about, aboutDesc                                              string
+	battery, batteryHealth, version, storage, autoLightHint                                                                    string
 	wifiConnected, wifiDisconnected, wifiNeeded, connectNeeded, airplaneFirst, syncUnavailable, autoSaveFailed, wifiDisconnect string
 }
 
@@ -91,9 +84,9 @@ var controlTranslations = map[string]controlWords{
 	"pt": {
 		"Sincronizar biblioteca", "Conta e sincronização",
 		"Gerencie o Wi-Fi e o modo avião.", "Ajuste a luz frontal e o brilho automático.",
-		"Ligue ou desligue o Bluetooth.", "Veja a conta pareada e a última sincronização.",
+		"Veja a conta pareada e a última sincronização.",
 		"Sobre o aparelho", "Veja a bateria, a versão e as opções de reinício.",
-		"Bluetooth", "Carga da bateria", "Saúde da bateria", "Versão do FlipKin Reader", "Espaço livre",
+		"Carga da bateria", "Saúde da bateria", "Versão do FlipKin Reader", "Espaço livre",
 		"O brilho automático continua ativo após o ajuste manual.",
 		"Conectado", "Ligado, sem conexão", "Ligue o Wi-Fi para sincronizar.",
 		"Nos Ajustes, abra Conexão e conecte-se a uma rede.", "Desative o modo avião e ligue o Wi-Fi para sincronizar.",
@@ -103,9 +96,9 @@ var controlTranslations = map[string]controlWords{
 	"en": {
 		"Sync library", "Account and sync",
 		"Manage Wi-Fi and airplane mode.", "Adjust frontlight and automatic brightness.",
-		"Turn Bluetooth on or off.", "View your paired account and last sync.",
+		"View your paired account and last sync.",
 		"About this device", "View battery, version, and restart options.",
-		"Bluetooth", "Battery charge", "Battery health", "FlipKin Reader version", "Free space",
+		"Battery charge", "Battery health", "FlipKin Reader version", "Free space",
 		"Automatic brightness remains active after a manual adjustment.",
 		"Connected", "On, not connected", "Turn on Wi-Fi to sync.",
 		"Open Connection in Settings and connect to a network.", "Turn off airplane mode and turn on Wi-Fi to sync.",
@@ -115,9 +108,9 @@ var controlTranslations = map[string]controlWords{
 	"es": {
 		"Sincronizar biblioteca", "Cuenta y sincronización",
 		"Gestiona el Wi-Fi y el modo avión.", "Ajusta la luz frontal y el brillo automático.",
-		"Activa o desactiva el Bluetooth.", "Consulta la cuenta del dispositivo emparejado y la última sincronización.",
+		"Consulta la cuenta del dispositivo emparejado y la última sincronización.",
 		"Acerca del dispositivo", "Consulta la batería, la versión y las opciones de reinicio.",
-		"Bluetooth", "Carga de la batería", "Salud de la batería", "Versión de FlipKin Reader", "Espacio libre",
+		"Carga de la batería", "Salud de la batería", "Versión de FlipKin Reader", "Espacio libre",
 		"El brillo automático sigue activo después del ajuste manual.",
 		"Conectado", "Activado, sin conexión", "Activa el Wi-Fi para sincronizar.",
 		"En Ajustes, abre Conexión y conéctate a una red.", "Desactiva el modo avión y activa el Wi-Fi para sincronizar.",
@@ -155,12 +148,6 @@ func paintSettingsHeader(canvas *image.Gray, style *typography, title string) {
 }
 
 func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
-	if r.settings == settingsKindleAudio {
-		return r.kindleAudioCanvas(pressed)
-	}
-	if r.settings == settingsAudiobooks || r.settings == settingsHeadphones {
-		return r.audioCanvas(pressed)
-	}
 	switch r.settings {
 	case settingsShelfOrganization:
 		return r.shelfOrganizationCanvas()
@@ -204,9 +191,6 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	if r.settings == settingsTypographyProfiles {
 		return r.typographyProfilesCanvas(pressed)
-	}
-	if r.settings == settingsReadingVoice {
-		return r.readingVoiceCanvas(pressed)
 	}
 	if r.settings == settingsPDF {
 		return r.pdfCanvas(pressed)
@@ -269,8 +253,6 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		title = labels.lighting.title
 	case settingsNetwork:
 		title = labels.network.title
-	case settingsBluetooth:
-		title = labels.controls.bluetooth
 	case settingsLanguage:
 		title = r.languageWords()[0]
 	case settingsReading:
@@ -292,10 +274,6 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	case settingsNetwork:
 		r.paintNetwork(canvas, pressed)
 		noticeY = 1105
-	case settingsBluetooth:
-		r.paintBluetooth(canvas, pressed)
-		footer(canvas, style, labels.lighting.back, pressed == footerArea)
-		noticeY = 640
 	case settingsUpdate:
 		write(canvas, style.shelfHeading, margin, 490, shelfText(labels, "Atualize o FlipKin Reader", "Update FlipKin Reader", "Actualiza FlipKin Reader"), ink)
 		for i, line := range wrap(style.detail, r.updateMessage(), right-margin) {
@@ -433,11 +411,7 @@ func (r *reader) paintSettingsMenu(canvas *image.Gray, pressed image.Rectangle) 
 	}
 	about = append(about, labels.controls.version+" "+displayedReaderVersion())
 	row(r.aboutArea(), labels.controls.about, strings.Join(about, " · "), iconBattery)
-	if r.audio.output != nil {
-		row(settingsBluetoothArea, r.audioTitle(), r.phonesTitle()+" · MP3 · WAV", iconBluetooth)
-	} else if r.bluetooth != nil {
-		row(settingsBluetoothArea, labels.controls.bluetooth, labels.controls.bluetoothDesc, iconBluetooth)
-	}
+
 }
 
 func (r *reader) syncAvailable() bool {
@@ -448,9 +422,6 @@ func (r *reader) syncAvailable() bool {
 }
 
 func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
-	if r.settings == settingsAudiobooks || r.settings == settingsHeadphones {
-		return r.touchAudio(ctx, point)
-	}
 	switch r.settings {
 	case settingsShelfOrganization:
 		return r.touchShelfOrganization(ctx, point)
@@ -480,8 +451,6 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.touchLibraryContentSearch(ctx, point)
 	case settingsTypographyProfiles:
 		return r.touchTypographyProfiles(ctx, point)
-	case settingsReadingVoice:
-		return r.touchReadingVoice(ctx, point)
 	case settingsPDF:
 		return r.touchPDF(ctx, point)
 	case settingsVocabulary:
@@ -534,10 +503,6 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.touchWiFiNetworks(ctx, point)
 	case settingsWiFiJoin:
 		return r.touchWiFiJoin(ctx, point)
-	case settingsBluetooth:
-		if point.In(settingsBluetoothSwitch) {
-			return r.changeBluetooth(ctx, settingsBluetoothSwitch)
-		}
 	case settingsAutoSync:
 		return r.touchAccount(ctx, point)
 	case settingsAbout:
@@ -580,10 +545,6 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 			return r.selectSettings(ctx, settingsNetwork, settingsNetworkArea)
 		case point.In(settingsLight):
 			return r.selectSettings(ctx, settingsLighting, settingsLight)
-		case r.audio.output != nil && point.In(settingsBluetoothArea):
-			return r.openAudio(ctx)
-		case r.bluetooth != nil && point.In(settingsBluetoothArea):
-			return r.selectSettings(ctx, settingsBluetooth, settingsBluetoothArea)
 		case point.In(r.autoSyncArea()):
 			return r.selectSettings(ctx, settingsAutoSync, r.autoSyncArea())
 		case point.In(r.languageArea()):
@@ -604,7 +565,7 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 
 func (r *reader) hasSettingsBack() bool {
 	switch r.settings {
-	case settingsAudiobooks, settingsHeadphones, settingsUpdate, settingsReady, settingsLighting, settingsNetwork, settingsWiFiNetworks, settingsWiFiJoin, settingsBluetooth, settingsAutoSync, settingsAbout, settingsReading, settingsLanguage, settingsSessionIdle, settingsRestMode:
+	case settingsUpdate, settingsReady, settingsLighting, settingsNetwork, settingsWiFiNetworks, settingsWiFiJoin, settingsAutoSync, settingsAbout, settingsReading, settingsLanguage, settingsSessionIdle, settingsRestMode:
 		return true
 	default:
 		return false
@@ -614,7 +575,7 @@ func (r *reader) hasSettingsBack() bool {
 func (r *reader) selectSettings(ctx context.Context, next settingsState, area image.Rectangle) error {
 	r.cancelQuickProbe()
 	r.cancelWiFiWork()
-	if next == settingsLighting || next == settingsNetwork || next == settingsBluetooth || next == settingsAbout {
+	if next == settingsLighting || next == settingsNetwork || next == settingsAbout {
 		if err := r.confirmSetting(ctx, area); err != nil {
 			return err
 		}
@@ -623,8 +584,6 @@ func (r *reader) selectSettings(ctx context.Context, next settingsState, area im
 	switch next {
 	case settingsReady, settingsLighting, settingsNetwork, settingsAbout:
 		return r.startSettingsProbe(ctx, next)
-	case settingsBluetooth:
-		r.bluetooth.refresh(ctx)
 	case settingsAutoSync:
 		r.refreshAccount()
 		r.refreshAccountQueue()
@@ -863,8 +822,5 @@ func (r *reader) restartFromSettings(ctx context.Context) error {
 
 func (r *reader) openSettings(ctx context.Context) error {
 	r.settings, r.settingsNotice = settingsReady, ""
-	if r.bluetooth == nil && r.discoverBluetooth != nil {
-		r.bluetooth = r.discoverBluetooth(ctx)
-	}
 	return r.startSettingsProbe(ctx, settingsReady)
 }
