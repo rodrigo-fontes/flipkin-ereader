@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"image"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -38,7 +39,11 @@ func TestInterpretacaoSoEnviaTrechoDepoisDoAceite(t *testing.T) {
 					response["situacao"] = test.state
 				case http.MethodPost:
 					posted <- struct{}{}
-					if test.err != nil || !strings.Contains(string(body), passage) {
+					var payload struct {
+						Passage string `json:"trecho"`
+						Consent bool   `json:"aceite_gemini_gratuito"`
+					}
+					if test.err != nil || json.Unmarshal(body, &payload) != nil || payload.Passage != passage || !payload.Consent {
 						t.Error("o texto só pode seguir depois da autorização do serviço")
 					}
 					response["situacao"] = "ok"
@@ -65,5 +70,26 @@ func TestInterpretacaoSoEnviaTrechoDepoisDoAceite(t *testing.T) {
 				t.Fatal("o texto foi enviado sem autorização")
 			}
 		})
+	}
+}
+
+func TestAvisoDaInterpretacaoPodeSerCanceladoAntesDeConsultar(t *testing.T) {
+	r := readerForPositionTest(t)
+	r.reading, r.settings = true, settingsHighlight
+	r.integrationSync = &integrationSync{api: &deviceAPI{}, device: pairedDevice{Token: "pareamento-de-teste"}}
+	r.network = &deviceNetwork{state: [2]int{1, 1}, connected: 1}
+	r.highlightDraft.value = readingHighlight{Start: r.pages[0].start, End: anchor{r.pages[0].start.Chapter, 0, 2}}
+	ctx := context.Background()
+	if err := r.openInterpretation(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !r.dictionary.confirmInterpretation || r.dictionaryWork != nil {
+		t.Fatal("o primeiro toque deve mostrar o aviso sem começar uma consulta")
+	}
+	if err := r.touchDictionary(ctx, footerArea.Min.Add(image.Pt(1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	if r.settings != settingsHighlight || r.dictionaryWork != nil {
+		t.Fatal("cancelar deve voltar ao trecho sem enviar a consulta")
 	}
 }

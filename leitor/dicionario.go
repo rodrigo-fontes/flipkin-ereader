@@ -20,15 +20,16 @@ import (
 const dictionaryLinesPerPage = 15
 
 type dictionaryView struct {
-	guide            readingGuide
-	entries          []guideEntry
-	interpretation   bool
-	word, filename   string
-	lines            []string
-	notice           string
-	page             int
-	card             image.Rectangle
-	vocabularyStatus string
+	guide                 readingGuide
+	entries               []guideEntry
+	interpretation        bool
+	word, filename        string
+	lines                 []string
+	notice                string
+	page                  int
+	card                  image.Rectangle
+	vocabularyStatus      string
+	confirmInterpretation bool
 }
 
 type dictionaryResult struct {
@@ -292,6 +293,19 @@ func (r *reader) dictionaryCanvas() *image.Gray {
 	view := r.dictionary
 	if view.interpretation {
 		paintSettingsHeader(canvas, style, r.pairingText("Interpretação", "Interpretation", "Interpretación"))
+		if view.confirmInterpretation {
+			message := r.pairingText(
+				"Para interpretar, o trecho selecionado será enviado ao Gemini gratuito. O Google pode usar esse conteúdo para melhorar seus produtos, inclusive com revisão humana. Evite enviar dados pessoais ou sensíveis.",
+				"The selected passage will be sent to Gemini’s free service. Google may use this content to improve its products, including through human review. Avoid sending personal or sensitive information.",
+				"El fragmento seleccionado se enviará al servicio gratuito de Gemini. Google puede usar ese contenido para mejorar sus productos, incluida la revisión humana. Evita enviar datos personales o sensibles.",
+			)
+			for i, row := range wrap(style.detail, message, right-margin) {
+				write(canvas, style.detail, margin, 330+i*58, row.text, ink)
+			}
+			primaryButton(canvas, style.action, confirmInterpretation, r.pairingText("Aceito e quero interpretar", "Agree and explain", "Acepto y quiero interpretar"), false)
+			footer(canvas, style, r.labels.cancel, false)
+			return canvas
+		}
 		write(canvas, style.ui, margin, 336, r.pairingText("Explicação gerada por IA", "AI-generated explanation", "Explicación generada por IA"), ink)
 	} else {
 		paintSettingsHeader(canvas, style, r.pairingText("Dicionário", "Dictionary", "Diccionario"))
@@ -358,6 +372,9 @@ func (r *reader) touchDictionary(ctx context.Context, point image.Point) error {
 	}
 	if r.canSaveVocabulary() && point.In(r.dictionarySaveArea()) {
 		return r.saveVocabularyWord(ctx)
+	}
+	if r.dictionary.confirmInterpretation && point.In(confirmInterpretation) {
+		return r.sendInterpretation(ctx)
 	}
 	if card := r.dictionary.card; !card.Empty() {
 		switch {
