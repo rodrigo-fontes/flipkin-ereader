@@ -6,6 +6,7 @@ import (
 	"image"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -183,7 +184,7 @@ func TestTravaRotacaoNosControlesRapidosGravaAMesmaPreferencia(t *testing.T) {
 }
 
 func TestIndicadorRapidoDesenhaChevronEmCadaDirecao(t *testing.T) {
-	r := reader{}
+	r := reader{quickHandleUntil: time.Now().Add(quickHandleDuration)}
 	down, up := blank(), blank()
 	r.paintQuickHandle(down)
 	paintQuickChevron(up, quickTab, ink, true)
@@ -251,6 +252,7 @@ func TestPainelRapidoPodeCancelarAntesDeAbrir(t *testing.T) {
 	panel := &quickTestDisplay{}
 	lookup := make(chan struct{})
 	r := reader{style: style, labels: translations["pt"], panel: panel, reading: true, book: &book{}, pages: []page{{}},
+		deviceOptions: deviceOptions{QuickControlsOpened: true},
 		network: &deviceNetwork{state: [2]int{-1, -1}, read: func(ctx context.Context, _ networkRadio) (int, error) {
 			select {
 			case <-lookup:
@@ -260,13 +262,13 @@ func TestPainelRapidoPodeCancelarAntesDeAbrir(t *testing.T) {
 			}
 		}},
 	}
-	if err := r.touchReadingQuick(ctx, image.Pt(20, 44)); err != nil {
+	if err := r.touchQuickHandle(ctx, image.Pt(20, 44)); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.touchReadingQuick(ctx, image.Pt(width/2, 44)); err != nil {
+	if err := r.touchQuickHandle(ctx, image.Pt(width/2, 44)); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip}) || len(panel.renders) != 0 || r.settings != settingsQuickPending {
+	if !slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip, quickPendingArea}) || len(panel.renders) != 0 || r.settings != settingsQuickPending {
 		t.Fatal("a sondagem não deve abrir o painel antes da resposta")
 	}
 	pending := r.quickProbe
@@ -283,7 +285,7 @@ func TestPainelRapidoPodeCancelarAntesDeAbrir(t *testing.T) {
 		t.Fatal("sondagem cancelada não encerrou")
 	}
 	if r.settings != settingsClosed || r.quickProbe != nil || len(panel.renders) != 0 ||
-		!slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip, readingQuickStrip}) {
+		!slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip, quickPendingArea, readingQuickStrip}) {
 		t.Fatal("uma sondagem cancelada não deve reabrir os controles")
 	}
 }
@@ -357,8 +359,8 @@ func TestPainelRapidoPrimeiroQuadroUsaEstadoAtual(t *testing.T) {
 	if err := r.openQuick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(panel.renders) != 0 {
-		t.Fatal("os controles apareceram antes de ler o estado atual")
+	if len(panel.renders) != 0 || !slices.Equal(panel.regions, []image.Rectangle{quickPendingArea}) {
+		t.Fatal("a abertura deve responder na alça antes de mostrar os controles com o estado atual")
 	}
 	close(release)
 	select {
@@ -384,7 +386,7 @@ func TestPainelRapidoNaoAbreQuandoTelaEstaIndisponivel(t *testing.T) {
 	}
 }
 
-func TestDicaDosControlesRapidosApareceSomenteNaPrimeiraLeitura(t *testing.T) {
+func TestDicaDosControlesRapidosPersisteAteUsarPainel(t *testing.T) {
 	style, err := newTypography()
 	if err != nil {
 		t.Fatal(err)
@@ -397,17 +399,239 @@ func TestDicaDosControlesRapidosApareceSomenteNaPrimeiraLeitura(t *testing.T) {
 	if err := saveReaderPreferences(r.data, prefs); err != nil {
 		t.Fatal(err)
 	}
-	before := r.screenCanvas()
-	if err := r.show(context.Background(), true); err != nil {
+	ctx := context.Background()
+	if err := r.show(ctx, true); err != nil {
 		t.Fatal(err)
 	}
-	saved := loadReaderPreferences(r.data)
-	if !saved.Device.QuickHintShown || !saved.AutoSync {
-		t.Fatal("a primeira página deve marcar a dica vista e conservar a preferência de sincronização")
+	before := r.screenCanvas()
+	if err := r.expireQuickHandle(ctx, r.quickHandleUntil, true); err != nil {
+		t.Fatal(err)
 	}
-	r.readingQuickHint = !saved.Device.QuickHintShown
-	after := r.screenCanvas()
-	if bytes.Equal(before.SubImage(readingQuickStrip).(*image.Gray).Pix, after.SubImage(readingQuickStrip).(*image.Gray).Pix) {
-		t.Fatal("a primeira leitura deve desenhar a alça e a dica que a segunda abertura omite")
+	if loadReaderPreferences(r.data).Device.QuickControlsOpened || !r.quickHandleUntil.IsZero() {
+		t.Fatal("a alça pode recolher, mas a dica ainda não foi aprendida")
+	}
+	if bytes.Equal(before.SubImage(readingQuickStrip).(*image.Gray).Pix, r.screenCanvas().SubImage(readingQuickStrip).(*image.Gray).Pix) {
+		t.Fatal("a dica e a alça precisam desaparecer após o prazo")
+	}
+	point := image.Pt(width/2, 44)
+	if err := r.touchQuickHandle(ctx, point); err != nil || !r.readingQuickHint {
+		t.Fatalf("ao revelar a alça, a dica precisa reaparecer: %v", err)
+	}
+	if err := r.touchQuickHandle(ctx, point); err != nil || r.settings != settingsQuick {
+		t.Fatalf("o segundo toque abre o painel: %v", err)
+	}
+	saved := loadReaderPreferences(r.data)
+	if !saved.Device.QuickControlsOpened || !saved.AutoSync {
+		t.Fatal("abrir o painel deve marcar a dica como aprendida e preservar a outra preferência")
+	}
+}
+
+func TestAlcaDaLeituraRecolheEmCincoSegundos(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &quickTestDisplay{}
+	r := reader{
+		style: style, labels: translations["pt"], panel: panel,
+		book: &book{}, pages: []page{{}, {}}, current: 1, reading: true,
+	}
+	ctx := context.Background()
+	top := image.Pt(width/2, 44)
+	before := time.Now()
+	if _, err := r.touch(ctx, top); err != nil {
+		t.Fatal(err)
+	}
+	deadline := r.quickHandleUntil
+	if deadline.Before(before.Add(5*time.Second)) || deadline.After(time.Now().Add(5*time.Second)) {
+		t.Fatalf("prazo da alça fora de cinco segundos: %v", deadline.Sub(before))
+	}
+	pixel := quickTab.Min.Add(image.Pt(0, quickTab.Dy()/2))
+	if err := r.expireQuickHandle(ctx, deadline.Add(-time.Nanosecond), true); err != nil {
+		t.Fatal(err)
+	}
+	if r.screenCanvas().GrayAt(pixel.X, pixel.Y) != ink || len(panel.regions) != 1 {
+		t.Fatal("a alça deve continuar visível até o prazo")
+	}
+	if err := r.expireQuickHandle(ctx, deadline, true); err != nil {
+		t.Fatal(err)
+	}
+	if r.screenCanvas().GrayAt(pixel.X, pixel.Y) != white || r.settings != settingsClosed || r.current != 1 {
+		t.Fatal("a alça deve sumir mantendo a página atual")
+	}
+	if !slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip, readingQuickStrip}) {
+		t.Fatalf("a expiração deve atualizar só a margem superior: %v", panel.regions)
+	}
+
+	r.panel = &testDisplay{}
+	if _, err := r.touch(ctx, top); err != nil {
+		t.Fatal(err)
+	}
+	deadline = r.quickHandleUntil
+	if _, err := r.touch(ctx, top); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.expireQuickHandle(ctx, deadline, true); err != nil {
+		t.Fatal(err)
+	}
+	if r.settings != settingsQuick || r.current != 1 {
+		t.Fatal("o painel aberto deve continuar disponível")
+	}
+}
+
+func TestAlcaDaBibliotecaRecolheSemFecharBiblioteca(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &quickTestDisplay{}
+	r := reader{
+		style: style, labels: translations["pt"], panel: panel,
+		shelf: &shelf{}, saved: -1, readingQuickHint: true,
+	}
+	ctx := context.Background()
+	point := image.Pt(width/2, quickTab.Min.Y+quickTab.Dy()/2)
+	pixel := image.Pt(quickTab.Min.X, point.Y)
+	initial := r.screenCanvas().GrayAt(pixel.X, pixel.Y)
+	if initial == ink {
+		t.Fatal("a Biblioteca deve começar com a alça recolhida")
+	}
+	if _, err := r.touch(ctx, point); err != nil {
+		t.Fatal(err)
+	}
+	if r.screenCanvas().GrayAt(pixel.X, pixel.Y) != ink || r.settings != settingsClosed {
+		t.Fatal("o primeiro toque deve revelar a alça mantendo a Biblioteca aberta")
+	}
+	if err := r.expireQuickHandle(ctx, r.quickHandleUntil, true); err != nil {
+		t.Fatal(err)
+	}
+	if r.screenCanvas().GrayAt(pixel.X, pixel.Y) != initial || !r.readingQuickHint || r.settings != settingsClosed {
+		t.Fatal("ao recolher a alça, a Biblioteca e a dica da primeira leitura precisam ser preservadas")
+	}
+	if !slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip, readingQuickStrip}) {
+		t.Fatalf("a revelação e o recolhimento precisam atualizar só a margem superior: %v", panel.regions)
+	}
+}
+
+func TestAlcaExpiraComTelaIndisponivel(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now()
+	panel := &quickTestDisplay{}
+	r := reader{
+		style: style, labels: translations["pt"], book: &book{}, pages: []page{{}}, panel: panel,
+		reading: true, readingQuickHint: true, quickHandleUntil: deadline,
+	}
+	ctx := context.Background()
+	if err := r.expireQuickHandle(ctx, deadline, false); err != nil {
+		t.Fatal(err)
+	}
+	if r.readingQuickHint || !r.quickHandleUntil.IsZero() || !r.quickHandleRedraw || len(panel.regions) != 0 {
+		t.Fatal("a expiração deve recolher a alça e aguardar disponibilidade antes de redesenhar")
+	}
+	if err := r.expireQuickHandle(ctx, deadline.Add(time.Second), true); err != nil {
+		t.Fatal(err)
+	}
+	if r.quickHandleRedraw || !slices.Equal(panel.regions, []image.Rectangle{readingQuickStrip}) {
+		t.Fatalf("a margem deve ser redesenhada na primeira oportunidade: %v", panel.regions)
+	}
+}
+
+func TestAtualizacoesParciaisAcionamLimpezaPeriodica(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &quickTestDisplay{}
+	r := reader{style: style, labels: translations["pt"], panel: panel, book: &book{}, saved: -1}
+	for range partialRefreshLimit + 1 {
+		if err := r.redrawArea(context.Background(), readingQuickStrip); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(panel.regions) != partialRefreshLimit || !slices.Equal(panel.renders, []bool{true}) || r.refreshes != 0 {
+		t.Fatalf("parciais=%d, quadros completos=%v, contador=%d", len(panel.regions), panel.renders, r.refreshes)
+	}
+}
+
+func TestSincronizarNosAjustesRespeitaPareamentoEVinculo(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	device := pairedDevice{
+		Token: "teste", DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef",
+		BookSecret: strings.Repeat("ab", 32),
+	}
+	volume := &book{title: "Livro de teste", chapters: []chapter{{}}, partialKey: strings.Repeat("ba", 16)}
+	key, err := integrationBookKey(volume.partialKey, device.BookSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name                 string
+		reading, paired      bool
+		known, linked, stale bool
+		offline              bool
+		enabled              bool
+	}{
+		{name: "biblioteca sem pareamento"},
+		{name: "leitura sem pareamento", reading: true},
+		{name: "vínculo desconhecido", reading: true, paired: true},
+		{name: "livro sem vínculo", reading: true, paired: true, known: true},
+		{name: "vínculo de outra conta", reading: true, paired: true, known: true, linked: true, stale: true},
+		{name: "livro vinculado", reading: true, paired: true, known: true, linked: true, enabled: true},
+		{name: "livro vinculado com rede desconhecida", reading: true, paired: true, known: true, linked: true, offline: true},
+		{name: "biblioteca pareada sem vínculos", paired: true, enabled: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client := &integrationSync{statePath: filepath.Join(t.TempDir(), "conta.json")}
+			if test.paired {
+				client.device = device
+			}
+			if test.known {
+				client.links = editionLinks{path: pairingCachePath(client.statePath, device, "vinculos"), books: map[string]bool{key: test.linked}}
+			}
+			if test.stale {
+				client.links.path += ".outra-conta"
+			}
+			r := reader{
+				style: style, labels: translations["pt"], book: volume, reading: test.reading,
+				pages: []page{{}}, settings: settingsQuick, integrationSync: client, saved: -1,
+				network: &deviceNetwork{state: [2]int{1, 1}, connected: 1},
+			}
+			if test.offline {
+				r.network.connected = -1
+			}
+			if r.quickSyncAvailable() != test.enabled {
+				t.Fatalf("botão deveria estar habilitado: %v", test.enabled)
+			}
+			_, sync, _, _ := r.quickActions()
+			probe := image.Pt(sync.Min.X+16, sync.Min.Y+16)
+			frame := r.quickCanvas(image.Rectangle{})
+			if test.enabled {
+				if frame.GrayAt(probe.X, probe.Y) != ink {
+					t.Fatal("botão habilitado deve ter o preenchimento da ação principal")
+				}
+				return
+			}
+			if frame.GrayAt(probe.X, probe.Y) != white || !bytes.Equal(frame.Pix, r.quickCanvas(sync).Pix) {
+				t.Fatal("botão desativado deve ficar claro e ignorar a aparência de toque")
+			}
+			if err := r.touchQuick(context.Background(), sync.Min); err != nil {
+				t.Fatal(err)
+			}
+			if r.settings != settingsQuick || r.manualSync != nil || !r.lastSyncAt.IsZero() {
+				t.Fatal("o toque desativado iniciou uma ação")
+			}
+			for code, labels := range translations {
+				r.labels = labels
+				if notice := r.quickNotice(); notice == "" || !r.quickDetailsArea().Empty() {
+					t.Errorf("o motivo deve aparecer inteiro em %s: %q", code, notice)
+				}
+			}
+		})
 	}
 }

@@ -10,6 +10,14 @@ import (
 	"unicode/utf8"
 )
 
+// Simula a fila de entrada quando a tela só fica disponível após soltar.
+func releaseReading(ctx context.Context, r *reader, start, end image.Point, elapsed time.Duration) (bool, error) {
+	var g highlightGesture
+	now := time.Now()
+	g.begin(r, start, now)
+	return g.update(ctx, r, end, now.Add(elapsed), true)
+}
+
 func TestToqueLongoAmpliaSalvaERemoveGrifoLocal(t *testing.T) {
 	style, err := newTypography()
 	if err != nil {
@@ -25,18 +33,24 @@ func TestToqueLongoAmpliaSalvaERemoveGrifoLocal(t *testing.T) {
 	left, spacing, stretch, gaps := readingLineLayout(style.book, row, defaultReadingOptions, 0)
 	x := highlightLineX(style.book, row.text, strings.Index(row.text, "Café"), left, spacing, stretch, gaps)
 	point := image.Pt(x+4, row.y-5)
-	if handled, err := r.holdReading(ctx, point, point, 100*time.Millisecond, false); handled || err != nil || r.settings != settingsClosed {
+	if handled, err := releaseReading(ctx, &r, point, point, 100*time.Millisecond); handled || err != nil || r.settings != settingsClosed {
 		t.Fatal("o toque comum deve continuar disponível para virar a página")
 	}
-	if handled, err := r.holdReading(ctx, point, point.Add(image.Pt(80, 0)), time.Second, true); handled || err != nil {
+	if handled, err := releaseReading(ctx, &r, point, point.Add(image.Pt(180, 0)), 90*time.Millisecond); handled || err != nil {
 		t.Fatal("arrastar não deve selecionar texto")
 	}
-	if handled, err := r.holdReading(ctx, point, point, time.Second, false); !handled || err != nil || r.settings != settingsHighlight {
+	if handled, err := releaseReading(ctx, &r, point, point, time.Second); !handled || err != nil || r.settings != settingsHighlight {
 		t.Fatalf("toque longo não abriu a seleção: consumido=%t erro=%v", handled, err)
 	}
 	rangeBefore := r.highlightDraft.value
-	if got := paragraph[rangeBefore.Start.Byte:rangeBefore.End.Byte]; got != "Café na mesa!" {
+	if got := paragraph[rangeBefore.Start.Byte:rangeBefore.End.Byte]; got != "Café" {
 		t.Fatalf("seleção inicial = %q", got)
+	}
+	if _, err := r.touch(ctx, highlightExtend.Min.Add(image.Pt(10, 10))); err != nil {
+		t.Fatal(err)
+	}
+	if got := selectionText(book, r.highlightDraft.value); got != "Café na mesa!" {
+		t.Fatalf("a primeira expansão deve completar a frase: %q", got)
 	}
 	if _, err := r.touch(ctx, highlightExtend.Min.Add(image.Pt(10, 10))); err != nil {
 		t.Fatal(err)
@@ -52,7 +66,7 @@ func TestToqueLongoAmpliaSalvaERemoveGrifoLocal(t *testing.T) {
 		t.Fatalf("grifo não foi salvo independentemente da posição: %v, %v, página salva=%d", saved, err, r.saved)
 	}
 
-	if handled, err := r.holdReading(ctx, point, point, time.Second, false); !handled || err != nil || !r.highlightDraft.existing {
+	if handled, err := releaseReading(ctx, &r, point, point, time.Second); !handled || err != nil || !r.highlightDraft.existing {
 		t.Fatal("o toque longo sobre o grifo precisa oferecer remoção")
 	}
 	if _, err := r.touch(ctx, highlightSave.Min.Add(image.Pt(10, 10))); err != nil {
@@ -61,6 +75,57 @@ func TestToqueLongoAmpliaSalvaERemoveGrifoLocal(t *testing.T) {
 	saved, err = loadHighlights(r.data, book)
 	if err != nil || len(saved) != 0 || r.settings != settingsClosed {
 		t.Fatalf("o grifo salvo não foi removido: %v, %v", saved, err)
+	}
+}
+
+func TestSelecaoApareceAntesDaSolturaEArrasteCapturadoNaoGrifaNemViraPagina(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const text = "Café na mesa, livro aberto e tempo para ler."
+	section := chapter{href: "cap.xhtml", paragraphs: []string{text}}
+	volume := &book{key: "amostra", length: len(text), chapters: []chapter{section}}
+	panel := &quickTestDisplay{}
+	r := reader{data: t.TempDir(), style: style, labels: translations["pt"], reading: true, panel: panel}
+	r.useBookPages(filepath.Join(r.data, "amostra.epub"), volume, paginate(volume, style))
+	ctx := context.Background()
+	row := r.pages[0].lines[0]
+	left, spacing, stretch, gaps := readingLineLayout(style.book, row, defaultReadingOptions, 0)
+	pointAt := func(word string) image.Point {
+		x := highlightLineX(style.book, row.text, strings.Index(row.text, word), left, spacing, stretch, gaps)
+		return image.Pt(x+5, row.y-5)
+	}
+	start, end := pointAt("Café"), pointAt("mesa")
+	now := time.Now()
+	var gesture highlightGesture
+	gesture.begin(&r, start, now)
+	if handled, err := gesture.update(ctx, &r, start.Add(image.Pt(16, 0)), now.Add(120*time.Millisecond), false); handled || err != nil || gesture.timer == nil {
+		t.Fatalf("um movimento pequeno cancelou a seleção agendada: %v", err)
+	}
+	if handled, err := gesture.update(ctx, &r, start, gesture.deadline, false); !handled || err != nil || r.settings != settingsHighlight || len(panel.regions) != 1 || len(panel.renders) != 0 {
+		t.Fatalf("a palavra precisa aparecer antes de soltar, com um refresco parcial: %v", err)
+	}
+	if handled, err := gesture.update(ctx, &r, end, now.Add(time.Second), false); !handled || err != nil || len(panel.regions) != 2 {
+		t.Fatalf("o arraste precisa atualizar o realce antes de soltar: %v", err)
+	}
+	if got := selectionText(volume, r.highlightDraft.value); got != "Café na mesa" {
+		t.Fatalf("arraste selecionou %q", got)
+	}
+	if handled, err := gesture.update(ctx, &r, highlightSave.Min.Add(image.Pt(15, 15)), now.Add(2*time.Second), true); !handled || err != nil || r.settings != settingsHighlight || r.current != 0 || len(r.highlights) != 0 {
+		t.Fatalf("a soltura acionou o rodapé ou virou a página: %v", err)
+	}
+	gesture.begin(&r, start, now)
+	if !gesture.captured {
+		t.Fatal("a alça inicial deve capturar toques próximos")
+	}
+	if handled, err := gesture.update(ctx, &r, start.Add(image.Pt(16, 0)), now.Add(50*time.Millisecond), false); !handled || err != nil || !gesture.dragging {
+		t.Fatalf("a alça deve reagir com tolerância menor que a virada de página: %v", err)
+	}
+	r.settings = settingsClosed
+	gesture.begin(&r, start, now)
+	if handled, err := gesture.update(ctx, &r, end, now.Add(70*time.Millisecond), false); handled || err != nil || gesture.timer != nil {
+		t.Fatalf("um deslize deliberado antes de segurar deve continuar disponível para navegar: %v", err)
 	}
 }
 

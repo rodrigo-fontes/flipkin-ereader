@@ -15,7 +15,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -42,6 +41,7 @@ type reader struct {
 	closeSamples         []func()
 	deviceOptions        deviceOptions
 	nightHint            bool
+	nightWork            <-chan nightResult
 	nightHintDay         int
 	touchLocked          bool
 	shelf                *shelf
@@ -66,18 +66,28 @@ type reader struct {
 	reading              bool
 	readingPending       bool
 	readingAnchorPending bool
+	deferPageSave        bool
+	pageSaveDue          time.Time
+	pageSaveWork         <-chan pageSaveResult
+	positionRecovery     bool
 	readingJump          jumpForm
 	chaptersScreen       int
 	foldsScreen          int
 	folds                map[string][]anchor
+	foldReadFailed       bool
+	readingWarning       string
 	highlights           []readingHighlight
 	highlightDraft       highlightSelection
+	notes                []readingNote
+	noteForm             readingNoteForm
 	dictionary           dictionaryView
 	dictionaryWork       <-chan dictionaryResult
 	dictionaryCancel     context.CancelFunc
 	session              localReadingSession
 	finishBook           bookFinish
 	bookSearch           bookSearch
+	bookSearchWork       <-chan bookSearchPage
+	bookSearchCancel     context.CancelFunc
 	automatic            bool
 	notice               string
 	proofLog             string
@@ -102,10 +112,13 @@ type reader struct {
 	manualSync           <-chan manualSyncResult
 	manualSyncCancel     context.CancelFunc
 	manualSyncCancelled  bool
+	updateRequired       bool
 	manualSyncNotice     string
 	wifiRadioBusy        bool
 	manualSyncBack       settingsState
-	readingQuickRevealed bool
+	deferredRemoteMove   *deferredRemoteMove
+	quickHandleUntil     time.Time
+	quickHandleRedraw    bool
 	readingQuickHint     bool
 	quickProbe           <-chan quickDeviceSnapshot
 	quickProbeCancel     context.CancelFunc
@@ -251,14 +264,15 @@ func run() error {
 			log.Printf("integração do aparelho indisponível: %v", err)
 		} else if oasisDeviceAPI != "" {
 			api, err := newDeviceAPI(oasisDeviceAPI)
-			if err != nil {
-				return err
+			if err == nil {
+				var configured *integrationSync
+				configured, err = newIntegrationSync(api, filepath.Join(oasisIntegrationDir, integrationState))
+				if err == nil {
+					integration, capture = configured, &configured.queue
+				}
 			}
-			configured, err := newIntegrationSync(api, filepath.Join(oasisIntegrationDir, integrationState))
 			if err != nil {
 				log.Printf("integração do aparelho indisponível: %v", err)
-			} else {
-				integration, capture = configured, &configured.queue
 			}
 		}
 	}
@@ -393,7 +407,8 @@ func run() error {
 	if savedLabels, valid := translations[prefs.Language]; valid && !explicitLanguage && !*info {
 		language, labels = prefs.Language, savedLabels
 	}
-	app := reader{style: style, folds: loadFolds(*data), launchedAt: launchedAt, language: language, labels: labels, data: *data, session: localReadingSession{last: readSessionSummary(*data)}, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device, readingQuickHint: !prefs.Device.QuickHintShown}
+	folds, foldErr := loadFolds(*data)
+	app := reader{style: style, folds: folds, foldReadFailed: foldErr != nil, launchedAt: launchedAt, language: language, labels: labels, data: *data, session: localReadingSession{last: readSessionSummary(*data)}, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device, readingQuickHint: !prefs.Device.QuickControlsOpened}
 	if !*info {
 		if err := app.applyReadingOptions(prefs.Reading); err != nil {
 			log.Printf("tipografia salva: %v", err)
@@ -545,15 +560,26 @@ func (r *reader) writeEPUBInfo(output io.Writer, filename string, options epubIn
 }
 
 func (r *reader) show(ctx context.Context, flash bool) error {
+	r.applyDeferredRemoteMove()
 	return r.present(ctx, r.screenCanvas(), flash)
 }
 
+const partialRefreshLimit = 5
+
 func (r *reader) redrawArea(ctx context.Context, area image.Rectangle) error {
-	if panel, ok := r.panel.(regionDisplay); ok {
+	if panel, ok := r.panel.(regionDisplay); ok && r.refreshes < partialRefreshLimit {
 		canvas := r.screenCanvas().SubImage(area).(*image.Gray)
-		return panel.showRegion(ctx, r.displayFrame(canvas), area)
+		return r.presentRegion(ctx, panel, canvas, area)
 	}
 	return r.show(ctx, false)
+}
+
+func (r *reader) presentRegion(ctx context.Context, panel regionDisplay, canvas *image.Gray, area image.Rectangle) error {
+	if err := panel.showRegion(ctx, r.displayFrame(canvas), area); err != nil {
+		return err
+	}
+	r.refreshes++
+	return nil
 }
 
 func (r *reader) screenCanvas() *image.Gray {
@@ -594,14 +620,10 @@ func (r *reader) readingCanvas(pressed bool) *image.Gray {
 func (r *reader) readingCanvasBelow(pressed bool, y int) *image.Gray {
 	labels := r.labels
 	labels.home = r.readingDestination()
-	highlights := r.highlights
-	if r.settings == settingsHighlight && !r.highlightDraft.existing {
-		highlights = append(slices.Clone(highlights), r.highlightDraft.value)
-	}
-	canvas := paintPage(r.style, labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), y, r.touchLocked, r.readingFooter(), highlights)
+	canvas := paintPage(r.style, labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), y, r.touchLocked, r.readingFooter(), r.readingMarks())
 	r.paintQuickHandle(canvas)
 	if y == 0 {
-		r.paintReaderBattery(canvas, readingBatteryArea)
+		r.paintReaderBattery(canvas)
 		r.paintNightHint(canvas)
 		if !r.touchLocked {
 			r.paintFold(canvas)
@@ -614,12 +636,29 @@ func (r *reader) readingCanvasBelow(pressed bool, y int) *image.Gray {
 	return canvas
 }
 
+func (r *reader) readingMarks() readingMarks {
+	marks := readingMarks{highlights: r.highlights, notes: r.notes}
+	if r.settings == settingsHighlight || r.settings == settingsDictionary && !r.dictionary.card.Empty() {
+		marks.selection = r.highlightDraft.value
+	}
+	return marks
+}
+
+func (r *reader) readingSelectionRegion(area image.Rectangle) *image.Gray {
+	canvas := image.NewGray(area)
+	rect(canvas, area, white)
+	page := r.pages[r.current]
+	paintReadingLines(canvas, page, r.book.chapters[page.chapter], r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), 0, r.readingMarks())
+	return canvas
+}
+
 func (r *reader) homeCanvas(feedback homeFeedback) *image.Gray {
 	var progress *page
 	if r.saved >= 0 {
 		progress = &r.pages[r.saved]
 	}
 	canvas := paintHome(r.style, r.labels, r.book, progress, r.notice, !r.automatic, feedback)
+	r.paintReaderBattery(canvas)
 	r.paintQuickHandle(canvas)
 	return canvas
 }
@@ -630,7 +669,9 @@ func (r *reader) showShelf(ctx context.Context, feedback shelfFeedback, flash bo
 
 func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
 	if r.shelfSearch != nil {
-		return r.shelfSearchCanvas()
+		canvas := r.shelfSearchCanvas()
+		r.paintReaderBattery(canvas)
+		return canvas
 	}
 	r.shelf.loadVisibleCachedCovers()
 	totals := r.shelfReadingTotals()
@@ -642,29 +683,32 @@ func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
 			centeredText(canvas, r.style.settingsDetail, canvas.Bounds(), text, 1532+line*44, muted)
 		}
 	}
-	if r.shelf.continueView {
-		r.paintReaderBattery(canvas, homeBatteryArea)
-	}
+	r.paintReaderBattery(canvas)
 	r.paintQuickHandle(canvas)
 	return canvas
 }
 
 func (r *reader) present(ctx context.Context, canvas *image.Gray, flash bool) error {
-	full := flash || r.refreshes >= 5
+	full := flash || r.refreshes >= partialRefreshLimit
 	if err := r.panel.show(ctx, r.displayFrame(canvas), full); err != nil {
 		return err
 	}
+	r.quickHandleRedraw = false
 	if full {
 		r.refreshes = 0
 	} else {
 		r.refreshes++
 	}
-	if r.reading && r.settings == settingsClosed && !r.touchLocked && r.readingQuickHint && !r.deviceOptions.QuickHintShown {
+	if r.reading && r.settings == settingsClosed && !r.touchLocked && r.readingQuickHint && r.quickHandleUntil.IsZero() {
+		r.quickHandleUntil = time.Now().Add(quickHandleDuration)
+	}
+	if r.reading && r.settings == settingsQuick && !r.deviceOptions.QuickControlsOpened && r.data != "" {
 		options := r.deviceOptions
-		options.QuickHintShown = true
+		options.QuickControlsOpened = true
 		if err := r.setDeviceOptions(options); err != nil {
 			log.Printf("salvar dica dos Controles rápidos: %v", err)
 		}
+		r.readingQuickHint = false
 	}
 	if !r.started {
 		r.started = true
@@ -718,8 +762,18 @@ func (r *reader) showAndSave(ctx context.Context, flash bool) error {
 	}
 	r.trackReadingSession(time.Now())
 	r.readingPending = true
-	r.notice = ""
+	if r.notice != r.labels.saveFailed {
+		r.notice = ""
+	}
+	if r.canDeferPageSave() {
+		r.pageSaveDue = time.Now().Add(220 * time.Millisecond)
+		return nil
+	}
+	before := r.notice
 	r.flushReading()
+	if r.settings == settingsClosed && before != r.notice {
+		return r.redrawArea(ctx, readingFooterArea)
+	}
 	return nil
 }
 
@@ -733,6 +787,10 @@ func (r *reader) flushReading() {
 }
 
 func (r *reader) saveReading() error {
+	r.pageSaveDue = time.Time{}
+	if r.pageSaveWork != nil {
+		r.finishPageSave(<-r.pageSaveWork)
+	}
 	if !r.readingPending {
 		return nil
 	}
@@ -760,6 +818,13 @@ func (r *reader) activate(ctx context.Context, flash bool) error {
 	// A Biblioteca pode ter enviado regiões de capa ao painel e-ink.
 	// Substitua o quadro inteiro ao passar da Biblioteca para a leitura.
 	flash = flash || (!r.reading && r.shelf != nil)
+	if !r.reading {
+		r.quickHandleUntil = time.Time{}
+	}
+	if r.positionRecovery {
+		r.settings = settingsPositionRecovery
+		return r.show(ctx, false)
+	}
 	r.current = max(r.saved, 0)
 	r.reading = true
 	return r.showAndSave(ctx, flash)
@@ -768,6 +833,9 @@ func (r *reader) activate(ctx context.Context, flash bool) error {
 func (r *reader) turn(ctx context.Context, delta int) error {
 	if r.settings == settingsDictionary {
 		return r.moveDictionary(ctx, delta)
+	}
+	if r.settings == settingsBookSearch {
+		return r.moveBookSearch(ctx, delta)
 	}
 	if r.settings == settingsChapters {
 		return r.moveChapters(ctx, delta)
@@ -791,8 +859,9 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 	if next < 0 || next >= len(r.pages) {
 		return nil
 	}
-	r.hideReadingQuick()
+	r.hideQuickHandle()
 	r.nightHint = false
+	r.readingWarning = ""
 	now := time.Now()
 	r.expireReadingSession(now)
 	if delta == 1 {
@@ -827,7 +896,7 @@ func (r *reader) openHome(ctx context.Context, deadline time.Time, showLibrary b
 	r.finishReadingSession(time.Now())
 	wasReading := r.reading
 	if wasReading {
-		r.hideReadingQuick()
+		r.hideQuickHandle()
 	}
 	r.reading = false
 	r.flushReading()
@@ -844,7 +913,7 @@ func (r *reader) openHome(ctx context.Context, deadline time.Time, showLibrary b
 	if err := waitForButton(ctx, deadline); err != nil {
 		return err
 	}
-	return r.present(ctx, canvas, wasReading && r.shelf != nil && r.shelf.continueView)
+	return r.present(ctx, canvas, wasReading)
 }
 
 const buttonFeedbackDuration = 120 * time.Millisecond
@@ -913,12 +982,12 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 		return false, nil
 	case !r.reading && r.shelfSearch != nil:
 		return false, r.touchShelfSearch(ctx, point)
-	case r.reading && point.In(readingQuickStrip):
-		return false, r.touchReadingQuick(ctx, point)
-	case !r.reading && point.In(quickHandle) && (r.shelf == nil || !point.In(shelfSettings) && !point.In(shelfSearchButton)):
-		return false, r.openQuick(ctx)
 	case r.reading && point.In(foldTouchArea):
 		return false, r.toggleFold(ctx)
+	case r.reading && point.In(readingQuickStrip):
+		return false, r.touchQuickHandle(ctx, point)
+	case !r.reading && point.In(quickHandle) && (r.shelf == nil || !point.In(shelfSettings) && !point.In(shelfSearchButton)):
+		return false, r.touchQuickHandle(ctx, point)
 	case r.reading && point.In(readingJumpButton):
 		r.settings = settingsJump
 		r.readingJump = jumpForm{}

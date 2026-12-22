@@ -28,12 +28,12 @@ func (r *reader) bookRestCards(now time.Time) []restCard {
 	return cards
 }
 
-func (r *reader) paintBookRest(position int, now time.Time) *image.Gray {
+func (r *reader) paintBookRest(position int, now time.Time, cover *image.Gray) *image.Gray {
 	canvas, style := blank(), r.style
 	paintMarkAt(canvas, style, image.Pt(width/2, 133), 512)
 	const left, edge = 96, width - 96
 	top := 820
-	if cover := r.sleepCover(); cover != nil {
+	if cover != nil {
 		area := image.Rect(452, 224, 812, 762)
 		size := cover.Bounds().Size()
 		scale := min(float64(area.Dx())/float64(size.X), float64(area.Dy())/float64(size.Y))

@@ -21,7 +21,10 @@ type sleepCoverCache struct {
 }
 
 func (s *sleepCoverCache) get(source sleepCoverSource) (*image.Gray, bool) {
-	return s.result.art, s.result.source == source
+	if s.result.source != source {
+		return nil, false
+	}
+	return s.result.art, true
 }
 
 func (s *sleepCoverCache) schedule(source sleepCoverSource) {

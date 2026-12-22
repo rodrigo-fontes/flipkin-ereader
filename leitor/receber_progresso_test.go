@@ -97,7 +97,18 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 		t.Fatal("a confirmação deve preservar posição local")
 	}
 	pending = false
-	sync(1, 0)
+	for _, screen := range []settingsState{settingsHighlight, settingsReadingNote, settingsDictionary} {
+		r.settings = screen
+		sync(0, 0)
+		if saved, err := loadAnchor(r.position); err != nil || r.current != 0 || saved != r.pages[0].start {
+			t.Fatalf("um avanço recebido deve preservar o trecho em uso: %v", err)
+		}
+	}
+	r.settings = settingsClosed
+	r.applyDeferredRemoteMove()
+	if r.current == 0 || r.deferredRemoteMove != nil {
+		t.Fatal("ao voltar à leitura, o avanço pendente precisa ser aplicado")
+	}
 	if got := r.editionLinkLines()[0]; got != "Livro sem vínculo: não entra nas estatísticas" {
 		t.Fatal("ficha na estante confundida com edição vinculada")
 	}
@@ -138,8 +149,9 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 	volume.partialKey = previousKey
 	known = false
 	sync(0, 0)
-	if !strings.Contains(r.quickNotice(), "Vincular livro") {
-		t.Fatal("livro desconhecido precisa de instruções para vincular")
+	if notice := r.quickNotice(); !strings.Contains(notice, "Biblioteca → Livros do FlipKin Reader") ||
+		!strings.Contains(notice, "Conta FlipKin → Sincronizar") {
+		t.Fatal("o aviso precisa indicar como vincular e como atualizar um vínculo já feito")
 	}
 	after, err := loadAnchor(r.position)
 	if err != nil || after != local {

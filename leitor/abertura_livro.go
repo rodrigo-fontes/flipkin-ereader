@@ -52,12 +52,12 @@ func (r *reader) startBookOpen(ctx context.Context, index int, resume *lastBook)
 	if resume == nil {
 		r.notice = ""
 		r.shelfOpeningIndex = index
+		if err := r.showShelf(ctx, shelfOpening, false); err != nil {
+			return err
+		}
 		if err := r.saveReading(); err != nil {
 			r.notice = r.labels.saveFailed
 			return r.show(ctx, false)
-		}
-		if err := r.showShelf(ctx, shelfOpening, false); err != nil {
-			return err
 		}
 	} else {
 		// Startup resume has no selected catalog tile to highlight.
@@ -124,6 +124,13 @@ func (r *reader) finishBookOpen(ctx context.Context, result bookOpenResult, redr
 		return nil
 	}
 	r.shelf.selected = result.index
+	if r.positionRecovery {
+		r.settings = settingsPositionRecovery
+		if redraw {
+			return r.show(ctx, false)
+		}
+		return nil
+	}
 	if redraw {
 		return r.activate(ctx, false)
 	}

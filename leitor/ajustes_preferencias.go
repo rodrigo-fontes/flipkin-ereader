@@ -9,16 +9,16 @@ import (
 const settingsFilename = "preferencias-wing.json"
 
 type deviceOptions struct {
-	LargeInterface bool              `json:"interface_maior,omitempty"`
-	QuickHintShown bool              `json:"dica_controles_rapidos_vista,omitempty"`
-	Night          *nightPreferences `json:"noite,omitempty"`
-	Dark           bool              `json:"modo_escuro"`
-	ReverseButtons bool              `json:"inverter_botoes"`
-	PortraitLock   bool              `json:"bloquear_orientacao"`
-	ShowClock      bool              `json:"mostrar_relogio"`
-	SessionIdleMin int               `json:"inatividade_sessao_min,omitempty"`
-	RestMode       string            `json:"modo_descanso,omitempty"`
-	CoverSleep     bool              `json:"capa_no_descanso"`
+	LargeInterface      bool              `json:"interface_maior,omitempty"`
+	QuickControlsOpened bool              `json:"controles_rapidos_abertos,omitempty"`
+	Night               *nightPreferences `json:"noite,omitempty"`
+	Dark                bool              `json:"modo_escuro"`
+	ReverseButtons      bool              `json:"inverter_botoes"`
+	PortraitLock        bool              `json:"bloquear_orientacao"`
+	ShowClock           bool              `json:"mostrar_relogio"`
+	SessionIdleMin      int               `json:"inatividade_sessao_min,omitempty"`
+	RestMode            string            `json:"modo_descanso,omitempty"`
+	CoverSleep          bool              `json:"capa_no_descanso"`
 }
 
 type readerPreferences struct {
@@ -29,15 +29,27 @@ type readerPreferences struct {
 }
 
 func loadReaderPreferences(data string) readerPreferences {
-	prefs := readerPreferences{Reading: defaultReadingOptions}
+	defaults := readerPreferences{Reading: defaultReaderProfile}
 	raw, err := os.ReadFile(filepath.Join(data, settingsFilename))
 	if err != nil {
-		return prefs
+		return defaults
 	}
-	if err := json.Unmarshal(raw, &prefs); err != nil {
-		return readerPreferences{Reading: defaultReadingOptions}
+	prefs := defaults
+	saved := struct {
+		*readerPreferences
+		Reading json.RawMessage `json:"leitura"`
+	}{readerPreferences: &prefs}
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		return defaults
 	}
-	prefs.Reading = prefs.Reading.normalized()
+	if len(saved.Reading) > 0 && string(saved.Reading) != "null" {
+		// Older files omit zero-valued paragraph controls.
+		prefs.Reading = defaultReadingOptions
+		if err := json.Unmarshal(saved.Reading, &prefs.Reading); err != nil {
+			return defaults
+		}
+		prefs.Reading = prefs.Reading.normalized()
+	}
 	return prefs
 }
 

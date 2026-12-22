@@ -11,9 +11,9 @@ import (
 type readingFooterView uint8
 
 const (
-	footerChapterTime readingFooterView = iota
-	footerBookProgress
+	footerBookProgress readingFooterView = iota
 	footerChapterPages
+	footerChapterTime
 	readingFooterViews
 )
 
@@ -35,6 +35,12 @@ func (r *reader) cycleReadingFooter(ctx context.Context) error {
 }
 
 func (r *reader) readingFooter() string {
+	if r.notice == r.labels.saveFailed && r.notice != "" {
+		return r.pairingText("Posição ainda não salva", "Position still unsaved", "Posición aún sin guardar")
+	}
+	if r.readingWarning != "" {
+		return r.readingWarning
+	}
 	if r.focus.active() {
 		return r.focusFooter(time.Now())
 	}

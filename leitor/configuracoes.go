@@ -47,6 +47,8 @@ const (
 	settingsBookSearch
 	settingsFocus
 	settingsRestMode
+	settingsReadingNote
+	settingsPositionRecovery
 )
 
 var (
@@ -67,14 +69,14 @@ func settingsRow(index int) image.Rectangle {
 }
 
 type controlWords struct {
-	syncNow, syncTitle, connectionDesc, lightDesc, bluetoothDesc, syncDesc, about, aboutDesc                                   string
+	syncLibrary, syncTitle, connectionDesc, lightDesc, bluetoothDesc, syncDesc, about, aboutDesc                               string
 	bluetooth, battery, batteryHealth, version, storage, autoLightHint                                                         string
 	wifiConnected, wifiDisconnected, wifiNeeded, connectNeeded, airplaneFirst, syncUnavailable, autoSaveFailed, wifiDisconnect string
 }
 
 var controlTranslations = map[string]controlWords{
 	"pt": {
-		"Sincronizar agora", "Conta e sincronização",
+		"Sincronizar biblioteca", "Conta e sincronização",
 		"Gerencie o Wi-Fi e o modo avião.", "Ajuste a luz frontal e o brilho automático.",
 		"Ligue ou desligue o Bluetooth.", "Veja a conta pareada e a última sincronização.",
 		"Sobre o aparelho", "Veja a bateria, a versão e as opções de reinício.",
@@ -86,7 +88,7 @@ var controlTranslations = map[string]controlWords{
 		"Desconectar da rede atual",
 	},
 	"en": {
-		"Sync now", "Account and sync",
+		"Sync library", "Account and sync",
 		"Manage Wi-Fi and airplane mode.", "Adjust frontlight and automatic brightness.",
 		"Turn Bluetooth on or off.", "View your paired account and last sync.",
 		"About this device", "View battery, version, and restart options.",
@@ -98,7 +100,7 @@ var controlTranslations = map[string]controlWords{
 		"Disconnect from current network",
 	},
 	"es": {
-		"Sincronizar ahora", "Cuenta y sincronización",
+		"Sincronizar biblioteca", "Cuenta y sincronización",
 		"Gestiona el Wi-Fi y el modo avión.", "Ajusta la luz frontal y el brillo automático.",
 		"Activa o desactiva el Bluetooth.", "Consulta la cuenta del dispositivo emparejado y la última sincronización.",
 		"Acerca del dispositivo", "Consulta la batería, la versión y las opciones de reinicio.",
@@ -147,6 +149,8 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		return r.collectionNameCanvas()
 	case settingsCollectionMembers:
 		return r.collectionMembersCanvas()
+	case settingsPositionRecovery:
+		return r.positionRecoveryCanvas(pressed)
 	}
 	if r.settings == settingsBookFinish {
 		return r.bookFinishCanvas(pressed)
@@ -163,6 +167,9 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	if r.settings == settingsHighlight {
 		return r.highlightCanvas()
+	}
+	if r.settings == settingsReadingNote {
+		return r.readingNoteCanvas(pressed)
 	}
 	if r.settings == settingsFocus {
 		return r.focusCanvas(pressed)
@@ -183,7 +190,13 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		canvas := blank()
 		paintSettingsHeader(canvas, r.style, r.pairingText("Conta FlipKin", "FlipKin account", "Cuenta FlipKin"))
 		write(canvas, r.style.shelfHeading, margin, 288, r.pairingText("Resultado da sincronização", "Sync result", "Resultado de la sincronización"), ink)
-		paintSettingsText(canvas, r.style, r.accountResultText(), margin, 384, right-margin)
+		message := r.accountResultText()
+		if r.accountDetailsBack == settingsQuick {
+			message = r.quickNotice()
+		}
+		for i, row := range wrap(r.style.detail, message, right-margin) {
+			write(canvas, r.style.detail, margin, 384+i*55, row.text, ink)
+		}
 		footer(canvas, r.style, r.labels.lighting.back, pressed == footerArea)
 		return canvas
 	}
@@ -282,7 +295,6 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	case settingsReading:
 		r.deviceControlsCanvas(canvas, pressed)
 		noticeY = 1494
-		noticeY = 1430
 	case settingsRestarting:
 		return r.restartingCanvas()
 	case settingsSyncing:
@@ -362,7 +374,10 @@ func (r *reader) paintSettingsMenu(canvas *image.Gray, pressed image.Rectangle) 
 }
 
 func (r *reader) syncAvailable() bool {
-	return r.testSync != nil || r.integrationSync != nil
+	if r.integrationSync == nil {
+		return r.testSync != nil
+	}
+	return r.integrationSync.device.Token != ""
 }
 
 func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
@@ -373,8 +388,12 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.touchCollectionName(ctx, point)
 	case settingsCollectionMembers:
 		return r.touchCollectionMembers(ctx, point)
+	case settingsPositionRecovery:
+		return r.touchPositionRecovery(ctx, point)
 	case settingsHighlight:
 		return r.touchHighlight(ctx, point)
+	case settingsReadingNote:
+		return r.touchReadingNote(ctx, point)
 	case settingsDictionary:
 		return r.touchDictionary(ctx, point)
 	case settingsBookFinish:
@@ -396,9 +415,7 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 	case settingsQuickPending:
 		if !point.In(quickHandle) {
 			r.cancelQuickProbe()
-			if r.reading {
-				return r.redrawArea(ctx, readingQuickStrip)
-			}
+			return r.redrawArea(ctx, readingQuickStrip)
 		}
 		return nil
 	case settingsQuick:
@@ -519,7 +536,9 @@ func (r *reader) selectSettings(ctx context.Context, next settingsState, area im
 	case settingsAutoSync:
 		r.refreshAccount()
 		r.refreshAccountQueue()
-		r.startAccountProfile(ctx)
+		return r.startSettingsProbe(ctx, next)
+	case settingsDisconnectAccount:
+		return r.startSettingsProbe(ctx, next)
 	}
 	return r.show(ctx, false)
 }
@@ -533,7 +552,10 @@ type manualSyncResult struct {
 }
 
 func (r *reader) syncFromSettings(ctx context.Context) error {
-	if r.manualSync != nil || !r.syncAvailable() {
+	if r.manualSync != nil || !r.syncAvailable() || r.settings == settingsQuick && !r.quickSyncAvailable() {
+		return nil
+	}
+	if r.testSync == nil && r.onlineBlock() != "" {
 		return nil
 	}
 	_, native := r.panel.(regionDisplay)
@@ -563,16 +585,11 @@ func (r *reader) syncFromSettings(ctx context.Context) error {
 	work := func(ctx context.Context) manualSyncResult {
 		result := manualSyncResult{client: client}
 		if client != nil {
-			if native && checkNetwork != nil {
-				checkNetwork.refresh(ctx)
-				switch {
-				case checkNetwork.state[wirelessRadio] == 0:
-					result.blocked = labels.controls.airplaneFirst
-				case checkNetwork.state[wifiRadio] == 0:
-					result.blocked = labels.controls.wifiNeeded
-				case checkNetwork.connected == 0:
-					result.blocked = labels.controls.connectNeeded
+			if native {
+				if checkNetwork != nil {
+					checkNetwork.refresh(ctx)
 				}
+				result.blocked = checkNetwork.wifiBlock(labels)
 			}
 			if err := ctx.Err(); err != nil {
 				result.err = err
@@ -624,7 +641,8 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 	}
 	if r.manualSyncCancelled {
 		r.manualSyncCancelled = false
-		if redraw && r.settings == settingsQuick {
+		if redraw && (r.settings == settingsQuick || r.settings == settingsAutoSync) {
+			r.settingsNotice = r.pairingText("Sincronização cancelada.", "Sync cancelled.", "Sincronización cancelada.")
 			return r.show(ctx, false)
 		}
 		return nil
@@ -636,6 +654,7 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 	}
 	r.recordProof("sincronização manual: concluída=%t", completed.err == nil && completed.blocked == "")
 	if errors.Is(completed.err, errUpdateReader) {
+		r.updateRequired = true
 		if r.settings == r.manualSyncBack {
 			return r.showUpdate(ctx, redraw)
 		}
@@ -689,6 +708,9 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 		}
 	} else {
 		r.manualSyncNotice = notice
+		if redraw && advanced > 0 && r.reading && r.settings == settingsClosed {
+			return r.show(ctx, false)
+		}
 	}
 	return nil
 }

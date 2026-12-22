@@ -946,7 +946,7 @@ func TestBotaoBibliotecaConfirmaToqueAntesDaTrocaDeTela(t *testing.T) {
 		t.Fatalf("toque em Biblioteca: saída %t, erro %v", exit, err)
 	}
 	if len(fills) != 3 || fills[0] != white || fills[1] != ink || fills[2] != white ||
-		panel.renders[1] || panel.renders[2] || r.reading {
+		panel.renders[1] || !panel.renders[2] || r.reading {
 		t.Fatalf("transição para a Biblioteca: preenchimentos %v, refrescos %v, leitura %t", fills, panel.renders, r.reading)
 	}
 }

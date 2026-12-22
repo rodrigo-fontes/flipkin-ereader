@@ -35,14 +35,18 @@ func (r *reader) chaptersCanvas(pressed image.Rectangle) *image.Gray {
 	style := r.listTypography()
 	paintSettingsHeader(canvas, style, r.pairingText("Sumário", "Contents", "Índice"))
 	if r.book != nil {
-		paintSettingsEntry(canvas, style, r.chapterListRow(0), r.bookSearchLabel(), "", iconSearch, pressed)
+		label := r.bookSearchLabel()
+		if r.bookSearch.show {
+			label = r.pairingText("Voltar aos resultados", "Back to search results", "Volver a los resultados")
+		}
+		paintSettingsEntry(canvas, style, r.chapterListRow(0), label, "", iconSearch, pressed)
 		start := r.chaptersScreen * r.chaptersPerPage()
 		end := min(start+r.chaptersPerPage(), len(r.book.chapters))
 		for index := start; index < end; index++ {
 			ch := r.book.chapters[index]
 			title := strings.TrimSpace(ch.title)
 			if title == "" {
-				title = fmt.Sprintf(r.labels.chapter, index+1)
+				title = fmt.Sprintf(r.labels.section, index+1)
 			}
 			area := r.chapterListRow(index - start + 1)
 			paintSettingsEntry(canvas, style, area, title, "", iconReading, pressed)
@@ -81,7 +85,6 @@ func (r *reader) moveChapters(ctx context.Context, direction int) error {
 func (r *reader) touchChapters(ctx context.Context, point image.Point) error {
 	switch {
 	case point.In(r.chapterListRow(0)) && r.book != nil:
-		r.bookSearch = bookSearch{}
 		r.settings = settingsBookSearch
 		return r.show(ctx, true)
 	case point.In(footerArea):

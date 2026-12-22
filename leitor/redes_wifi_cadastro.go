@@ -196,7 +196,10 @@ func (r *reader) wifiJoinCanvas(pressed image.Rectangle) *image.Gray {
 func (r *reader) redrawWiFiJoin(ctx context.Context, pressed image.Rectangle, areas ...image.Rectangle) error {
 	panel, ok := r.panel.(regionDisplay)
 	if !ok {
-		return r.panel.show(ctx, r.displayFrame(r.wifiJoinCanvas(pressed)), false)
+		return r.present(ctx, r.wifiJoinCanvas(pressed), false)
+	}
+	if pressed.Empty() && r.refreshes+len(areas) > partialRefreshLimit {
+		return r.present(ctx, r.wifiJoinCanvas(pressed), true)
 	}
 	for _, area := range areas {
 		canvas := image.NewGray(area)
@@ -205,7 +208,7 @@ func (r *reader) redrawWiFiJoin(ctx context.Context, pressed image.Rectangle, ar
 		if area == wifiJoinNotice {
 			r.paintJoinNotice(canvas)
 		}
-		if err := panel.showRegion(ctx, r.displayFrame(canvas), area); err != nil {
+		if err := r.presentRegion(ctx, panel, canvas, area); err != nil {
 			return err
 		}
 	}
@@ -260,6 +263,9 @@ func (r *reader) touchWiFiJoin(ctx context.Context, point image.Point) error {
 		})
 	case key == wifiPasswordEye:
 		form.visible = !form.visible
+		if !form.visible {
+			return r.show(ctx, true)
+		}
 		areas = []image.Rectangle{keyboardInput}
 	case key == keyShift:
 		form.upper, form.symbols = !form.upper, false

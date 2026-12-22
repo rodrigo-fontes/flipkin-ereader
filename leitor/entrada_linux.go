@@ -42,6 +42,7 @@ type inputEvent struct {
 	tap          *image.Point
 	rawTouch     *touchInfo
 	touchDown    bool
+	touchMove    bool
 	touchDragged bool
 	touchLost    bool
 	orientation  string
@@ -218,6 +219,7 @@ func (dev device) events(done <-chan struct{}, output chan<- inputEvent) {
 	timeBytes := int(unsafe.Sizeof(syscall.Timeval{}))
 	buf := make([]byte, timeBytes+8)
 	var touch touchState
+	var lastMove time.Time
 	for {
 		select {
 		case <-done:
@@ -240,16 +242,29 @@ func (dev device) events(done <-chan struct{}, output chan<- inputEvent) {
 			}
 		}
 		if dev.touch != nil {
+			firstDrag := false
 			if kind == evSync && code == synReport && touch.pressSent && !touch.dragged {
 				start := logicalTouch(touch.pressAt, *dev.touch, "U")
 				at := logicalTouch(touch.point, *dev.touch, "U")
 				touch.dragged = movedBeyondQuickTap(start, at)
+				firstDrag = touch.dragged
 			}
 			if tap := touch.update(kind, code, value, dev.multitouch); tap != nil {
 				send(inputEvent{tap: tap, rawTouch: dev.touch, touchDragged: touch.dragged})
 			} else if kind == evSync && code == synReport {
 				if point := touch.pressPoint(); point != nil {
 					send(inputEvent{tap: point, rawTouch: dev.touch, touchDown: true})
+				} else if touch.down && touch.pressSent {
+					origin := logicalTouch(touch.moveAt, *dev.touch, "U")
+					point := logicalTouch(touch.point, *dev.touch, "U")
+					if firstDrag || movedForHighlight(origin, point) && len(output) == 0 && time.Since(lastMove) >= 90*time.Millisecond {
+						// Preserve a primeira saída da tolerância de deslize. Os
+						// demais pontos podem esperar um quadro livre no e-ink.
+						touch.moveAt = touch.point
+						lastMove = time.Now()
+						point := touch.point
+						send(inputEvent{tap: &point, rawTouch: dev.touch, touchMove: true})
+					}
 				}
 			} else if kind == evSync && code == synDropped {
 				send(inputEvent{touchLost: true})
@@ -267,6 +282,7 @@ type touchState struct {
 	released  bool
 	pressSent bool
 	pressAt   image.Point
+	moveAt    image.Point
 	dragged   bool
 }
 
@@ -304,7 +320,7 @@ func (t *touchState) pressPoint() *image.Point {
 		return nil
 	}
 	t.pressSent = true
-	t.pressAt = t.point
+	t.pressAt, t.moveAt = t.point, t.point
 	point := t.point
 	return &point
 }

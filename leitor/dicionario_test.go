@@ -36,7 +36,7 @@ func TestDicionarioConsultaPalavraAcentuadaERetornaAoGrifo(t *testing.T) {
 	left, spacing, stretch, gaps := readingLineLayout(style.book, row, defaultReadingOptions, 0)
 	x := highlightLineX(style.book, row.text, strings.Index(row.text, "café"), left, spacing, stretch, gaps)
 	point := image.Pt(x+4, row.y-5)
-	if handled, err := r.holdReading(ctx, point, point, time.Second, false); !handled || err != nil {
+	if handled, err := releaseReading(ctx, &r, point, point, time.Second); !handled || err != nil {
 		t.Fatalf("não selecionou a palavra: %t, %v", handled, err)
 	}
 	selection := r.highlightDraft
@@ -50,7 +50,19 @@ func TestDicionarioConsultaPalavraAcentuadaERetornaAoGrifo(t *testing.T) {
 	if r.settings != settingsDictionary || !slices.Equal(r.dictionary.lines, want) || r.dictionary.notice != "" {
 		t.Fatalf("definições erradas: %v, %q", r.dictionary.lines, r.dictionary.notice)
 	}
-	if _, err := r.touch(ctx, footerArea.Min.Add(image.Pt(10, 10))); err != nil {
+	card := r.dictionary.card
+	if card.Empty() || point.In(card) {
+		t.Fatalf("o cartão deve aparecer sem cobrir a palavra consultada: %v", card)
+	}
+	base, overlay := r.readingCanvas(false), r.dictionaryCanvas()
+	for y := bodyArea.Min.Y; y < readingFooterTop; y++ {
+		for x := bodyArea.Min.X; x < bodyArea.Max.X; x++ {
+			if !image.Pt(x, y).In(card) && base.GrayAt(x, y) != overlay.GrayAt(x, y) {
+				t.Fatalf("o dicionário alterou a página fora do cartão em %d,%d", x, y)
+			}
+		}
+	}
+	if _, err := r.touch(ctx, dictionaryCardClose(card).Min.Add(image.Pt(10, 10))); err != nil {
 		t.Fatal(err)
 	}
 	if r.settings != settingsHighlight || r.highlightDraft != selection || r.current != 0 {
@@ -98,7 +110,7 @@ func TestDicionarioCancelaConsultaSemReabrirTela(t *testing.T) {
 	if pending == nil {
 		t.Fatal("o Oasis deve consultar em segundo plano")
 	}
-	if err := r.touchDictionary(ctx, footerArea.Min); err != nil {
+	if err := r.touchDictionary(ctx, image.Pt(0, 0)); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -111,5 +123,26 @@ func TestDicionarioCancelaConsultaSemReabrirTela(t *testing.T) {
 	}
 	if r.settings != settingsHighlight || r.dictionaryWork != nil || len(panel.renders) != 2 {
 		t.Fatalf("a consulta cancelada redesenhou a tela: %d quadros", len(panel.renders))
+	}
+}
+
+func TestDicionarioReutilizaMaisDeUmaBaseDoIdiomaDoEPUB(t *testing.T) {
+	dict := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dict, "ja"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for path, data := range map[string]string{
+		"ja.tsv":         "山\tmontanha\n",
+		"ja/segundo.tsv": "山\tmontanha\n山\tmonte\n",
+		"pt.tsv":         "山\tnão deve misturar idiomas\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dict, path), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	languages := dictionaryLanguages(chapter{language: "ja-JP"}, &book{language: "pt"}, "en")
+	got, err := findDictionaryDefinitions(context.Background(), dict, languages, "山")
+	if err != nil || !slices.Equal(got, []string{"montanha", "monte"}) {
+		t.Fatalf("bases selecionadas incorretamente: %v (%v)", got, err)
 	}
 }

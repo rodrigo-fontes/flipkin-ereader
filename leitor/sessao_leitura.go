@@ -95,10 +95,17 @@ func (r *reader) expireReadingSession(now time.Time) {
 }
 
 func (r *reader) finishReadingSession(end time.Time) {
+	if persist := r.prepareReadingSessionEnd(end); persist != nil {
+		persist()
+	}
+}
+
+// Update the summary used by the rest screen before waiting for storage.
+func (r *reader) prepareReadingSessionEnd(end time.Time) func() {
 	r.focus = readingFocus{}
 	session := &r.session
 	if session.started.IsZero() {
-		return
+		return nil
 	}
 	deadline := session.activity.Add(r.deviceOptions.sessionIdleLimit())
 	if end.After(deadline) {
@@ -109,20 +116,18 @@ func (r *reader) finishReadingSession(end time.Time) {
 	session.pageReadingTime, session.timedPages = 0, 0
 	duration := end.Sub(start)
 	if duration < time.Minute {
-		return
+		return nil
 	}
 	result := sessionSummary{Book: book, Ended: end, Minutes: int(duration / time.Minute)}
 	if session.link.ref != "" && session.link == r.currentSessionLink() {
-		if err := r.integrationSync.queueReadingSession(session.link, start, end, session.first, session.latest); err != nil {
-			log.Print("não foi possível preparar uma sessão local")
-		}
 		result.Account = r.integrationSync.device.Account
 		result.Pages = pages
 		begin := time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, end.Location())
-		if start.Before(begin) {
-			start = begin
+		todayStart := start
+		if todayStart.Before(begin) {
+			todayStart = begin
 		}
-		result.TodaySecs = int(end.Sub(start) / time.Second)
+		result.TodaySecs = int(end.Sub(todayStart) / time.Second)
 		if session.last.Account == result.Account && !session.last.Ended.Before(begin) {
 			result.TodaySecs += session.last.TodaySecs
 		}
@@ -135,11 +140,18 @@ func (r *reader) finishReadingSession(end time.Time) {
 		if r.book != nil && book == r.book.key {
 			session.lastLocalSource = r.book.source
 		}
-		return
+		return nil
 	}
-	_ = writeAtomic(r.data, filepath.Join(r.data, sessionFile), func(file *os.File) error {
-		return json.NewEncoder(file).Encode(result)
-	})
+	client, data := r.integrationSync, r.data
+	link, first, latest := session.link, session.first, session.latest
+	return func() {
+		if err := client.queueReadingSession(link, start, end, first, latest); err != nil {
+			log.Print("não foi possível preparar uma sessão local")
+		}
+		_ = writeAtomic(data, filepath.Join(data, sessionFile), func(file *os.File) error {
+			return json.NewEncoder(file).Encode(result)
+		})
+	}
 }
 
 func (r *reader) forgetDeletedLocalSession() {

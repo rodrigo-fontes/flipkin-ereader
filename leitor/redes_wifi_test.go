@@ -30,7 +30,7 @@ func TestTecladoWiFiConfirmaToqueSemRefrescoCompleto(t *testing.T) {
 		t.Fatal(err)
 	}
 	panel := &wifiRegionDisplay{}
-	r := reader{style: style, labels: translations["pt"], panel: panel, settings: settingsWiFiJoin, refreshes: 8,
+	r := reader{style: style, labels: translations["pt"], panel: panel, settings: settingsWiFiJoin,
 		wifiJoin: &wifiJoinForm{network: wifiNetwork{name: "Casa", security: wifiWPA2}},
 	}
 	var key image.Rectangle
@@ -53,6 +53,13 @@ func TestTecladoWiFiConfirmaToqueSemRefrescoCompleto(t *testing.T) {
 	if len(panel.renders) != 0 || bytes.Equal(panel.frames[0].Pix, panel.frames[1].Pix) {
 		t.Fatal("a tecla deve mudar de aparência por atualização parcial")
 	}
+	r.refreshes = partialRefreshLimit
+	if _, err := r.pressWiFiJoinKey(ctx, key.Min); err != nil || len(panel.regions) != 4 || len(panel.renders) != 0 {
+		t.Fatalf("o toque deve dar feedback antes da limpeza: %v", err)
+	}
+	if err := r.touchWiFiJoin(ctx, key.Min); err != nil || !reflect.DeepEqual(panel.renders, []bool{true}) || r.refreshes != 0 {
+		t.Fatalf("o teclado deve limpar os fantasmas assim que o dedo sair: %v", err)
+	}
 }
 
 func TestOlhoDoWiFiMostraEOcultaSenha(t *testing.T) {
@@ -73,8 +80,8 @@ func TestOlhoDoWiFiMostraEOcultaSenha(t *testing.T) {
 			t.Fatal("o olho deve alterar somente a visibilidade")
 		}
 	}
-	if !reflect.DeepEqual(panel.regions, []image.Rectangle{keyboardInput, keyboardInput}) || bytes.Equal(panel.frames[0].Pix, panel.frames[1].Pix) {
-		t.Fatal("a alternância deve redesenhar só o campo de senha")
+	if !reflect.DeepEqual(panel.regions, []image.Rectangle{keyboardInput}) || !reflect.DeepEqual(panel.renders, []bool{true}) {
+		t.Fatal("revelar pode redesenhar o campo, e ocultar deve limpar o quadro inteiro")
 	}
 }
 

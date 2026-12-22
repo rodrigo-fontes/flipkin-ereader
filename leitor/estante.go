@@ -195,26 +195,45 @@ func (r *reader) loadBook(path string, volume *book) {
 
 func (r *reader) useBookPages(path string, volume *book, pages []page) {
 	r.bookPath, r.book, r.pages = path, volume, pages
+	r.deferredRemoteMove = nil
+	r.cancelBookSearch()
+	r.bookSearch = bookSearch{}
 	highlights, err := loadHighlights(r.data, volume)
 	if err != nil {
 		log.Print("não foi possível ler os grifos locais")
 	}
 	r.highlights = highlights
+	r.notes, err = loadReadingNotes(r.data, volume)
+	if err != nil {
+		log.Print("não foi possível ler as notas locais")
+	}
+	r.noteForm = readingNoteForm{}
+	r.readingWarning = ""
 	r.captureKey = ""
 	r.readingAnchorPending = false
 	r.position = filepath.Join(r.data, volume.key+".json")
 	r.current, r.saved, r.notice = 0, -1, ""
 	r.viewAnchor = anchor{}
+	r.loadReadingPosition()
+}
+
+func (r *reader) loadReadingPosition() {
+	r.saved, r.viewAnchor, r.positionRecovery = -1, anchor{}, false
 	if previous, err := loadAnchor(r.position); err == nil {
-		r.saved = findPage(r.pages, volume.chapters, previous)
+		r.saved = findPage(r.pages, r.book.chapters, previous)
 		if r.saved < 0 {
-			r.notice = r.labels.resumeFailed
+			r.positionRecovery = true
 		} else {
 			r.viewAnchor = previous
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		log.Printf("retomada: %v", err)
+		log.Print("não foi possível recuperar a posição local")
+		r.positionRecovery = true
+	}
+	if r.positionRecovery {
 		r.notice = r.labels.resumeFailed
+	} else if r.notice == r.labels.resumeFailed {
+		r.notice = ""
 	}
 }
 
@@ -395,8 +414,7 @@ func (r *reader) navigateShelf(ctx context.Context, delta int) error {
 		hadNotice := r.notice != ""
 		r.notice = ""
 		_, native := r.panel.(regionDisplay)
-		if native && !hadNotice && r.refreshes < 5 {
-			r.refreshes++
+		if native && !hadNotice && r.refreshes < partialRefreshLimit {
 			return r.redrawArea(ctx, image.Rect(0, deviceHeaderRuleY, width, pageNext.Max.Y+2))
 		}
 	}
@@ -482,9 +500,8 @@ func (r *reader) refreshAfterUSB() {
 	if volume == nil {
 		if err := r.saveReading(); err != nil {
 			log.Printf("salvar posição após USB: %v", err)
-			return
 		}
-		r.reading, r.notice = false, r.labels.resumeFailed
+		r.leaveUnavailableBook()
 		return
 	}
 	// A chave confirma o conteúdo. Mantenha a página já aberta em memória.
@@ -501,6 +518,17 @@ func (r *reader) refreshAfterUSB() {
 			log.Printf("retomada após USB: %v", err)
 		}
 	}
+}
+
+func (r *reader) leaveUnavailableBook() {
+	r.reading, r.notice = false, r.labels.resumeFailed
+	r.deferredRemoteMove = nil
+	if r.settings == settingsReadingNote && r.noteForm.note.Text != r.noteForm.originalText {
+		r.settingsNotice = r.pairingText("O livro não está mais disponível. Você ainda pode salvar a nota.", "The book is no longer available. You can still save the note.", "El libro ya no está disponible. Todavía puedes guardar la nota.")
+		return
+	}
+	r.settings, r.settingsNotice = settingsClosed, ""
+	r.highlightDraft, r.noteForm = highlightSelection{}, readingNoteForm{}
 }
 
 func (r *reader) updateShelfProgress() {

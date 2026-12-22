@@ -16,7 +16,11 @@ func (r *reader) shelfSearchCanvas() *image.Gray {
 	write(canvas, style.settingsDetail, margin, 501, r.pairingText("A busca ignora acentos e maiúsculas.", "Search ignores accents and capitalization.", "La búsqueda ignora acentos y mayúsculas."), muted)
 	r.searchKeyboard.paint(canvas, style, r.wifiJoinWords().space, image.Rectangle{})
 	paintIconAction(canvas, style, keyboardSubmit, title, iconSearch, false)
-	footer(canvas, style, r.labels.library, false)
+	destination := r.labels.library
+	if r.shelf.continueView && r.shelf.activeBook() >= 0 {
+		destination = r.labels.home
+	}
+	footer(canvas, style, destination, false)
 	return canvas
 }
 
@@ -36,11 +40,11 @@ func (r *reader) paintSearchInput(canvas *image.Gray, text string) {
 }
 
 func (r *reader) redrawSearchKeyboard(ctx context.Context) error {
-	if panel, ok := r.panel.(regionDisplay); ok {
+	if panel, ok := r.panel.(regionDisplay); ok && r.refreshes < partialRefreshLimit {
 		canvas := image.NewGray(keyboardArea)
 		rect(canvas, keyboardArea, white)
 		r.searchKeyboard.paint(canvas, r.style, r.wifiJoinWords().space, image.Rectangle{})
-		return panel.showRegion(ctx, r.displayFrame(canvas), keyboardArea)
+		return r.presentRegion(ctx, panel, canvas, keyboardArea)
 	}
 	return r.showShelf(ctx, shelfReady, false)
 }
@@ -80,11 +84,11 @@ func (r *reader) touchShelfSearch(ctx context.Context, point image.Point) error 
 		*query += string(char)
 	}
 	if r.shelfSearch != nil {
-		if panel, ok := r.panel.(regionDisplay); ok {
+		if panel, ok := r.panel.(regionDisplay); ok && r.refreshes < partialRefreshLimit {
 			canvas := image.NewGray(keyboardInput)
 			rect(canvas, keyboardInput, white)
 			r.paintShelfSearchInput(canvas)
-			return panel.showRegion(ctx, r.displayFrame(canvas), keyboardInput)
+			return r.presentRegion(ctx, panel, canvas, keyboardInput)
 		}
 	}
 	r.notice = ""

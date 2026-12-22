@@ -28,6 +28,10 @@ func TestReadingFooterCyclesWithoutMovingTheBook(t *testing.T) {
 	if len(r.pages) < 3 {
 		t.Fatalf("a prova exige pelo menos três páginas, tem %d", len(r.pages))
 	}
+	if r.readingFooterView != footerBookProgress || r.readingFooter() != "" {
+		t.Fatal("a leitura deve abrir com páginas e porcentagem do livro")
+	}
+	r.readingFooterView = footerChapterTime
 	if status := r.readingFooter(); status != "Medindo ritmo…" {
 		t.Fatal(status)
 	}

@@ -211,10 +211,10 @@ func (r *reader) touchJump(ctx context.Context, point image.Point) error {
 }
 
 func (r *reader) redrawJumpInput(ctx context.Context) error {
-	if panel, ok := r.panel.(regionDisplay); ok {
+	if panel, ok := r.panel.(regionDisplay); ok && r.refreshes < partialRefreshLimit {
 		frame := image.NewGray(jumpInputRegion)
 		r.paintJumpInput(frame)
-		return panel.showRegion(ctx, r.displayFrame(frame), jumpInputRegion)
+		return r.presentRegion(ctx, panel, frame, jumpInputRegion)
 	}
 	return r.show(ctx, false)
 }
