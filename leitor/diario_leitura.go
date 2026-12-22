@@ -20,10 +20,13 @@ import (
 const readingJournalFile = "meu-ano.json"
 
 type journalData struct {
-	Recording bool
-	Days      map[string]bool
-	Completed map[string]int
-	Postcards []time.Time
+	Recording                  bool
+	Days                       map[string]bool
+	Completed                  map[string]int
+	Postcards                  []time.Time
+	ShareAccount, SharePairing string
+	DayAccounts, BookAccounts  map[string]string
+	PostcardShares             map[string]journalPostcardShare
 }
 
 type readingJournal struct {
@@ -31,6 +34,10 @@ type readingJournal struct {
 	selected, year, page int
 	annual, loaded       bool
 	readErr, writeErr    error
+	sharing              bool
+	shareNotice          string
+	shareWork            chan error
+	shareCancel          context.CancelFunc
 }
 
 var (
@@ -79,8 +86,15 @@ func (r *reader) recordReadingDay(end time.Time) {
 		j.data.Days = make(map[string]bool)
 	}
 	j.data.Days[day] = true
+	if account := r.journalShareAccount(); account != "" {
+		if j.data.DayAccounts == nil {
+			j.data.DayAccounts = make(map[string]string)
+		}
+		j.data.DayAccounts[day] = account
+	}
 	if err := j.save(r.data); err != nil {
 		delete(j.data.Days, day)
+		delete(j.data.DayAccounts, day)
 		log.Print("não foi possível guardar o dia de leitura")
 	}
 }
@@ -98,8 +112,15 @@ func (r *reader) recordJournalCompletion(when time.Time) {
 		return
 	}
 	j.data.Completed[key] = when.Year()
+	if account := r.journalShareAccount(); account != "" {
+		if j.data.BookAccounts == nil {
+			j.data.BookAccounts = make(map[string]string)
+		}
+		j.data.BookAccounts[key] = account
+	}
 	if err := j.save(r.data); err != nil {
 		delete(j.data.Completed, key)
+		delete(j.data.BookAccounts, key)
 		log.Print("não foi possível guardar o livro no ano em leituras")
 	}
 }
@@ -107,6 +128,7 @@ func (r *reader) recordJournalCompletion(when time.Time) {
 func (r *reader) openReadingJournal(ctx context.Context, annual bool) error {
 	j := &r.readingJournal
 	j.load(r.data)
+	j.sharing, j.shareNotice = false, ""
 	j.selected, j.page, j.year, j.annual = -1, 0, time.Now().Year(), annual
 	r.settings = settingsReadingJournal
 	return r.show(ctx, true)
@@ -126,6 +148,9 @@ func (r *reader) postcardCandidate() time.Time {
 }
 
 func (r *reader) readingJournalCanvas(pressed image.Rectangle) *image.Gray {
+	if r.readingJournal.sharing {
+		return r.journalShareCanvas(pressed)
+	}
 	canvas, style := blank(), r.listTypography()
 	j, text := &r.readingJournal, r.pairingText
 	if j.annual {
@@ -141,6 +166,9 @@ func (r *reader) readingJournalCanvas(pressed image.Rectangle) *image.Gray {
 	back := text("Sugestões", "Suggestions", "Sugerencias")
 	if j.selected >= 0 {
 		back = text("Voltar aos postais", "Back to postcards", "Volver a las postales")
+	}
+	if j.selected < 0 && j.readErr == nil {
+		centeredButton(canvas, style.ui, journalShareEntry, text("Envio privado ao app", "Private sync to the app", "Envío privado a la app"), pressed == journalShareEntry)
 	}
 	footer(canvas, style, back, pressed == footerArea)
 	return canvas
@@ -223,7 +251,7 @@ func (r *reader) paintReadingYear(canvas *image.Gray) {
 	hint := text("O registro fica neste Reader e começa quando você ativar.", "Records stay on this Reader and start when you turn tracking on.", "El registro queda en este Reader y empieza cuando lo activas.")
 	label := text("Ativar registro", "Start tracking", "Activar registro")
 	if j.recording() {
-		hint = text("Seus dias de leitura e livros concluídos ficam neste Reader.", "Your reading days and finished books stay on this Reader.", "Tus días de lectura y libros terminados quedan en este Reader.")
+		hint = text("O registro local funciona sem internet.", "Local tracking works without an internet connection.", "El registro local funciona sin internet.")
 		label = text("Pausar registro", "Pause tracking", "Pausar registro")
 	}
 	for i, line := range clippedLines(style.settingsDetail, hint, right-margin) {
@@ -242,7 +270,12 @@ func (r *reader) paintReadingYear(canvas *image.Gray) {
 
 func (r *reader) touchReadingJournal(ctx context.Context, point image.Point) error {
 	j := &r.readingJournal
+	if j.sharing {
+		return r.touchJournalShare(ctx, point)
+	}
 	switch {
+	case j.selected < 0 && j.readErr == nil && point.In(journalShareEntry):
+		j.sharing, j.shareNotice = true, ""
 	case point.In(footerArea):
 		if j.selected >= 0 {
 			j.selected = -1
@@ -268,10 +301,18 @@ func (r *reader) touchReadingJournal(ctx context.Context, point image.Point) err
 	case point.In(journalAction) && j.readErr == nil:
 		if id := r.postcardCandidate(); !id.IsZero() {
 			j.data.Postcards = append(j.data.Postcards, id)
+			key := id.UTC().Format(time.RFC3339Nano)
+			if account := r.journalShareAccount(); account != "" {
+				if j.data.PostcardShares == nil {
+					j.data.PostcardShares = make(map[string]journalPostcardShare)
+				}
+				j.data.PostcardShares[key] = newJournalPostcardShare(account, id)
+			}
 			if j.save(r.data) == nil {
 				j.selected = len(j.data.Postcards) - 1
 			} else {
 				j.data.Postcards = j.data.Postcards[:len(j.data.Postcards)-1]
+				delete(j.data.PostcardShares, key)
 			}
 		}
 	case point.In(chaptersPrevious) && j.page > 0:
