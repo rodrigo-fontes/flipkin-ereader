@@ -282,32 +282,11 @@ func (r *reader) touchBookSearch(ctx context.Context, point image.Point) error {
 		if page < 0 {
 			return nil
 		}
-		r.readingAnchorPending = r.readingAnchorPending || r.activeAnchor() != hit.position
-		r.current, r.viewAnchor = page, hit.position
-		r.settings, r.readingJump = settingsClosed, jumpForm{}
-		return r.showAndSave(ctx, true)
+		return r.jumpToReadingAnchor(ctx, page, hit.position)
 	}
 	return nil
 }
 
 func (s *bookSearch) edit(point image.Point) bool {
-	key, char := s.keys.keyAt(point)
-	switch key {
-	case keyErase:
-		_, size := utf8.DecodeLastRuneInString(s.query)
-		s.query = s.query[:len(s.query)-size]
-	case keyShift:
-		s.keys.upper = !s.keys.upper
-	case keySymbols:
-		s.keys.symbols = !s.keys.symbols
-	default:
-		if key == keySpace {
-			char = ' '
-		}
-		if char == 0 || len(s.query) >= 100 {
-			return false
-		}
-		s.query += string(char)
-	}
-	return true
+	return s.keys.edit(point, &s.query, 100)
 }

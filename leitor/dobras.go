@@ -177,10 +177,7 @@ func (r *reader) touchFolds(ctx context.Context, point image.Point) error {
 	for i := start; i < min(start+r.chaptersPerPage(), len(items)); i++ {
 		if point.In(r.chapterListRow(i - start)) {
 			item := items[i]
-			r.readingAnchorPending = r.readingAnchorPending || r.activeAnchor() != item.at
-			r.current, r.viewAnchor = item.page, item.at
-			r.settings = settingsClosed
-			return r.showAndSave(ctx, true)
+			return r.jumpToReadingAnchor(ctx, item.page, item.at)
 		}
 	}
 	return nil

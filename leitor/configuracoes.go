@@ -49,6 +49,14 @@ const (
 	settingsRestMode
 	settingsReadingNote
 	settingsPositionRecovery
+	settingsNotebook
+	settingsReadingSuggestions
+	settingsEPUBExtras
+	settingsReadingReminder
+	settingsReadingJournal
+	settingsLibraryContentSearch
+	settingsTypographyProfiles
+	settingsVocabulary
 )
 
 var (
@@ -173,6 +181,30 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	if r.settings == settingsFocus {
 		return r.focusCanvas(pressed)
+	}
+	if r.settings == settingsReadingSuggestions {
+		return r.readingSuggestionsCanvas(pressed)
+	}
+	if r.settings == settingsEPUBExtras {
+		return r.epubExtrasCanvas(pressed)
+	}
+	if r.settings == settingsLibraryContentSearch {
+		return r.libraryContentCanvas(pressed)
+	}
+	if r.settings == settingsTypographyProfiles {
+		return r.typographyProfilesCanvas(pressed)
+	}
+	if r.settings == settingsVocabulary {
+		return r.vocabularyCanvas(pressed)
+	}
+	if r.settings == settingsReadingJournal {
+		return r.readingJournalCanvas(pressed)
+	}
+	if r.settings == settingsReadingReminder {
+		return r.reminderCanvas(pressed)
+	}
+	if r.settings == settingsNotebook {
+		return r.notebookCanvas(pressed)
 	}
 	if r.settings == settingsFolds {
 		return r.foldsCanvas(pressed)
@@ -402,6 +434,22 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.touchJump(ctx, point)
 	case settingsChapters:
 		return r.touchChapters(ctx, point)
+	case settingsReadingSuggestions:
+		return r.touchReadingSuggestions(ctx, point)
+	case settingsEPUBExtras:
+		return r.touchEPUBExtras(ctx, point)
+	case settingsLibraryContentSearch:
+		return r.touchLibraryContentSearch(ctx, point)
+	case settingsTypographyProfiles:
+		return r.touchTypographyProfiles(ctx, point)
+	case settingsVocabulary:
+		return r.touchVocabulary(ctx, point)
+	case settingsReadingJournal:
+		return r.touchReadingJournal(ctx, point)
+	case settingsReadingReminder:
+		return r.touchReminder(ctx, point)
+	case settingsNotebook:
+		return r.touchNotebook(ctx, point)
 	case settingsFolds:
 		return r.touchFolds(ctx, point)
 	case settingsFocus:

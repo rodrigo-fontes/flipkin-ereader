@@ -15,7 +15,10 @@ func (r *reader) shelfSearchCanvas() *image.Gray {
 	r.paintShelfSearchInput(canvas)
 	write(canvas, style.settingsDetail, margin, 501, r.pairingText("A busca ignora acentos e maiúsculas.", "Search ignores accents and capitalization.", "La búsqueda ignora acentos y mayúsculas."), muted)
 	r.searchKeyboard.paint(canvas, style, r.wifiJoinWords().space, image.Rectangle{})
-	paintIconAction(canvas, style, keyboardSubmit, title, iconSearch, false)
+	paintIconAction(canvas, style, keyboardSubmit, r.pairingText("Buscar por título ou autor", "Search by title or author", "Buscar por título o autor"), iconSearch, false)
+	if len(r.shelf.books) > 0 {
+		centeredButton(canvas, style.ui, libraryContentSubmit, r.pairingText("Buscar no texto dos livros", "Search inside books", "Buscar en el texto de los libros"), false)
+	}
 	destination := r.labels.library
 	if r.shelf.continueView && r.shelf.activeBook() >= 0 {
 		destination = r.labels.home
@@ -55,6 +58,12 @@ func (r *reader) touchShelfSearch(ctx context.Context, point image.Point) error 
 	switch {
 	case point.In(footerArea):
 		r.shelfSearch = nil
+	case point.In(libraryContentSubmit) && len(s.books) > 0:
+		if term := strings.Join(strings.Fields(*query), " "); term != "" {
+			r.shelfSearch = nil
+			return r.startLibraryContentSearch(ctx, term)
+		}
+		return nil
 	case point.In(keyboardSubmit):
 		if s.query == "" {
 			s.pageBeforeSearch = s.page

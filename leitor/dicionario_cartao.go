@@ -83,8 +83,11 @@ func (r *reader) dictionaryCardCanvas() *image.Gray {
 		if view.page+1 < pages {
 			centeredButton(canvas, style.ui, dictionaryCardNext(card), r.labels.nextPage, false)
 		}
-		area := dictionaryCardPrevious(card).Union(dictionaryCardNext(card))
-		centeredText(canvas, style.settingsDetail, area, fmt.Sprintf("%d / %d", view.page+1, pages), centeredBaseline(style.settingsDetail, area), muted)
+		label := fmt.Sprintf("%d / %d", view.page+1, pages)
+		write(canvas, style.settingsDetail, dictionaryCardClose(card).Min.X-measure(style.settingsDetail, label)-20, card.Min.Y+50, label, muted)
+	}
+	if r.canSaveVocabulary() {
+		centeredButton(canvas, style.ui, r.dictionarySaveArea(), r.saveVocabularyLabel(), false)
 	}
 	return canvas
 }

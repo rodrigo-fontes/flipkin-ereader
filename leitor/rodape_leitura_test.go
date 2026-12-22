@@ -50,8 +50,11 @@ func TestReadingFooterCyclesWithoutMovingTheBook(t *testing.T) {
 	}
 
 	point := readingFooterArea.Min.Add(image.Pt(2, 2))
-	for _, expected := range []readingFooterView{footerBookProgress, footerChapterPages, footerChapterTime} {
+	for _, expected := range []readingFooterView{footerBookTime, footerBookProgress, footerChapterPages, footerChapterTime} {
 		exit, err := r.touch(context.Background(), point)
+		if expected == footerBookTime && !strings.Contains(r.readingFooter(), "no livro") {
+			t.Fatal(r.readingFooter())
+		}
 		if err != nil || exit || r.readingFooterView != expected || r.current != 0 || !r.reading || r.settings != settingsClosed {
 			t.Fatalf("toque no rodapé: vista=%d, página=%d, saída=%t, erro=%v", r.readingFooterView, r.current, exit, err)
 		}

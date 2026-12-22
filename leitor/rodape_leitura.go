@@ -14,6 +14,7 @@ const (
 	footerBookProgress readingFooterView = iota
 	footerChapterPages
 	footerChapterTime
+	footerBookTime
 	readingFooterViews
 )
 
@@ -57,7 +58,14 @@ func (r *reader) readingFooter() string {
 			r.current-start+1, end-start)
 	}
 
+	bookTime := r.readingFooterView == footerBookTime
+	if bookTime {
+		remaining = len(r.pages) - r.current
+	}
 	if remaining == 1 {
+		if bookTime {
+			return r.pairingText("Fim do livro", "End of book", "Fin del libro")
+		}
 		return r.pairingText("Fim do capítulo", "End of chapter", "Fin del capítulo")
 	}
 
@@ -68,6 +76,12 @@ func (r *reader) readingFooter() string {
 
 	duration := pace.pageReadingTime / time.Duration(pace.timedPages) * time.Duration(remaining)
 	minutes := (duration + time.Minute - 1) / time.Minute
+	if bookTime {
+		if minutes >= 60 {
+			return fmt.Sprintf(r.pairingText("~%d h %02d min no livro", "~%d h %02d min in book", "~%d h %02d min del libro"), minutes/60, minutes%60)
+		}
+		return fmt.Sprintf(r.pairingText("~%d min no livro", "~%d min in book", "~%d min del libro"), minutes)
+	}
 	return fmt.Sprintf(r.pairingText("~%d min no capítulo", "~%d min in chapter", "~%d min del capítulo"), minutes)
 }
 

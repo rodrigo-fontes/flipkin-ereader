@@ -131,6 +131,7 @@ func paintShelf(style *typography, labels words, shelf *shelf, notice string, fe
 	} else {
 		centeredButton(canvas, style.ui, shelfOrganize, shelf.organizationLabel(labels), false)
 		if shelf.query == "" {
+			centeredButton(canvas, style.settingsDetail, shelfSuggestions, shelfText(labels, "Sugestões", "Suggestions", "Sugerencias"), false)
 			if active >= 0 {
 				label := labels.home
 				shade := plainAction(canvas, shelfHome, feedback == shelfHomePressed)
@@ -452,6 +453,10 @@ func (r *reader) touchShelf(ctx context.Context, point image.Point) error {
 		return nil
 	}
 	switch {
+	case point.In(shelfSuggestions) && s.query == "" && len(s.books) > 0:
+		r.cancelBookOpen()
+		r.settings = settingsReadingSuggestions
+		return r.show(ctx, true)
 	case point.In(shelfOrganize) && len(s.books) > 0:
 		return r.openShelfOrganization(ctx)
 	case point.In(shelfHome) && active >= 0 && s.query == "":

@@ -9,6 +9,7 @@ import (
 type bookOpenResult struct {
 	index   int
 	target  string
+	match   *libraryContentHit
 	volume  *book
 	pages   []page
 	err     error
@@ -28,7 +29,7 @@ func (r *reader) resumePendingBook(ctx context.Context) error {
 		return nil
 	}
 	r.pendingResume = nil
-	if err := r.startBookOpen(ctx, -1, last); err != nil {
+	if err := r.startBookOpen(ctx, -1, last, nil); err != nil {
 		return err
 	}
 	select {
@@ -43,7 +44,7 @@ func (r *reader) resumePendingBook(ctx context.Context) error {
 	}
 }
 
-func (r *reader) startBookOpen(ctx context.Context, index int, resume *lastBook) error {
+func (r *reader) startBookOpen(ctx context.Context, index int, resume *lastBook, match *libraryContentHit) error {
 	library := &shelf{books: append([]shelfBook(nil), r.shelf.books...)}
 	if resume != nil {
 		library.last = *resume
@@ -68,12 +69,12 @@ func (r *reader) startBookOpen(ctx context.Context, index int, resume *lastBook)
 	r.bookOpen, r.bookOpenCancel = results, cancel
 	go func() {
 		started := time.Now()
-		result := bookOpenResult{index: index}
+		result := bookOpenResult{index: index, match: match}
 		if resume != nil {
 			result.target = resume.Path
 			result.index, result.volume = library.resumeBookContext(background, resume.Path, resume.Key)
 		} else {
-			result.volume, result.err = openBookContext(background, library.books[index].path)
+			result.volume, result.err = openReaderBookContext(background, library.books[index].path)
 		}
 		if result.volume != nil {
 			result.pages, result.err = preparePageMap(background, result.volume, options)
@@ -132,9 +133,10 @@ func (r *reader) finishBookOpen(ctx context.Context, result bookOpenResult, redr
 		return nil
 	}
 	if redraw {
-		return r.activate(ctx, false)
+		return r.activateShelfBookAt(ctx, result.match)
 	}
 	r.current, r.reading = max(r.saved, 0), true
+	r.positionAtShelfMatch(result.match)
 	r.readingPending = true
 	return r.saveReading()
 }
