@@ -63,9 +63,9 @@ func (r *reader) readingFooter() string {
 			return fmt.Sprintf(r.pairingText("Medindo ritmo · %d/2", "Measuring pace · %d/2", "Midiendo ritmo · %d/2"), count)
 		}
 		rate := float64(pace.pages) / pace.elapsed.Hours()
-		return fmt.Sprintf(r.pairingText("Ritmo · %.0f pág/h", "Pace · %.0f pages/h", "Ritmo · %.0f pág/h"), rate)
+		return fmt.Sprintf(r.pairingText("Ritmo · %.0f telas/h", "Pace · %.0f screens/h", "Ritmo · %.0f pantallas/h"), rate)
 	default:
-		return fmt.Sprintf(r.pairingText("Páginas · %d / %d", "Pages · %d / %d", "Páginas · %d / %d"), r.current+1, len(r.pages))
+		return fmt.Sprintf(r.pairingText("Tela %d de %d", "Screen %d of %d", "Pantalla %d de %d"), r.current+1, len(r.pages))
 	}
 }
 

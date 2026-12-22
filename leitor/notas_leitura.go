@@ -32,6 +32,7 @@ type readingNoteForm struct {
 	note           readingNote
 	keys           keyboard
 	originalText   string
+	delivery       string
 	syncAccount    string
 	confirm        bool
 	discard        bool
@@ -102,6 +103,7 @@ func (r *reader) openReadingNote(ctx context.Context) error {
 	}
 	r.notes, r.noteForm = notes, readingNoteForm{
 		note: draft, originalText: draft.Text, keyboardHidden: draft.ID != "", syncAccount: r.readingNoteDestination(),
+		delivery: r.annotationDelivery(draft, r.annotationQueue()),
 	}
 	r.settings, r.settingsNotice = settingsReadingNote, ""
 	return r.show(ctx, false)
@@ -137,7 +139,7 @@ func (r *reader) readingNoteCanvas(pressed image.Rectangle) *image.Gray {
 	if form.note.Sync != nil {
 		label := r.pairingText("Salvar alterações", "Save changes", "Guardar cambios")
 		if r.canSyncReadingNote() && form.note.Sync.Account == r.integrationSync.device.Account {
-			label = r.pairingText("Salvar para sincronizar", "Save for sync", "Guardar para sincronizar")
+			label = r.pairingText("Salvar para o app", "Save for the app", "Guardar para la app")
 		}
 		primaryButton(canvas, style.action, noteSave.Union(noteSyncSave), label, false)
 	} else if form.syncAccount != "" {
@@ -146,7 +148,12 @@ func (r *reader) readingNoteCanvas(pressed image.Rectangle) *image.Gray {
 		if form.syncAccount != r.readingNoteDestination() {
 			state = buttonDisabled
 		}
-		centeredButtonState(canvas, style.ui, noteSyncSave, r.pairingText("Salvar para sincronizar", "Save for sync", "Guardar para sincronizar"), state)
+		label := r.pairingText("Salvar para o app", "Save for the app", "Guardar para la app")
+		if state == buttonDisabled {
+			centeredButtonState(canvas, style.ui, noteSyncSave, label, state)
+		} else {
+			paintIconAction(canvas, style, noteSyncSave, label, iconUpload, false)
+		}
 	} else {
 		primaryButton(canvas, style.action, noteSave.Union(noteSyncSave), r.pairingText("Salvar no Reader", "Save on Reader", "Guardar en el Reader"), false)
 	}
@@ -156,6 +163,13 @@ func (r *reader) readingNoteCanvas(pressed image.Rectangle) *image.Gray {
 	notice := r.settingsNotice
 	if notice == "" && utf8.RuneCountInString(form.note.Text) >= readingNoteLimit {
 		notice = r.pairingText("Limite de 1.000 caracteres. Apague parte do texto para continuar.", "1,000-character limit reached. Delete some text to continue.", "Límite de 1.000 caracteres. Borra parte del texto para continuar.")
+	}
+	if notice == "" {
+		if form.note.ID != "" {
+			notice = form.delivery
+		} else if form.syncAccount != "" {
+			notice = r.pairingText("O envio ocorre na próxima sincronização.", "Sent during the next sync.", "Se envía en la próxima sincronización.")
+		}
 	}
 	paintSettingsText(canvas, style, notice, margin, 1450, right-margin)
 	return canvas
@@ -505,11 +519,13 @@ func (r *reader) saveReadingNote(ctx context.Context, remove, send bool) error {
 		r.stageReadingAnnotations()
 	}
 	r.notes, r.noteForm = notes, readingNoteForm{}
+	r.readingNoteWarning = readingNote{}
 	r.readingWarning = r.pairingText("Nota salva no Reader.", "Note saved on Reader.", "Nota guardada en el Reader.")
 	if remove {
 		r.readingWarning = r.pairingText("Nota removida.", "Note removed.", "Nota eliminada.")
-	} else if send {
-		r.readingWarning = r.pairingText("Nota salva. Sincronização pendente.", "Note saved. Sync pending.", "Nota guardada. Sincronización pendiente.")
+	} else if note.Sync != nil {
+		r.readingNoteWarning = note
+		r.readingWarning = r.pendingNoteWarning()
 	}
 	r.settings, r.highlightDraft = settingsClosed, highlightSelection{}
 	return r.show(ctx, false)

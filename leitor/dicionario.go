@@ -307,12 +307,7 @@ func (r *reader) dictionaryCanvas() *image.Gray {
 	} else if view.selectionAI {
 		paintSettingsHeader(canvas, style, r.pairingText("Interpretação", "Interpretation", "Interpretación"))
 		if view.confirmSelectionAI {
-			message := r.pairingText(
-				"Para interpretar, o trecho selecionado será enviado ao Gemini gratuito. O Google pode usar esse conteúdo para melhorar seus produtos, inclusive com revisão humana. Evite enviar dados pessoais ou sensíveis.",
-				"The selected passage will be sent to Gemini’s free service. Google may use this content to improve its products, including through human review. Avoid sending personal or sensitive information.",
-				"El fragmento seleccionado se enviará al servicio gratuito de Gemini. Google puede usar ese contenido para mejorar sus productos, incluida la revisión humana. Evita enviar datos personales o sensibles.",
-			)
-			for i, row := range wrap(style.detail, message, right-margin) {
+			for i, row := range wrap(style.detail, r.selectionAINotice(), right-margin) {
 				write(canvas, style.detail, margin, 330+i*58, row.text, ink)
 			}
 			primaryButton(canvas, style.action, confirmSelectionAI, r.pairingText("Aceito e quero interpretar", "Agree and explain", "Acepto y quiero interpretar"), false)

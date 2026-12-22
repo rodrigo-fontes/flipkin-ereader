@@ -72,6 +72,14 @@ func (r *reader) interpretationBlock() string {
 	return ""
 }
 
+func (r *reader) selectionAINotice() string {
+	return r.pairingText(
+		"O trecho vai ao Gemini gratuito, do Google, e pode sair do Brasil. O Google pode usá-lo para melhorar seus produtos, com revisão humana. Não envie dados pessoais ou sensíveis. Só para maiores de 18 anos.",
+		"This passage goes to Google’s free Gemini service and may leave Brazil. Google may use it to improve its products, with human review. Do not send personal or sensitive data. For people 18 or older only.",
+		"El fragmento va al Gemini gratuito, de Google, y puede salir de Brasil. Google puede usarlo para mejorar sus productos, con revisión humana. No envíes datos personales o sensibles. Solo para mayores de 18 años.",
+	)
+}
+
 func (r *reader) openInterpretation(ctx context.Context) error {
 	return r.openSelectionAI(ctx, false)
 }
@@ -151,6 +159,8 @@ func (api *deviceAPI) requestSelectionAI(ctx context.Context, route, token, sele
 	switch allowed.State {
 	case "aceite_ia":
 		return "", errInterpretConsent
+	case "cota":
+		return "", errInterpretQuota
 	case "disponivel":
 	default:
 		return "", errInterpretUnavailable
@@ -188,7 +198,7 @@ func (api *deviceAPI) requestSelectionAI(ctx context.Context, route, token, sele
 
 func (r *reader) interpretationError(err error) string {
 	switch {
-	case errors.Is(err, errInterpretPair):
+	case errors.Is(err, errInterpretPair), errors.Is(err, deviceHTTPError(http.StatusUnauthorized)):
 		if r.dictionary.translation {
 			return r.pairingText("Pareie o Reader com o FlipKin para traduzir um trecho.", "Pair Reader with FlipKin to translate a passage.", "Vincula el Reader con FlipKin para traducir un fragmento.")
 		}
@@ -199,12 +209,14 @@ func (r *reader) interpretationError(err error) string {
 		return r.pairingText("A cota gratuita terminou. Tente mais tarde.", "The free quota is used up. Try again later.", "Se agotó la cuota gratuita. Inténtalo más tarde.")
 	case errors.Is(err, errInterpretLength):
 		return r.pairingText("Use um trecho de até 280 caracteres.", "Use a passage of up to 280 characters.", "Usa un fragmento de hasta 280 caracteres.")
+	case errors.Is(err, deviceHTTPError(http.StatusUpgradeRequired)):
+		return r.updateMessage()
 	case errors.Is(err, errInterpretNetwork):
 		return r.labels.controls.connectNeeded
 	default:
 		if r.dictionary.translation {
-			return r.pairingText("A tradução está indisponível. Confira a conexão e tente novamente.", "Translation is unavailable. Check your connection and try again.", "La traducción no está disponible. Comprueba tu conexión e inténtalo de nuevo.")
+			return r.pairingText("A tradução está indisponível no FlipKin.", "Translation is unavailable on FlipKin.", "La traducción no está disponible en FlipKin.")
 		}
-		return r.pairingText("A interpretação está indisponível. Confira a conexão e tente novamente.", "Interpretation is unavailable. Check your connection and try again.", "La interpretación no está disponible. Comprueba tu conexión e inténtalo de nuevo.")
+		return r.pairingText("A interpretação está indisponível no FlipKin.", "Interpretation is unavailable on FlipKin.", "La interpretación no está disponible en FlipKin.")
 	}
 }

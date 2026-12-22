@@ -28,7 +28,7 @@ func TestReadingFooterCyclesWithoutMovingTheBook(t *testing.T) {
 	if len(r.pages) < 3 {
 		t.Fatalf("a prova exige pelo menos três páginas, tem %d", len(r.pages))
 	}
-	if r.readingFooterView != footerBookPages || !strings.HasPrefix(r.readingFooter(), "Páginas · 1 /") {
+	if r.readingFooterView != footerBookPages || !strings.HasPrefix(r.readingFooter(), "Tela 1 de") {
 		t.Fatal("a leitura deve abrir com a contagem de páginas do livro")
 	}
 	r.readingFooterView = footerReadingPace
@@ -48,7 +48,7 @@ func TestReadingFooterCyclesWithoutMovingTheBook(t *testing.T) {
 	}
 	r.trackReadingSession(now.Add(time.Minute))
 	r.recordReadingPace(now.Add(2 * time.Minute))
-	if status := r.readingFooter(); status != "Ritmo · 60 pág/h" {
+	if status := r.readingFooter(); status != "Ritmo · 60 telas/h" {
 		t.Fatal(status)
 	}
 

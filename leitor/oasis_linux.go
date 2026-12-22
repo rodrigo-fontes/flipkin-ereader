@@ -1146,9 +1146,21 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					continue
 				}
 				start := touchStart
-				if app.quickHandlePressed && (!event.touchMove || !app.quickHandleHit(point) || movedBeyondQuickTap(*start, point)) {
-					if err := app.setQuickHandlePressed(ctx, false); err != nil {
-						return err
+				if app.quickHandlePressed {
+					inside := app.quickHandleHit(point) && !movedBeyondQuickTap(*start, point)
+					switch {
+					case !event.touchMove && inside && !event.touchDragged:
+						// Keep the dark feedback visible until the controls are painted.
+						touchStart = nil
+						selection.cancel(app)
+						if err := app.openQuick(ctx); err != nil {
+							return err
+						}
+						continue
+					case !inside || !event.touchMove:
+						if err := app.setQuickHandlePressed(ctx, false); err != nil {
+							return err
+						}
 					}
 				}
 				if !event.touchMove {

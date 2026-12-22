@@ -305,3 +305,55 @@ func TestSincronizacaoEnviaSomenteNotaECitacaoAutorizadasUmaVez(t *testing.T) {
 		t.Fatalf("o servidor recebeu %d lotes, esperava 1", calls)
 	}
 }
+
+func TestReciboDaNotaConfirmaSomenteARevisaoEnviada(t *testing.T) {
+	device := pairedDevice{DeviceID: "ACDEFGHJKM", Account: "c_1234567890abcdef"}
+	queue := offlineQueue{Format: offlineQueueFormat, Account: device.Account, Notes: map[string]queuedNoteState{}}
+	note := readingNote{ID: "nota-local", Text: "Primeira versão", Sync: &readingNoteSync{
+		Account: device.Account, BookKey: "k1:bbbb", Position: 2500, Version: 1, Changed: time.Now(),
+	}}
+	if ok, err := stageReadingNote(&queue, device, note); !ok || err != nil {
+		t.Fatalf("enfileirar primeira versão: %v", err)
+	}
+	firstID := queue.Notes[note.ID].EventID
+	note.Sync.Version++
+	note.Text = "Segunda versão"
+	if ok, err := stageReadingNote(&queue, device, note); !ok || err != nil {
+		t.Fatalf("enfileirar segunda versão: %v", err)
+	}
+	secondID := queue.Notes[note.ID].EventID
+	filename := filepath.Join(t.TempDir(), "fila.json")
+	if err := storeOfflineQueue(filename, queue); err != nil {
+		t.Fatal(err)
+	}
+	r := &reader{labels: translations["pt"], integrationSync: &integrationSync{device: device, queue: progressCapture{filename: filename}}}
+	for _, sent := range []struct {
+		id, seq, status, reason, label string
+	}{
+		{firstID, "000001", "aplicado", "", "A enviar"},
+		{secondID, "000002", "aplicado", "", "Recebida pelo FlipKin"},
+	} {
+		index := 0
+		if sent.id == secondID {
+			index = 1
+		}
+		batch := batchPayload{ID: device.DeviceID + "-b-" + sent.seq, Records: queue.Records[index : index+1]}
+		review, err := reviewBatchResults(batch, true, []recordReview{{ID: sent.id, Status: sent.status, Reason: sent.reason}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := updateOfflineQueue(filename, device.Account, batch, &review); err != nil {
+			t.Fatal(err)
+		}
+		if label := r.annotationDelivery(note, r.annotationQueue()); label != sent.label {
+			t.Errorf("recibo %s: rótulo %q, esperado %q", sent.id, label, sent.label)
+		}
+	}
+	r.readingNoteWarning, r.readingWarning = note, r.pendingNoteWarning()
+	if !r.refreshNoteWarning() || r.readingWarning != "Recebida pelo FlipKin" {
+		t.Fatalf("o recibo deve substituir o aviso de envio pendente: %q", r.readingWarning)
+	}
+	if got := r.annotationDelivery(note, map[string]queuedNoteState{note.ID: {Version: note.Sync.Version, RemoteID: firstID}}); got != "Envio sem confirmação" {
+		t.Fatalf("a fila antiga sem recibo deve ficar sem confirmação: %q", got)
+	}
+}

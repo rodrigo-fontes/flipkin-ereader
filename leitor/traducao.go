@@ -18,12 +18,7 @@ var (
 func (r *reader) paintTranslationConsent(canvas *image.Gray) {
 	style := r.style
 	paintSettingsHeader(canvas, style, r.pairingText("Tradução", "Translation", "Traducción"))
-	message := r.pairingText(
-		"Para traduzir, o trecho selecionado será enviado ao Gemini gratuito. O Google pode usar esse conteúdo para melhorar seus produtos, inclusive com revisão humana. Evite enviar dados pessoais ou sensíveis.",
-		"To translate, the selected passage will be sent to Gemini’s free service. Google may use this content to improve its products, including through human review. Avoid sending personal or sensitive information.",
-		"Para traducir, el fragmento seleccionado se enviará al servicio gratuito de Gemini. Google puede usar ese contenido para mejorar sus productos, incluida la revisión humana. Evita enviar datos personales o sensibles.",
-	)
-	for i, row := range wrap(style.detail, message, right-margin) {
+	for i, row := range wrap(style.detail, r.selectionAINotice(), right-margin) {
 		write(canvas, style.detail, margin, 330+i*58, row.text, ink)
 	}
 	write(canvas, style.ui, margin, 680, r.pairingText("Traduzir para", "Translate into", "Traducir a"), ink)

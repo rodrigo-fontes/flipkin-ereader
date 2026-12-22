@@ -406,7 +406,7 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 			}
 		}
 		primaryButtonState(canvas, style.action, accountSyncButton, syncLabel, syncState)
-		hint := word("Envia sua leitura e busca o progresso salvo no app.", "Uploads your reading and checks the progress saved in the app.", "Envía tu lectura y busca el progreso guardado en la app.")
+		hint := word("Envia notas, citações e progresso. Atualiza os livros do app.", "Sends notes, quotes and progress. Updates books from the app.", "Envía notas, citas y progreso. Actualiza los libros de la app.")
 		if block != "" {
 			hint = block
 		}

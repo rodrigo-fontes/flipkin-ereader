@@ -44,6 +44,7 @@ const (
 	iconRestore
 	iconClearScreen
 	iconScanAgain
+	iconUpload
 )
 
 var (
@@ -156,6 +157,10 @@ func paintControlIcon(canvas *image.Gray, area image.Rectangle, icon settingsIco
 	}
 	p := image.Pt
 	switch icon {
+	case iconUpload:
+		stroke(p(0, 12), p(0, -25))
+		stroke(p(-13, -12), p(0, -25), p(13, -12))
+		stroke(p(-23, 9), p(-23, 23), p(23, 23), p(23, 9))
 	case iconSearch:
 		stroke(p(-23, -8), p(-20, -17), p(-10, -23), p(1, -23), p(10, -16), p(13, -5), p(10, 5), p(0, 12), p(-11, 11), p(-20, 5), p(-23, -8))
 		stroke(p(8, 7), p(25, 25))

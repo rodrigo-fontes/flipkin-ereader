@@ -87,6 +87,7 @@ type reader struct {
 	folds                map[string][]anchor
 	foldReadFailed       bool
 	readingWarning       string
+	readingNoteWarning   readingNote
 	highlights           []readingHighlight
 	highlightDraft       highlightSelection
 	notes                []readingNote
@@ -897,6 +898,7 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 	r.hideQuickHandle()
 	r.nightHint = false
 	r.readingWarning = ""
+	r.readingNoteWarning = readingNote{}
 	now := time.Now()
 	r.expireReadingSession(now)
 	if delta == 1 {

@@ -243,8 +243,14 @@ func paintShelfPanel(canvas *image.Gray, style *typography, labels words, book s
 	}
 	value := book.progress.percent()
 	paintShelfProgress(canvas, image.Rect(332, 1102, 932, 1114), value)
-	position := fmt.Sprintf(shelfText(labels, "Página %d de %d", "Page %d of %d", "Página %d de %d"), book.savedPage+1, book.pages)
-	progress := fmt.Sprintf("%s · %d%%", position, value)
+	progress := fmt.Sprintf("%d%%", value)
+	if book.pages > 0 && book.savedPage >= 0 {
+		position := shelfText(labels, "Tela %d de %d", "Screen %d of %d", "Pantalla %d de %d")
+		if isPDFBook(book.path) {
+			position = shelfText(labels, "Página %d de %d", "Page %d of %d", "Página %d de %d")
+		}
+		progress += " · " + fmt.Sprintf(position, book.savedPage+1, book.pages)
+	}
 	centeredText(canvas, style.ui, canvas.Bounds(), progress, 1162, ink)
 	state, label := buttonReady, labels.resumeTitle
 	if opening {

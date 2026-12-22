@@ -40,15 +40,15 @@ func (r *reader) dictionaryCardArea() image.Rectangle {
 }
 
 func dictionaryCardClose(card image.Rectangle) image.Rectangle {
-	return image.Rect(card.Max.X-230, card.Min.Y+16, card.Max.X-24, card.Min.Y+122)
+	return image.Rect(card.Max.X-220, card.Min.Y+28, card.Max.X-dictionaryCardPadding, card.Min.Y+120)
 }
 
 func dictionaryCardPrevious(card image.Rectangle) image.Rectangle {
-	return image.Rect(card.Min.X+24, card.Max.Y-122, card.Min.X+310, card.Max.Y-18)
+	return image.Rect(card.Min.X+dictionaryCardPadding, card.Max.Y-122, card.Min.X+310, card.Max.Y-28)
 }
 
 func dictionaryCardNext(card image.Rectangle) image.Rectangle {
-	return image.Rect(card.Max.X-310, card.Max.Y-122, card.Max.X-24, card.Max.Y-18)
+	return image.Rect(card.Max.X-310, card.Max.Y-122, card.Max.X-dictionaryCardPadding, card.Max.Y-28)
 }
 
 func (r *reader) dictionaryCardCanvas() *image.Gray {
@@ -58,23 +58,23 @@ func (r *reader) dictionaryCardCanvas() *image.Gray {
 	rect(canvas, r.readingOptions.geometry().footer(), white)
 	rect(canvas, card, white)
 	frame := card.Inset(10)
-	roundedAction(canvas, frame, 14, ink)
-	roundedAction(canvas, frame.Inset(4), 10, white)
+	roundedAction(canvas, frame, 18, ink)
+	roundedAction(canvas, frame.Inset(4), 14, white)
 	x := card.Min.X + dictionaryCardPadding
-	titleWidth := dictionaryCardClose(card).Min.X - x - 15
-	write(canvas, style.settingsDetail, x, card.Min.Y+49, r.pairingText("Dicionário", "Dictionary", "Diccionario"), muted)
-	write(canvas, style.action, x, card.Min.Y+102, ellipsis(style.action, view.word, titleWidth), ink)
+	header := image.Rect(card.Min.X+220, card.Min.Y, card.Max.X-220, card.Min.Y+136)
+	centeredText(canvas, style.settingsDetail, header, r.pairingText("Dicionário", "Dictionary", "Diccionario"), card.Min.Y+52, muted)
+	centeredText(canvas, style.action, header, ellipsis(style.action, view.word, header.Dx()), card.Min.Y+106, ink)
 	centeredButton(canvas, style.ui, dictionaryCardClose(card), r.pairingText("Fechar", "Close", "Cerrar"), false)
-	rect(canvas, image.Rect(x, card.Min.Y+120, card.Max.X-dictionaryCardPadding, card.Min.Y+122), rule)
+	rect(canvas, image.Rect(x, card.Min.Y+136, card.Max.X-dictionaryCardPadding, card.Min.Y+138), rule)
 
 	notice := view.notice
 	if r.dictionaryWork != nil {
 		notice = r.pairingText("Procurando…", "Looking up…", "Buscando…")
 	}
-	paintSettingsText(canvas, style, notice, x, card.Min.Y+169, card.Dx()-2*dictionaryCardPadding)
+	paintSettingsText(canvas, style, notice, x, card.Min.Y+182, card.Dx()-2*dictionaryCardPadding)
 	start := view.page * dictionaryCardLines
 	for i, line := range view.lines[start:min(start+dictionaryCardLines, len(view.lines))] {
-		write(canvas, style.detail, x, card.Min.Y+169+53*i, line, ink)
+		write(canvas, style.detail, x, card.Min.Y+182+53*i, line, ink)
 	}
 	pages := (len(view.lines) + dictionaryCardLines - 1) / dictionaryCardLines
 	if pages > 1 {
@@ -85,7 +85,7 @@ func (r *reader) dictionaryCardCanvas() *image.Gray {
 			centeredButton(canvas, style.ui, dictionaryCardNext(card), r.labels.nextPage, false)
 		}
 		label := fmt.Sprintf("%d / %d", view.page+1, pages)
-		write(canvas, style.settingsDetail, dictionaryCardClose(card).Min.X-measure(style.settingsDetail, label)-20, card.Min.Y+50, label, muted)
+		write(canvas, style.settingsDetail, x, card.Min.Y+86, label, muted)
 	}
 	if r.canSaveVocabulary() {
 		centeredButton(canvas, style.ui, r.dictionarySaveArea(), r.saveVocabularyLabel(), false)

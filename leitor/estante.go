@@ -236,6 +236,7 @@ func (r *reader) useBookPages(path string, volume *book, pages []page) {
 	}
 	r.noteForm = readingNoteForm{}
 	r.readingWarning = ""
+	r.readingNoteWarning = readingNote{}
 	r.captureKey = ""
 	r.readingAnchorPending = false
 	r.position = filepath.Join(r.data, volume.key+".json")
@@ -714,6 +715,9 @@ func (s *shelf) loadSelectedProgress(book *shelfBook, style *typography, face fo
 		if book.savedPage >= 0 {
 			book.positionKnown = true
 			book.progress = pages[book.savedPage].progress
+			if exact, ok := volume.progressForAnchor(anchor); ok {
+				book.progress = exact
+			}
 		}
 	} else if errors.Is(err, os.ErrNotExist) {
 		book.positionKnown = true

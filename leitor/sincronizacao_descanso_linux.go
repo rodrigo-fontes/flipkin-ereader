@@ -135,6 +135,7 @@ func (s *restSync) finish(app *reader, completed manualSyncResult) {
 	sync.readingTotals = completed.client.readingTotals
 	sync.quotaUntil = completed.client.quotaUntil
 	app.refreshAccount()
+	app.refreshNoteWarning()
 	if errors.Is(completed.err, errUpdateReader) {
 		app.updateRequired = true
 		return

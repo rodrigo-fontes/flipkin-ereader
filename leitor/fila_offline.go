@@ -272,6 +272,20 @@ func updateOfflineQueue(filename, account string, request batchPayload, review *
 		return nil
 	}
 	if len(retired) != 0 {
+		receipts := make(map[string]string, len(retired))
+		for i, item := range items {
+			if retired[item.sequence] {
+				receipts[review.Records[i].ID] = review.Records[i].Action
+			}
+		}
+		for id, note := range queue.Notes {
+			if eventID := note.currentEventID(); eventID != "" {
+				if receipt, found := receipts[eventID]; found {
+					note.EventID, note.Receipt = eventID, receipt
+					queue.Notes[id] = note
+				}
+			}
+		}
 		queue.Records = queue.Records[:0]
 		for _, item := range pending {
 			if !retired[item.sequence] {

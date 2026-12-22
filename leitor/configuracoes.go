@@ -82,7 +82,7 @@ type controlWords struct {
 
 var controlTranslations = map[string]controlWords{
 	"pt": {
-		"Sincronizar biblioteca", "Conta e sincronização",
+		"Sincronizar", "Conta e sincronização",
 		"Gerencie o Wi-Fi e o modo avião.", "Ajuste a luz frontal e o brilho automático.",
 		"Veja a conta pareada e a última sincronização.",
 		"Sobre o aparelho", "Veja a bateria, a versão e as opções de reinício.",
@@ -94,7 +94,7 @@ var controlTranslations = map[string]controlWords{
 		"Desconectar da rede atual",
 	},
 	"en": {
-		"Sync library", "Account and sync",
+		"Sync", "Account and sync",
 		"Manage Wi-Fi and airplane mode.", "Adjust frontlight and automatic brightness.",
 		"View your paired account and last sync.",
 		"About this device", "View battery, version, and restart options.",
@@ -106,7 +106,7 @@ var controlTranslations = map[string]controlWords{
 		"Disconnect from current network",
 	},
 	"es": {
-		"Sincronizar biblioteca", "Cuenta y sincronización",
+		"Sincronizar", "Cuenta y sincronización",
 		"Gestiona el Wi-Fi y el modo avión.", "Ajusta la luz frontal y el brillo automático.",
 		"Consulta la cuenta del dispositivo emparejado y la última sincronización.",
 		"Acerca del dispositivo", "Consulta la batería, la versión y las opciones de reinicio.",
@@ -752,6 +752,7 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 		r.manualSyncNotice = r.updateMessage()
 		return nil
 	}
+	noteChanged := r.refreshNoteWarning()
 	result, err, blocked := completed.result, completed.err, completed.blocked
 	notice := ""
 	var quota *deviceQuotaError
@@ -799,10 +800,13 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 		}
 	} else {
 		r.manualSyncNotice = notice
-		if completed.err == nil && completed.blocked == "" {
-			r.manualSyncOutcome = r.pairingText("Sincronização concluída", "Sync complete", "Sincronización completa")
-		} else {
+		switch {
+		case completed.err != nil || completed.blocked != "" || result.rejected > 0:
 			r.manualSyncOutcome = r.pairingText("Confira a sincronização", "Check sync result", "Revisa la sincronización")
+		case result.pending > 0 || result.held > 0:
+			r.manualSyncOutcome = r.pairingText("Há envios pendentes", "Some items still pending", "Hay envíos pendientes")
+		default:
+			r.manualSyncOutcome = r.pairingText("Sincronização concluída", "Sync complete", "Sincronización completa")
 		}
 		r.manualSyncBadgeUntil = time.Now().Add(6 * time.Second)
 		if redraw && (r.settings == settingsQuick || r.settings == settingsAutoSync) {
@@ -812,6 +816,11 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 		if redraw && r.settings == settingsClosed {
 			if advanced > 0 && r.reading {
 				return r.show(ctx, false)
+			}
+			if noteChanged && r.reading {
+				if err := r.redrawArea(ctx, r.screenGeometry().status()); err != nil {
+					return err
+				}
 			}
 			return r.redrawManualSync(ctx)
 		}

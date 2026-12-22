@@ -24,6 +24,15 @@ type readingNoteSync struct {
 type queuedNoteState struct {
 	RemoteID string `json:"id,omitempty"`
 	Version  uint64 `json:"versao"`
+	EventID  string `json:"evento,omitempty"`
+	Receipt  string `json:"recibo,omitempty"`
+}
+
+func (state queuedNoteState) currentEventID() string {
+	if state.EventID == "" && state.Version == 1 {
+		return state.RemoteID
+	}
+	return state.EventID
 }
 
 type noteRecord struct {
@@ -211,7 +220,79 @@ func stageReadingNote(queue *offlineQueue, device pairedDevice, note readingNote
 	if dest.EPUB {
 		queue.markEPUB(sequence)
 	}
-	previous.Version = dest.Version
+	previous.Version, previous.EventID, previous.Receipt = dest.Version, id, ""
 	queue.Notes[note.ID] = previous
 	return true, nil
+}
+
+func (r *reader) annotationQueue() map[string]queuedNoteState {
+	client := r.integrationSync
+	if client == nil || !deviceAccount.MatchString(client.device.Account) || client.queue.filename == "" {
+		return nil
+	}
+	queue, items, err := loadOfflineQueue(client.queue.filename, client.device.Account)
+	if err != nil {
+		return nil
+	}
+	if queue.Notes == nil {
+		return map[string]queuedNoteState{}
+	}
+	pending := make(map[string]bool, len(items))
+	for _, item := range items {
+		pending[item.device+"-"+item.sequenceText] = true
+	}
+	for id, state := range queue.Notes {
+		if state.EventID == "" && pending[state.currentEventID()] {
+			state.EventID = state.currentEventID()
+			queue.Notes[id] = state
+		}
+	}
+	return queue.Notes
+}
+
+func (r *reader) annotationDelivery(note readingNote, queue map[string]queuedNoteState) string {
+	text := r.pairingText
+	if note.Sync == nil {
+		return text("Só no Reader", "Reader only", "Solo en Reader")
+	}
+	if r.integrationSync == nil || r.integrationSync.device.Account != note.Sync.Account || queue == nil {
+		return text("Envio sem confirmação", "Delivery unconfirmed", "Envío sin confirmar")
+	}
+	state := queue[note.ID]
+	if state.Version < note.Sync.Version {
+		return text("A enviar", "Pending delivery", "Pendiente de envío")
+	}
+	if state.Version == note.Sync.Version {
+		switch state.Receipt {
+		case "confirmar":
+			return text("Recebida pelo FlipKin", "Received by FlipKin", "Recibida por FlipKin")
+		case "descartar_rejeitado":
+			return text("Envio recusado", "Delivery rejected", "Envío rechazado")
+		}
+		if state.EventID != "" {
+			return text("A enviar", "Pending delivery", "Pendiente de envío")
+		}
+	}
+	return text("Envio sem confirmação", "Delivery unconfirmed", "Envío sin confirmar")
+}
+
+func (r *reader) pendingNoteWarning() string {
+	return r.pairingText("Nota salva. Envio pendente.", "Note saved. Delivery pending.", "Nota guardada. Envío pendiente.")
+}
+
+func (r *reader) refreshNoteWarning() bool {
+	note := r.readingNoteWarning
+	if note.Sync == nil || r.readingWarning != r.pendingNoteWarning() {
+		return false
+	}
+	if r.integrationSync == nil || r.integrationSync.device.Account != note.Sync.Account {
+		return false
+	}
+	queue := r.annotationQueue()
+	state := queue[note.ID]
+	if state.Version != note.Sync.Version || state.Receipt == "" {
+		return false
+	}
+	r.readingWarning = r.annotationDelivery(note, queue)
+	return true
 }

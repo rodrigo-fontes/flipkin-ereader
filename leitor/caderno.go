@@ -44,6 +44,7 @@ func (r *reader) notebookEntries() []notebookEntry {
 	for _, mark := range r.highlights {
 		appendEntry(mark, r.pairingText("Grifo", "Highlight", "Subrayado"), "")
 	}
+	queue := r.annotationQueue()
 	for _, note := range r.notes {
 		if note.Deleted {
 			continue
@@ -52,7 +53,7 @@ func (r *reader) notebookEntries() []notebookEntry {
 		if note.Citation {
 			label = r.pairingText("Citação", "Quote", "Cita")
 		}
-		appendEntry(note.Range, label, note.Text)
+		appendEntry(note.Range, label+" · "+r.annotationDelivery(note, queue), note.Text)
 	}
 	sort.SliceStable(items, func(i, j int) bool {
 		a, b := items[i], items[j]

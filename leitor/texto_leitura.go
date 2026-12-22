@@ -101,7 +101,7 @@ func (p readingOptions) gapAfterParagraph() int {
 }
 
 func (p readingOptions) firstLineIndent() int {
-	return p.Size * p.ParagraphIndent
+	return p.Size * [...]int{0, 3, 4}[min(max(p.ParagraphIndent, 0), 2)] / 2
 }
 
 func (p readingOptions) strokeWidth() int {
@@ -306,7 +306,13 @@ func readingLineLayout(face font.Face, row line, options readingOptions, stroke 
 		if leftover < 0 {
 			stretch = max(leftover, -fixed.Int26_6(gaps)*(gapWidth*15/100))
 		} else if !row.lastInParagraph {
-			stretch = min(leftover, fixed.Int26_6(gaps)*(gapWidth*3/4))
+			limit := fixed.Int26_6(gaps) * (gapWidth * 3 / 4)
+			if gaps >= 5 {
+				// A small extension on longer lines closes the ragged edge
+				// without opening conspicuous gaps on lines with few words.
+				limit += min(fixed.I(options.Size/3), fixed.Int26_6(gaps)*gapWidth/4)
+			}
+			stretch = min(leftover, limit)
 		}
 	}
 	return left, spacing, stretch, gaps

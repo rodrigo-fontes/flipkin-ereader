@@ -85,7 +85,7 @@ func TestContagemDaEstanteSegueOTamanhoDoTexto(t *testing.T) {
 		t.Fatal(err)
 	}
 	normal := paginate(volume, style)
-	at := normal[1].start
+	at := normal[1].lines[1].at
 	if err := storeAnchor(filepath.Join(dir, volume.key+".json"), at); err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +97,10 @@ func TestContagemDaEstanteSegueOTamanhoDoTexto(t *testing.T) {
 	library.loadSelectedProgress(entry, style, style.book, defaultReadingOptions)
 	if entry.pages != len(normal) || entry.savedPage != 1 {
 		t.Fatalf("páginas ou posição padrão incorretas: %d/%d", entry.savedPage, entry.pages)
+	}
+	exact, ok := volume.progressForAnchor(at)
+	if !ok || exact == normal[1].progress || entry.progress != exact {
+		t.Fatalf("o progresso da estante deve usar a posição no meio da tela: %d, esperado %d", entry.progress, exact)
 	}
 
 	large := defaultReadingOptions
