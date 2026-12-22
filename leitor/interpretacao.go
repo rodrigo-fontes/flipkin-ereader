@@ -14,6 +14,7 @@ var (
 	errInterpretConsent      = errors.New("aceite de IA necessário")
 	errInterpretQuota        = errors.New("cota de IA atingida")
 	errInterpretLength       = errors.New("trecho muito longo")
+	errInterpretNetwork      = errors.New("Wi-Fi indisponível")
 )
 
 func selectionText(b *book, selection readingHighlight) string {
@@ -40,36 +41,44 @@ func selectionText(b *book, selection readingHighlight) string {
 	return ""
 }
 
+func (r *reader) canInterpretSelection() bool {
+	if r.integrationSync == nil || r.integrationSync.api == nil || r.integrationSync.device.Token == "" || r.onlineBlock() != "" {
+		return false
+	}
+	text := selectionText(r.book, r.highlightDraft.value)
+	return text != "" && utf8.RuneCountInString(text) <= highlightMaxChars
+}
+
 func (r *reader) openInterpretation(ctx context.Context) error {
-	selection := selectionText(r.book, r.highlightDraft.value)
-	if selection == "" {
+	if !r.canInterpretSelection() {
 		return nil
 	}
+	selection := selectionText(r.book, r.highlightDraft.value)
 	r.dictionary = dictionaryView{interpretation: true}
 	r.settings = settingsDictionary
-	if utf8.RuneCountInString(selection) > highlightMaxChars {
-		return r.finishDictionary(ctx, dictionaryResult{err: errInterpretLength}, true)
-	}
-	if r.integrationSync == nil {
-		return r.finishDictionary(ctx, dictionaryResult{err: errInterpretPair}, true)
-	}
 	device, err := loadPairedDevice(r.integrationSync.statePath)
-	if err != nil || device.Token == "" {
+	if err != nil || device.Token == "" || !device.samePairing(r.integrationSync.device) {
 		return r.finishDictionary(ctx, dictionaryResult{err: errInterpretPair}, true)
 	}
 	background, cancel := context.WithCancel(ctx)
 	result := make(chan dictionaryResult, 1)
 	r.dictionaryWork, r.dictionaryCancel = result, cancel
-	if err := r.show(ctx, true); err != nil {
+	if err := r.show(ctx, false); err != nil {
 		r.cancelDictionary()
 		return err
 	}
 	api := r.integrationSync.api
+	network, labels := *r.network, r.labels
 	language := r.language
 	if language != "es" && language != "en" {
 		language = "pt"
 	}
 	go func() {
+		network.refresh(background)
+		if background.Err() != nil || network.wifiBlock(labels) != "" {
+			result <- dictionaryResult{err: errInterpretNetwork}
+			return
+		}
 		line, err := api.interpretSelection(background, device.Token, selection, language)
 		result <- dictionaryResult{definitions: []string{line}, err: err}
 	}()
@@ -108,6 +117,8 @@ func (r *reader) interpretationError(err error) string {
 		return r.pairingText("A cota gratuita terminou. Tente mais tarde.", "The free quota is used up. Try again later.", "Se agotó la cuota gratuita. Inténtalo más tarde.")
 	case errors.Is(err, errInterpretLength):
 		return r.pairingText("Use um trecho de até 280 caracteres.", "Use a passage of up to 280 characters.", "Usa un fragmento de hasta 280 caracteres.")
+	case errors.Is(err, errInterpretNetwork):
+		return r.labels.controls.connectNeeded
 	default:
 		return r.pairingText("A interpretação está indisponível. Confira a conexão e tente novamente.", "Interpretation is unavailable. Check your connection and try again.", "La interpretación no está disponible. Comprueba tu conexión e inténtalo de nuevo.")
 	}

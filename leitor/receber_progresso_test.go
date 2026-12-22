@@ -97,6 +97,14 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 		t.Fatal("a confirmação deve preservar posição local")
 	}
 	pending = false
+	for _, screen := range []settingsState{settingsHighlight, settingsReadingNote, settingsDictionary} {
+		r.settings = screen
+		sync(0, 0)
+		if saved, err := loadAnchor(r.position); err != nil || r.current != 0 || saved != r.pages[0].start {
+			t.Fatalf("um avanço recebido deve preservar o trecho em uso: %v", err)
+		}
+	}
+	r.settings = settingsClosed
 	sync(1, 0)
 	if got := r.editionLinkLines()[0]; got != "Livro sem vínculo: não entra nas estatísticas" {
 		t.Fatal("ficha na estante confundida com edição vinculada")

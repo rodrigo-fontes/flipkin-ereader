@@ -48,6 +48,7 @@ var (
 	footerArea     = image.Rect(margin, footerActionY, margin+424, footerActionY+actionHeight)
 	exitFooterArea = image.Rect(margin, footerActionY, margin+488, footerActionY+actionHeight)
 	ink            = color.Gray{Y: 17}
+	readingInk     = color.Gray{Y: 0}
 	muted          = color.Gray{Y: 68}
 	rule           = color.Gray{Y: 153}
 	white          = color.Gray{Y: 255}
@@ -166,8 +167,8 @@ func newTypography() (*typography, error) {
 	if err != nil {
 		return nil, err
 	}
-	result.marks = make(map[int]*image.Gray, 3)
-	for _, size := range []int{428, 449, 838} {
+	result.marks = make(map[int]*image.Gray)
+	for _, size := range []int{428, 448, 449, 512, 838} {
 		bounds := result.mark.Bounds()
 		scaled := image.NewGray(image.Rect(0, 0, size, size*bounds.Dy()/bounds.Dx()))
 		rect(scaled, scaled.Bounds(), white)
@@ -493,11 +494,7 @@ func (r *reader) sleepCover() *image.Gray {
 	return cover
 }
 
-func (r *reader) sleepCoverCanvas() *image.Gray {
-	cover := r.sleepCover()
-	if cover == nil {
-		return nil
-	}
+func paintSleepCover(cover *image.Gray) *image.Gray {
 	canvas := blank()
 	at := image.Pt((width-cover.Bounds().Dx())/2, (height-cover.Bounds().Dy())/2)
 	draw.Draw(canvas, cover.Bounds().Sub(cover.Bounds().Min).Add(at), cover, cover.Bounds().Min, draw.Src)
@@ -505,6 +502,10 @@ func (r *reader) sleepCoverCanvas() *image.Gray {
 }
 
 func (r *reader) sleepCanvas() *image.Gray {
+	return r.paintSleepCanvas(r.sleepCover)
+}
+
+func (r *reader) paintSleepCanvas(loadCover func() *image.Gray) *image.Gray {
 	mode := r.deviceOptions.restMode()
 	if mode == restDiscrete {
 		return r.standardSleepCanvas()
@@ -512,8 +513,8 @@ func (r *reader) sleepCanvas() *image.Gray {
 	position, showBook := r.sleepBookPosition()
 	unlinked := showBook && !r.sessionBookLinked()
 	if mode == restCover && showBook {
-		if canvas := r.sleepCoverCanvas(); canvas != nil {
-			return canvas
+		if cover := loadCover(); cover != nil {
+			return paintSleepCover(cover)
 		}
 	}
 	if mode == restCover {
@@ -551,7 +552,7 @@ func (r *reader) sleepCanvas() *image.Gray {
 	if !showBook {
 		return r.standardSleepCanvas()
 	}
-	return r.paintBookRest(position, time.Now())
+	return r.paintBookRest(position, time.Now(), loadCover())
 }
 
 func (r *reader) standardSleepCanvas() *image.Gray {
@@ -656,7 +657,7 @@ func paintPage(style *typography, labels words, book *book, pages []page, index 
 	}
 	if current.heading && minY == 0 {
 		for i, row := range clippedLines(style.chapter, section.title, right-margin) {
-			write(canvas, style.chapter, margin, 243+i*84, row, ink)
+			write(canvas, style.chapter, margin, 243+i*84, row, readingInk)
 		}
 	}
 	paintReadingLines(canvas, current, section, face, options, stroke, at, minY, highlights)
@@ -692,7 +693,7 @@ func paintReadingLines(canvas *image.Gray, current page, section chapter, face f
 		if !visible(row) {
 			continue
 		}
-		writeReadingLine(canvas, face, row, options, stroke, ink)
+		writeReadingLine(canvas, face, row, options, stroke, readingInk)
 		if at.Chapter != "" && at != current.start && row.at.Chapter == at.Chapter && row.at.Paragraph == at.Paragraph && row.at.Byte <= at.Byte &&
 			(i+1 == len(current.lines) || current.lines[i+1].at.Paragraph != at.Paragraph || current.lines[i+1].at.Byte > at.Byte) {
 			x := options.margin() - 21
@@ -817,7 +818,11 @@ func buttonPressState(pressed bool) buttonState {
 }
 
 func centeredButton(canvas *image.Gray, face font.Face, area image.Rectangle, label string, pressed bool) {
-	shade := lightButtons.paint(canvas, area, buttonPressState(pressed))
+	centeredButtonState(canvas, face, area, label, buttonPressState(pressed))
+}
+
+func centeredButtonState(canvas *image.Gray, face font.Face, area image.Rectangle, label string, state buttonState) {
+	shade := lightButtons.paint(canvas, area, state)
 	centeredText(canvas, face, area, ellipsis(face, label, area.Dx()-32), centeredBaseline(face, area), shade)
 }
 
@@ -837,7 +842,11 @@ func selectedButton(canvas *image.Gray, face font.Face, area image.Rectangle, la
 }
 
 func primaryButton(canvas *image.Gray, face font.Face, area image.Rectangle, label string, pressed bool) {
-	shade := lightButtons.paintPrimary(canvas, area, buttonPressState(pressed))
+	primaryButtonState(canvas, face, area, label, buttonPressState(pressed))
+}
+
+func primaryButtonState(canvas *image.Gray, face font.Face, area image.Rectangle, label string, state buttonState) {
+	shade := lightButtons.paintPrimary(canvas, area, state)
 	centeredText(canvas, face, area, ellipsis(face, label, area.Dx()-32), centeredBaseline(face, area), shade)
 }
 

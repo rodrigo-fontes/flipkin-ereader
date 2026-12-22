@@ -102,7 +102,7 @@ func (r *reader) pairCanvas(pressed image.Rectangle) *image.Gray {
 			shade := lightButtons.paintPrimary(canvas, pairVerify, buttonDisabled)
 			centeredText(canvas, style.action, pairVerify, label, centeredBaseline(style.action, pairVerify), shade)
 		} else {
-			primaryButton(canvas, style.action, pairVerify, label, pressed == pairVerify)
+			primaryButtonState(canvas, style.action, pairVerify, label, r.onlineActionState(pressed == pairVerify))
 		}
 	}
 	centeredButton(canvas, style.action, pairBack, r.labels.cancel, pressed == pairBack)
@@ -192,8 +192,7 @@ func (r *reader) requestReaderPairing(ctx context.Context, verify bool) error {
 	if verify && !time.Now().Before(form.expires) {
 		return r.expirePairing(ctx, time.Now(), true)
 	}
-	if r.network != nil && (r.airplane() || r.network.state[wifiRadio] == 0) {
-		notice := r.pairingText("Ligue o Wi-Fi para parear.", "Turn on Wi-Fi to pair.", "Activa el Wi-Fi para emparejar.")
+	if notice := r.onlineBlock(); notice != "" {
 		if r.settingsNotice == notice {
 			return nil
 		}
@@ -244,7 +243,7 @@ func (r *reader) touchReaderPairing(ctx context.Context, point image.Point) erro
 		r.settings, r.settingsNotice = r.pairingBack, ""
 		return r.show(ctx, false)
 	}
-	if point.In(pairVerify) && r.pairingWork == nil && r.pairing.request.Code == "" {
+	if point.In(pairVerify) && r.pairingWork == nil && r.pairing.request.Code == "" && r.onlineBlock() == "" {
 		if err := r.confirmSetting(ctx, pairVerify); err != nil {
 			return err
 		}

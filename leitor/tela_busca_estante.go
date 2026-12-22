@@ -36,11 +36,11 @@ func (r *reader) paintSearchInput(canvas *image.Gray, text string) {
 }
 
 func (r *reader) redrawSearchKeyboard(ctx context.Context) error {
-	if panel, ok := r.panel.(regionDisplay); ok {
+	if panel, ok := r.panel.(regionDisplay); ok && r.refreshes < partialRefreshLimit {
 		canvas := image.NewGray(keyboardArea)
 		rect(canvas, keyboardArea, white)
 		r.searchKeyboard.paint(canvas, r.style, r.wifiJoinWords().space, image.Rectangle{})
-		return panel.showRegion(ctx, r.displayFrame(canvas), keyboardArea)
+		return r.presentRegion(ctx, panel, canvas, keyboardArea)
 	}
 	return r.showShelf(ctx, shelfReady, false)
 }
@@ -80,11 +80,11 @@ func (r *reader) touchShelfSearch(ctx context.Context, point image.Point) error 
 		*query += string(char)
 	}
 	if r.shelfSearch != nil {
-		if panel, ok := r.panel.(regionDisplay); ok {
+		if panel, ok := r.panel.(regionDisplay); ok && r.refreshes < partialRefreshLimit {
 			canvas := image.NewGray(keyboardInput)
 			rect(canvas, keyboardInput, white)
 			r.paintShelfSearchInput(canvas)
-			return panel.showRegion(ctx, r.displayFrame(canvas), keyboardInput)
+			return r.presentRegion(ctx, panel, canvas, keyboardInput)
 		}
 	}
 	r.notice = ""

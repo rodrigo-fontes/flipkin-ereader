@@ -159,7 +159,7 @@ func TestSincronizacaoNativaPermiteFecharAjustesECancelar(t *testing.T) {
 	started := make(chan struct{}, 1)
 	r := reader{style: style, labels: translations["pt"], panel: &performanceTestDisplay{}, settings: settingsQuick, shelf: &shelf{},
 		integrationSync: &integrationSync{device: pairedDevice{Token: "teste"}},
-		network: &deviceNetwork{read: func(ctx context.Context, _ networkRadio) (int, error) {
+		network: &deviceNetwork{state: [2]int{1, 1}, connected: 1, read: func(ctx context.Context, _ networkRadio) (int, error) {
 			select {
 			case started <- struct{}{}:
 			default:

@@ -53,6 +53,7 @@ func TestPareamentoConcluiSemToqueDepoisDaConfirmacao(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := reader{panel: &testDisplay{}, style: style, labels: translations["pt"], settings: settingsAutoSync,
+		network:         &deviceNetwork{state: [2]int{1, 1}, connected: 1},
 		integrationSync: &integrationSync{device: device, api: api, statePath: state}}
 	complete := func() {
 		t.Helper()

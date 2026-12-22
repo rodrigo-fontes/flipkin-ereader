@@ -176,6 +176,9 @@ func (g *highlightGesture) update(ctx context.Context, r *reader, point image.Po
 		if g.adjust != 0 && !g.dragging {
 			return true, nil
 		}
+		if g.adjust == 0 && r.network != nil && r.integrationSync != nil && r.integrationSync.device.Token != "" {
+			return true, r.startSettingsProbe(ctx, settingsHighlight)
+		}
 		return true, r.show(ctx, false)
 	}
 	if changed {
@@ -188,11 +191,7 @@ func (g *highlightGesture) update(ctx context.Context, r *reader, point image.Po
 			}
 			canvas := r.readingSelectionRegion(area)
 			r.paintHighlightHandles(canvas)
-			if err := panel.showRegion(ctx, r.displayFrame(canvas), area); err != nil {
-				return true, err
-			}
-			r.refreshes++
-			return true, nil
+			return true, r.presentRegion(ctx, panel, canvas, area)
 		}
 		canvas := r.readingCanvas(false)
 		r.paintHighlightHandles(canvas)
@@ -373,6 +372,11 @@ func sentenceEnd(text string, start int) int {
 }
 
 func extendHighlight(section chapter, h readingHighlight) (readingHighlight, bool) {
+	if h.Start.Chapter != section.href || h.End.Chapter != section.href || h.Start.Paragraph < 0 ||
+		h.End.Paragraph < h.Start.Paragraph || h.End.Paragraph >= len(section.paragraphs) ||
+		h.Start.Byte < 0 || h.Start.Byte > len(section.paragraphs[h.Start.Paragraph]) || h.End.Byte < 0 || h.End.Byte > len(section.paragraphs[h.End.Paragraph]) {
+		return h, false
+	}
 	paragraph := h.End.Paragraph
 	text := section.paragraphs[paragraph]
 	next := strings.TrimLeftFunc(text[h.End.Byte:], unicode.IsSpace)
@@ -448,7 +452,7 @@ func (r *reader) touchHighlight(ctx context.Context, point image.Point) error {
 		return r.show(ctx, false)
 	case point.In(highlightCitation) && r.canSyncReadingCitation() && !r.hasReadingCitation():
 		return r.saveReadingCitation(ctx)
-	case point.In(interpretSelectionButton) && r.integrationSync != nil:
+	case point.In(interpretSelectionButton) && r.canInterpretSelection():
 		return r.openInterpretation(ctx)
 	case point.In(highlightNote):
 		return r.openReadingNote(ctx)

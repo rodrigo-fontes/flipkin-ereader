@@ -138,7 +138,7 @@ type accountProfileResult struct {
 
 func (r *reader) startAccountProfile(ctx context.Context) {
 	client := r.integrationSync
-	if client == nil || client.api == nil || client.device.Token == "" || r.accountProfileWork != nil {
+	if client == nil || client.api == nil || client.device.Token == "" || r.accountProfileWork != nil || r.onlineBlock() != "" {
 		return
 	}
 	if _, native := r.panel.(regionDisplay); !native {
@@ -266,6 +266,7 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 	word := func(pt, en, es string) string { return shelfText(labels, pt, en, es) }
 	paintSettingsHeader(canvas, style, word("Conta FlipKin", "FlipKin account", "Cuenta FlipKin"))
 	device := r.accountDevice()
+	block := r.onlineBlock()
 
 	if r.settings == settingsDisconnectAccount {
 		write(canvas, style.shelfHeading, margin, 342, word("Desparear este FlipKin Reader?", "Unpair this FlipKin Reader?", "¿Desemparejar este FlipKin Reader?"), ink)
@@ -273,18 +274,13 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 			"Seus livros e seu ponto de leitura ficam no FlipKin Reader. Para retomar a sincronização, pareie com a mesma conta.",
 			"Your books and reading position stay on the FlipKin Reader. To resume syncing, pair with the same account.",
 			"Tus libros y tu posición de lectura se quedan en el FlipKin Reader. Para volver a sincronizar, empareja el dispositivo con la misma cuenta."), margin, 448, right-margin)
-		if r.network != nil && r.network.connected == 0 {
-			paintSettingsText(canvas, style, word(
-				"Conecte-se ao Wi-Fi para desparear.",
-				"Connect to Wi-Fi to unpair.",
-				"Conéctate a la red Wi-Fi para desemparejar."), margin, 609, right-margin)
-		}
+		paintSettingsText(canvas, style, block, margin, 609, right-margin)
 		paintSettingsText(canvas, style, r.unsentCompletionWarning(device), margin, 703, right-margin)
 		if r.disconnectWork != nil {
 			paintSettingsText(canvas, style, word("Despareando…", "Unpairing…", "Desemparejando…"), margin, 972, right-margin)
 		} else {
 			centeredButton(canvas, style.ui, accountCancel, labels.cancel, pressed == accountCancel)
-			primaryButton(canvas, style.action, accountConfirm, word("Desparear", "Unpair", "Desemparejar"), pressed == accountConfirm)
+			primaryButtonState(canvas, style.action, accountConfirm, word("Desparear", "Unpair", "Desemparejar"), r.onlineActionState(pressed == accountConfirm))
 		}
 	} else if device.Token != "" {
 		badge := image.Rect(margin, 204, margin+112, 316)
@@ -326,7 +322,8 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 			result = labels.syncing
 			syncLabel = labels.cancel
 			if r.manualSyncCancelled {
-				syncLabel = labels.syncing
+				result = word("Cancelando…", "Cancelling…", "Cancelando…")
+				syncLabel = result
 			}
 		}
 		if result == "" {
@@ -344,16 +341,30 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 			}
 			write(canvas, style.settingsDetail, 88, 924+i*42, text, ink)
 		}
-		primaryButton(canvas, style.action, accountSyncButton, syncLabel, pressed == accountSyncButton)
+		syncState := r.onlineActionState(pressed == accountSyncButton)
+		if r.manualSync != nil {
+			syncState = buttonPressState(pressed == accountSyncButton)
+			if r.manualSyncCancelled {
+				syncState = buttonDisabled
+			}
+		}
+		primaryButtonState(canvas, style.action, accountSyncButton, syncLabel, syncState)
 		hint := word("Envia sua leitura e busca o progresso salvo no app.", "Uploads your reading and checks the progress saved in the app.", "Envía tu lectura y busca el progreso guardado en la app.")
-		if date, err := time.Parse(time.RFC3339, device.PairedAt); err == nil {
+		if block != "" {
+			hint = block
+		}
+		if date, err := time.Parse(time.RFC3339, device.PairedAt); err == nil && block == "" {
 			format := word("02/01/2006", "01/02/2006", "02/01/2006")
 			hint += " " + fmt.Sprintf(word("Pareado desde %s.", "Paired since %s.", "Emparejado desde %s."), date.Local().Format(format))
 		}
 		for i, row := range wrap(style.settingsDetail, hint, right-margin) {
 			write(canvas, style.settingsDetail, margin, 1216+i*42, row.text, muted)
 		}
-		centeredButton(canvas, style.ui, accountDisconnect, word("Desparear", "Unpair", "Desemparejar"), pressed == accountDisconnect)
+		disconnectState := r.onlineActionState(pressed == accountDisconnect)
+		if r.manualSync != nil {
+			disconnectState = buttonDisabled
+		}
+		centeredButtonState(canvas, style.ui, accountDisconnect, word("Desparear", "Unpair", "Desemparejar"), disconnectState)
 	} else {
 		badge := image.Rect(margin, 204, margin+112, 316)
 		rect(canvas, badge, ink)
@@ -362,18 +373,23 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 		write(canvas, style.settingsDetail, 204, 236, word("Este aparelho", "This device", "Este dispositivo"), muted)
 		write(canvas, style.shelfHeading, 204, 295, word("Não pareado", "Not paired", "Sin emparejar"), ink)
 		rect(canvas, image.Rect(margin, 340, right, 342), rule)
-		detail := word("Pareie o aparelho com o app FlipKin para sincronizar a leitura e atualizar seu pet. Você pode continuar lendo sem parear.", "Pair this device with the FlipKin app to sync your reading progress and keep your pet up to date. You can keep reading without pairing.", "Empareja el dispositivo con la app FlipKin para sincronizar tu lectura y actualizar a tu mascota. Puedes seguir leyendo sin emparejar.")
+		detail := word("Continue lendo. Pareie com o FlipKin para sincronizar e atualizar seu pet.", "Keep reading. Pair with FlipKin to sync and update your pet.", "Sigue leyendo. Vincula con FlipKin para sincronizar y actualizar a tu mascota.")
 		if r.integrationSync == nil {
 			detail = labels.controls.syncUnavailable
 		} else {
 			if device.Revoked {
 				detail = r.revokedMessage()
 			}
-			primaryButton(canvas, style.action, accountPairButton, word("Parear com o app", "Pair with app", "Emparejar con la app"), pressed == accountPairButton)
+			primaryButtonState(canvas, style.action, accountPairButton, word("Parear com o app", "Pair with app", "Emparejar con la app"), r.onlineActionState(pressed == accountPairButton))
+			paintSettingsText(canvas, style, block, margin, 744, right-margin)
 		}
 		paintSettingsText(canvas, style, detail, margin, 411, right-margin)
-		if r.settingsNotice != detail {
-			paintSettingsText(canvas, style, r.settingsNotice, margin, 744, right-margin)
+		if r.settingsNotice != detail && r.settingsNotice != block {
+			y := 744
+			if block != "" {
+				y += 52 * len(clippedLines(style.detail, block, right-margin))
+			}
+			paintSettingsText(canvas, style, r.settingsNotice, margin, y, right-margin)
 		}
 	}
 	if r.settings != settingsDisconnectAccount {
@@ -395,7 +411,7 @@ func (r *reader) touchAccount(ctx context.Context, point image.Point) error {
 			r.settingsNotice = r.labels.controls.autoSaveFailed
 		}
 		return r.show(ctx, false)
-	case point.In(accountPairButton) && r.needsPairing():
+	case point.In(accountPairButton) && r.needsPairing() && r.onlineBlock() == "":
 		if err := r.confirmSetting(ctx, accountPairButton); err != nil {
 			return err
 		}
@@ -415,12 +431,15 @@ func (r *reader) touchAccount(ctx context.Context, point image.Point) error {
 			r.cancelManualSync()
 			return r.show(ctx, false)
 		}
+		if r.onlineBlock() != "" {
+			return nil
+		}
 		if err := r.confirmSetting(ctx, accountSyncButton); err != nil {
 			return err
 		}
 		r.captureReading()
 		return r.syncFromSettings(ctx)
-	case point.In(accountDisconnect) && device.Token != "" && r.manualSync == nil:
+	case point.In(accountDisconnect) && device.Token != "" && r.manualSync == nil && r.onlineBlock() == "":
 		if err := r.confirmSetting(ctx, accountDisconnect); err != nil {
 			return err
 		}
@@ -474,7 +493,7 @@ func (r *reader) touchAccountDisconnect(ctx context.Context, point image.Point) 
 	if point.In(accountCancel) {
 		return r.selectSettings(ctx, settingsAutoSync, accountCancel)
 	}
-	if !point.In(accountConfirm) || r.accountDevice().Token == "" || r.manualSync != nil {
+	if !point.In(accountConfirm) || r.accountDevice().Token == "" || r.manualSync != nil || r.onlineBlock() != "" {
 		return nil
 	}
 	if err := r.confirmSetting(ctx, accountConfirm); err != nil {

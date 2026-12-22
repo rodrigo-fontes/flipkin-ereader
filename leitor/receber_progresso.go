@@ -243,6 +243,10 @@ func (r *reader) applyRemoteMoves(moves []remoteMove) (advanced, pending int, er
 		active := r.book != nil && r.book.key == move.key && r.bookPath == move.path
 		nextPage := -1
 		if active {
+			// Selection, note and dictionary still refer to the page on screen.
+			if r.reading && (r.settings == settingsHighlight || r.settings == settingsReadingNote || r.settings == settingsDictionary) {
+				continue
+			}
 			current, ok := r.book.progressForAnchor(r.activeAnchor())
 			if ok && current >= move.advance {
 				continue

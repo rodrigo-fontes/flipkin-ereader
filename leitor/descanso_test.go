@@ -144,6 +144,9 @@ func TestDescansoRespeitaCapaEVinculo(t *testing.T) {
 	cover := image.NewGray(image.Rect(0, 0, 440, 680))
 	source := sleepCoverSource{r.bookPath, r.book.coverPath}
 	r.idleSleepCover.result = sleepCoverResult{source: source, art: cover}
+	if stale, ready := r.idleSleepCover.get(sleepCoverSource{"outro.epub", source.ref}); stale != nil || ready {
+		t.Fatal("enquanto a nova capa carrega, a capa anterior não deve aparecer")
+	}
 	summary := r.sleepCanvas()
 	r.deviceOptions.RestMode = restBook
 	if !bytes.Equal(r.sleepCanvas().Pix, summary.Pix) {
@@ -159,6 +162,13 @@ func TestDescansoRespeitaCapaEVinculo(t *testing.T) {
 	frame := r.sleepCanvas()
 	if frame.GrayAt(width/2, height/2).Y != 0 || frame.GrayAt(0, 0) != white {
 		t.Fatal("o modo Capa deve exibir somente a capa centralizada")
+	}
+	first := r.paintSleepCanvas(func() *image.Gray { return nil })
+	if !bytes.Equal(first.Pix, r.standardSleepCanvas().Pix) {
+		t.Fatal("a primeira tela deve aparecer mesmo enquanto a capa está sendo carregada")
+	}
+	if late := r.paintSleepCanvas(func() *image.Gray { return cover }); !bytes.Equal(late.Pix, frame.Pix) {
+		t.Fatal("a capa carregada em segundo plano deve produzir o mesmo quadro")
 	}
 	r.idleSleepCover.result.art = nil
 	if !bytes.Equal(r.sleepCanvas().Pix, r.standardSleepCanvas().Pix) {

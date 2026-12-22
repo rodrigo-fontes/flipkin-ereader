@@ -37,11 +37,42 @@ func (d *deviceNetwork) refresh(ctx context.Context) {
 }
 
 func (d *deviceNetwork) readRadio(ctx context.Context, radio networkRadio) int {
+	if d.read == nil {
+		return -1
+	}
 	value, err := d.read(ctx, radio)
 	if err != nil || value < 0 || value > 1 {
 		return -1
 	}
 	return value
+}
+
+func (d *deviceNetwork) wifiBlock(labels words) string {
+	switch {
+	case d == nil:
+		return labels.controls.connectNeeded
+	case d.state[wirelessRadio] == 0:
+		return labels.controls.airplaneFirst
+	case d.state[wifiRadio] == 0:
+		return labels.controls.wifiNeeded
+	case d.state != [2]int{1, 1} || d.connected != 1:
+		return labels.controls.connectNeeded
+	}
+	return ""
+}
+
+func (r *reader) onlineBlock() string {
+	if r.updateRequired {
+		return r.updateMessage()
+	}
+	return r.network.wifiBlock(r.labels)
+}
+
+func (r *reader) onlineActionState(pressed bool) buttonState {
+	if r.onlineBlock() != "" {
+		return buttonDisabled
+	}
+	return buttonPressState(pressed)
 }
 
 func (d *deviceNetwork) refreshConnection(ctx context.Context) {
@@ -181,7 +212,7 @@ func (r *reader) touchNetwork(ctx context.Context, point image.Point) error {
 		return r.changeRadio(ctx, networkAirplane, wirelessRadio)
 	case point.In(networkWiFi):
 		return r.changeRadio(ctx, networkWiFi, wifiRadio)
-	case point.In(networkBrowse) && r.network != nil && !r.airplane() && r.network.state[wifiRadio] == 1 && r.network.scan != nil:
+	case point.In(networkBrowse) && r.network != nil && r.network.state == [2]int{1, 1} && r.network.scan != nil:
 		return r.startWiFiScan(ctx)
 	case point.In(networkDisconnect) && r.network != nil && !r.airplane() && r.network.connected == 1 && r.network.disconnect != nil && r.network.connection != nil:
 		if err := r.confirmSetting(ctx, networkDisconnect); err != nil {

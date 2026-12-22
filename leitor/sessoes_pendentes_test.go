@@ -52,7 +52,19 @@ func TestReadingSessionQueueRequiresSameConfirmedLinkThroughout(t *testing.T) {
 	}
 
 	r.trackReadingSession(now.Add(2 * time.Minute))
-	r.finishReadingSession(now.Add(3 * time.Minute))
+	persist := r.prepareReadingSessionEnd(now.Add(3 * time.Minute))
+	if persist == nil || r.session.last.Minutes != 1 || r.session.last.Account != device.Account {
+		t.Fatal("o primeiro quadro precisa ter o resumo atual antes da gravação")
+	}
+	for _, file := range []string{queue, filepath.Join(data, sessionFile)} {
+		if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("preparar o quadro aguardou a gravação: %v", err)
+		}
+	}
+	persist()
+	if got := readSessionSummary(data); got != r.session.last {
+		t.Fatalf("o resumo salvo deve ser o mesmo exibido: %+v", got)
+	}
 	pending, err := loadPendingReadingSessions(queue)
 	if err != nil || len(pending) != 1 || pending[0].BookKey != key || pending[0].LinkRef != "vinculo-a" {
 		t.Fatalf("sessão de livro vinculado não foi preparada: %v", err)

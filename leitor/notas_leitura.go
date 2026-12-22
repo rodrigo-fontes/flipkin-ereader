@@ -31,7 +31,10 @@ type readingNote struct {
 type readingNoteForm struct {
 	note           readingNote
 	keys           keyboard
+	originalText   string
+	syncAccount    string
 	confirm        bool
+	discard        bool
 	accent         bool
 	keyboardHidden bool
 	page           int
@@ -92,7 +95,9 @@ func (r *reader) openReadingNote(ctx context.Context) error {
 			break
 		}
 	}
-	r.notes, r.noteForm = notes, readingNoteForm{note: draft, keyboardHidden: draft.ID != ""}
+	r.notes, r.noteForm = notes, readingNoteForm{
+		note: draft, originalText: draft.Text, keyboardHidden: draft.ID != "", syncAccount: r.readingNoteDestination(),
+	}
 	r.settings, r.settingsNotice = settingsReadingNote, ""
 	return r.show(ctx, false)
 }
@@ -106,6 +111,12 @@ func (r *reader) readingNoteCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	paintSettingsHeader(canvas, style, title)
 	footer(canvas, style, r.labels.lighting.back, false)
+	if form.discard {
+		paintSettingsText(canvas, style, r.pairingText("Descartar alterações nesta nota?", "Discard changes to this note?", "¿Descartar los cambios en esta nota?"), margin, 460, right-margin)
+		centeredButton(canvas, style.action, noteConfirm, r.pairingText("Descartar alterações", "Discard changes", "Descartar cambios"), false)
+		footer(canvas, style, r.pairingText("Continuar editando", "Keep editing", "Seguir editando"), false)
+		return canvas
+	}
 	if form.confirm {
 		question := r.pairingText("Apagar esta nota do Reader?", "Delete this note from the Reader?", "¿Borrar esta nota del Reader?")
 		if form.note.Sync != nil {
@@ -119,10 +130,18 @@ func (r *reader) readingNoteCanvas(pressed image.Rectangle) *image.Gray {
 	r.paintNoteText(canvas, layout)
 	r.paintNoteKeyboard(canvas, layout, pressed)
 	if form.note.Sync != nil {
-		primaryButton(canvas, style.action, noteSave.Union(noteSyncSave), r.pairingText("Salvar e sincronizar alterações", "Save and sync changes", "Guardar y sincronizar cambios"), false)
-	} else if r.canSyncReadingNote() {
+		label := r.pairingText("Salvar alterações", "Save changes", "Guardar cambios")
+		if r.canSyncReadingNote() && form.note.Sync.Account == r.integrationSync.device.Account {
+			label = r.pairingText("Salvar para sincronizar", "Save for sync", "Guardar para sincronizar")
+		}
+		primaryButton(canvas, style.action, noteSave.Union(noteSyncSave), label, false)
+	} else if form.syncAccount != "" {
 		primaryButton(canvas, style.ui, noteSave, r.pairingText("Salvar só no Reader", "Save on Reader only", "Guardar solo en el Reader"), false)
-		centeredButton(canvas, style.ui, noteSyncSave, r.pairingText("Salvar e sincronizar", "Save and sync", "Guardar y sincronizar"), false)
+		state := buttonReady
+		if form.syncAccount != r.readingNoteDestination() {
+			state = buttonDisabled
+		}
+		centeredButtonState(canvas, style.ui, noteSyncSave, r.pairingText("Salvar para sincronizar", "Save for sync", "Guardar para sincronizar"), state)
 	} else {
 		primaryButton(canvas, style.action, noteSave.Union(noteSyncSave), r.pairingText("Salvar no Reader", "Save on Reader", "Guardar en el Reader"), false)
 	}
@@ -223,6 +242,17 @@ func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error 
 	form := &r.noteForm
 	hadNotice := r.settingsNotice != ""
 	r.settingsNotice = ""
+	if form.discard {
+		switch {
+		case point.In(footerArea):
+			form.discard = false
+		case point.In(noteConfirm):
+			r.settings, r.noteForm = settingsHighlight, readingNoteForm{}
+		default:
+			return nil
+		}
+		return r.show(ctx, false)
+	}
 	if form.confirm {
 		switch {
 		case point.In(footerArea):
@@ -236,14 +266,27 @@ func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error 
 	}
 	switch {
 	case point.In(footerArea):
+		if form.note.Text != form.originalText {
+			form.discard = true
+			return r.show(ctx, false)
+		}
 		r.settings, r.noteForm = settingsHighlight, readingNoteForm{}
 		return r.show(ctx, false)
 	case point.In(noteDelete) && form.note.ID != "":
 		form.confirm = true
 		return r.show(ctx, true)
 	case point.In(noteSave.Union(noteSyncSave)):
-		send := point.In(noteSyncSave) && form.note.Sync == nil && r.canSyncReadingNote()
-		return r.saveReadingNote(ctx, false, send)
+		if form.note.Sync != nil || form.syncAccount == "" || point.In(noteSave) {
+			return r.saveReadingNote(ctx, false, false)
+		}
+		if point.In(noteSyncSave) {
+			if form.syncAccount == r.readingNoteDestination() {
+				return r.saveReadingNote(ctx, false, true)
+			}
+			r.settingsNotice = r.pairingText("A conta mudou. Você ainda pode salvar só no Reader.", "The account changed. You can still save on the Reader.", "La cuenta cambió. Aún puedes guardar solo en el Reader.")
+			return r.show(ctx, false)
+		}
+		return nil
 	case point.In(noteKeyboard):
 		form.keyboardHidden, form.accent, form.page = !form.keyboardHidden, false, 0
 		return r.show(ctx, false)
@@ -311,11 +354,18 @@ func (form *readingNoteForm) appendRune(ch rune) {
 }
 
 func (r *reader) canSyncReadingNote() bool {
+	return r.readingNoteDestination() != ""
+}
+
+func (r *reader) readingNoteDestination() string {
 	if r.integrationSync == nil || r.progressCapture == nil {
-		return false
+		return ""
 	}
 	device, err := loadPairedDevice(r.integrationSync.statePath)
-	return err == nil && device.Token != "" && deviceAccount.MatchString(device.Account)
+	if err != nil || device.Token == "" || !deviceAccount.MatchString(device.Account) || !deviceSecret.MatchString(device.BookSecret) {
+		return ""
+	}
+	return device.Account
 }
 
 func (r *reader) saveReadingNote(ctx context.Context, remove, send bool) error {
@@ -329,6 +379,9 @@ func (r *reader) saveReadingNote(ctx context.Context, remove, send bool) error {
 	notes, err := loadReadingNotes(r.data, r.book)
 	if err == nil && send {
 		note.Sync, err = r.currentAnnotationSync(note.Range.Start)
+		if err == nil && note.Sync.Account != form.syncAccount {
+			err = errDeviceStateChanged
+		}
 	}
 	if err == nil {
 		notes, err = changeReadingNote(notes, r.book, note, remove)

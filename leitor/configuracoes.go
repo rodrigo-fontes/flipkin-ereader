@@ -526,7 +526,9 @@ func (r *reader) selectSettings(ctx context.Context, next settingsState, area im
 	case settingsAutoSync:
 		r.refreshAccount()
 		r.refreshAccountQueue()
-		r.startAccountProfile(ctx)
+		return r.startSettingsProbe(ctx, next)
+	case settingsDisconnectAccount:
+		return r.startSettingsProbe(ctx, next)
 	}
 	return r.show(ctx, false)
 }
@@ -541,6 +543,9 @@ type manualSyncResult struct {
 
 func (r *reader) syncFromSettings(ctx context.Context) error {
 	if r.manualSync != nil || !r.syncAvailable() || r.settings == settingsQuick && !r.quickSyncAvailable() {
+		return nil
+	}
+	if r.testSync == nil && r.onlineBlock() != "" {
 		return nil
 	}
 	_, native := r.panel.(regionDisplay)
@@ -570,16 +575,11 @@ func (r *reader) syncFromSettings(ctx context.Context) error {
 	work := func(ctx context.Context) manualSyncResult {
 		result := manualSyncResult{client: client}
 		if client != nil {
-			if native && checkNetwork != nil {
-				checkNetwork.refresh(ctx)
-				switch {
-				case checkNetwork.state[wirelessRadio] == 0:
-					result.blocked = labels.controls.airplaneFirst
-				case checkNetwork.state[wifiRadio] == 0:
-					result.blocked = labels.controls.wifiNeeded
-				case checkNetwork.connected == 0:
-					result.blocked = labels.controls.connectNeeded
+			if native {
+				if checkNetwork != nil {
+					checkNetwork.refresh(ctx)
 				}
+				result.blocked = checkNetwork.wifiBlock(labels)
 			}
 			if err := ctx.Err(); err != nil {
 				result.err = err
@@ -631,7 +631,8 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 	}
 	if r.manualSyncCancelled {
 		r.manualSyncCancelled = false
-		if redraw && r.settings == settingsQuick {
+		if redraw && (r.settings == settingsQuick || r.settings == settingsAutoSync) {
+			r.settingsNotice = r.pairingText("Sincronização cancelada.", "Sync cancelled.", "Sincronización cancelada.")
 			return r.show(ctx, false)
 		}
 		return nil
@@ -643,6 +644,7 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 	}
 	r.recordProof("sincronização manual: concluída=%t", completed.err == nil && completed.blocked == "")
 	if errors.Is(completed.err, errUpdateReader) {
+		r.updateRequired = true
 		if r.settings == r.manualSyncBack {
 			return r.showUpdate(ctx, redraw)
 		}
@@ -696,6 +698,9 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 		}
 	} else {
 		r.manualSyncNotice = notice
+		if redraw && advanced > 0 && r.reading && r.settings == settingsClosed {
+			return r.show(ctx, false)
+		}
 	}
 	return nil
 }

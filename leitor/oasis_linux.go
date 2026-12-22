@@ -337,6 +337,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	var wake, transitionRefresh <-chan time.Time
 	var asleep, usb, returningFromUSB, readerSleepScreenShown, usbDisplayHeld bool
 	var sleepFrame *image.Gray
+	var sleepCoverPending bool
 	batterySamples := make(chan int, 1)
 	var nextBatterySample time.Time
 	batterySampling := false
@@ -408,7 +409,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 		}
 		if !asleep && !usb && wake == nil {
-			if _, showBook := app.sleepBookPosition(); showBook && app.deviceOptions.restMode() != restDiscrete {
+			if _, showBook := app.sleepBookPosition(); showBook && app.book.coverPath != "" && app.deviceOptions.restMode() != restDiscrete {
 				app.idleSleepCover.schedule(sleepCoverSource{app.bookPath, app.book.coverPath})
 			} else {
 				app.idleSleepCover.schedule(sleepCoverSource{})
@@ -429,6 +430,16 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			app.idleSleepCover.start(ctx)
 		case result := <-app.idleSleepCover.finished:
 			app.idleSleepCover.finish(result)
+			if asleep && !usb && readerSleepScreenShown && sleepCoverPending && app.book != nil {
+				cover, ready := app.idleSleepCover.get(sleepCoverSource{app.bookPath, app.book.coverPath})
+				if ready {
+					sleepCoverPending = false
+					if cover != nil {
+						sleepFrame = app.paintSleepCanvas(func() *image.Gray { return cover })
+						redrawTransition()
+					}
+				}
+			}
 		case <-libraryCovers.delay:
 			libraryCovers.start(ctx)
 		case covers := <-libraryCovers.done:
@@ -557,6 +568,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			switch {
 			case !available && !usb:
 				selection.cancel(app)
+				if app.wifiJoin != nil {
+					app.wifiJoin.visible = false
+				}
 				app.focus = readingFocus{}
 				app.session = localReadingSession{last: app.session.last, lastLocalPath: app.session.lastLocalPath, lastLocalSource: app.session.lastLocalSource}
 				sleepSync.stop()
@@ -592,7 +606,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				usbResumeStarted = time.Time{}
 				usb, returningFromUSB, wake, transitionRefresh = true, true, nil, nil
 				readerSleepScreenShown, usbDisplayHeld, retryUSBCatalog = false, false, false
-				sleepFrame = nil
+				sleepFrame, sleepCoverPending = nil, false
 				libraryPress = time.Time{}
 				settingsBackPress = settingsClosed
 				touchStart = nil
@@ -667,16 +681,20 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				if asleep {
 					continue
 				}
+				enteredRest := time.Now()
 				if app.settings == settingsQuickPending {
 					app.cancelQuickProbe()
 				}
+				if app.wifiJoin != nil {
+					app.wifiJoin.visible = false
+				}
+				var persistSession func()
 				if !usb {
-					app.finishReadingSession(time.Now())
-					app.saveRecentShelf()
+					persistSession = app.prepareReadingSessionEnd(enteredRest)
 				}
 				selection.cancel(app)
 				asleep, wake, transitionRefresh = true, nil, nil
-				sleepFrame = nil
+				sleepFrame, sleepCoverPending = nil, false
 				app.touchLocked = false
 				libraryPress = time.Time{}
 				settingsBackPress = settingsClosed
@@ -687,26 +705,41 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					applyOrientation(physicalPortrait(devices))
 					frame, acknowledge := app.metamorphosisCanvas(began)
 					if frame == nil {
-						frame = app.sleepCanvas()
+						frame = app.paintSleepCanvas(func() *image.Gray {
+							if app.book.coverPath == "" {
+								return nil
+							}
+							cover, ready := app.idleSleepCover.get(sleepCoverSource{app.bookPath, app.book.coverPath})
+							sleepCoverPending = !ready
+							return cover
+						})
 					}
 					composed := time.Since(began)
 					if err := panel.show(ctx, frame, true); err == nil {
-						log.Printf("descanso: compor %d ms, exibir %d ms", composed.Milliseconds(), (time.Since(began) - composed).Milliseconds())
+						shown := time.Now()
 						readerSleepScreenShown = true
+						sleepFrame = frame
+						app.recordProof("tela de descanso do FlipKin Reader exibida: primeiro quadro em %d ms, compor %d ms, exibir %d ms", shown.Sub(enteredRest).Milliseconds(), composed.Milliseconds(), (shown.Sub(began) - composed).Milliseconds())
 						if acknowledge != nil {
 							acknowledge()
 						}
-						sleepFrame = frame
-						app.recordProof("tela de descanso do FlipKin Reader exibida: %s", app.screenKind())
 					} else {
 						log.Printf("tela de descanso do FlipKin Reader: %v", err)
 					}
 				}
+				var releaseErr error
 				if !readerSleepScreenShown {
-					if err := stock.release(); err != nil {
-						return err
-					}
+					releaseErr = stock.release()
 					usbDisplayHeld = false
+				}
+				if persistSession != nil {
+					persistSession()
+				}
+				if !usb {
+					app.saveRecentShelf()
+				}
+				if releaseErr != nil {
+					return releaseErr
 				}
 				if !usb && (app.readingPending || app.progressCapture != nil && app.reading) {
 					if available, _ := readingVolumeStatus(bootMarker, volumeMarker); available {
@@ -736,7 +769,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					sleepSync.wake(ctx, app, time.Now())
 				}
 			case "outOfScreenSaver", "exitingScreenSaver":
-				sleepFrame = nil
+				sleepFrame, sleepCoverPending = nil, false
 				sleepSync.stop()
 				if asleep {
 					asleep = false
@@ -1022,6 +1055,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					} else {
 						app.refreshes++
 					}
+				}
+				if event.touchDragged && app.reading && app.settings == settingsClosed && start.In(bodyArea) {
+					continue
 				}
 				exit, err := app.touch(ctx, point)
 				if err != nil || exit {

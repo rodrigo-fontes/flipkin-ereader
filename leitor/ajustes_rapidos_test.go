@@ -561,6 +561,7 @@ func TestSincronizarNosAjustesRespeitaPareamentoEVinculo(t *testing.T) {
 		name                 string
 		reading, paired      bool
 		known, linked, stale bool
+		offline              bool
 		enabled              bool
 	}{
 		{name: "biblioteca sem pareamento"},
@@ -569,6 +570,7 @@ func TestSincronizarNosAjustesRespeitaPareamentoEVinculo(t *testing.T) {
 		{name: "livro sem vínculo", reading: true, paired: true, known: true},
 		{name: "vínculo de outra conta", reading: true, paired: true, known: true, linked: true, stale: true},
 		{name: "livro vinculado", reading: true, paired: true, known: true, linked: true, enabled: true},
+		{name: "livro vinculado com rede desconhecida", reading: true, paired: true, known: true, linked: true, offline: true},
 		{name: "biblioteca pareada sem vínculos", paired: true, enabled: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -585,6 +587,10 @@ func TestSincronizarNosAjustesRespeitaPareamentoEVinculo(t *testing.T) {
 			r := reader{
 				style: style, labels: translations["pt"], book: volume, reading: test.reading,
 				pages: []page{{}}, settings: settingsQuick, integrationSync: client, saved: -1,
+				network: &deviceNetwork{state: [2]int{1, 1}, connected: 1},
+			}
+			if test.offline {
+				r.network.connected = -1
 			}
 			if r.quickSyncAvailable() != test.enabled {
 				t.Fatalf("botão deveria estar habilitado: %v", test.enabled)

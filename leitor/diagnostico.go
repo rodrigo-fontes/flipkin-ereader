@@ -28,6 +28,7 @@ func (r *reader) updateMessage() string {
 }
 
 func (r *reader) showUpdate(ctx context.Context, redraw bool) error {
+	r.updateRequired = true
 	r.settings = settingsUpdate
 	r.settingsNotice = ""
 	if redraw {

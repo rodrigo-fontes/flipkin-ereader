@@ -79,7 +79,11 @@ func (r *reader) paintHighlightTools(canvas *image.Gray) {
 		}
 	}
 	if r.integrationSync != nil {
-		centeredButton(canvas, style.ui, interpretSelectionButton.Inset(10), words("Interpretar com IA", "Explain with AI", "Interpretar con IA"), false)
+		state := buttonDisabled
+		if r.canInterpretSelection() {
+			state = buttonReady
+		}
+		centeredButtonState(canvas, style.ui, interpretSelectionButton.Inset(10), words("Interpretar com IA", "Explain with AI", "Interpretar con IA"), state)
 	} else {
 		hintArea = hintArea.Union(interpretSelectionButton)
 	}
@@ -90,7 +94,7 @@ func (r *reader) paintHighlightTools(canvas *image.Gray) {
 		if r.hasReadingCitation() {
 			selectedButton(canvas, style.ui, area, words("Citação salva", "Quote saved", "Cita guardada"), false)
 		} else {
-			centeredButton(canvas, style.ui, area, words("Enviar citação", "Send quote", "Enviar cita"), false)
+			centeredButton(canvas, style.ui, area, words("Salvar citação", "Save quote", "Guardar cita"), false)
 		}
 	}
 }

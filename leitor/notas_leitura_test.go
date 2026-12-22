@@ -87,6 +87,12 @@ func TestNotaLongaPodeSerLidaPorInteiroComTecladoRecolhido(t *testing.T) {
 	if err := r.touchReadingNote(ctx, keySpace.Min.Add(image.Pt(10, 10))); err != nil || r.noteForm.note.Text != note.Text+" " {
 		t.Fatalf("reabrir o teclado deve permitir editar sem substituir a nota: %v", err)
 	}
+	if err := r.touchReadingNote(ctx, footerArea.Min); err != nil || !r.noteForm.discard || r.noteForm.note.Text != note.Text+" " {
+		t.Fatalf("Voltar precisa preservar a edição até que a pessoa confirme: %v", err)
+	}
+	if err := r.touchReadingNote(ctx, footerArea.Min); err != nil || r.noteForm.discard || r.noteForm.note.Text != note.Text+" " {
+		t.Fatalf("Continuar editando deve recuperar o rascunho intacto: %v", err)
+	}
 }
 
 func TestNotaEnviaSoParaContaEscolhidaENaoDuplicaNoReenvio(t *testing.T) {

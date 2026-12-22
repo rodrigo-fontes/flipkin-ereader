@@ -471,6 +471,17 @@ func (r *reader) finishQuickProbe(ctx context.Context, snapshot quickDeviceSnaps
 		if redraw {
 			return r.showNetwork(ctx)
 		}
+	case settingsAutoSync, settingsDisconnectAccount, settingsHighlight:
+		before := r.onlineBlock()
+		if !r.wifiRadioBusy {
+			r.network = snapshot.network
+		}
+		if redraw && snapshot.target == settingsAutoSync {
+			r.startAccountProfile(ctx)
+		}
+		if redraw && before != r.onlineBlock() {
+			return r.show(ctx, false)
+		}
 	case settingsAbout:
 		r.deviceBattery, r.deviceBatteryHealth, r.deviceStorageLabel = snapshot.batteryLevel, snapshot.batteryHealth, snapshot.storage
 		if redraw {
@@ -494,7 +505,7 @@ func (r *reader) startSettingsProbe(ctx context.Context, target settingsState) e
 			if snapshot.lighting != nil {
 				snapshot.lighting.refresh(ctx)
 			}
-		case settingsNetwork:
+		case settingsNetwork, settingsAutoSync, settingsDisconnectAccount, settingsHighlight:
 			if snapshot.network != nil {
 				snapshot.network.refresh(ctx)
 			}
@@ -552,6 +563,9 @@ func (r *reader) startSettingsProbe(ctx context.Context, target settingsState) e
 	r.quickProbe, r.quickProbeCancel = results, cancel
 	cached := r.quickSnapshot()
 	cached.target = settingsQuick
+	if cached.network != nil {
+		cached.network.connected, cached.network.connectedName = -1, ""
+	}
 	go func() {
 		measured := make(chan quickDeviceSnapshot, 1)
 		go func() { read(background); measured <- snapshot }()
@@ -601,7 +615,8 @@ func quickGripArea(panel image.Rectangle) image.Rectangle {
 }
 
 func (r *reader) quickSyncAvailable() bool {
-	return r.syncAvailable() && (!r.reading || r.integrationSync == nil || r.sessionBookLinked())
+	return r.syncAvailable() && (r.testSync != nil || r.onlineBlock() == "") &&
+		(!r.reading || r.integrationSync == nil || r.sessionBookLinked())
 }
 
 func (r *reader) quickNotice() string {
@@ -622,6 +637,9 @@ func (r *reader) quickNotice() string {
 			if lines := r.editionLinkLines(); len(lines) > 1 {
 				return strings.Join(lines, ". ")
 			}
+		}
+		if notice := r.onlineBlock(); notice != "" && r.testSync == nil {
+			return notice
 		}
 		if stamp := r.accountDevice().LastSyncAt; stamp != "" {
 			prefix := r.pairingText("Última sincronização", "Last sync", "Última sincronización")
@@ -898,7 +916,7 @@ func (r *reader) touchQuick(ctx context.Context, point image.Point) error {
 		r.captureReading()
 		return r.syncFromSettings(ctx)
 	case point.In(quickWiFi):
-		if r.network != nil && !r.airplane() && r.network.state[wifiRadio] == 1 && r.network.scan != nil {
+		if r.network != nil && r.network.state == [2]int{1, 1} && r.network.scan != nil {
 			return r.startWiFiScan(ctx)
 		}
 		return r.selectSettings(ctx, settingsNetwork, quickWiFi)
@@ -918,19 +936,13 @@ func (r *reader) syncBlock(ctx context.Context) string {
 	if !r.syncAvailable() {
 		return r.labels.controls.syncUnavailable
 	}
-	if r.testSync != nil || r.network == nil {
+	if r.testSync != nil {
 		return ""
 	}
-	r.network.refresh(ctx)
-	switch {
-	case r.airplane():
-		return r.labels.controls.airplaneFirst
-	case r.network.state[wifiRadio] == 0:
-		return r.labels.controls.wifiNeeded
-	case r.network.connected == 0:
-		return r.labels.controls.connectNeeded
+	if r.network != nil {
+		r.network.refresh(ctx)
 	}
-	return ""
+	return r.onlineBlock()
 }
 
 var readerBuildID string

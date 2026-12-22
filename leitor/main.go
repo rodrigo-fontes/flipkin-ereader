@@ -104,6 +104,7 @@ type reader struct {
 	manualSync           <-chan manualSyncResult
 	manualSyncCancel     context.CancelFunc
 	manualSyncCancelled  bool
+	updateRequired       bool
 	manualSyncNotice     string
 	wifiRadioBusy        bool
 	manualSyncBack       settingsState
@@ -556,13 +557,17 @@ const partialRefreshLimit = 5
 func (r *reader) redrawArea(ctx context.Context, area image.Rectangle) error {
 	if panel, ok := r.panel.(regionDisplay); ok && r.refreshes < partialRefreshLimit {
 		canvas := r.screenCanvas().SubImage(area).(*image.Gray)
-		if err := panel.showRegion(ctx, r.displayFrame(canvas), area); err != nil {
-			return err
-		}
-		r.refreshes++
-		return nil
+		return r.presentRegion(ctx, panel, canvas, area)
 	}
 	return r.show(ctx, false)
+}
+
+func (r *reader) presentRegion(ctx context.Context, panel regionDisplay, canvas *image.Gray, area image.Rectangle) error {
+	if err := panel.showRegion(ctx, r.displayFrame(canvas), area); err != nil {
+		return err
+	}
+	r.refreshes++
+	return nil
 }
 
 func (r *reader) screenCanvas() *image.Gray {
