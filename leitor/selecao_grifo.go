@@ -20,8 +20,9 @@ const (
 // the selection grows, even when it reaches the first or last visible line.
 var (
 	highlightCancel     = image.Rect(margin, readingFooterTop, 184, height)
-	highlightDictionary = image.Rect(184, readingFooterTop, 520, height)
-	highlightNote       = image.Rect(520, readingFooterTop, 790, height)
+	highlightDictionary = image.Rect(184, readingFooterTop, 442, height)
+	highlightContext    = image.Rect(442, readingFooterTop, 614, height)
+	highlightNote       = image.Rect(614, readingFooterTop, 790, height)
 	highlightSave       = image.Rect(806, readingFooterTop, right, height)
 
 	highlightExtend     = image.Rect(margin, 0, 370, bodyArea.Min.Y)
@@ -34,6 +35,7 @@ type highlightSelection struct {
 	value          readingHighlight
 	existing       bool
 	word           string
+	wordAt         anchor
 	confirmRemoval bool
 }
 
@@ -118,7 +120,8 @@ func (g *highlightGesture) open(r *reader) bool {
 	if !selected.value.validFor(r.book) {
 		return false
 	}
-	selected.word = dictionaryWordAt(section, g.base.Start)
+	selected.wordAt = g.base.Start
+	selected.word = dictionaryWordAt(section, selected.wordAt)
 	r.hideQuickHandle()
 	r.highlightDraft = selected
 	r.settings, r.settingsNotice = settingsHighlight, ""
@@ -165,6 +168,7 @@ func (g *highlightGesture) update(ctx context.Context, r *reader, point image.Po
 				dirty = r.highlightRegion()
 				r.highlightDraft = highlightSelection{value: next, existing: slices.Contains(r.highlights, next)}
 				if next == word {
+					r.highlightDraft.wordAt = next.Start
 					r.highlightDraft.word = dictionaryWordAt(section, next.Start)
 				}
 				r.settingsNotice = ""
@@ -219,11 +223,13 @@ func (g *highlightGesture) rangeTo(word readingHighlight) readingHighlight {
 	return h
 }
 
+func selectionWordPart(ch rune) bool {
+	return unicode.IsLetter(ch) || unicode.IsMark(ch) || unicode.IsNumber(ch) || strings.ContainsRune("-'’\u00ad", ch)
+}
+
 func wordRangeAt(section chapter, at anchor) readingHighlight {
 	text := section.paragraphs[at.Paragraph]
-	part := func(ch rune) bool {
-		return unicode.IsLetter(ch) || unicode.IsMark(ch) || unicode.IsNumber(ch) || strings.ContainsRune("-'’\u00ad", ch)
-	}
+	part := selectionWordPart
 	// Espaço entre palavras ou pontuação: prefere a palavra à esquerda.
 	if ch, _ := utf8.DecodeRuneInString(text[at.Byte:]); !part(ch) {
 		if prev, n := utf8.DecodeLastRuneInString(text[:at.Byte]); part(prev) {
@@ -454,6 +460,8 @@ func (r *reader) touchHighlight(ctx context.Context, point image.Point) error {
 		return r.saveReadingCitation(ctx)
 	case point.In(interpretSelectionButton) && r.canInterpretSelection():
 		return r.openInterpretation(ctx)
+	case point.In(highlightContext) && r.highlightDraft.word != "":
+		return r.openReadingGuide(ctx, guideMentions)
 	case point.In(highlightNote):
 		return r.openReadingNote(ctx)
 	case point.In(highlightDictionary):

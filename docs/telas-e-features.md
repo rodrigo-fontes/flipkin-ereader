@@ -208,6 +208,14 @@ Durante a leitura, segure uma palavra e toque em **Dicionário**. **Voltar** ret
 
 Copie o arquivo do idioma para `dicionarios/` dentro da extensão `flipkin-reader` pelo USB. Use um nome com o código do idioma do EPUB, por exemplo `pt.tsv`, `en.tsv`, `ja.tsv` ou `pt-BR.tsv`. O Reader procura o idioma da seção e do livro, depois os idiomas da interface e de fallback. É possível combinar arquivos do mesmo idioma em uma subpasta, como `dicionarios/pt/`. Cada linha do arquivo UTF-8 tem um verbete, um tabulador e uma definição. Repita o verbete em outra linha para acrescentar uma acepção. A busca preserva os acentos e aceita maiúsculas e minúsculas.
 
+## Contexto e glossário da página
+
+Segure uma palavra e toque em **Contexto**. Em **Menções anteriores**, o Reader mostra até 12 ocorrências da palavra inteira, da mais recente à mais antiga, com o número do trecho e do parágrafo. A consulta termina antes da palavra tocada, mesmo dentro de um grifo. Ela considera o texto anterior na ordem do livro, inclusive páginas que você possa ter pulado. Grafias diferentes e apelidos ficam de fora, e nomes iguais podem se referir a pessoas diferentes.
+
+Abra **Glossário da página** para ver a primeira definição local de até 12 palavras inteiras da página visível. O Reader dá prioridade às palavras mais longas e exibe o início das definições extensas. Para ler todas as acepções, volte à seleção e use **Dicionário**. Sem um arquivo TSV instalado, ainda é possível consultar as menções anteriores.
+
+As duas consultas funcionam no aparelho e só começam quando você as abre. Use os botões de página para percorrer a lista e **Voltar ao trecho** para retomar a mesma seleção.
+
 ## Coleções e estados locais da Biblioteca
 
 Na Biblioteca, toque em **Organizar**. Os filtros mostram os livros não iniciados, em leitura ou lidos, a partir da posição e da conclusão registradas no Reader.
