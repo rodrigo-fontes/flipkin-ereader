@@ -354,7 +354,11 @@ func (r *reader) touchAudio(ctx context.Context, point image.Point) error {
 		return r.show(ctx, false)
 	}
 	if r.airplane() {
-		r.settingsNotice = r.labels.controls.airplaneFirst
+		r.settingsNotice = r.pairingText(
+			"Desative o modo avião para usar fones Bluetooth.",
+			"Turn off airplane mode to use Bluetooth headphones.",
+			"Desactiva el modo avión para usar auriculares Bluetooth.",
+		)
 		return r.show(ctx, false)
 	}
 	if phones {
