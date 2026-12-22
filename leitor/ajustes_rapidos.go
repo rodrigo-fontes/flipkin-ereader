@@ -282,7 +282,7 @@ func (r *reader) paintQuickHandle(canvas *image.Gray) {
 		return
 	}
 	if firstReadingHint {
-		message := r.pairingText("Toque no topo, depois na alça para abrir.", "Tap the top margin, then tap the handle to open.", "Toca el margen superior y luego el control para abrir.")
+		message := r.pairingText("Toque na alça para abrir os controles.", "Tap the handle to open the controls.", "Toca el control para abrir los ajustes.")
 		centeredText(canvas, r.style.settingsDetail, readingQuickStrip, message, 96, muted)
 	}
 }
@@ -293,6 +293,9 @@ func (r *reader) touchQuickHandle(ctx context.Context, point image.Point) error 
 			return r.openQuick(ctx)
 		}
 		return nil
+	}
+	if r.reading {
+		r.readingQuickHint = !r.deviceOptions.QuickControlsOpened
 	}
 	r.quickHandleUntil = time.Now().Add(quickHandleDuration)
 	if err := r.redrawArea(ctx, readingQuickStrip); err != nil {

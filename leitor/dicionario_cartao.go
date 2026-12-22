@@ -23,7 +23,19 @@ func (r *reader) dictionaryCardArea() image.Rectangle {
 	} else if start.Y > (top+bottom)/2 {
 		y = top
 	}
-	return image.Rect(margin, y, right, y+dictionaryCardHeight)
+	card := image.Rect(margin, y, right, y+dictionaryCardHeight)
+	metrics := r.layoutFace().Metrics()
+	for _, row := range r.pages[r.current].lines {
+		top := row.y - metrics.Ascent.Ceil() - r.bookStroke
+		bottom := row.y + metrics.Descent.Ceil() + r.bookStroke
+		if top < card.Min.Y && card.Min.Y < bottom {
+			card.Min.Y = max(top, bodyArea.Min.Y)
+		}
+		if top < card.Max.Y && card.Max.Y < bottom {
+			card.Max.Y = min(bottom, readingFooterTop)
+		}
+	}
+	return card
 }
 
 func dictionaryCardClose(card image.Rectangle) image.Rectangle {
@@ -42,6 +54,7 @@ func (r *reader) dictionaryCardCanvas() *image.Gray {
 	canvas := r.readingCanvas(false)
 	view, style := r.dictionary, r.style
 	card := view.card
+	rect(canvas, image.Rect(0, readingFooterTop, width, height), white)
 	rect(canvas, card, white)
 	frame := card.Inset(10)
 	roundedAction(canvas, frame, 14, ink)

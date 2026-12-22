@@ -38,13 +38,14 @@ type readingNoteForm struct {
 	accent         bool
 	keyboardHidden bool
 	page           int
+	caret          int // Byte offset plus one. Zero follows the end of the note.
 }
 
 var (
-	noteAccents  = image.Rect(margin, 1178, 354, 1258)
-	noteKeyboard = image.Rect(770, 1178, right, 1258)
-	notePrevious = image.Rect(margin, 1184, 354, 1250)
-	noteNext     = image.Rect(492, 1184, 744, 1250)
+	noteAccents  = image.Rect(margin, 1174, 354, 1266)
+	noteKeyboard = image.Rect(770, 1174, right, 1266)
+	notePrevious = image.Rect(margin, 1174, 354, 1266)
+	noteNext     = image.Rect(492, 1174, 744, 1266)
 	noteSave     = image.Rect(margin, 1270, 580, 1390)
 	noteSyncSave = image.Rect(604, 1270, right, 1390)
 	noteDelete   = image.Rect(right-348, footerActionY, right, footerActionY+actionHeight)
@@ -148,7 +149,11 @@ func (r *reader) readingNoteCanvas(pressed image.Rectangle) *image.Gray {
 	if form.note.ID != "" {
 		centeredButton(canvas, style.ui, noteDelete, r.pairingText("Apagar nota", "Delete note", "Borrar nota"), false)
 	}
-	paintSettingsText(canvas, style, r.settingsNotice, margin, 1450, right-margin)
+	notice := r.settingsNotice
+	if notice == "" && utf8.RuneCountInString(form.note.Text) >= readingNoteLimit {
+		notice = r.pairingText("Limite de 1.000 caracteres. Apague parte do texto para continuar.", "1,000-character limit reached. Delete some text to continue.", "Límite de 1.000 caracteres. Borra parte del texto para continuar.")
+	}
+	paintSettingsText(canvas, style, notice, margin, 1450, right-margin)
 	return canvas
 }
 
@@ -157,7 +162,10 @@ type readingNoteLayout struct {
 	excerpt     []line
 	text        []line
 	page, pages int
+	caretRow    int
 }
+
+const noteTextTop, noteTextStep = 52, 55
 
 func (r *reader) readingNoteLayout() readingNoteLayout {
 	form, style := r.noteForm, r.style
@@ -170,21 +178,34 @@ func (r *reader) readingNoteLayout() readingNoteLayout {
 	lines = lines[:min(len(lines), limit)]
 	input := image.Rect(margin, 214+len(lines)*42+24, right, bottom)
 	var text []line
+	at, caretRow, offset := form.caretByte(), 0, 0
 	for _, paragraph := range strings.Split(form.note.Text, "\n") {
-		if paragraph == "" && form.note.Text != "" {
-			text = append(text, line{})
-			continue
+		rows := wrap(style.detail, paragraph, input.Dx()-48)
+		if len(rows) == 0 {
+			rows = []line{{}}
 		}
-		text = append(text, wrap(style.detail, paragraph, input.Dx()-48)...)
+		for _, row := range rows {
+			row.at.Byte += offset
+			row.sourceEnd += offset
+			if row.at.Byte <= at {
+				caretRow = len(text)
+			}
+			text = append(text, row)
+		}
+		offset += len(paragraph) + 1
 	}
-	count := max(1, (input.Dy()-28)/55)
+	count := max(1, (input.Dy()-28)/noteTextStep)
 	if !form.keyboardHidden {
-		return readingNoteLayout{input: input, excerpt: lines, text: text[max(0, len(text)-count):], pages: 1}
+		start := min(max(0, len(text)-count), caretRow)
+		if caretRow >= start+count {
+			start = caretRow - count + 1
+		}
+		return readingNoteLayout{input: input, excerpt: lines, text: text[start:min(start+count, len(text))], pages: 1, caretRow: caretRow - start}
 	}
 	pages := max(1, (len(text)+count-1)/count)
 	page := min(max(0, form.page), pages-1)
 	start := page * count
-	return readingNoteLayout{input: input, excerpt: lines, text: text[start:min(start+count, len(text))], page: page, pages: pages}
+	return readingNoteLayout{input: input, excerpt: lines, text: text[start:min(start+count, len(text))], page: page, pages: pages, caretRow: -1}
 }
 
 func (r *reader) paintNoteText(canvas *image.Gray, layout readingNoteLayout) {
@@ -202,8 +223,32 @@ func (r *reader) paintNoteText(canvas *image.Gray, layout readingNoteLayout) {
 		write(canvas, style.detail, margin+24, input.Min.Y+52, r.pairingText("Digite sua nota", "Write your note", "Escribe tu nota"), muted)
 	}
 	for i, row := range layout.text {
-		write(canvas, style.detail, margin+24, input.Min.Y+52+i*55, row.text, ink)
+		y := input.Min.Y + noteTextTop + i*noteTextStep
+		write(canvas, style.detail, margin+24, y, row.text, ink)
+		if i == layout.caretRow && r.noteForm.note.Text != "" {
+			at := min(row.sourceEnd, r.noteForm.caretByte())
+			x := margin + 24 + measure(style.detail, row.text[:textByteAt(row, r.noteForm.note.Text, at)])
+			rect(canvas, image.Rect(x, y-style.detail.Metrics().Ascent.Ceil()+5, x+3, y+6), ink)
+		}
 	}
+}
+
+func (r *reader) moveNoteCaret(point image.Point, layout readingNoteLayout) {
+	index := min(max(0, (point.Y-layout.input.Min.Y-12)/noteTextStep), len(layout.text)-1)
+	row := layout.text[index]
+	text := r.noteForm.note.Text
+	x := point.X - layout.input.Min.X - 24
+	at := row.at.Byte
+	for at < row.sourceEnd {
+		_, size := utf8.DecodeRuneInString(text[at:row.sourceEnd])
+		left := measure(r.style.detail, row.text[:textByteAt(row, text, at)])
+		right := measure(r.style.detail, row.text[:textByteAt(row, text, at+size)])
+		if x < (left+right)/2 {
+			break
+		}
+		at += size
+	}
+	r.noteForm.caret = at + 1
 }
 
 func (r *reader) paintNoteKeyboard(canvas *image.Gray, layout readingNoteLayout, pressed image.Rectangle) {
@@ -234,8 +279,10 @@ func (r *reader) paintNoteKeyboard(canvas *image.Gray, layout readingNoteLayout,
 }
 
 func noteAccentArea(i int) image.Rectangle {
-	x := margin + i*81
-	return image.Rect(x, 1092, x+75, 1172)
+	const columns = 7
+	step := (right - margin) / columns
+	x, y := margin+(i%columns)*step, 940+(i/columns)*120
+	return image.Rect(x, y, x+step-8, y+112)
 }
 
 func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error {
@@ -290,8 +337,17 @@ func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error 
 	case point.In(noteKeyboard):
 		form.keyboardHidden, form.accent, form.page = !form.keyboardHidden, false, 0
 		return r.show(ctx, false)
+	}
+	layout := r.readingNoteLayout()
+	switch {
+	case point.In(layout.input):
+		r.moveNoteCaret(point, layout)
+		if form.keyboardHidden {
+			form.keyboardHidden, form.accent = false, false
+			return r.show(ctx, false)
+		}
+		return r.redrawArea(ctx, layout.input)
 	case form.keyboardHidden:
-		layout := r.readingNoteLayout()
 		switch {
 		case point.In(notePrevious) && layout.page > 0:
 			form.page = layout.page - 1
@@ -320,6 +376,7 @@ func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error 
 	}
 	key, char := form.keys.keyAt(point)
 	oldText := form.note.Text
+	wasFull := utf8.RuneCountInString(oldText) >= readingNoteLimit
 	switch key {
 	case keyShift:
 		form.keys.upper = !form.keys.upper
@@ -328,8 +385,7 @@ func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error 
 		form.keys.symbols = !form.keys.symbols
 		return r.show(ctx, false)
 	case keyErase:
-		_, size := utf8.DecodeLastRuneInString(form.note.Text)
-		form.note.Text = form.note.Text[:len(form.note.Text)-size]
+		form.eraseRune()
 	case keySpace:
 		form.appendRune(' ')
 	default:
@@ -342,15 +398,38 @@ func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error 
 		return r.show(ctx, false)
 	}
 	if form.note.Text != oldText {
-		return r.redrawArea(ctx, r.readingNoteLayout().input)
+		if wasFull != (utf8.RuneCountInString(form.note.Text) >= readingNoteLimit) {
+			return r.show(ctx, false)
+		}
+		return r.redrawArea(ctx, layout.input)
 	}
 	return nil
 }
 
-func (form *readingNoteForm) appendRune(ch rune) {
-	if utf8.RuneCountInString(form.note.Text) < readingNoteLimit {
-		form.note.Text += string(ch)
+func (form *readingNoteForm) caretByte() int {
+	if form.caret == 0 {
+		return len(form.note.Text)
 	}
+	return form.caret - 1
+}
+
+func (form *readingNoteForm) appendRune(ch rune) {
+	if utf8.RuneCountInString(form.note.Text) >= readingNoteLimit {
+		return
+	}
+	at, inserted := form.caretByte(), string(ch)
+	form.note.Text = form.note.Text[:at] + inserted + form.note.Text[at:]
+	form.caret = at + len(inserted) + 1
+}
+
+func (form *readingNoteForm) eraseRune() {
+	at := form.caretByte()
+	if at == 0 {
+		return
+	}
+	_, size := utf8.DecodeLastRuneInString(form.note.Text[:at])
+	form.note.Text = form.note.Text[:at-size] + form.note.Text[at:]
+	form.caret = at - size + 1
 }
 
 func (r *reader) closeReadingNote() {

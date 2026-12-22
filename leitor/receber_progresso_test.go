@@ -149,8 +149,9 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 	volume.partialKey = previousKey
 	known = false
 	sync(0, 0)
-	if !strings.Contains(r.quickNotice(), "Vincular livro") {
-		t.Fatal("livro desconhecido precisa de instruções para vincular")
+	if notice := r.quickNotice(); !strings.Contains(notice, "Biblioteca → Livros do FlipKin Reader") ||
+		!strings.Contains(notice, "Conta FlipKin → Sincronizar") {
+		t.Fatal("o aviso precisa indicar como vincular e como atualizar um vínculo já feito")
 	}
 	after, err := loadAnchor(r.position)
 	if err != nil || after != local {

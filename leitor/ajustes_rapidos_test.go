@@ -252,6 +252,7 @@ func TestPainelRapidoPodeCancelarAntesDeAbrir(t *testing.T) {
 	panel := &quickTestDisplay{}
 	lookup := make(chan struct{})
 	r := reader{style: style, labels: translations["pt"], panel: panel, reading: true, book: &book{}, pages: []page{{}},
+		deviceOptions: deviceOptions{QuickControlsOpened: true},
 		network: &deviceNetwork{state: [2]int{-1, -1}, read: func(ctx context.Context, _ networkRadio) (int, error) {
 			select {
 			case <-lookup:
@@ -385,7 +386,7 @@ func TestPainelRapidoNaoAbreQuandoTelaEstaIndisponivel(t *testing.T) {
 	}
 }
 
-func TestDicaDosControlesRapidosApareceSomenteNaPrimeiraLeitura(t *testing.T) {
+func TestDicaDosControlesRapidosPersisteAteUsarPainel(t *testing.T) {
 	style, err := newTypography()
 	if err != nil {
 		t.Fatal(err)
@@ -398,18 +399,30 @@ func TestDicaDosControlesRapidosApareceSomenteNaPrimeiraLeitura(t *testing.T) {
 	if err := saveReaderPreferences(r.data, prefs); err != nil {
 		t.Fatal(err)
 	}
-	before := r.screenCanvas()
-	if err := r.show(context.Background(), true); err != nil {
+	ctx := context.Background()
+	if err := r.show(ctx, true); err != nil {
 		t.Fatal(err)
 	}
-	saved := loadReaderPreferences(r.data)
-	if !saved.Device.QuickHintShown || !saved.AutoSync {
-		t.Fatal("a primeira página deve marcar a dica vista e conservar a preferência de sincronização")
+	before := r.screenCanvas()
+	if err := r.expireQuickHandle(ctx, r.quickHandleUntil, true); err != nil {
+		t.Fatal(err)
 	}
-	r.readingQuickHint = !saved.Device.QuickHintShown
-	after := r.screenCanvas()
-	if bytes.Equal(before.SubImage(readingQuickStrip).(*image.Gray).Pix, after.SubImage(readingQuickStrip).(*image.Gray).Pix) {
-		t.Fatal("a primeira leitura deve desenhar a alça e a dica que a segunda abertura omite")
+	if loadReaderPreferences(r.data).Device.QuickControlsOpened || !r.quickHandleUntil.IsZero() {
+		t.Fatal("a alça pode recolher, mas a dica ainda não foi aprendida")
+	}
+	if bytes.Equal(before.SubImage(readingQuickStrip).(*image.Gray).Pix, r.screenCanvas().SubImage(readingQuickStrip).(*image.Gray).Pix) {
+		t.Fatal("a dica e a alça precisam desaparecer após o prazo")
+	}
+	point := image.Pt(width/2, 44)
+	if err := r.touchQuickHandle(ctx, point); err != nil || !r.readingQuickHint {
+		t.Fatalf("ao revelar a alça, a dica precisa reaparecer: %v", err)
+	}
+	if err := r.touchQuickHandle(ctx, point); err != nil || r.settings != settingsQuick {
+		t.Fatalf("o segundo toque abre o painel: %v", err)
+	}
+	saved := loadReaderPreferences(r.data)
+	if !saved.Device.QuickControlsOpened || !saved.AutoSync {
+		t.Fatal("abrir o painel deve marcar a dica como aprendida e preservar a outra preferência")
 	}
 }
 

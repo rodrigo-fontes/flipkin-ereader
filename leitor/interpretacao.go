@@ -44,11 +44,31 @@ func selectionText(b *book, selection readingHighlight) string {
 }
 
 func (r *reader) canInterpretSelection() bool {
-	if r.integrationSync == nil || r.integrationSync.api == nil || r.integrationSync.device.Token == "" || r.onlineBlock() != "" {
-		return false
+	return r.interpretationBlock() == ""
+}
+
+func (r *reader) interpretationBlock() string {
+	text := r.pairingText
+	switch {
+	case r.integrationSync == nil || r.integrationSync.api == nil:
+		return text("Serviço indisponível", "Service unavailable", "Servicio no disponible")
+	case r.updateRequired:
+		return text("Atualize o Reader", "Update Reader", "Actualiza el Reader")
+	case r.integrationSync.device.Token == "":
+		return text("Pareie com o app", "Pair with the app", "Empareja con la app")
+	case r.airplane():
+		return text("Desative o modo avião", "Turn off airplane mode", "Desactiva modo avión")
+	case r.onlineBlock() != "":
+		return text("Conecte-se ao Wi-Fi", "Connect to Wi-Fi", "Conéctate a Wi-Fi")
 	}
-	text := selectionText(r.book, r.highlightDraft.value)
-	return text != "" && utf8.RuneCountInString(text) <= highlightMaxChars
+	selected := selectionText(r.book, r.highlightDraft.value)
+	if selected == "" {
+		return text("Selecione um trecho", "Select a passage", "Selecciona un fragmento")
+	}
+	if utf8.RuneCountInString(selected) > highlightMaxChars {
+		return text("Seleção longa demais", "Selection too long", "Selección demasiado larga")
+	}
+	return ""
 }
 
 func (r *reader) openInterpretation(ctx context.Context) error {

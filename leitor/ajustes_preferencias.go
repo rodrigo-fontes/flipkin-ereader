@@ -9,16 +9,16 @@ import (
 const settingsFilename = "preferencias-wing.json"
 
 type deviceOptions struct {
-	LargeInterface bool              `json:"interface_maior,omitempty"`
-	QuickHintShown bool              `json:"dica_controles_rapidos_vista,omitempty"`
-	Night          *nightPreferences `json:"noite,omitempty"`
-	Dark           bool              `json:"modo_escuro"`
-	ReverseButtons bool              `json:"inverter_botoes"`
-	PortraitLock   bool              `json:"bloquear_orientacao"`
-	ShowClock      bool              `json:"mostrar_relogio"`
-	SessionIdleMin int               `json:"inatividade_sessao_min,omitempty"`
-	RestMode       string            `json:"modo_descanso,omitempty"`
-	CoverSleep     bool              `json:"capa_no_descanso"`
+	LargeInterface      bool              `json:"interface_maior,omitempty"`
+	QuickControlsOpened bool              `json:"controles_rapidos_abertos,omitempty"`
+	Night               *nightPreferences `json:"noite,omitempty"`
+	Dark                bool              `json:"modo_escuro"`
+	ReverseButtons      bool              `json:"inverter_botoes"`
+	PortraitLock        bool              `json:"bloquear_orientacao"`
+	ShowClock           bool              `json:"mostrar_relogio"`
+	SessionIdleMin      int               `json:"inatividade_sessao_min,omitempty"`
+	RestMode            string            `json:"modo_descanso,omitempty"`
+	CoverSleep          bool              `json:"capa_no_descanso"`
 }
 
 type readerPreferences struct {

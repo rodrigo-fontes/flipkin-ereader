@@ -41,6 +41,44 @@ func TestNotaLocalPodeSerEditadaERemovida(t *testing.T) {
 	}
 }
 
+func TestNotaPermiteCorrigirNoMeioSemPerderAcentosEAvisaNoLimite(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{style: style, labels: translations["pt"], panel: &testDisplay{},
+		settings: settingsReadingNote, noteForm: readingNoteForm{note: readingNote{Text: "Café frio"}},
+	}
+	layout := r.readingNoteLayout()
+	ctx := context.Background()
+	textPoint := image.Pt(layout.input.Min.X+24+measure(style.detail, "Café"), layout.input.Min.Y+noteTextTop)
+	if err := r.touchReadingNote(ctx, textPoint); err != nil {
+		t.Fatal(err)
+	}
+	if at := r.noteForm.caretByte(); at != len("Café") {
+		t.Fatalf("toque no texto posicionou o cursor em %d", at)
+	}
+	r.noteForm.eraseRune()
+	r.noteForm.appendRune('ê')
+	if r.noteForm.note.Text != "Cafê frio" {
+		t.Fatalf("edição no meio chegou a %q", r.noteForm.note.Text)
+	}
+
+	r.noteForm = readingNoteForm{note: readingNote{Text: strings.Repeat("á", readingNoteLimit)}}
+	full := r.readingNoteCanvas(image.Rectangle{})
+	if err := r.touchReadingNote(ctx, keyErase.Min); err != nil {
+		t.Fatal(err)
+	}
+	after := r.readingNoteCanvas(image.Rectangle{})
+	notice := image.Rect(margin, 1415, right, 1500)
+	if slices.Equal(full.SubImage(notice).(*image.Gray).Pix, after.SubImage(notice).(*image.Gray).Pix) {
+		t.Fatal("o aviso de limite deve aparecer ao completar a nota e sumir depois de apagar")
+	}
+	if len(r.noteForm.note.Text) != (readingNoteLimit-1)*len("á") {
+		t.Fatal("apagar precisa tirar um caractere completo")
+	}
+}
+
 func TestNotaLongaPodeSerLidaPorInteiroComTecladoRecolhido(t *testing.T) {
 	style, err := newTypography()
 	if err != nil {

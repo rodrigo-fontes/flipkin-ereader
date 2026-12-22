@@ -84,11 +84,15 @@ func (r *reader) paintHighlightTools(canvas *image.Gray) {
 		}
 	}
 	if r.integrationSync != nil {
-		state := buttonDisabled
-		if r.canInterpretSelection() {
-			state = buttonReady
+		area := interpretSelectionButton.Inset(10)
+		label := words("Interpretar com IA", "Explain with AI", "Interpretar con IA")
+		if reason := r.interpretationBlock(); reason != "" {
+			shade := lightButtons.paint(canvas, area, buttonDisabled)
+			centeredText(canvas, style.ui, area, label, area.Min.Y+37, shade)
+			centeredText(canvas, style.settingsDetail, area, reason, area.Max.Y-14, ink)
+		} else {
+			centeredButton(canvas, style.ui, area, label, false)
 		}
-		centeredButtonState(canvas, style.ui, interpretSelectionButton.Inset(10), words("Interpretar com IA", "Explain with AI", "Interpretar con IA"), state)
 	} else {
 		hintArea = hintArea.Union(interpretSelectionButton)
 	}

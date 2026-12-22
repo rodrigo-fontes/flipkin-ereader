@@ -408,7 +408,7 @@ func run() error {
 		language, labels = prefs.Language, savedLabels
 	}
 	folds, foldErr := loadFolds(*data)
-	app := reader{style: style, folds: folds, foldReadFailed: foldErr != nil, launchedAt: launchedAt, language: language, labels: labels, data: *data, session: localReadingSession{last: readSessionSummary(*data)}, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device, readingQuickHint: !prefs.Device.QuickHintShown}
+	app := reader{style: style, folds: folds, foldReadFailed: foldErr != nil, launchedAt: launchedAt, language: language, labels: labels, data: *data, session: localReadingSession{last: readSessionSummary(*data)}, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device, readingQuickHint: !prefs.Device.QuickControlsOpened}
 	if !*info {
 		if err := app.applyReadingOptions(prefs.Reading); err != nil {
 			log.Printf("tipografia salva: %v", err)
@@ -699,17 +699,16 @@ func (r *reader) present(ctx context.Context, canvas *image.Gray, flash bool) er
 	} else {
 		r.refreshes++
 	}
-	if r.reading && r.settings == settingsClosed && !r.touchLocked && r.readingQuickHint {
-		if r.quickHandleUntil.IsZero() {
-			r.quickHandleUntil = time.Now().Add(quickHandleDuration)
+	if r.reading && r.settings == settingsClosed && !r.touchLocked && r.readingQuickHint && r.quickHandleUntil.IsZero() {
+		r.quickHandleUntil = time.Now().Add(quickHandleDuration)
+	}
+	if r.reading && r.settings == settingsQuick && !r.deviceOptions.QuickControlsOpened && r.data != "" {
+		options := r.deviceOptions
+		options.QuickControlsOpened = true
+		if err := r.setDeviceOptions(options); err != nil {
+			log.Printf("salvar dica dos Controles rápidos: %v", err)
 		}
-		if !r.deviceOptions.QuickHintShown {
-			options := r.deviceOptions
-			options.QuickHintShown = true
-			if err := r.setDeviceOptions(options); err != nil {
-				log.Printf("salvar dica dos Controles rápidos: %v", err)
-			}
-		}
+		r.readingQuickHint = false
 	}
 	if !r.started {
 		r.started = true
