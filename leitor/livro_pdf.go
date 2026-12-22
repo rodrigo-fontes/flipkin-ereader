@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -27,8 +28,9 @@ const (
 )
 
 var (
-	pdfBody = image.Rect(margin, 210, right, 1486)
-	pdfZoom = image.Rect(488, footerActionY, 708, footerActionY+actionHeight)
+	pdfHeader = image.Rect(margin+449+24, 40, right, deviceHeaderRuleY)
+	pdfBody   = image.Rect(margin, 210, right, 1486)
+	pdfZoom   = image.Rect(488, footerActionY, 708, footerActionY+actionHeight)
 )
 
 type pdfReading struct {
@@ -38,6 +40,7 @@ type pdfReading struct {
 	count, current, requested, pan int
 	frame                          *image.Gray
 	zoom, readFailed, saveFailed   bool
+	tooLarge                       bool
 	work                           <-chan pdfPageResult
 	cancel                         context.CancelFunc
 }
@@ -54,24 +57,55 @@ func isPDFBook(name string) bool {
 	return strings.EqualFold(filepath.Ext(name), ".pdf")
 }
 
-func readLocalPDF(ctx context.Context, name, dir string) pdfPageResult {
+func readPDFBytes(ctx context.Context, name string) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	file, err := os.Open(name)
 	if err != nil {
-		return pdfPageResult{err: err}
+		return nil, err
 	}
 	defer file.Close()
 
-	data, err := io.ReadAll(io.LimitReader(file, maxPDFBytes+1))
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > maxPDFBytes {
+		return nil, errPDFTooLarge
+	}
+	data := make([]byte, info.Size())
+	const chunk = 128 << 10
+	for off := 0; off < len(data); off += chunk {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if _, err := io.ReadFull(file, data[off:min(off+chunk, len(data))]); err != nil {
+			return nil, err
+		}
+	}
+	return data, nil
+}
+
+func readLocalPDF(ctx context.Context, name, dir string) pdfPageResult {
+	data, err := readPDFBytes(ctx, name)
 	if err != nil {
 		return pdfPageResult{err: err}
 	}
-	if len(data) > maxPDFBytes {
-		return pdfPageResult{err: errors.New("PDF acima do limite local")}
+	if err := checkPDFImages(ctx, data); err != nil {
+		return pdfPageResult{err: err}
 	}
 	digest := sha256.Sum256(data)
 	key := hex.EncodeToString(digest[:])
+	if err := ctx.Err(); err != nil {
+		return pdfPageResult{err: err}
+	}
 	position := loadPDFPosition(dir, key)
-	return renderPDFPage(ctx, data, key, position, preparePDFFonts(dir))
+	// Embedded fonts still work if the local cache is read-only.
+	if err := preparePDFFonts(ctx, dir); err != nil && ctx.Err() != nil {
+		return pdfPageResult{err: ctx.Err()}
+	}
+	return renderPDFPage(ctx, data, key, position, pdfFontsPath(dir))
 }
 
 func renderPDFPage(ctx context.Context, data []byte, key string, position int, fonts string) pdfPageResult {
@@ -80,7 +114,7 @@ func renderPDFPage(ctx context.Context, data []byte, key string, position int, f
 		result.err = err
 		return result
 	}
-	substitution := pdfviewer.FontSubstitution{}
+	substitution := pdfviewer.FontSubstitution{DisableSystemDefaults: true}
 	if fonts != "" {
 		substitution.Directories = []string{fonts}
 	}
@@ -111,6 +145,9 @@ func renderPDFPage(ctx context.Context, data []byte, key string, position int, f
 	if err != nil {
 		result.err = err
 		return result
+	}
+	if err := ctx.Err(); err != nil {
+		return pdfPageResult{err: err}
 	}
 	result.frame = image.NewGray(img.Bounds())
 	draw.Draw(result.frame, result.frame.Bounds(), img, img.Bounds().Min, draw.Src)
@@ -175,6 +212,7 @@ func (r *reader) finishPDF(ctx context.Context, result pdfPageResult, redraw boo
 	}
 	state := &r.pdf
 	state.readFailed = result.err != nil
+	state.tooLarge = errors.Is(result.err, errPDFTooLarge)
 	if result.err == nil {
 		state.file, state.key, state.count = result.file, result.key, result.count
 		state.current, state.frame, state.pan = result.page, result.frame, 0
@@ -191,7 +229,7 @@ func (r *reader) finishPDF(ctx context.Context, result pdfPageResult, redraw boo
 		changed := state.saveFailed != (err != nil)
 		state.saveFailed = err != nil
 		if changed && redraw {
-			return r.redrawArea(ctx, image.Rect(margin, 145, right, 208))
+			return r.redrawArea(ctx, pdfHeader)
 		}
 	}
 	return nil
@@ -210,14 +248,17 @@ func (r *reader) turnPDF(ctx context.Context, delta int) error {
 	state.requested = next
 	state.readFailed = false
 	return r.startPDFWork(ctx, func(ctx context.Context) pdfPageResult {
-		return renderPDFPage(ctx, data, key, next, preparePDFFonts(dir))
+		return renderPDFPage(ctx, data, key, next, pdfFontsPath(dir))
 	})
 }
 
 func (r *reader) pdfCanvas(pressed image.Rectangle) *image.Gray {
 	canvas, style, state := blank(), r.listTypography(), r.pdf
 	text := r.pairingText
-	paintSettingsHeader(canvas, style, ellipsis(style.shelfHeading, state.title, right-margin))
+	paintMark(canvas, style)
+	title := ellipsis(style.ui, state.title, pdfHeader.Dx())
+	write(canvas, style.ui, right-measure(style.ui, title), 94, title, ink)
+	rect(canvas, image.Rect(margin, deviceHeaderRuleY, right, deviceHeaderRuleY+2), rule)
 	if state.frame != nil {
 		drawPDFPage(canvas, state.frame, state.zoom, state.pan)
 	}
@@ -227,14 +268,27 @@ func (r *reader) pdfCanvas(pressed image.Rectangle) *image.Gray {
 		status = text("Abrindo PDF…", "Opening PDF…", "Abriendo PDF…")
 	case state.work != nil:
 		status = fmt.Sprintf(text("Abrindo página %d…", "Opening page %d…", "Abriendo página %d…"), state.requested+1)
+	case state.tooLarge:
+		status = text("PDF ou imagem grande demais.", "PDF or image too large.", "PDF o imagen demasiado grande.")
 	case state.readFailed:
-		status = text("O Reader não conseguiu exibir esta página.", "The Reader couldn't display this page.", "El Reader no pudo mostrar esta página.")
+		status = text("Erro ao abrir a página.", "Couldn’t open this page.", "Error al abrir la página.")
 	case state.saveFailed:
 		status = text("Página ainda não salva.", "Page still unsaved.", "Página aún sin guardar.")
 	default:
 		status = fmt.Sprintf(text("Página %d de %d", "Page %d of %d", "Página %d de %d"), state.current+1, state.count)
 	}
-	write(canvas, style.settingsDetail, margin, 207, status, ink)
+	if state.zoom && state.work == nil && !state.readFailed && !state.saveFailed {
+		_, steps, horizontal := pdfViewport(state.frame.Bounds(), state.pan)
+		if steps > 1 {
+			axis := "↑↓"
+			if horizontal {
+				axis = "←→"
+			}
+			status += fmt.Sprintf(" · %s %d/%d", axis, state.pan+1, steps)
+		}
+	}
+	status = ellipsis(style.settingsDetail, status, pdfHeader.Dx())
+	write(canvas, style.settingsDetail, right-measure(style.settingsDetail, status), 152, status, ink)
 	footer(canvas, style, r.labels.library, pressed == footerArea)
 	if state.frame == nil {
 		return canvas
@@ -253,20 +307,33 @@ func (r *reader) pdfCanvas(pressed image.Rectangle) *image.Gray {
 	return canvas
 }
 
+// Space the views evenly. Neighbouring crops overlap even on long strips.
+func pdfViewport(source image.Rectangle, pan int) (image.Rectangle, int, bool) {
+	horizontal := source.Dx()*pdfBody.Dy() >= source.Dy()*pdfBody.Dx()
+	length, visible := source.Dy(), source.Dx()*pdfBody.Dy()/pdfBody.Dx()
+	if horizontal {
+		length, visible = source.Dx(), source.Dy()*pdfBody.Dx()/pdfBody.Dy()
+	}
+	visible = max(1, visible)
+	step := max(1, visible*9/10)
+	distance := length - visible
+	last := (distance + step - 1) / step
+	offset := distance * min(max(0, pan), last) / max(1, last)
+	if horizontal {
+		source.Min.X += offset
+		source.Max.X = source.Min.X + visible
+	} else {
+		source.Min.Y += offset
+		source.Max.Y = source.Min.Y + visible
+	}
+	return source, last + 1, horizontal
+}
+
 func drawPDFPage(canvas, frame *image.Gray, zoom bool, pan int) {
 	source := frame.Bounds()
 	target := fitEPUBPicture(source.Size(), pdfBody)
-	if zoom && source.Dx()*pdfBody.Dy() < source.Dy()*pdfBody.Dx() {
-		visible := max(1, source.Dx()*pdfBody.Dy()/pdfBody.Dx())
-		top := (source.Dy() - visible) * pan / 2
-		source.Min.Y += top
-		source.Max.Y = source.Min.Y + visible
-		target = pdfBody
-	} else if zoom {
-		visible := max(1, source.Dy()*pdfBody.Dx()/pdfBody.Dy())
-		left := (source.Dx() - visible) * pan / 2
-		source.Min.X += left
-		source.Max.X = source.Min.X + visible
+	if zoom {
+		source, _, _ = pdfViewport(source, pan)
 		target = pdfBody
 	}
 	resize.BiLinear.Scale(canvas, target, frame, source, draw.Src, nil)
@@ -289,40 +356,86 @@ func (r *reader) touchPDF(ctx context.Context, point image.Point) error {
 		state.zoom = !state.zoom
 		state.pan = 0
 	case state.zoom && point.In(pdfBody):
-		pos, extent := point.Y-pdfBody.Min.Y, pdfBody.Dy()
-		if state.frame.Bounds().Dx()*pdfBody.Dy() >= state.frame.Bounds().Dy()*pdfBody.Dx() {
-			pos, extent = point.X-pdfBody.Min.X, pdfBody.Dx()
+		_, steps, horizontal := pdfViewport(state.frame.Bounds(), state.pan)
+		forward := point.Y >= pdfBody.Min.Y+pdfBody.Dy()/2
+		if horizontal {
+			forward = point.X >= pdfBody.Min.X+pdfBody.Dx()/2
 		}
-		state.pan = min(2, pos*3/extent)
+		next := state.pan - 1
+		if forward {
+			next = state.pan + 1
+		}
+		if next < 0 || next >= steps {
+			return nil
+		}
+		state.pan = next
 	default:
 		return nil
 	}
 	return r.show(ctx, false)
 }
 
-// PDF files may refer to fonts without embedding them. Use fonts that already
-// ship under the Reader's font licenses when the operating system lacks them.
-func preparePDFFonts(dir string) string {
+//go:embed recursos/fontes/pdf/*.ttf
+var pdfSubstitutes embed.FS
+
+func pdfFontsPath(dir string) string {
 	if dir == "" {
 		return ""
 	}
-	folder := filepath.Join(dir, "fontes-pdf")
-	if err := os.MkdirAll(folder, 0700); err != nil {
-		return ""
+	return filepath.Join(dir, "fontes-pdf-v2")
+}
+
+// Scan only the small set of licensed fonts prepared for this renderer.
+func preparePDFFonts(ctx context.Context, dir string) error {
+	if err := ctx.Err(); err != nil {
+		return err
 	}
-	for _, name := range []string{"charis-regular.ttf", "charis-bold.ttf", "charis-italic.ttf", "charis-bolditalic.ttf", "atkinsonhyperlegiblenext.ttf", "atkinsonhyperlegiblenext-bold.ttf"} {
-		filename := filepath.Join(folder, name)
+	if dir == "" {
+		return nil
+	}
+	folder := pdfFontsPath(dir)
+	if err := os.MkdirAll(folder, 0700); err != nil {
+		return err
+	}
+	install := func(source embed.FS, name string) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		filename := filepath.Join(folder, filepath.Base(name))
 		if _, err := os.Stat(filename); err == nil {
-			continue
+			return nil
 		}
-		font, err := readingFonts.ReadFile("recursos/fontes/" + name)
+		font, err := source.ReadFile(name)
 		if err != nil {
-			continue
+			return err
 		}
-		_ = writeAtomic(folder, filename, func(file *os.File) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return writeAtomic(folder, filename, func(file *os.File) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			_, err := file.Write(font)
+			if err == nil {
+				err = ctx.Err()
+			}
 			return err
 		})
 	}
-	return folder
+	for _, name := range []string{"atkinsonhyperlegiblenext.ttf", "atkinsonhyperlegiblenext-bold.ttf"} {
+		if err := install(readingFonts, "recursos/fontes/"+name); err != nil {
+			return err
+		}
+	}
+	entries, err := pdfSubstitutes.ReadDir("recursos/fontes/pdf")
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if err := install(pdfSubstitutes, "recursos/fontes/pdf/"+entry.Name()); err != nil {
+			return err
+		}
+	}
+	return nil
 }
