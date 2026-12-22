@@ -20,6 +20,8 @@ import (
 const dictionaryLinesPerPage = 15
 
 type dictionaryView struct {
+	guide            readingGuide
+	entries          []guideEntry
 	interpretation   bool
 	word, filename   string
 	lines            []string
@@ -30,6 +32,7 @@ type dictionaryView struct {
 }
 
 type dictionaryResult struct {
+	entries     []guideEntry
 	definitions []string
 	err         error
 }
@@ -116,32 +119,37 @@ func installedDictionaries(dir string, languages []string) []string {
 	return nil
 }
 
-func readDictionary(ctx context.Context, filename, word string) ([]string, error) {
+func scanDictionary(ctx context.Context, filename string, visit func(string, string)) error {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return err
 	}
 	file, err := os.Open(filename)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer file.Close()
 	scanner := bufio.NewScanner(file)
-	word = norm.NFC.String(word)
-	var matches []string
 	for scanner.Scan() {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return err
 		}
 		headword, definition, ok := strings.Cut(strings.TrimPrefix(scanner.Text(), "\ufeff"), "\t")
-		if !ok || !strings.EqualFold(norm.NFC.String(strings.TrimSpace(headword)), word) {
-			continue
-		}
-		definition = strings.TrimSpace(definition)
-		if definition != "" && !slices.Contains(matches, definition) {
-			matches = append(matches, definition)
+		if definition = strings.TrimSpace(definition); ok && definition != "" {
+			visit(norm.NFC.String(strings.TrimSpace(headword)), definition)
 		}
 	}
-	return matches, scanner.Err()
+	return scanner.Err()
+}
+
+func readDictionary(ctx context.Context, filename, word string) ([]string, error) {
+	word = norm.NFC.String(word)
+	var matches []string
+	err := scanDictionary(ctx, filename, func(headword, definition string) {
+		if strings.EqualFold(headword, word) && !slices.Contains(matches, definition) {
+			matches = append(matches, definition)
+		}
+	})
+	return matches, err
 }
 
 func findDictionaryDefinitions(ctx context.Context, dir string, languages []string, word string) ([]string, error) {
@@ -188,19 +196,22 @@ func (r *reader) openDictionary(ctx context.Context) error {
 	if r.reading {
 		r.dictionary.card = r.dictionaryCardArea()
 	}
+	return r.startLocalLookup(ctx, func(ctx context.Context) dictionaryResult {
+		definitions, err := findDictionaryDefinitions(ctx, directory, languages, word)
+		return dictionaryResult{definitions: definitions, err: err}
+	})
+}
+
+func (r *reader) startLocalLookup(ctx context.Context, lookup func(context.Context) dictionaryResult) error {
+	r.cancelDictionary()
 	r.settings = settingsDictionary
 	if _, native := r.panel.(regionDisplay); !native {
-		definitions, err := findDictionaryDefinitions(ctx, directory, languages, word)
-		return r.finishDictionary(ctx, dictionaryResult{definitions, err}, true)
+		return r.finishDictionary(ctx, lookup(ctx), true)
 	}
-
 	background, cancel := context.WithCancel(ctx)
 	result := make(chan dictionaryResult, 1)
 	r.dictionaryWork, r.dictionaryCancel = result, cancel
-	go func() {
-		definitions, err := findDictionaryDefinitions(background, directory, languages, word)
-		result <- dictionaryResult{definitions, err}
-	}()
+	go func() { result <- lookup(background) }()
 	if err := r.show(ctx, false); err != nil {
 		r.cancelDictionary()
 		return err
@@ -235,6 +246,15 @@ func (r *reader) finishDictionary(ctx context.Context, result dictionaryResult, 
 		), view.filename)
 	case result.err != nil:
 		view.notice = r.pairingText("Não foi possível ler o dicionário.", "Could not read the dictionary.", "No se pudo leer el diccionario.")
+	case view.guide != guideNone:
+		view.entries = result.entries
+		if len(view.entries) == 0 {
+			if view.guide == guideMentions {
+				view.notice = r.pairingText("Nenhuma menção anterior a esta palavra.", "No earlier mentions of this word.", "No hay menciones anteriores de esta palabra.")
+			} else {
+				view.notice = r.pairingText("Nenhuma definição para as palavras desta página.", "No definitions for words on this page.", "No hay definiciones para las palabras de esta página.")
+			}
+		}
 	case len(result.definitions) == 0:
 		view.notice = r.pairingText("Palavra não encontrada neste dicionário.", "Word not found in this dictionary.", "Palabra no encontrada en este diccionario.")
 	default:
@@ -261,6 +281,9 @@ func (r *reader) finishDictionary(ctx context.Context, result dictionaryResult, 
 }
 
 func (r *reader) dictionaryCanvas() *image.Gray {
+	if r.dictionary.guide != guideNone {
+		return r.readingGuideCanvas()
+	}
 	if !r.dictionary.card.Empty() {
 		return r.dictionaryCardCanvas()
 	}
@@ -310,7 +333,11 @@ func (r *reader) moveDictionary(ctx context.Context, direction int) error {
 	if !view.card.Empty() {
 		linesPerPage = dictionaryCardLines
 	}
-	if next < 0 || next*linesPerPage >= len(view.lines) {
+	total := len(view.lines)
+	if view.guide != guideNone {
+		total, linesPerPage = len(view.entries), guidePerScreen
+	}
+	if next < 0 || next*linesPerPage >= total {
 		return nil
 	}
 	view.page = next
@@ -321,6 +348,14 @@ func (r *reader) moveDictionary(ctx context.Context, direction int) error {
 }
 
 func (r *reader) touchDictionary(ctx context.Context, point image.Point) error {
+	if guide := r.dictionary.guide; guide != guideNone {
+		switch {
+		case guide != guideMentions && point.In(guideMentionsTab):
+			return r.openReadingGuide(ctx, guideMentions)
+		case guide != guideGlossary && point.In(guideGlossaryTab):
+			return r.openReadingGuide(ctx, guideGlossary)
+		}
+	}
 	if r.canSaveVocabulary() && point.In(r.dictionarySaveArea()) {
 		return r.saveVocabularyWord(ctx)
 	}

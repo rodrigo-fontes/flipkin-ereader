@@ -38,11 +38,9 @@ func (r *reader) paintHighlightTools(canvas *image.Gray) {
 		if !enabled {
 			shade = rule
 		}
-		const size = 48
-		x := area.Min.X + (area.Dx()-measure(style.ui, label)-size-buttonIconGap)/2
-		y := area.Min.Y + (area.Dy()-size)/2
-		paintControlIcon(canvas, image.Rect(x, y, x+size, y+size), icon, shade)
-		write(canvas, style.ui, x+size+buttonIconGap, centeredBaseline(style.ui, area), label, shade)
+		x, y := area.Min.X+area.Dx()/2, area.Min.Y+35
+		paintControlIcon(canvas, image.Rect(x-23, y-23, x+23, y+23), icon, shade)
+		centeredText(canvas, style.settingsDetail, area, ellipsis(style.settingsDetail, label, area.Dx()-12), area.Min.Y+98, shade)
 	}
 	dictionary := words("Dicionário", "Dictionary", "Diccionario")
 	canLookUp := r.canOpenDictionary()
@@ -50,6 +48,7 @@ func (r *reader) paintHighlightTools(canvas *image.Gray) {
 		dictionary = words("Sem dicionário", "No dictionary", "Sin diccionario")
 	}
 	tool(highlightDictionary, iconReading, dictionary, canLookUp)
+	tool(highlightContext, iconSearch, r.guideLabel(), r.highlightDraft.word != "")
 	note := words("Anotar", "Add note", "Anotar")
 	if slices.ContainsFunc(r.notes, func(n readingNote) bool {
 		return !n.Deleted && !n.Citation && n.Range == r.highlightDraft.value
