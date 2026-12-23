@@ -983,12 +983,12 @@ func (r *reader) openFromHome(ctx context.Context) error {
 
 func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err error) {
 	switch {
-	case r.bookLink != nil:
-		return false, r.touchBookLink(ctx, point)
 	case r.settings == settingsAbout && !r.automatic && point.In(aboutExitArea):
 		return true, r.confirmSetting(ctx, aboutExitArea)
 	case r.settings != settingsClosed:
 		return false, r.touchSettings(ctx, point)
+	case r.bookLink != nil:
+		return false, r.touchBookLink(ctx, point)
 	case r.reading && r.touchLocked:
 		return false, nil
 	case !r.reading && r.shelfSearch != nil:

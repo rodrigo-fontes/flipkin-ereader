@@ -41,6 +41,8 @@ type bookLinkView struct {
 	entry      shelfBook
 	suggestion bookLinkResult
 	work       <-chan bookLinkResult
+	cancel     context.CancelFunc
+	key        string
 	notice     string
 }
 
@@ -64,10 +66,46 @@ func (r *reader) canLinkHomeBook() bool {
 	return err == nil && !(links.path == pairingCachePath(r.integrationSync.statePath, device, "vinculos") && links.books[key])
 }
 
+func (r *reader) shelfBookLinkKey(entry shelfBook) string {
+	if entry.info == nil {
+		return ""
+	}
+	file, err := os.Open(entry.path)
+	if err != nil {
+		return ""
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !sameEPUBFile(entry.info, info) {
+		return ""
+	}
+	partial, err := legacyBookKey(file, info.Size())
+	if err != nil {
+		return ""
+	}
+	key, _ := integrationBookKey(partial, r.accountDevice().BookSecret)
+	return key
+}
+
+func (r *reader) bookLinkKnown(view *bookLinkView) bool {
+	if view.suggestion.Status == "confirmado" || view.suggestion.Status == "ja_vinculado" {
+		return true
+	}
+	client := r.integrationSync
+	return client != nil && view.key != "" && client.device.Token != "" &&
+		client.links.path == pairingCachePath(client.statePath, client.device, "vinculos") && client.links.books[view.key]
+}
+
+func (r *reader) bookLinkActionAvailable(view *bookLinkView) bool {
+	return view.work == nil && !r.bookLinkKnown(view) &&
+		view.suggestion.Status != "ambiguo" && view.suggestion.Status != "vinculado_em_outra_edicao"
+}
+
 func (r *reader) showBookLinkEntry(ctx context.Context, index int, home bool) error {
 	r.cancelBookOpen()
-	r.bookLink = &bookLinkView{entry: r.shelf.books[index]}
-	if home {
+	entry := r.shelf.books[index]
+	r.bookLink = &bookLinkView{entry: entry, key: r.shelfBookLinkKey(entry)}
+	if home && r.bookLinkActionAvailable(r.bookLink) {
 		return r.requestBookLink(ctx, false)
 	}
 	return r.show(ctx, false)
@@ -149,7 +187,7 @@ func (sync *integrationSync) requestBookLink(ctx context.Context, entry shelfBoo
 
 func (r *reader) requestBookLink(ctx context.Context, confirm bool) error {
 	view := r.bookLink
-	if view.work != nil || !r.canLinkBooks() {
+	if !r.bookLinkActionAvailable(view) || !r.canLinkBooks() {
 		return nil
 	}
 	if blocked := r.onlineBlock(); blocked != "" {
@@ -173,7 +211,9 @@ func (r *reader) requestBookLink(ctx context.Context, confirm bool) error {
 		view.work = nil
 		return err
 	}
-	go func() { results <- worker.requestBookLink(ctx, entry, previous) }()
+	background, cancel := context.WithCancel(ctx)
+	view.cancel = cancel
+	go func() { results <- worker.requestBookLink(background, entry, previous) }()
 	return nil
 }
 
@@ -186,6 +226,13 @@ func (r *reader) bookLinkWork() <-chan bookLinkResult {
 
 func (r *reader) finishBookLink(ctx context.Context, result bookLinkResult, redraw bool) error {
 	view := r.bookLink
+	if view == nil {
+		return nil
+	}
+	if view.cancel != nil {
+		view.cancel()
+		view.cancel = nil
+	}
 	view.work = nil
 	switch {
 	case errors.Is(result.err, errDeviceStateChanged) || !result.device.samePairing(r.accountDevice()):
@@ -231,7 +278,7 @@ func (r *reader) bookLinkCanvas() *image.Gray {
 	canvas := blank()
 	paintSettingsHeader(canvas, r.style, r.pairingText("Vínculo do livro", "Book link", "Vínculo del libro"))
 	r.paintReaderBattery(canvas)
-	linked := view.suggestion.Status == "confirmado" || view.suggestion.Status == "ja_vinculado"
+	linked := r.bookLinkKnown(view)
 	if view.suggestion.Status == "" && view.work == nil && view.notice == "" {
 		cover := view.entry.panelCover
 		if cover == nil {
@@ -249,7 +296,11 @@ func (r *reader) bookLinkCanvas() *image.Gray {
 		case view.suggestion.Status == "sugestao_alterada":
 			detail = r.pairingText("A edição sugerida mudou. Consulte novamente.", "The suggested edition changed. Look it up again.", "La edición sugerida cambió. Búscala otra vez.")
 		case linked:
-			detail = r.pairingText("Vínculo confirmado. Sua posição foi preservada.", "Book linked. Your reading position was kept.", "Vínculo confirmado. Se conservó tu posición.")
+			if view.suggestion.Status == "confirmado" {
+				detail = r.pairingText("Vínculo confirmado. Sua posição foi preservada.", "Book linked. Your reading position was kept.", "Vínculo confirmado. Se conservó tu posición.")
+			} else if view.suggestion.Status != "" {
+				detail = r.pairingText("Este livro já está vinculado.", "This book is already linked.", "Este libro ya está vinculado.")
+			}
 		case view.suggestion.Status == "vinculado_em_outra_edicao" || view.suggestion.Status == "ambiguo":
 			detail = r.pairingText("Abra Biblioteca → Livros do FlipKin Reader no app para revisar a edição.", "Open Library → FlipKin Reader Books in the app to review the edition.", "Abre Biblioteca → Libros del FlipKin Reader en la app para revisar la edición.")
 		case view.suggestion.Status == "sem_ficha":
@@ -271,27 +322,31 @@ func (r *reader) bookLinkCanvas() *image.Gray {
 		}
 		shade := lightButtons.paintPrimary(canvas, bookLinkRead, buttonReady)
 		centeredText(canvas, r.style.action, bookLinkRead, label, centeredBaseline(r.style.action, bookLinkRead), shade)
-		if !linked && view.suggestion.Status != "ambiguo" && view.suggestion.Status != "vinculado_em_outra_edicao" {
+		if r.bookLinkActionAvailable(view) {
 			label := r.bookLinkCaption()
 			if view.suggestion.Status == "sugerido" {
 				label = r.pairingText("Confirmar vínculo", "Confirm link", "Confirmar vínculo")
 			}
 			centeredButton(canvas, r.style.ui, bookLinkAction, label, false)
 		}
-		centeredButton(canvas, r.style.ui, footerArea, r.pairingText("Voltar", "Back", "Volver"), false)
 	}
+	centeredButton(canvas, r.style.ui, footerArea, r.pairingText("Voltar", "Back", "Volver"), false)
 	return canvas
 }
 
 func (r *reader) touchBookLink(ctx context.Context, point image.Point) error {
 	view := r.bookLink
+	if point.In(footerArea) {
+		if view.cancel != nil {
+			view.cancel()
+		}
+		r.bookLink = nil
+		return r.show(ctx, false)
+	}
 	if view.work != nil {
 		return nil
 	}
 	switch {
-	case point.In(footerArea):
-		r.bookLink = nil
-		return r.show(ctx, false)
 	case point.In(bookLinkRead):
 		r.bookLink = nil
 		for i, entry := range r.shelf.books {
@@ -300,11 +355,7 @@ func (r *reader) touchBookLink(ctx context.Context, point image.Point) error {
 			}
 		}
 		return r.show(ctx, false)
-	case point.In(bookLinkAction):
-		switch view.suggestion.Status {
-		case "confirmado", "ja_vinculado", "ambiguo", "vinculado_em_outra_edicao":
-			return nil
-		}
+	case point.In(bookLinkAction) && r.bookLinkActionAvailable(view):
 		return r.requestBookLink(ctx, view.suggestion.Status == "sugerido")
 	}
 	return nil
