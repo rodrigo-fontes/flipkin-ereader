@@ -358,7 +358,7 @@ Para livro cuja chave o servidor não conhece (estado NOVO -> FICHA_PEDIDA). Só
 
 - **Automático (descanso):** até **5 livros NOVO por sessão**, só os que têm registro na fila (livro aberto e sem anotação nem leitura nova não gasta chamada). O sexto em diante fica NOVO e entra na próxima sessão. Cada chamada respeita o orçamento de 120 s: se o prazo restante for menor que 30 s, para de pedir fichas e segue para o `/lote`.
 - **Botão "Sincronizar":** todos os livros NOVO, até 20 por toque `[proposta]`; o resto fica para o próximo toque.
-- Por que antes do `/lote`: com a ficha criada, o lote já entra sem `retido` e o progresso do livro novo chega ao app na primeira sessão, sem a pessoa precisar tocar em "Sincronizar". Sem isso, um livro novo só com registros `retido` deixaria a fila "sem dado enviável" e o alarme nunca armaria (`framework-codigo.md` 5.3).
+- Por que antes do `/lote`: com a ficha identificada, o servidor pode decidir o destino de cada registro. A ficha e a presença na estante são independentes.
 - Dados da ficha (título, autor, ISBN, formato, total estimado) saem do `livros.json`, gravados quando o livro foi aberto; o aparelho **não** reabre o arquivo do livro em sessão automática e o caminho do arquivo nunca é guardado.
 - A resposta pode ser `criada: false` (a chave já era conhecida, por exemplo o `livros.json` foi perdido): é o caso normal de idempotência, e o aparelho só grava o `ficha_id`.
 
@@ -380,12 +380,12 @@ Resposta:
 {
   "ok": true,
   "hora": "2026-12-12T15:01:30Z",
-  "dados": { "ficha_id": "f_9001", "criada": true, "na_estante": true }
+  "dados": { "ficha_id": "f_9001", "criada": true, "na_estante": false }
 }
 ```
 
-- O servidor procura a edição no catálogo (ISBN-13, depois título e autor); se não achar, cria ficha privada e põe o livro na estante (PED-06). **Idempotente pelo hash:** repetir devolve a mesma `ficha_id` com `criada: false`.
-- O aparelho grava `ficha_id` em `livros.json` (FICHA_PEDIDA -> COM_FICHA). Registros `retido` por esse livro na fila voltam no próximo `/lote`, que na ordem desta especificação já vem depois da ficha.
+- Quando o servidor reconhece ou cria a ficha, devolve a `ficha_id` e informa a presença na estante em `na_estante`. A regra de entrada na estante está no contrato da API (§4.8). **Idempotente pela chave do livro:** repetir devolve a mesma `ficha_id` com `criada: false`.
+- Uma resposta bem-sucedida com `ficha_id` válida e `na_estante: false` confirma a identidade da ficha. O Reader Go e o plugin KOReader seguem para `/lote`, inclusive para os outros livros da fila. O resultado de cada registro no lote decide o que foi aplicado e o que continua pendente.
 - Sem Wi-Fi: estado AGUARDANDO_FICHA; progresso e destaques ficam na fila pela `chave_livro` e seguem quando a ficha existir `[decidido]`.
 - Livros acima do limite da sessão, ou cuja chamada de ficha falhou, ficam com os registros `retido` (o `/lote` os devolve `retido` com `livro_sem_ficha`, nunca `rejeitado`) e o aparelho os pula no lote seguinte, para um livro sem ficha não travar os demais (`framework-codigo.md` 6.2).
 
@@ -704,7 +704,7 @@ Situação: 2 livros no aparelho; um deles (`md5p:ffff0000`) é novo, sem ficha.
 
 Resposta `{ "dados": { "lista": "mande" } }` (o resumo mudou). Então `PUT /vinculos/lista` com os 2 livros (seção 2.6) e resposta `{ "ok": true }`.
 
-3. Livro novo: já na abertura da sessão, **antes** do `/lote`, o aparelho chamou `POST /livros/ficha` (seção 2.8) e recebeu `ficha_id: "f_9001"`; assim o lote do passo 1 já levou os registros desse livro como `aplicado`. (Se a ficha falhasse, os registros do livro voltariam `retido` e ficariam para a próxima sessão.)
+3. Livro novo: já na abertura da sessão, **antes** do `/lote`, o aparelho chamou `POST /livros/ficha` (seção 2.8) e recebeu `ficha_id: "f_9001"`; a presença na estante continua separada da ficha (PED-06). O resultado do lote informa quais registros foram aplicados. Ao receber uma retenção, o Reader mantém os registros desse livro na fila e o pula nos lotes seguintes da mesma sessão, preservando a ordem dos demais. Cada `lote_id` corresponde ao primeiro registro selecionado.
 4. Puxar do app:
 
 ```json
