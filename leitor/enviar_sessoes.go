@@ -37,6 +37,13 @@ func (entry *pendingReadingSession) resolveClock(clock deviceClock) bool {
 	return true
 }
 
+func (entry *pendingReadingSession) readyToSend(links editionLinks, device pairedDevice) bool {
+	return (entry.ReadingActivity || entry.StartProgress != entry.EndProgress) &&
+		entry.LinkRef != "" && links.books[entry.BookKey] && links.refs[entry.BookKey] == entry.LinkRef &&
+		(entry.WireID == "" || strings.HasPrefix(entry.WireID, device.DeviceID+"-")) &&
+		entry.resolveClock(device.deviceClock) && entry.Ended.Sub(entry.Started) >= time.Minute
+}
+
 // Called after a successful progress consultation in the same sync. Only the
 // original confirmed link is eligible. A later link never inherits the session.
 func (sync *integrationSync) sendReadingSessions(ctx context.Context, result *syncResult) error {
@@ -108,6 +115,8 @@ func (sync *integrationSync) prepareReadingSessionBatch() (batchPayload, error) 
 		return batchPayload{}, err
 	}
 	links := loadEditionLinks(sync.statePath, device)
+	count := len(entries)
+	entries = limitDeferredReadingSessions(entries, links, device, currentBootID())
 	var batch batchPayload
 	prefix := device.DeviceID + "-"
 	queue, err := sync.queue.queueForDevice(device)
@@ -120,9 +129,7 @@ func (sync *integrationSync) prepareReadingSessionBatch() (batchPayload, error) 
 		if len(batch.Records) == batchCount {
 			break
 		}
-		if !links.books[entry.BookKey] || entry.LinkRef == "" || links.refs[entry.BookKey] != entry.LinkRef ||
-			(!entry.ReadingActivity && entry.StartProgress == entry.EndProgress) ||
-			!entry.resolveClock(device.deviceClock) || entry.Ended.Sub(entry.Started) < time.Minute {
+		if !entry.readyToSend(links, device) {
 			continue
 		}
 		if entry.WireID == "" {
@@ -131,9 +138,6 @@ func (sync *integrationSync) prepareReadingSessionBatch() (batchPayload, error) 
 			}
 			sequence++
 			entry.WireID = fmt.Sprintf("%s%06d", prefix, sequence)
-		}
-		if !strings.HasPrefix(entry.WireID, prefix) {
-			continue
 		}
 		if batch.ID == "" {
 			batch.ID = device.DeviceID + "-b-" + strings.TrimPrefix(entry.WireID, prefix)
@@ -149,6 +153,9 @@ func (sync *integrationSync) prepareReadingSessionBatch() (batchPayload, error) 
 		batch.Records = append(batch.Records, record)
 	}
 	if len(batch.Records) == 0 {
+		if len(entries) != count {
+			return batch, storePendingReadingSessions(path, entries)
+		}
 		return batch, nil
 	}
 	// Reserve IDs before persisting any session that uses them. If the second

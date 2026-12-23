@@ -94,3 +94,80 @@ func TestSessaoOfflineRecuperaDiaEDeduplicaReenvio(t *testing.T) {
 		t.Fatalf("retirou entradas que não foram enviadas: %+v, %v", pending, err)
 	}
 }
+
+func TestEnvioAutomaticoAcordaApenasParaSessaoEnviavel(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "estado.json")
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef", Token: "fkd_teste", BookSecret: strings.Repeat("a", 64)}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	api, err := newDeviceAPI("https://example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := newIntegrationSync(api, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const key, unlinked = "livro-vinculado", "livro-desvinculado"
+	client.replaceEditionLinks(map[string]bool{key: true, unlinked: false}, map[string]string{key: "origem"})
+	start := time.Date(2026, 12, 23, 16, 0, 0, 0, time.UTC)
+	ready := pendingReadingSession{ID: "valida", BookKey: key, LinkRef: "origem", Started: start, Ended: start.Add(2 * time.Minute), ReadingActivity: true}
+	tests := []struct {
+		name string
+		edit func(*pendingReadingSession)
+		want bool
+	}{
+		{"antiga sem avanço", func(s *pendingReadingSession) { s.ReadingActivity = false }, false},
+		{"relógio incerto", func(s *pendingReadingSession) { s.ClockUncertain = true }, false},
+		{"livro desvinculado", func(s *pendingReadingSession) { s.BookKey = unlinked }, false},
+		{"vínculo mudou", func(s *pendingReadingSession) { s.LinkRef = "anterior" }, false},
+		{"sessão confirmada", func(*pendingReadingSession) {}, true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			entry := ready
+			test.edit(&entry)
+			if err := storePendingReadingSessions(readingSessionsPath(state, device), []pendingReadingSession{entry}); err != nil {
+				t.Fatal(err)
+			}
+			if got := client.pendingAutoProgress(); got != test.want {
+				t.Fatalf("envio automático = %v, esperava %v", got, test.want)
+			}
+			batch, err := client.prepareReadingSessionBatch()
+			if err != nil || (len(batch.Records) != 0) != test.want {
+				t.Fatalf("o lote divergiu do gatilho automático: %+v (%v)", batch, err)
+			}
+		})
+	}
+}
+
+func TestFilaDeSessoesReservaEspacoParaLeiturasRecuperaveis(t *testing.T) {
+	links := editionLinks{books: map[string]bool{"livro": true, "removido": false}, refs: map[string]string{"livro": "origem"}}
+	start := time.Date(2026, 12, 23, 16, 0, 0, 0, time.UTC)
+	ready := pendingReadingSession{ID: "valida", BookKey: "livro", LinkRef: "origem", Started: start, Ended: start.Add(2 * time.Minute), ReadingActivity: true}
+	recoverable := ready
+	recoverable.ID, recoverable.ClockUncertain, recoverable.BootID = "recuperavel", true, "boot-atual"
+	recoverable.FromBoot, recoverable.ToBoot = time.Minute, 3*time.Minute
+	entries := make([]pendingReadingSession, offlineQueueCount)
+	entries[0], entries[1] = ready, recoverable
+	for i := 2; i < len(entries); i++ {
+		entry := ready
+		entry.ID = fmt.Sprint(i)
+		switch i % 3 {
+		case 0:
+			entry.ReadingActivity = false
+		case 1:
+			entry.ClockUncertain, entry.BootID = true, "boot-anterior"
+			entry.FromBoot, entry.ToBoot = time.Minute, 3*time.Minute
+		case 2:
+			entry.BookKey = "removido"
+		}
+		entries[i] = entry
+	}
+	kept := limitDeferredReadingSessions(entries, links, pairedDevice{}, "boot-atual")
+	if len(kept) != deferredReadingSessionLimit+2 || kept[0].ID != ready.ID || kept[1].ID != recoverable.ID ||
+		kept[2].ID != fmt.Sprint(offlineQueueCount-deferredReadingSessionLimit) || kept[len(kept)-1].ID != fmt.Sprint(offlineQueueCount-1) {
+		t.Fatal("a fila deve preservar os casos recuperáveis e as sessões locais mais recentes")
+	}
+}

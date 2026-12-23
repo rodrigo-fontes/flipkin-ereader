@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"log"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -196,8 +197,8 @@ func (sync *integrationSync) pendingAutoProgress() bool {
 		!deviceAccount.MatchString(device.Account) || !deviceSecret.MatchString(device.BookSecret) {
 		return false
 	}
-	queue, err := sync.queue.loadDeviceQueue()
-	if err == nil && len(queue.Records) != 0 {
+	queue, queueErr := sync.queue.loadDeviceQueue()
+	if queueErr == nil && len(queue.Records) != 0 {
 		return true
 	}
 	completions, err := loadPendingCompletions(completionQueuePath(sync.statePath, device))
@@ -205,7 +206,16 @@ func (sync *integrationSync) pendingAutoProgress() bool {
 		return true
 	}
 	sessions, err := loadPendingReadingSessions(readingSessionsPath(sync.statePath, device))
-	return err == nil && len(sessions) != 0
+	if err != nil || queueErr != nil {
+		return false
+	}
+	links := loadEditionLinks(sync.statePath, device)
+	for _, entry := range sessions {
+		if (entry.WireID != "" || queue.LastSequence < math.MaxUint64) && entry.readyToSend(links, device) {
+			return true
+		}
+	}
+	return false
 }
 
 func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quotaNear bool) (result syncResult, err error) {
