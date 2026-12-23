@@ -63,7 +63,8 @@ func TestRemoteCompletionUndoRequiresReceiptAndCurrentLink(t *testing.T) {
 	}
 	r := reader{book: volume, data: dir, integrationSync: client}
 	marker := r.completionPath()
-	queue := completionQueuePath(statePath, device)
+	// Simula o recibo gravado antes de a fila mudar para o escopo da conta.
+	queue := pairingCachePath(statePath, device, "conclusoes")
 	intent := pendingCompletion{ID: "intencao", LinkRef: "vinculo-a"}
 	if err := applyCompletionReceipt(marker, filepath.Base(queue), intent, completionResponse{
 		Status: "aplicado", CompletionID: "conclusao-a", State: "concluido",
