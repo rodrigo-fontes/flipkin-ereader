@@ -88,7 +88,7 @@ As seções citadas remetem à [API do aparelho v1](https://github.com/rodrigo-f
 - **Pedido:** receber hash do arquivo, título, autor, ISBN e formato. Procurar primeiro a edição no catálogo (ISBN-13, depois título e autor); se não existir, criar edição privada (`privada_de`). Incluir o livro na estante da pessoa. Idempotente pelo hash: repetir não cria segunda ficha. Devolver o id da ficha.
 - **Atenção:** `app_criar_livro` exige páginas de 1 a 20000; o EPUB não traz páginas impressas (ver PED-07).
 - **Pronto quando:** mesmo hash enviado duas vezes resulta em uma ficha e uma entrada na estante; ficha privada não aparece no catálogo comum.
-- **Resposta contratual (§4.8)**. A API reconhece ou cria ficha e admite vínculo com a edição selecionada no app. Importar o arquivo para o Reader continua sendo uma operação por USB.
+- **Resposta contratual (§4.8)**. A atualização da [#2285](https://github.com/rodrigo-fontes/flipkin/issues/2285) separa ficha de presença na estante. A ficha é reconhecida ou criada uma vez por arquivo, e a pessoa decide no app se adiciona o livro. Uma ficha válida fora da estante permite prosseguir com o lote. Importar o EPUB para o Reader continua sendo uma operação por USB.
 
 ### PED-07 · Total de páginas por pessoa
 
@@ -116,7 +116,7 @@ As seções citadas remetem à [API do aparelho v1](https://github.com/rodrigo-f
 
 - **Decisão:** o servidor entrega o PNG pronto; o aparelho só guarda e mostra.
 - **Pedido:** devolver espécie, fase, nome do pet, data do estado e o PNG da tela de descanso em 8 bits cinza, 1264 × 1680 em pé, com nome e data já desenhados (texto de pelo menos 28 px, fundo liso). Espécie ou fase sem arte devolve o fallback "Mistério". Pode vir embutido na resposta do envio.
-- **Arte disponível:** pets em `assets/tela-descanso/pets/` deste repositório. Faixa R0 do eReader (8 espécies aprovadas): sapo, joaninha, água-viva, borboleta, mariposa, bicho-da-seda, besouro, vaga-lume. Faixa R1 (12 pendentes) usa o fallback. Estas faixas são do eReader, separadas das releases do produto.
+- **Arte disponível:** pets em `assets/tela-descanso/pets/` deste repositório. Faixa R0 do eReader (8 espécies aprovadas): sapo, joaninha, água-viva, borboleta, mariposa, bicho-da-seda, besouro, vaga-lume. A faixa R1 acrescenta 12 espécies com arte de descanso aprovada em todas as fases. Estas faixas são do eReader, separadas das releases do produto.
 - **Atenção:** os sprites são 600 × 460 em modo `LA` (com transparência); a composição para a tela cheia (ampliação inteira sobre fundo branco) precisa de um passo próprio.
 - **Pronto quando:** o PNG tem o tamanho e o modo exatos; espécie sem arte nunca devolve erro.
 - **Resposta contratual (§4.10)**. O estado do pet e o download do PNG têm rotas distintas. O Reader usa cache e compõe o descanso com os dados disponíveis.

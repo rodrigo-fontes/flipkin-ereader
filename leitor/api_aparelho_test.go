@@ -162,7 +162,7 @@ func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
 				body["total_paginas_estimado"] != float64(1) || body["total_estimado"] != true {
 				t.Error("ficha inválida")
 			}
-			data["ficha_id"], data["na_estante"] = "f_teste", true
+			data["ficha_id"], data["na_estante"] = "f_teste", false
 		case "/lote":
 			if got := r.Header.Get("X-FK-Cliente"); got != "wing" {
 				t.Errorf("origem do lote autenticado = %q; esperada wing", got)

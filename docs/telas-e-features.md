@@ -75,7 +75,7 @@ As artes com o sapo são referências de layout. A espécie e a fase vêm do app
 - Nome da fase no centro, com o pet.
 - Nome do pet e data da última sincronização em letra de no mínimo 28 px.
 - Sem sincronização por muito tempo: mantém o último estado e mostra a data dele. Sem pose de espera inventada.
-- Sem arte para a espécie ou a fase: mostra o fallback "?" com o nome "Mistério" (`assets/tela-descanso/pets/interrogacao.png`). Isso acontece nas 12 espécies pendentes do beta aberto (faixa R1 do eReader). Só 8 espécies têm arte aprovada (faixa R0 do eReader, beta fechado). Ver `assets/README.md`.
+- Sem arte para a espécie ou a fase: mostra o fallback "?" com o nome "Mistério" (`assets/tela-descanso/pets/interrogacao.png`). As 20 espécies das faixas R0 e R1 do eReader têm arte de descanso aprovada em todas as fases. Ver `assets/README.md`.
 - A espécie vem sempre do app. O aparelho não troca de espécie.
 - Formato da imagem: PNG de 8 bits em escala de cinza, no tamanho exato da tela.
 
