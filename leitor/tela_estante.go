@@ -88,7 +88,7 @@ func (r *reader) shelfShowsReadingDetails() bool {
 }
 
 func (r *reader) shelfReadingTotals() *readingTotals {
-	if !r.shelfShowsReadingDetails() {
+	if !r.shelfShowsReadingDetails() || r.canLinkHomeBook() {
 		return nil
 	}
 	return r.accountReadingTotals()
@@ -448,6 +448,8 @@ func (r *reader) touchShelf(ctx context.Context, point image.Point) error {
 			return r.openShelfBook(ctx, active)
 		case point.In(browse):
 			return r.navigateShelf(ctx, 1)
+		case point.In(bookLinkHome) && r.canLinkHomeBook():
+			return r.showBookLinkEntry(ctx, active, true)
 		}
 		return nil
 	}
@@ -470,6 +472,9 @@ func (r *reader) touchShelf(ctx context.Context, point image.Point) error {
 	default:
 		for slot, index := range s.visibleBooks() {
 			if point.In(s.bookArea(slot)) {
+				if r.canLinkBooks() {
+					return r.showBookLinkEntry(ctx, index, false)
+				}
 				return r.openShelfBook(ctx, index)
 			}
 		}
