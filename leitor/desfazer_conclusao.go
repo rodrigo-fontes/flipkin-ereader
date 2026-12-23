@@ -28,7 +28,7 @@ func (sync *integrationSync) applyCompletionReversals(data string, reversals []c
 	if err != nil || !current.samePairing(sync.device) || current.Token == "" {
 		return nil, errDeviceStateChanged
 	}
-	pairing := filepath.Base(completionQueuePath(sync.statePath, current))
+	pairing := filepath.Base(pairingCachePath(sync.statePath, current, "conclusoes"))
 	reopened := make(map[string]bool)
 	for _, reversal := range reversals {
 		path := filepath.Join(data, reversal.book+".terminado")

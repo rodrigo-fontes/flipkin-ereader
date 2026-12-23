@@ -184,7 +184,8 @@ func (sync *integrationSync) applyCompletionResponse(path, data string, keys []s
 	if err != nil {
 		return err
 	}
-	pairing := filepath.Base(path)
+	// The receipt on the book volume remains bound to the pairing.
+	pairing := filepath.Base(pairingCachePath(sync.statePath, current, "conclusoes"))
 	modified := false
 	var localErr error
 	for i, result := range results {
