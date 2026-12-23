@@ -145,8 +145,10 @@ func (r *reader) prepareReadingSessionEnd(end time.Time) func() {
 	client, data := r.integrationSync, r.data
 	link, first, latest := session.link, session.first, session.latest
 	return func() {
-		if err := client.queueReadingSession(link, start, end, first, latest); err != nil {
-			log.Print("não foi possível preparar uma sessão local")
+		if pages > 0 || first != latest {
+			if err := client.queueReadingSession(link, start, end, first, latest); err != nil {
+				log.Print("não foi possível preparar uma sessão local")
+			}
 		}
 		_ = writeAtomic(data, filepath.Join(data, sessionFile), func(file *os.File) error {
 			return json.NewEncoder(file).Encode(result)

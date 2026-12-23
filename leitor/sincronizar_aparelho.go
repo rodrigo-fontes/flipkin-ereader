@@ -201,7 +201,11 @@ func (sync *integrationSync) pendingAutoProgress() bool {
 		return true
 	}
 	completions, err := loadPendingCompletions(completionQueuePath(sync.statePath, device))
-	return err == nil && len(completions) != 0
+	if err == nil && len(completions) != 0 {
+		return true
+	}
+	sessions, err := loadPendingReadingSessions(readingSessionsPath(sync.statePath, device))
+	return err == nil && len(sessions) != 0
 }
 
 func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quotaNear bool) (result syncResult, err error) {

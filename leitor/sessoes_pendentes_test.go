@@ -51,15 +51,19 @@ func TestReadingSessionQueueRequiresSameConfirmedLinkThroughout(t *testing.T) {
 		t.Fatal("a remoção do EPUB precisa apagar a sessão local sem vínculo")
 	}
 
+	r.trackReadingSession(now.Add(time.Minute))
+	r.finishReadingSession(now.Add(2 * time.Minute))
+	if _, err := os.Stat(queue); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("só abrir o EPUB não deve criar sessão para envio: %v", err)
+	}
 	r.trackReadingSession(now.Add(2 * time.Minute))
+	r.session.pages++
 	persist := r.prepareReadingSessionEnd(now.Add(3 * time.Minute))
 	if persist == nil || r.session.last.Minutes != 1 || r.session.last.Account != device.Account {
 		t.Fatal("o primeiro quadro precisa ter o resumo atual antes da gravação")
 	}
-	for _, file := range []string{queue, filepath.Join(data, sessionFile)} {
-		if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("preparar o quadro aguardou a gravação: %v", err)
-		}
+	if _, err := os.Stat(queue); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("preparar o quadro aguardou a gravação: %v", err)
 	}
 	persist()
 	if got := readSessionSummary(data); got != r.session.last {

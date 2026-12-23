@@ -4,6 +4,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -11,8 +12,9 @@ import (
 
 // O desvio só tem significado durante a inicialização em que foi medido.
 type deviceClock struct {
-	BootID string `json:"boot_id,omitempty"`
-	Offset *int64 `json:"desvio_s,omitempty"`
+	BootID     string    `json:"boot_id,omitempty"`
+	Offset     *int64    `json:"desvio_s,omitempty"`
+	ServerBoot time.Time `json:"inicio_boot_servidor,omitzero"`
 }
 
 var currentBootID = sync.OnceValue(func() string {
@@ -23,15 +25,32 @@ var currentBootID = sync.OnceValue(func() string {
 	return strings.TrimSpace(string(raw))
 })
 
+var deviceUptime = func() (time.Duration, bool) {
+	raw, err := os.ReadFile("/proc/uptime")
+	if err != nil {
+		return 0, false
+	}
+	field, _, _ := strings.Cut(string(raw), " ")
+	seconds, err := strconv.ParseFloat(field, 64)
+	if err != nil || !(seconds >= 0 && seconds < float64((365*24*time.Hour)/time.Second)) {
+		return 0, false
+	}
+	return time.Duration(seconds * float64(time.Second)), true
+}
+
 func (clock *deviceClock) observe(server, received time.Time, boot string) bool {
 	if boot == "" || server.IsZero() || received.IsZero() {
 		return false
 	}
 	seconds := int64(server.Sub(received).Round(time.Second) / time.Second)
-	if clock.BootID == boot && clock.Offset != nil && *clock.Offset >= seconds-2 && *clock.Offset <= seconds+2 {
+	uptime, hasUptime := deviceUptime()
+	if clock.BootID == boot && clock.Offset != nil && *clock.Offset >= seconds-2 && *clock.Offset <= seconds+2 && (!hasUptime || !clock.ServerBoot.IsZero()) {
 		return false
 	}
-	clock.BootID, clock.Offset = boot, &seconds
+	clock.BootID, clock.Offset, clock.ServerBoot = boot, &seconds, time.Time{}
+	if hasUptime {
+		clock.ServerBoot = server.UTC().Add(-uptime)
+	}
 	if seconds > 300 || seconds < -300 {
 		log.Printf("desvio_s=%d", seconds)
 	}

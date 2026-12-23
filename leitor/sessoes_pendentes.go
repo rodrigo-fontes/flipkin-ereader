@@ -13,13 +13,15 @@ type readingSessionLink struct {
 	pairing, bookKey, ref string
 }
 
-// Dados locais para a futura integração de sessões. Não fazem parte do
-// lote de progresso e não são enviados por esta versão.
+// A fila privada guarda o vínculo original e a identidade do envio.
 type pendingReadingSession struct {
 	ID, BookKey, LinkRef       string
 	Started, Ended             time.Time
 	StartProgress, EndProgress readingProgress
 	ClockUncertain             bool
+	ReadingActivity            bool
+	BootID, WireID             string
+	FromBoot, ToBoot           time.Duration
 }
 
 func readingSessionsPath(statePath string, device pairedDevice) string {
@@ -89,11 +91,18 @@ func (client *integrationSync) queueReadingSession(link readingSessionLink, star
 	boot := currentBootID()
 	from, unsureStart := current.deviceClock.stamp(start.UTC().Truncate(time.Millisecond), boot)
 	to, unsureEnd := current.deviceClock.stamp(end.UTC().Truncate(time.Millisecond), boot)
-	pending = append(pending, pendingReadingSession{
+	entry := pendingReadingSession{
 		ID: id, BookKey: link.bookKey, LinkRef: link.ref, Started: from, Ended: to,
-		StartProgress: before, EndProgress: after, ClockUncertain: unsureStart || unsureEnd,
-	})
-	return storePendingReadingSessions(path, pending)
+		StartProgress: before, EndProgress: after, ClockUncertain: unsureStart || unsureEnd, ReadingActivity: true,
+	}
+	if entry.ClockUncertain && boot != "" {
+		if uptime, ok := deviceUptime(); ok {
+			now := time.Now()
+			entry.BootID = boot
+			entry.FromBoot, entry.ToBoot = uptime-now.Sub(start), uptime-now.Sub(end)
+		}
+	}
+	return storePendingReadingSessions(path, append(pending, entry))
 }
 
 // A consulta completa é aplicada com a trava da partição privada ativa.
