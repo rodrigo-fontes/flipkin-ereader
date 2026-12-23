@@ -50,7 +50,7 @@ local deps = {
             assert(contagem == 5 and not corpo.file and not corpo.pos_bp and not corpo.description)
             pedidos_ficha = pedidos_ficha + 1
             if pedidos_ficha == 1 then return 503, { erro = "indisponivel" } end
-            return 200, { ficha_id = "f_teste", na_estante = true, criada = pedidos_ficha == 2 }
+            return 200, { ficha_id = "f_teste", na_estante = false, criada = pedidos_ficha == 2 }
         end
         if rota == "/lote" then
             assert(pedidos_ficha > 1)
