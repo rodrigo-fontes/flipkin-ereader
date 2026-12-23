@@ -261,9 +261,9 @@ func (r *reader) unsentCompletionWarning(device pairedDevice) string {
 			"No se pudieron comprobar los finales. Cancela y sincroniza antes de desemparejar.")
 	}
 	return r.pairingText(
-		"Há términos ainda não enviados. Ao desparear, eles ficam só no Reader. Cancele para sincronizar primeiro.",
-		"Some finishes haven't synced. Unpairing keeps them on the Reader. Cancel to sync first.",
-		"Hay libros terminados sin sincronizar. Al desemparejar, solo quedan en el Reader. Cancela para sincronizar primero.")
+		"Há términos ainda não enviados. Eles ficam no Reader e podem ser enviados ao parear a mesma conta.",
+		"Some finishes haven't synced. They stay on the Reader and can be sent after pairing the same account.",
+		"Hay libros terminados sin sincronizar. Se conservan en el Reader y puedes enviarlos al emparejar la misma cuenta.")
 }
 
 func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {

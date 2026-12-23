@@ -82,7 +82,7 @@ func TestReadingSessionQueueRequiresSameConfirmedLinkThroughout(t *testing.T) {
 	if err := client.clearPairing(true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(queue); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("a revogação deve apagar a fila local vinculada à conta: %v", err)
+	if _, err := os.Stat(queue); err != nil {
+		t.Fatalf("a revogação precisa preservar a fila local vinculada à conta: %v", err)
 	}
 }
