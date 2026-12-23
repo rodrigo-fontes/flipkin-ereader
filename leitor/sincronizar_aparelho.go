@@ -203,48 +203,84 @@ func (sync *integrationSync) pendingAutoProgress() bool {
 
 func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quotaNear bool) (result syncResult, err error) {
 	result.quotaNear = quotaNear
-	batch, err := nextOfflineBatch(sync.queue.filename, sync.device.Account)
-	if err != nil || len(batch.Records) == 0 {
+	_, items, err := loadOfflineQueue(sync.queue.filename, sync.device.Account)
+	if err != nil || len(items) == 0 {
 		return result, err
 	}
 	if delay := time.Until(sync.quotaUntil); delay > 0 {
 		return result, &deviceQuotaError{Delay: delay}
 	}
+
+	// Work from a snapshot. Records added while sending wait for the next
+	// session. Only acknowledged records are removed from the live queue.
+	blocked := make(map[string]string)
+	for len(items) > 0 {
+		if err := ctx.Err(); err != nil {
+			return result, err
+		}
+		batch, consumed := selectOfflineBatch(items, func(item offlineItem) bool {
+			key, _ := sync.progressBookKey(item.bookKey)
+			reason, held := blocked[key]
+			if held {
+				result.pending++
+				if reason == "livro_sem_ficha" {
+					result.waitingForCard++
+				}
+			}
+			return held
+		})
+		if len(batch.Records) == 0 {
+			break
+		}
+		if err := sync.sendProgressBatch(ctx, shelf, batch, &result, blocked); err != nil {
+			return result, err
+		}
+		items = items[consumed:]
+	}
+	return result, nil
+}
+
+func (sync *integrationSync) progressBookKey(key string) (string, error) {
+	if strings.HasPrefix(key, "k1:") {
+		return key, nil
+	}
+	return integrationBookKey(key, sync.device.BookSecret)
+}
+
+func (sync *integrationSync) sendProgressBatch(ctx context.Context, shelf *shelf, batch batchPayload, result *syncResult, blocked map[string]string) error {
 	wire := batchPayload{ID: batch.ID, Records: make([]json.RawMessage, 0, len(batch.Records))}
 	needed := make(map[string]bool)
+	keys := make(map[string]string, len(batch.Records))
 	for _, raw := range batch.Records {
 		var record progressRecord
 		if err := json.Unmarshal(raw, &record); err != nil {
-			return result, err
+			return err
 		}
-		// Fila anterior à decisão já podia ter k1 calculada. A fila só é
-		// adotada pela conta original, então a chave do reenvio permanece.
-		if !strings.HasPrefix(record.BookKey, "k1:") {
-			key, err := integrationBookKey(record.BookKey, sync.device.BookSecret)
-			if err != nil {
-				return result, err
-			}
-			record.BookKey = key
+		key, err := sync.progressBookKey(record.BookKey)
+		if err != nil {
+			return err
 		}
+		record.BookKey = key
+		keys[record.ID] = key
 		var encoded json.RawMessage
 		if record.Type == "progresso" {
 			encoded, err = json.Marshal(record)
 		} else {
 			var note noteRecord
 			if err := json.Unmarshal(raw, &note); err != nil {
-				return result, err
+				return err
 			}
 			note.BookKey = record.BookKey
 			encoded, err = json.Marshal(note)
 		}
 		if err != nil {
-			return result, err
+			return err
 		}
 		wire.Records = append(wire.Records, encoded)
 		needed[record.BookKey] = true
 	}
 	if err := sync.ensureBookCards(ctx, shelf, needed); err != nil {
-		return result, err
+		return err
 	}
 
 	var response struct {
@@ -257,17 +293,17 @@ func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quo
 		if errors.As(err, &quota) && quota.Delay > 0 {
 			sync.quotaUntil = time.Now().Add(quota.Delay)
 		}
-		return result, err
+		return err
 	}
 	if response.Results == nil {
-		return result, errors.New("resposta da API sem resultados do lote")
+		return errors.New("resposta da API sem resultados do lote")
 	}
 	review, err := reviewBatchResults(batch, true, response.Results)
 	if err != nil {
-		return result, err
+		return err
 	}
 	if err := updateOfflineQueue(sync.queue.filename, sync.device.Account, batch, &review); err != nil {
-		return result, err
+		return err
 	}
 	result.quotaNear = result.quotaNear || response.Quota.Warning == "cota_proxima"
 	quotaFull := false
@@ -278,6 +314,7 @@ func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quo
 		case "descartar_rejeitado":
 			result.rejected++
 		default:
+			blocked[keys[item.ID]] = item.Reason
 			result.pending++
 			if item.Reason == "livro_sem_ficha" {
 				result.waitingForCard++
@@ -290,9 +327,9 @@ func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quo
 		if delay > 0 {
 			sync.quotaUntil = time.Now().Add(delay)
 		}
-		return result, &deviceQuotaError{Delay: delay}
+		return &deviceQuotaError{Delay: delay}
 	}
-	return result, nil
+	return nil
 }
 
 func (sync *integrationSync) clearPairing(revoked bool) error {
@@ -369,13 +406,13 @@ func (sync *integrationSync) ensureBookCards(ctx context.Context, shelf *shelf, 
 		}
 		var result struct {
 			ID      string `json:"ficha_id"`
-			OnShelf bool   `json:"na_estante"`
+			OnShelf *bool  `json:"na_estante"`
 		}
 		if err := sync.api.post(ctx, "livros/ficha", sync.device.Token, body, &result); err != nil {
 			return err
 		}
-		if result.ID == "" || !result.OnShelf {
-			return errors.New("a API não confirmou a ficha na estante")
+		if result.ID == "" || result.OnShelf == nil {
+			return errors.New("a API não confirmou a ficha do livro")
 		}
 		delete(needed, key)
 	}
