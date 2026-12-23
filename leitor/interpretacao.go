@@ -131,6 +131,8 @@ func (api *deviceAPI) interpretSelection(ctx context.Context, token, selection, 
 	switch allowed.State {
 	case "aceite_ia":
 		return "", errInterpretConsent
+	case "cota":
+		return "", errInterpretQuota
 	case "disponivel":
 	default:
 		return "", errInterpretUnavailable

@@ -8,7 +8,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -20,6 +22,7 @@ func TestInterpretacaoSoEnviaTrechoDepoisDoAceite(t *testing.T) {
 		err   error
 	}{
 		{"aceite_ia", errInterpretConsent},
+		{"cota", errInterpretQuota},
 		{"indisponivel", errInterpretUnavailable},
 		{"disponivel", nil},
 	} {
@@ -76,10 +79,35 @@ func TestInterpretacaoSoEnviaTrechoDepoisDoAceite(t *testing.T) {
 func TestAvisoDaInterpretacaoPodeSerCanceladoAntesDeConsultar(t *testing.T) {
 	r := readerForPositionTest(t)
 	r.reading, r.settings = true, settingsHighlight
-	r.integrationSync = &integrationSync{api: &deviceAPI{}, device: pairedDevice{Token: "pareamento-de-teste"}}
-	r.network = &deviceNetwork{state: [2]int{1, 1}, connected: 1}
+	var requests atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		requests.Add(1)
+		response := map[string]any{"hora_servidor": time.Now().UTC(), "situacao": "disponivel"}
+		if req.Method == http.MethodPost {
+			response["situacao"], response["explicacao"] = "ok", "Explicação de teste"
+		}
+		_ = json.NewEncoder(w).Encode(response)
+	}))
+	defer server.Close()
+	api, err := newDeviceAPI(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api.client.Transport = server.Client().Transport
+	state := filepath.Join(t.TempDir(), "pareamento.json")
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_teste", Account: "c_0123456789abcdef", BookSecret: strings.Repeat("a", 64)}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	r.integrationSync = &integrationSync{api: api, device: device, statePath: state}
+	r.network = &deviceNetwork{
+		state: [2]int{1, 1}, connected: 1,
+		read:       func(context.Context, networkRadio) (int, error) { return 1, nil },
+		connection: func(context.Context) (bool, error) { return true, nil },
+	}
 	r.highlightDraft.value = readingHighlight{Start: r.pages[0].start, End: anchor{r.pages[0].start.Chapter, 0, 2}}
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 	if err := r.openInterpretation(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -89,8 +117,22 @@ func TestAvisoDaInterpretacaoPodeSerCanceladoAntesDeConsultar(t *testing.T) {
 	if err := r.touchDictionary(ctx, footerArea.Min.Add(image.Pt(1, 1))); err != nil {
 		t.Fatal(err)
 	}
-	if r.settings != settingsHighlight || r.dictionaryWork != nil {
+	if r.settings != settingsHighlight || r.dictionaryWork != nil || requests.Load() != 0 {
 		t.Fatal("cancelar deve voltar ao trecho sem enviar a consulta")
+	}
+	if err := r.openInterpretation(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.touchDictionary(ctx, confirmInterpretation.Min.Add(image.Pt(1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case result := <-r.dictionaryWork:
+		if result.err != nil || requests.Load() != 2 {
+			t.Fatalf("confirmar deve consultar e enviar o trecho: %v, %d requisições", result.err, requests.Load())
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
 	}
 }
 
