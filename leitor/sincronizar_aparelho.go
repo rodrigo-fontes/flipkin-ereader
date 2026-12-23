@@ -369,13 +369,13 @@ func (sync *integrationSync) ensureBookCards(ctx context.Context, shelf *shelf, 
 		}
 		var result struct {
 			ID      string `json:"ficha_id"`
-			OnShelf bool   `json:"na_estante"`
+			OnShelf *bool  `json:"na_estante"`
 		}
 		if err := sync.api.post(ctx, "livros/ficha", sync.device.Token, body, &result); err != nil {
 			return err
 		}
-		if result.ID == "" || !result.OnShelf {
-			return errors.New("a API não confirmou a ficha na estante")
+		if result.ID == "" || result.OnShelf == nil {
+			return errors.New("a API não confirmou a ficha do livro")
 		}
 		delete(needed, key)
 	}
