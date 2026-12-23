@@ -108,11 +108,7 @@ func (r *reader) touchChapters(ctx context.Context, point image.Point) error {
 		if page == len(r.pages) || r.pages[page].chapter != index {
 			return nil
 		}
-		r.readingAnchorPending = r.readingAnchorPending || r.activeAnchor() != r.pages[page].start
-		r.current, r.viewAnchor = page, r.pages[page].start
-		r.settings = settingsClosed
-		r.readingJump = jumpForm{}
-		return r.showAndSave(ctx, true)
+		return r.jumpToReadingAnchor(ctx, page, r.pages[page].start)
 	}
 	return nil
 }

@@ -45,11 +45,12 @@ var readingTranslations = map[string]readingWords{
 }
 
 var (
-	textPanel  = image.Rect(0, 704, width, height)
-	textDone   = image.Rect(760, 1504, right, 1624)
-	textReset  = image.Rect(760, 728, right, 834)
-	textCancel = image.Rect(margin, 1504, 424, 1624)
-	textFooter = image.Rect(margin, 1488, right, height)
+	textPanel    = image.Rect(0, 704, width, height)
+	textDone     = image.Rect(760, 1504, right, 1624)
+	textProfiles = image.Rect(526, 728, 744, 834)
+	textReset    = image.Rect(760, 728, right, 834)
+	textCancel   = image.Rect(margin, 1504, 424, 1624)
+	textFooter   = image.Rect(margin, 1488, right, height)
 )
 
 func textTabArea(index int) image.Rectangle {
@@ -87,6 +88,7 @@ func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
 	rect(canvas, textPanel, white)
 	rect(canvas, image.Rect(0, textPanel.Min.Y, width, textPanel.Min.Y+6), ink)
 	write(canvas, style.shelfHeading, margin, 787, words.title, ink)
+	centeredButton(canvas, style.ui, textProfiles, r.pairingText("Temas", "Themes", "Temas"), pressed == textProfiles)
 	paintIconAction(canvas, style, textReset, words.reset, iconRestore, pressed == textReset)
 	for i, label := range []string{words.fonts, words.sizeWeight, words.page, shelfText(r.labels, "Composição", "Layout", "Composición")} {
 		area := textTabArea(i)
@@ -223,6 +225,9 @@ func (r *reader) touchTypography(ctx context.Context, point image.Point) error {
 		return r.finishTypography(ctx, true)
 	case point.In(textCancel):
 		return r.finishTypography(ctx, false)
+	case point.In(textProfiles):
+		r.settings = settingsTypographyProfiles
+		return r.show(ctx, false)
 	case point.In(textReset):
 		return r.changeReadingOptions(ctx, defaultReaderProfile)
 	}

@@ -205,6 +205,7 @@ func (r *reader) touchBookFinish(ctx context.Context, point image.Point) error {
 		}
 		r.finishBook.confirmed, r.finishBook.notice = true, ""
 		r.finishReadingSession(now)
+		r.recordJournalCompletion(now)
 		return r.show(ctx, true)
 	}
 	return nil

@@ -13,6 +13,10 @@ var (
 	jumpPercentMode = image.Rect(352, 245, 616, 354)
 	jumpChapters    = image.Rect(632, 245, 896, 354)
 	jumpFolds       = image.Rect(912, 245, right, 354)
+	jumpExtras      = image.Rect(margin+10, 361, 600, 428)
+	jumpReminder    = image.Rect(616, 361, right-10, 428)
+	jumpNotebook    = image.Rect(832, 1512, right, 1632)
+	jumpReturn      = image.Rect(margin, 1512, 432, 1632)
 	jumpInput       = image.Rect(margin, 435, right, 566)
 	jumpInputRegion = image.Rect(margin, 435, right, 672)
 	jumpCancel      = image.Rect(margin, 1378, width/2-12, 1492)
@@ -69,6 +73,12 @@ func (r *reader) jumpCanvas() *image.Gray {
 	paintTextChoice(canvas, style, jumpPercentMode, shelfText(r.labels, "Porcentagem", "Percentage", "Porcentaje"), r.readingJump.percent, image.Rectangle{})
 	centeredButton(canvas, style.ui, jumpChapters, r.pairingText("Sumário", "Contents", "Índice"), false)
 	centeredButton(canvas, style.ui, jumpFolds, r.pairingText("Dobras", "Bookmarks", "Marcadores"), false)
+	if r.bookPath != "" {
+		if !isPlainTextBook(r.bookPath) {
+			centeredButton(canvas, style.settingsDetail, jumpExtras, r.epubExtrasLabel(), false)
+		}
+		centeredButton(canvas, style.settingsDetail, jumpReminder, r.reminderLabel(), false)
+	}
 	r.paintJumpInput(canvas)
 	jumpKeys(func(key string, area image.Rectangle) {
 		if key == "⌫" {
@@ -86,7 +96,11 @@ func (r *reader) jumpCanvas() *image.Gray {
 	})
 	centeredButton(canvas, style.action, jumpCancel, r.labels.cancel, false)
 	primaryButton(canvas, style.action, jumpConfirm, jumpLabel(r.labels), false)
+	if r.jumpOrigin != nil {
+		centeredButton(canvas, style.ui, jumpReturn, r.pairingText("Voltar ao trecho", "Return to passage", "Volver al pasaje"), false)
+	}
 	centeredButton(canvas, style.ui, jumpFocus, r.focusLabel(), false)
+	centeredButton(canvas, style.ui, jumpNotebook, r.notebookLabel(), false)
 	return canvas
 }
 
@@ -137,9 +151,39 @@ func (r *reader) jumpTarget(form jumpForm) (int, anchor, bool) {
 	return number - 1, r.pages[number-1].start, true
 }
 
+func (r *reader) jumpToReadingAnchor(ctx context.Context, page int, at anchor) error {
+	origin := r.activeAnchor()
+	if origin != at {
+		r.jumpOrigin = &origin
+	}
+	return r.finishReadingJump(ctx, page, at)
+}
+
+func (r *reader) finishReadingJump(ctx context.Context, page int, at anchor) error {
+	r.readingAnchorPending = r.readingAnchorPending || r.activeAnchor() != at
+	r.current, r.viewAnchor = page, at
+	r.settings, r.readingJump = settingsClosed, jumpForm{}
+	return r.showAndSave(ctx, true)
+}
+
 func (r *reader) touchJump(ctx context.Context, point image.Point) error {
 	form := &r.readingJump
 	switch {
+	case point.In(jumpReturn) && r.jumpOrigin != nil && r.book != nil:
+		at := *r.jumpOrigin
+		page := findPage(r.pages, r.book.chapters, at)
+		if page < 0 {
+			r.jumpOrigin = nil
+			return r.show(ctx, false)
+		}
+		r.jumpOrigin = nil
+		return r.finishReadingJump(ctx, page, at)
+	case point.In(jumpExtras) && r.book != nil && r.bookPath != "" && !isPlainTextBook(r.bookPath):
+		return r.openEPUBExtras(ctx)
+	case point.In(jumpReminder) && r.book != nil:
+		return r.openReminder(ctx)
+	case point.In(jumpNotebook) && r.book != nil:
+		return r.openNotebook(ctx)
 	case point.In(jumpFocus) && r.reading && r.book != nil:
 		r.settings = settingsFocus
 		return r.show(ctx, true)
@@ -168,11 +212,7 @@ func (r *reader) touchJump(ctx context.Context, point image.Point) error {
 			form.invalid = true
 			return r.redrawJumpInput(ctx)
 		}
-		r.readingAnchorPending = r.readingAnchorPending || r.activeAnchor() != at
-		r.current, r.viewAnchor = next, at
-		r.settings = settingsClosed
-		r.readingJump = jumpForm{}
-		return r.showAndSave(ctx, true)
+		return r.jumpToReadingAnchor(ctx, next, at)
 	}
 	key := ""
 	jumpKeys(func(digit string, area image.Rectangle) {

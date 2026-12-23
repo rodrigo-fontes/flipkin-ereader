@@ -121,7 +121,7 @@ func (s *shelf) refresh() error {
 	}
 	for _, entry := range entries {
 		filename := filepath.Join(s.dir, entry.Name())
-		if strings.HasPrefix(entry.Name(), "._") || !entry.Type().IsRegular() || !strings.EqualFold(filepath.Ext(filename), ".epub") || filename == s.sample {
+		if strings.HasPrefix(entry.Name(), "._") || !entry.Type().IsRegular() || !readerBookFile(filename) || filename == s.sample {
 			continue
 		}
 		if info, err := entry.Info(); err == nil {
@@ -181,7 +181,7 @@ func (s *shelf) routeNames(book shelfBook) string {
 }
 
 func (r *reader) chooseBook(path string) error {
-	volume, err := openBook(path)
+	volume, err := openReaderBookContext(context.Background(), path)
 	if err != nil {
 		return err
 	}
@@ -214,6 +214,10 @@ func (r *reader) useBookPages(path string, volume *book, pages []page) {
 	r.position = filepath.Join(r.data, volume.key+".json")
 	r.current, r.saved, r.notice = 0, -1, ""
 	r.viewAnchor = anchor{}
+	r.jumpOrigin = nil
+	r.notebook = nil
+	r.epubExtras = epubExtras{}
+	r.readingReminder = readingReminder{}
 	r.loadReadingPosition()
 }
 
@@ -300,7 +304,7 @@ func (s *shelf) resumeBook(target, key string) (int, *book) {
 func (s *shelf) resumeBookContext(ctx context.Context, target, key string) (int, *book) {
 	index := slices.IndexFunc(s.books, func(book shelfBook) bool { return book.path == target })
 	if index >= 0 {
-		volume, err := openBookContext(ctx, target)
+		volume, err := openReaderBookContext(ctx, target)
 		if err != nil {
 			log.Printf("retomada: %v", err)
 		} else if key == "" || volume.key == key {
@@ -316,7 +320,7 @@ func (s *shelf) resumeBookContext(ctx context.Context, target, key string) (int,
 			if candidate == index || s.last.Key == key && s.last.Title != "" && entry.title != s.last.Title {
 				continue
 			}
-			if volume, err := openBookContext(ctx, entry.path); err == nil && volume.key == key {
+			if volume, err := openReaderBookContext(ctx, entry.path); err == nil && volume.key == key {
 				return candidate, volume
 			}
 		}
@@ -345,12 +349,16 @@ func (r *reader) rememberBook() error {
 }
 
 func (r *reader) openShelfBook(ctx context.Context, index int) error {
+	return r.openShelfBookAt(ctx, index, nil)
+}
+
+func (r *reader) openShelfBookAt(ctx context.Context, index int, match *libraryContentHit) error {
 	if index < 0 || index >= len(r.shelf.books) {
 		return nil
 	}
 	r.cancelBookOpen()
 	if r.deferManualResume && !r.hasBookPages(index) {
-		return r.startBookOpen(ctx, index, nil)
+		return r.startBookOpen(ctx, index, nil, match)
 	}
 	r.notice = ""
 	r.shelfOpeningIndex = index
@@ -376,7 +384,7 @@ func (r *reader) openShelfBook(ctx context.Context, index int) error {
 		return r.show(ctx, false)
 	}
 	r.shelf.selected = index
-	return r.activate(ctx, false)
+	return r.activateShelfBookAt(ctx, match)
 }
 
 func (r *reader) hasBookPages(index int) bool {
@@ -647,7 +655,7 @@ func (s *shelf) loadSelectedProgress(book *shelfBook, style *typography, face fo
 	book.positionKnown = false
 	book.countedLayout = layout
 	book.pages, book.savedPage, book.progress = 0, -1, 0
-	volume, err := openBook(book.path)
+	volume, err := openReaderBookContext(context.Background(), book.path)
 	if err != nil {
 		return
 	}
