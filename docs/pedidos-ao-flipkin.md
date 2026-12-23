@@ -88,7 +88,7 @@ As seções citadas remetem à [API do aparelho v1](https://github.com/rodrigo-f
 - **Pedido:** receber hash do arquivo, título, autor, ISBN e formato. Procurar primeiro a edição no catálogo (ISBN-13, depois título e autor); se não existir, criar edição privada (`privada_de`). Incluir o livro na estante da pessoa. Idempotente pelo hash: repetir não cria segunda ficha. Devolver o id da ficha.
 - **Atenção:** `app_criar_livro` exige páginas de 1 a 20000; o EPUB não traz páginas impressas (ver PED-07).
 - **Pronto quando:** mesmo hash enviado duas vezes resulta em uma ficha e uma entrada na estante; ficha privada não aparece no catálogo comum.
-- **Resposta contratual (§4.8)**. A API reconhece ou cria ficha e admite vínculo com a edição selecionada no app. Importar o arquivo para o Reader continua sendo uma operação por USB.
+- **Resposta contratual (§4.8)**. A atualização da [#2285](https://github.com/rodrigo-fontes/flipkin/issues/2285) separa ficha de presença na estante. A ficha é reconhecida ou criada uma vez por arquivo, e a pessoa decide no app se adiciona o livro. Uma ficha válida fora da estante permite prosseguir com o lote. Importar o EPUB para o Reader continua sendo uma operação por USB.
 
 ### PED-07 · Total de páginas por pessoa
 

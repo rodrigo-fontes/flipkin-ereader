@@ -34,6 +34,7 @@ type offlineQueue struct {
 
 type offlineItem struct {
 	device, sequenceText string
+	bookKey              string
 	sequence             uint64
 	raw                  json.RawMessage
 }
@@ -112,7 +113,7 @@ func offlineItems(records []json.RawMessage) ([]offlineItem, error) {
 		if len(normalized) > offlineRecordBytes {
 			return nil, fmt.Errorf("registro da fila offline excede %d bytes", offlineRecordBytes)
 		}
-		items = append(items, offlineItem{device: device, sequenceText: seqText, sequence: sequence, raw: normalized})
+		items = append(items, offlineItem{device: device, sequenceText: seqText, sequence: sequence, bookKey: record.BookKey, raw: normalized})
 		previous = sequence
 	}
 	return items, nil
@@ -170,28 +171,37 @@ func nextOfflineBatch(filename, account string) (batchPayload, error) {
 	if err != nil {
 		return batchPayload{}, err
 	}
+	batch, _ := selectOfflineBatch(items, nil)
+	return batch, nil
+}
+
+func selectOfflineBatch(items []offlineItem, skip func(offlineItem) bool) (batchPayload, int) {
 	batch := batchPayload{Records: make([]json.RawMessage, 0, min(len(items), batchCount))}
 	size := len("{\"registros\":[]}") + 1
-	if len(items) != 0 {
-		batch.ID = items[0].device + "-b-" + items[0].sequenceText
-		encodedID, err := json.Marshal(batch.ID)
-		if err != nil {
-			return batchPayload{}, err
+	for i, item := range items {
+		if len(batch.Records) == batchCount {
+			return batch, i
 		}
-		size += len("\"lote_id\":,") + len(encodedID)
-	}
-	for _, item := range items {
+		if skip != nil && skip(item) {
+			continue
+		}
 		recordSize := len(item.raw)
-		if len(batch.Records) != 0 {
+		if len(batch.Records) == 0 {
+			batch.ID = item.device + "-b-" + item.sequenceText
+			// The next batch ID contains the device and the sequence of its
+			// first selected record, even when earlier records stay queued.
+			encodedID, _ := json.Marshal(batch.ID)
+			size += len("\"lote_id\":,") + len(encodedID)
+		} else {
 			recordSize++
 		}
-		if len(batch.Records) == batchCount || size+recordSize > batchBytes {
-			break
+		if size+recordSize > batchBytes {
+			return batch, i
 		}
 		batch.Records = append(batch.Records, item.raw)
 		size += recordSize
 	}
-	return batch, nil
+	return batch, len(items)
 }
 
 func updateOfflineQueue(filename, account string, request batchPayload, review *batchReview) error {

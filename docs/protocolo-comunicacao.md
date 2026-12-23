@@ -704,7 +704,7 @@ Situação: 2 livros no aparelho; um deles (`md5p:ffff0000`) é novo, sem ficha.
 
 Resposta `{ "dados": { "lista": "mande" } }` (o resumo mudou). Então `PUT /vinculos/lista` com os 2 livros (seção 2.6) e resposta `{ "ok": true }`.
 
-3. Livro novo: já na abertura da sessão, **antes** do `/lote`, o aparelho chamou `POST /livros/ficha` (seção 2.8) e recebeu `ficha_id: "f_9001"`; assim o lote do passo 1 já levou os registros desse livro como `aplicado`. (Se a ficha falhasse, os registros do livro voltariam `retido` e ficariam para a próxima sessão.)
+3. Livro novo: já na abertura da sessão, **antes** do `/lote`, o aparelho chamou `POST /livros/ficha` (seção 2.8) e recebeu `ficha_id: "f_9001"`; a presença na estante continua separada da ficha (PED-06). O resultado do lote informa quais registros foram aplicados. Ao receber uma retenção, o Reader mantém os registros desse livro na fila e o pula nos lotes seguintes da mesma sessão, preservando a ordem dos demais. Cada `lote_id` corresponde ao primeiro registro selecionado.
 4. Puxar do app:
 
 ```json
