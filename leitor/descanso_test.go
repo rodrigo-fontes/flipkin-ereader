@@ -207,3 +207,100 @@ func TestSeletorPreservaModoDeDescansoAoReabrir(t *testing.T) {
 		t.Fatal("preferência Capa de versões antigas deve continuar funcionando")
 	}
 }
+
+func TestDescansoSaudeBaixaNosTresIdiomas(t *testing.T) {
+	for lang, want := range map[string]string{"pt": "Baixa", "en": "Low", "es": "Baja"} {
+		labels := petRestTranslations[lang]
+		cards := petRestCards(labels, petReadingStats{}, "doente", lang)
+		if len(cards) != 1 || cards[0].title != labels.health || cards[0].value != want {
+			t.Errorf("%s: cartão de saúde = %v, esperado %q", lang, cards, want)
+		}
+	}
+}
+
+func TestDescansoOfflineRecompoeEstadoSemLagrima(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(t.TempDir(), "estado.json")
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_teste", Account: "c_1234567890abcdef", BookSecret: strings.Repeat("ab", 32)}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	client, err := newIntegrationSync(nil, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{style: style, integrationSync: client}
+	r.deviceOptions.RestMode = restPet
+	encode := func(art image.Image) []byte {
+		t.Helper()
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, art); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	// A cor diferencia a pose neutra, a triste e a imagem de base.
+	const version = "0123456789ab"
+	phase := 1
+	poses := poseCache{Version: version, Species: "sapo", Phase: phase, Poses: make(map[string]cachedPose)}
+	for pose, shade := range map[string]uint8{"triste": 30, "parado": 110} {
+		sprite := image.NewGray(image.Rect(0, 0, 600, 460))
+		rect(sprite, sprite.Bounds(), color.Gray{Y: shade})
+		poses.Poses[pose] = cachedPose{Version: version, PNG: encode(sprite)}
+	}
+	if err := client.writePoseCache(poseCachePath(state, device), poses); err != nil {
+		t.Fatal(err)
+	}
+	base := blank()
+	rect(base, image.Rect(390, 350, 820, 800), color.Gray{Y: 175})
+	cache := petCache{Version: version, PNG: encode(base)}
+	days := 4
+	data := petPresentation{Name: "Pipo", Species: "sapo", Phase: &phase, Total: petReadingStats{Days: &days}}
+	neutral := client.cachedPetArt(&data, "parado")
+	if neutral == nil {
+		t.Fatal("pose neutra ausente")
+	}
+	now := time.Now()
+	for _, health := range []string{"doente", "fome"} {
+		for _, date := range []string{now.Format(time.DateOnly), now.AddDate(0, 0, -1).Format(time.DateOnly), ""} {
+			data.Date, data.Health = date, health
+			cache.Presentation = &data
+			if err := client.updatePetCache(petCachePath(state, device), cache); err != nil {
+				t.Fatal(err)
+			}
+			client.preparedPet = loadPreparedRestPet(state, nil)
+			if client.preparedPet == nil {
+				t.Fatal("descanso não foi preparado")
+			}
+			want := data
+			if date != now.Format(time.DateOnly) {
+				want.Health = ""
+			}
+			for _, lang := range []string{"pt", "en", "es"} {
+				r.language, r.labels = lang, translations[lang]
+				got := r.sleepCanvas()
+				expected := r.paintPetRest(neutral, &want, "", false)
+				if !bytes.Equal(got.Pix, expected.Pix) {
+					t.Errorf("%s %s %q: descanso deve usar a pose neutra e omitir alertas antigos", lang, health, date)
+				}
+			}
+			if client.preparedPet.cache.Presentation.Health != health {
+				t.Fatal("a tela mudou o estado sincronizado")
+			}
+		}
+	}
+
+	// Sem a pose neutra, use a arte de base mesmo se a triste ainda estiver no disco.
+	delete(poses.Poses, "parado")
+	if err := client.writePoseCache(poseCachePath(state, device), poses); err != nil {
+		t.Fatal(err)
+	}
+	client.preparedPet = nil
+	data.Health = ""
+	if !bytes.Equal(r.sleepCanvas().Pix, r.paintPetRest(base, &data, "", false).Pix) {
+		t.Fatal("a pose triste reapareceu sem a pose neutra")
+	}
+}

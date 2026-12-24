@@ -17,19 +17,21 @@ const (
 	offlineQueueFormat = "flipkin-wing-fila-1"
 	offlineQueueBytes  = 4 * 1024 * 1024
 	offlineQueueCount  = 5000
+	offlineCompactAt   = 4500
 	offlineRecordBytes = 4096
 	batchBytes         = 256 * 1024
 	batchCount         = 100
 )
 
 type offlineQueue struct {
-	Format       string                     `json:"formato"`
-	Account      string                     `json:"conta_ref"`
-	Device       string                     `json:"aparelho_id"`
-	LastSequence uint64                     `json:"seq_max"`
-	Records      []json.RawMessage          `json:"registros"`
-	LastCapture  map[string]readingProgress `json:"ultima_captura,omitempty"`
-	Notes        map[string]queuedNoteState `json:"notas_enfileiradas,omitempty"`
+	Format        string                     `json:"formato"`
+	Account       string                     `json:"conta_ref"`
+	Device        string                     `json:"aparelho_id"`
+	LastSequence  uint64                     `json:"seq_max"`
+	Records       []json.RawMessage          `json:"registros"`
+	LastCapture   map[string]readingProgress `json:"ultima_captura,omitempty"`
+	ProgressLinks map[uint64]string          `json:"vinculos_progresso,omitempty"`
+	Notes         map[string]queuedNoteState `json:"notas_enfileiradas,omitempty"`
 }
 
 type offlineItem struct {
@@ -279,7 +281,9 @@ func updateOfflineQueue(filename, account string, request batchPayload, review *
 	if len(retired) != 0 {
 		queue.Records = queue.Records[:0]
 		for _, item := range pending {
-			if !retired[item.sequence] {
+			if retired[item.sequence] {
+				delete(queue.ProgressLinks, item.sequence)
+			} else {
 				queue.Records = append(queue.Records, item.raw)
 			}
 		}
@@ -287,7 +291,79 @@ func updateOfflineQueue(filename, account string, request batchPayload, review *
 	return storeOfflineQueue(filename, queue)
 }
 
+type progressLinkRun struct {
+	link  string
+	start uint64
+}
+
+type progressDay struct {
+	run            uint64
+	localDate      string
+	clockUncertain bool
+}
+
+type progressSamples struct {
+	first, peak, last uint64
+	highest           readingProgress
+}
+
+// Capture IDs, order, timestamps and clock confidence stay intact. Records
+// from before link metadata was persisted are kept verbatim.
+func (queue *offlineQueue) compactProgress() {
+	if len(queue.Records) < offlineCompactAt || len(queue.ProgressLinks) == 0 {
+		return
+	}
+	items, err := offlineItems(queue.Records)
+	if err != nil {
+		return
+	}
+	runs := make(map[string]progressLinkRun)
+	days := make(map[progressDay]progressSamples)
+	samples := make(map[uint64]bool)
+	for _, item := range items {
+		var record progressRecord
+		if json.Unmarshal(item.raw, &record) != nil || record.Type != "progresso" {
+			continue
+		}
+		link, known := queue.ProgressLinks[item.sequence]
+		if !known {
+			delete(runs, record.BookKey)
+			continue
+		}
+		run, exists := runs[record.BookKey]
+		if !exists || run.link != link {
+			run = progressLinkRun{link: link, start: item.sequence}
+			runs[record.BookKey] = run
+		}
+		day := progressDay{run: run.start, localDate: record.Created.Local().Format(time.DateOnly), clockUncertain: record.ClockUncertain}
+		group, exists := days[day]
+		if !exists {
+			group.first = item.sequence
+		}
+		if !exists || record.Progress > group.highest {
+			group.peak, group.highest = item.sequence, record.Progress
+		}
+		group.last = item.sequence
+		days[day] = group
+		samples[item.sequence] = false
+	}
+	for _, group := range days {
+		samples[group.first], samples[group.peak], samples[group.last] = true, true, true
+	}
+	kept := queue.Records[:0]
+	for i, item := range items {
+		if keep, found := samples[item.sequence]; found && !keep {
+			delete(queue.ProgressLinks, item.sequence)
+		} else {
+			kept = append(kept, queue.Records[i])
+		}
+	}
+	clear(queue.Records[len(kept):])
+	queue.Records = kept
+}
+
 func storeOfflineQueue(filename string, queue offlineQueue) error {
+	queue.compactProgress()
 	data, err := json.Marshal(queue)
 	if err != nil {
 		return err

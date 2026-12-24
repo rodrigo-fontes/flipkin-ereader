@@ -534,17 +534,23 @@ func (r *reader) paintSleepCanvas(loadCover func() *image.Gray) *image.Gray {
 					}
 					return r.paintSessionRest(canvas, cache.Presentation, summary)
 				}
+				data := *cache.Presentation
 				poses := []string{"dormindo", "parado"}
 				switch {
-				case cache.Presentation.Health == "doente" || cache.Presentation.Health == "fome":
-					poses = []string{"triste", "parado", "dormindo"}
+				case data.Health == "doente" || data.Health == "fome":
+					poses = []string{"parado", "dormindo"}
+					// A leitura offline pode ter mudado o estado desde a última
+					// sincronização. Preserve os totais, sem repetir alertas antigos.
+					if data.Date != now.Format(time.DateOnly) {
+						data.Health = ""
+					}
 				case showBook && now.Hour() >= 6 && now.Hour() < 21:
 					poses = []string{"ler", "parado", "dormindo"}
 				}
-				if art := r.integrationSync.cachedPetArt(cache.Presentation, poses...); art != nil {
+				if art := r.integrationSync.cachedPetArt(&data, poses...); art != nil {
 					canvas = art
 				}
-				return r.paintPetRest(canvas, cache.Presentation, key, showBook)
+				return r.paintPetRest(canvas, &data, key, showBook)
 			}
 			return canvas
 		}
