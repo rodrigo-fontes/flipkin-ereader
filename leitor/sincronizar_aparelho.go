@@ -378,6 +378,7 @@ func (sync *integrationSync) clearPairing(revoked bool) error {
 		removePairingCache(petCachePath(sync.statePath, current)),
 		removePairingCache(poseCachePath(sync.statePath, current)),
 		removePairingCache(pairingCachePath(sync.statePath, current, "vinculos")),
+		removePairingCache(pairingCachePath(sync.statePath, current, "estimativas")),
 	)
 }
 
@@ -393,52 +394,68 @@ func (sync *integrationSync) ensureBookCards(ctx context.Context, shelf *shelf, 
 		if err != nil || key == "" {
 			continue
 		}
-		title := cleanLinkText(epubTitle(metadata), 280)
-		if title == "" {
-			continue
-		}
-		body := map[string]any{"chave_livro": key, "titulo": title, "formato": "epub"}
-		if author := cleanLinkText(epubAuthor(metadata), 200); author != "" {
-			body["autor"] = author
-		}
-		if isbn := epubISBN(metadata); isbn != "" {
-			body["isbn"] = isbn
-		}
-		cached := sync.bookCache[entry.path]
-		if !cached.counted {
-			volume, err := openBookContext(ctx, entry.path)
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if err == nil {
-				if !sameEPUBFile(cached.source, volume.source) {
-					continue
-				}
-				cached.estimatedPages = estimatedEPUBPages(volume)
-			}
-			cached.counted = true
-			sync.cacheBook(entry.path, cached)
-		}
-		if cached.estimatedPages > 0 {
-			body["total_paginas_estimado"] = cached.estimatedPages
-			body["total_estimado"] = true
-		}
-		var result struct {
-			ID      string `json:"ficha_id"`
-			OnShelf *bool  `json:"na_estante"`
-		}
-		if err := sync.api.post(ctx, "livros/ficha", sync.device.Token, body, &result); err != nil {
-			if errors.Is(err, deviceHTTPError(http.StatusUnprocessableEntity)) {
-				return errors.Join(&bookMetadataError{title: title}, err)
-			}
+		sent, err := sync.sendBookCard(ctx, entry, key, metadata, "")
+		if err != nil {
 			return err
 		}
-		if result.ID == "" || result.OnShelf == nil {
-			return errors.New("a API não confirmou a ficha do livro")
+		if sent {
+			delete(needed, key)
 		}
-		delete(needed, key)
 	}
 	return nil
+}
+
+func (sync *integrationSync) sendBookCard(ctx context.Context, entry shelfBook, key string, metadata packageXML, expectedCard string) (bool, error) {
+	title := cleanLinkText(epubTitle(metadata), 280)
+	if title == "" {
+		return false, nil
+	}
+	body := map[string]any{"chave_livro": key, "titulo": title, "formato": "epub"}
+	if author := cleanLinkText(epubAuthor(metadata), 200); author != "" {
+		body["autor"] = author
+	}
+	if isbn := epubISBN(metadata); isbn != "" {
+		body["isbn"] = isbn
+	}
+	cached := sync.bookCache[entry.path]
+	if !cached.counted {
+		volume, err := openBookContext(ctx, entry.path)
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		if err == nil {
+			if !sameEPUBFile(cached.source, volume.source) {
+				return false, nil
+			}
+			cached.estimatedPages = estimatedEPUBPages(volume)
+		}
+		cached.counted = true
+		sync.cacheBook(entry.path, cached)
+	}
+	if cached.estimatedPages > 0 {
+		body["total_paginas_estimado"] = cached.estimatedPages
+		body["total_estimado"] = true
+	}
+	if cached.estimatedPages == 0 && expectedCard != "" {
+		return false, nil
+	}
+	var result struct {
+		ID      string `json:"ficha_id"`
+		OnShelf *bool  `json:"na_estante"`
+	}
+	if err := sync.api.post(ctx, "livros/ficha", sync.device.Token, body, &result); err != nil {
+		if errors.Is(err, deviceHTTPError(http.StatusUnprocessableEntity)) {
+			return false, errors.Join(&bookMetadataError{title: title}, err)
+		}
+		return false, err
+	}
+	if result.ID == "" || result.OnShelf == nil || expectedCard != "" && result.ID != expectedCard {
+		return false, errors.New("a API não confirmou a ficha do livro")
+	}
+	if expectedCard != "" && !*result.OnShelf {
+		return false, nil
+	}
+	return true, nil
 }
 
 func estimatedEPUBPages(volume *book) int {

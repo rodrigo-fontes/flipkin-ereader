@@ -153,6 +153,16 @@ func readOfflineQueue(filename, account string) (offlineQueue, []offlineItem, er
 	if err != nil {
 		return queue, nil, err
 	}
+	// Versões antigas gravavam apenas versões de notas apagadas antes de receberem ID.
+	if queue.Device == "" && queue.LastSequence == 0 && len(items) == 0 &&
+		len(queue.LastCapture) == 0 && len(queue.Notes) > 0 {
+		for _, note := range queue.Notes {
+			if note.RemoteID != "" || note.Version == 0 {
+				return queue, nil, fmt.Errorf("identidade ou sequência da fila offline inválida")
+			}
+		}
+		return queue, nil, nil
+	}
 	if queue.Device == "" || queue.LastSequence == 0 ||
 		len(items) > 0 && (items[0].device != queue.Device || items[len(items)-1].sequence > queue.LastSequence) {
 		return queue, nil, fmt.Errorf("identidade ou sequência da fila offline inválida")
