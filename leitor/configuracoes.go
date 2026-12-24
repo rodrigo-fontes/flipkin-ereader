@@ -627,6 +627,12 @@ func (r *reader) cancelManualSync() {
 	}
 }
 
+func (r *reader) pausedSyncNotice() string {
+	return r.pairingText("A sincronização está pausada. Sua leitura continua salva no Reader.",
+		"Sync is paused. Your reading is still saved on the Reader.",
+		"La sincronización está en pausa. Tu lectura sigue guardada en el Reader.")
+}
+
 func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResult, redraw bool) error {
 	if r.manualSyncCancel != nil {
 		r.manualSyncCancel()
@@ -667,6 +673,8 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 	switch {
 	case errors.Is(err, errDeviceToken):
 		notice = r.revokedMessage()
+	case errors.Is(err, errDevicePaused):
+		notice = r.pausedSyncNotice()
 	case blocked != "":
 		notice = blocked
 	case errors.Is(err, errBookMetadata):
