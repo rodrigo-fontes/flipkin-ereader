@@ -178,7 +178,7 @@ func TestRemoverGrifoRetiraCitacaoSemApagarNotaNoMesmoTrecho(t *testing.T) {
 	text := "O café chegou quente."
 	b := &book{key: "teste", length: len(text), chapters: []chapter{{href: "c.xhtml", paragraphs: []string{text}}}}
 	selected := readingHighlight{Start: anchor{"c.xhtml", 0, 0}, End: anchor{"c.xhtml", 0, len(text)}}
-	device := pairedDevice{DeviceID: "ACDEFGHJKM", Account: "conta-a"}
+	device := pairedDevice{DeviceID: "ACDEFGHJKM", Token: "fkd_teste", BookSecret: strings.Repeat("cd", 32), Account: "c_1234567890abcdef"}
 	queue := offlineQueue{Notes: map[string]queuedNoteState{}}
 	quote := readingNote{ID: "citacao", Range: selected, Text: text, Citation: true, Sync: &readingNoteSync{
 		Account: device.Account, BookKey: "k1:bbbb", Position: 2500, Version: 1, Changed: time.Now(),
@@ -193,6 +193,7 @@ func TestRemoverGrifoRetiraCitacaoSemApagarNotaNoMesmoTrecho(t *testing.T) {
 	}
 	r := reader{data: t.TempDir(), style: style, labels: translations["pt"], reading: true, panel: &testDisplay{}}
 	r.useBookPages(filepath.Join(r.data, "livro.epub"), b, paginate(b, style))
+	pairCitationReader(t, &r, device)
 	r.notes = []readingNote{quote, note}
 	if err := storeReadingNotes(r.data, b, r.notes); err != nil {
 		t.Fatal(err)
