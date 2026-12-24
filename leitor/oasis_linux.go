@@ -173,6 +173,44 @@ func nativeEntryRequired(protected bool) bool {
 	return protected && os.Getenv("FLIPKIN_AUTOMATICO_COM_SENHA") != "1"
 }
 
+// The native lock screen already owns the display. This session will not
+// survive to handle the scheduled wake, so use only an existing connection.
+func (s *restSync) syncBeforeProtectedExit(parent context.Context, app *reader) {
+	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
+	defer cancel()
+	if app.manualSync != nil {
+		select {
+		case <-ctx.Done():
+			app.cancelManualSync()
+			return
+		case completed := <-app.manualSync:
+			cancelled := app.manualSyncCancelled
+			if app.finishManualSync(ctx, completed, false) != nil || cancelled || completed.err != nil || completed.blocked != "" {
+				return
+			}
+		}
+	}
+	if ctx.Err() != nil || !app.autoSync || app.updateRequired || app.integrationSync == nil ||
+		app.shelf == nil || app.shelf.dir == "" || app.network == nil {
+		return
+	}
+	client := *app.integrationSync
+	if time.Now().Before(client.quotaUntil) || !client.pendingAutoProgress() {
+		return
+	}
+	radio := *app.network
+	radio.refresh(ctx)
+	if ctx.Err() != nil || radio.state != [2]int{1, 1} || radio.connected != 1 {
+		return
+	}
+	current, err := loadPairedDevice(client.statePath)
+	if err != nil || !current.samePairing(client.device) {
+		return
+	}
+	result, moves, err := client.sendManual(ctx, app.shelf)
+	s.finish(app, manualSyncResult{client: &client, result: result, moves: moves, err: err})
+}
+
 func readerSleepScreenAllowed(parent context.Context) bool {
 	if kindleProtected(kindlePasswordMarker) {
 		return false
@@ -833,6 +871,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					}
 				}
 				if nativeEntryRequired(protected) {
+					if available, _ := readingVolumeStatus(bootMarker, volumeMarker); !usb && available {
+						sleepSync.syncBeforeProtectedExit(ctx, app)
+					}
 					return nil
 				}
 				if !usb {
