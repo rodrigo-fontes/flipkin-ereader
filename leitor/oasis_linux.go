@@ -157,8 +157,24 @@ func savePortrait(filename, orientation string) error {
 	})
 }
 
+const kindlePasswordMarker = "/var/local/system/userpasswdenabled"
+
+// Only a missing marker in an accessible system directory means no passcode.
+func kindleProtected(marker string) bool {
+	_, err := os.Lstat(marker)
+	if !errors.Is(err, os.ErrNotExist) {
+		return true
+	}
+	dir, err := os.Stat(filepath.Dir(marker))
+	return err != nil || !dir.IsDir()
+}
+
+func nativeEntryRequired(protected bool) bool {
+	return protected && os.Getenv("FLIPKIN_AUTOMATICO_COM_SENHA") != "1"
+}
+
 func readerSleepScreenAllowed(parent context.Context) bool {
-	if _, err := os.Stat("/var/local/system/userpasswdenabled"); !errors.Is(err, os.ErrNotExist) {
+	if kindleProtected(kindlePasswordMarker) {
 		return false
 	}
 	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
@@ -170,6 +186,10 @@ func readerSleepScreenAllowed(parent context.Context) bool {
 func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker, orientationState string) error {
 	if lease == "" {
 		return fmt.Errorf("diretório de controle de tela ausente")
+	}
+	// Also protect devices whose installed startup job predates this check.
+	if (bootMarker != "" || app.automatic) && nativeEntryRequired(kindleProtected(kindlePasswordMarker)) {
+		return nil
 	}
 	var usbCanvas *image.Gray
 	canDrawUSB := bootMarker != "" || volumeMarker != ""
@@ -755,7 +775,10 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				settingsBackPress = settingsClosed
 				touchStart = nil
 				wifiKeyPress = image.Rectangle{}
-				if (useReaderSleepScreen || app.deviceOptions.restMode() != restPet) && !usb && stock.stillOwnsScreen() {
+				// Manual entry is valid only until the next lock. Do not paint
+				// a cover or retain the display over the native lock screen.
+				protected := kindleProtected(kindlePasswordMarker)
+				if !protected && (useReaderSleepScreen || app.deviceOptions.restMode() != restPet) && !usb && stock.stillOwnsScreen() {
 					began := time.Now()
 					applyOrientation(physicalPortrait(devices))
 					frame, acknowledge := app.metamorphosisCanvas(began)
@@ -805,6 +828,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						}
 					}
 				}
+				if nativeEntryRequired(protected) {
+					return nil
+				}
 				if !usb {
 					sleepSync.start(ctx, app, enteredRest)
 				}
@@ -835,6 +861,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 			}
 		case <-wake:
+			if nativeEntryRequired(kindleProtected(kindlePasswordMarker)) {
+				return nil
+			}
 			wake = nil
 			transitionSource = "descanso"
 			if returningFromUSB {
