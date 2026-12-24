@@ -164,8 +164,7 @@ func stageReadingNote(queue *offlineQueue, device pairedDevice, note readingNote
 		return false, nil
 	}
 	if note.Deleted && previous.RemoteID == "" {
-		queue.Notes[note.ID] = queuedNoteState{Version: dest.Version}
-		return true, nil
+		return false, nil
 	}
 	if queue.LastSequence == math.MaxUint64 || len(queue.Records) >= offlineQueueCount {
 		return false, errors.New("fila offline cheia")
