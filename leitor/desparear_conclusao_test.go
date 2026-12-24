@@ -32,8 +32,8 @@ func TestCancelUnpairKeepsPendingCompletion(t *testing.T) {
 	if err := client.queueCompletion(&book{key: "livro", partialKey: strings.Repeat("cd", 16)}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if warning := r.unsentCompletionWarning(device); !strings.Contains(warning, "Cancele para sincronizar primeiro") {
-		t.Fatal("o aviso precisa indicar como sincronizar antes de desparear")
+	if warning := r.unsentCompletionWarning(device); !strings.Contains(warning, "parear a mesma conta") {
+		t.Fatal("o aviso precisa mencionar o novo pareamento com a mesma conta")
 	}
 	if err := r.touchAccountDisconnect(context.Background(), accountCancel.Min); err != nil || r.settings != settingsAutoSync {
 		t.Fatalf("cancelar deve voltar à conta: %v", err)

@@ -43,6 +43,9 @@ func newIntegrationSync(api *deviceAPI, statePath string) (*integrationSync, err
 	if err != nil {
 		return nil, err
 	}
+	if err := migratePairingEventQueues(statePath, device); err != nil {
+		return nil, err
+	}
 	filename := filepath.Join(dir, "fila-"+device.DeviceID+".json")
 	if deviceAccount.MatchString(device.Account) {
 		if _, err := os.Stat(filename); errors.Is(err, os.ErrNotExist) {
@@ -346,6 +349,9 @@ func (sync *integrationSync) clearPairing(revoked bool) error {
 	if !current.samePairing(sync.device) {
 		return errDeviceStateChanged
 	}
+	if err := migratePairingEventQueues(sync.statePath, current); err != nil {
+		return err
+	}
 	cleared := pairedDevice{DeviceID: current.DeviceID, Name: current.Name, Revoked: revoked, deviceClock: current.deviceClock}
 	if err := storePairedDevice(sync.statePath, cleared); err != nil {
 		return err
@@ -357,8 +363,6 @@ func (sync *integrationSync) clearPairing(revoked bool) error {
 	return errors.Join(
 		removePairingCache(petCachePath(sync.statePath, current)),
 		removePairingCache(poseCachePath(sync.statePath, current)),
-		removePairingCache(completionQueuePath(sync.statePath, current)),
-		removePairingCache(readingSessionsPath(sync.statePath, current)),
 		removePairingCache(pairingCachePath(sync.statePath, current, "vinculos")),
 	)
 }
