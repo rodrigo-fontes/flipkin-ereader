@@ -1,0 +1,346 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"image"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestBookLinkUsesExplicitConfirmationAndPreservesPosition(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	epub := filepath.Join(dir, "livro.epub")
+	writeIntegrationEPUB(t, epub, "Livro de teste")
+	info, err := os.Stat(epub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := shelfBook{path: epub, info: info}
+	var paths []string
+	reply := `"situacao":"sugerido","candidato":{"ficha_id":"d157cb66-f4ae-41a7-8655-faaeb25038ba","titulo":"Livro de teste"}`
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		paths = append(paths, req.URL.Path)
+		var body bookLinkRequest
+		decoder := json.NewDecoder(req.Body)
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&body); err != nil {
+			t.Error(err)
+		}
+		wantCard := ""
+		if req.URL.Path == "/v1/vinculos/confirmar" {
+			wantCard = "d157cb66-f4ae-41a7-8655-faaeb25038ba"
+		}
+		if req.Method != http.MethodPost || req.Header.Get("Authorization") != "Bearer token-teste" ||
+			body.Card != wantCard || body.Title != "Livro de teste" || body.Author != "Autora teste" ||
+			body.Format != "epub" || !strings.HasPrefix(body.Key, "k1:") {
+			t.Errorf("request inesperado: %s %+v", req.URL.Path, body)
+		}
+		fmt.Fprintf(w, `{"hora_servidor":"2026-12-23T12:00:00Z",%s}`, reply)
+	}))
+	defer server.Close()
+	api, err := newDeviceAPI(server.URL + "/v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	api.client.Transport = server.Client().Transport
+	client := &integrationSync{api: api, statePath: filepath.Join(dir, "pareamento.json"),
+		device: pairedDevice{Account: "c_0123456789abcdef", DeviceID: "ACDEFGHJK7", Token: "token-teste", BookSecret: strings.Repeat("a", 64)}}
+	if err := storePairedDevice(client.statePath, client.device); err != nil {
+		t.Fatal(err)
+	}
+	r := &reader{integrationSync: client, bookLink: &bookLinkView{}, current: 4, saved: 3}
+	result := client.requestBookLink(ctx, entry, bookLinkRequest{})
+	if result.err != nil || result.Status != "sugerido" || len(paths) != 1 || paths[0] != "/v1/vinculos/sugestao" {
+		t.Fatalf("consulta deveria oferecer só a sugestão: %+v, rotas %v", result, paths)
+	}
+	if err := r.finishBookLink(ctx, result, false); err != nil || len(client.links.books) != 0 {
+		t.Fatal("consulta não deve gravar vínculo", err)
+	}
+	confirmation := result.request
+	confirmation.Card = result.Candidate.Card
+	reply = `"situacao":"sugerido","repetido":false`
+	result = client.requestBookLink(ctx, entry, confirmation)
+	if result.err != nil || result.Status != "sugestao_alterada" {
+		t.Fatalf("uma sugestão alterada deve pedir nova consulta: %+v", result)
+	}
+	reply = `"situacao":"confirmado","repetido":true,"vinculo_ref":"482b0cd4-b913-438b-b518-130f5cfa2a03"`
+	result = client.requestBookLink(ctx, entry, confirmation)
+	if result.err != nil || result.Status != "confirmado" {
+		t.Fatalf("repetição idempotente deveria confirmar: %+v", result)
+	}
+	if err := r.finishBookLink(ctx, result, false); err != nil {
+		t.Fatal(err)
+	}
+	if r.current != 4 || r.saved != 3 || loadEditionLinks(client.statePath, client.device).refs[confirmation.Key] != "482b0cd4-b913-438b-b518-130f5cfa2a03" {
+		t.Fatal("confirmação deve gravar somente o vínculo e preservar a leitura")
+	}
+	writeIntegrationEPUB(t, epub, "Arquivo substituído por outra edição")
+	before := len(paths)
+	if result := client.requestBookLink(ctx, entry, confirmation); result.err == nil || len(paths) != before {
+		t.Fatal("arquivo modificado não pode confirmar a sugestão antiga")
+	}
+}
+
+func TestBookLinkQuickSettingsRecebeToquesSobreTelaDeVinculo(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	view := &bookLinkView{entry: shelfBook{title: "Livro de teste"}}
+	r := reader{style: style, labels: translations["pt"], panel: &testDisplay{}, bookLink: view, shelf: &shelf{selected: -1}}
+	start := image.Pt((quickHandle.Min.X+quickHandle.Max.X)/2, (quickHandle.Min.Y+quickHandle.Max.Y)/2)
+	if consumed, err := r.settingsGesture(ctx, start, start.Add(image.Pt(0, 170))); !consumed || err != nil || r.settings != settingsQuick {
+		t.Fatalf("o gesto deve abrir Ajustes rápidos sobre o vínculo: %t, %v", consumed, err)
+	}
+	if _, err := r.touch(ctx, footerArea.Min); err != nil || r.bookLink != view || r.settings != settingsClosed {
+		t.Fatalf("o toque deveria fechar apenas os Ajustes rápidos: %v", err)
+	}
+	if _, err := r.touch(ctx, footerArea.Min); err != nil || r.bookLink != nil {
+		t.Fatalf("com o painel fechado, Voltar deve fechar o vínculo: %v", err)
+	}
+}
+
+func TestBookLinkOcultaAcaoParaLivroJaVinculado(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	epub := filepath.Join(dir, "livro.epub")
+	writeIntegrationEPUB(t, epub, "Livro de teste")
+	info, err := os.Stat(epub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(dir, "estado.json")
+	device := pairedDevice{Account: "c_0123456789abcdef", DeviceID: "ACDEFGHJK7", Token: "token-teste", BookSecret: strings.Repeat("a", 64)}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	api, err := newDeviceAPI("https://example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := newIntegrationSync(api, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := shelfBook{title: "Livro de teste", path: epub, info: info}
+	r := reader{style: style, labels: translations["pt"], panel: &testDisplay{}, integrationSync: client,
+		shelf: &shelf{books: []shelfBook{entry}}}
+	ctx := context.Background()
+	if err := r.showBookLinkEntry(ctx, 0, false); err != nil || r.bookLink.key == "" {
+		t.Fatalf("a entrada deve calcular a chave do EPUB uma vez: %v", err)
+	}
+	unlinked := r.bookLinkCanvas()
+	r.bookLink.entry.panelCover = image.NewGray(image.Rectangle{Max: shelfPanelCover.Size()})
+	withCover := r.bookLinkCanvas()
+	if !bytes.Equal(unlinked.Pix[:420*width], withCover.Pix[:420*width]) {
+		t.Fatal("a capa do Início cobriu o título ou o autor na entrada do livro")
+	}
+	r.bookLink.entry.panelCover = nil
+	client.replaceEditionLinks(map[string]bool{r.bookLink.key: true}, map[string]string{r.bookLink.key: "ref"})
+	linked := r.bookLinkCanvas()
+	if r.bookLinkActionAvailable(r.bookLink) || bytes.Equal(unlinked.Pix, linked.Pix) {
+		t.Fatal("a ficha vinculada deve ocultar a ação de vínculo")
+	}
+	if _, err := r.touch(ctx, bookLinkAction.Min); err != nil || r.bookLink.work != nil {
+		t.Fatalf("uma ação oculta não pode enviar pedido: %v", err)
+	}
+	r.bookLink = nil
+	r.deferManualResume = true
+	defer r.cancelBookOpen()
+	if err := r.touchShelf(ctx, r.shelf.coverArea(0).Min); err != nil || r.bookLink != nil || r.bookOpen == nil {
+		t.Fatalf("toque na capa vinculada deve abrir o livro diretamente: %v", err)
+	}
+}
+
+func TestBookLinkVoltarCancelaEsperaDoWorkGate(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(t.TempDir(), "estado.json")
+	device := pairedDevice{Account: "c_0123456789abcdef", DeviceID: "ACDEFGHJK7", Token: "token-teste", BookSecret: strings.Repeat("a", 64)}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	api, err := newDeviceAPI("https://example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := newIntegrationSync(api, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	release, err := client.acquireSend(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	r := reader{style: style, labels: translations["pt"], panel: &testDisplay{}, integrationSync: client,
+		bookLink: &bookLinkView{entry: shelfBook{title: "Livro de teste"}}, shelf: &shelf{selected: -1},
+		network: &deviceNetwork{state: [2]int{1, 1}, connected: 1}}
+	if err := r.requestBookLink(ctx, false); err != nil || r.bookLink.work == nil {
+		t.Fatalf("a consulta deveria aguardar o sync: %v", err)
+	}
+	result := r.bookLink.work
+	if _, err := r.touch(ctx, footerArea.Min); err != nil || r.bookLink != nil {
+		t.Fatalf("Voltar deveria fechar a consulta em andamento: %v", err)
+	}
+	select {
+	case done := <-result:
+		if done.err != context.Canceled {
+			t.Fatalf("a consulta deveria sair da espera por cancelamento: %v", done.err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Voltar não cancelou a espera pelo sync")
+	}
+}
+
+func TestVinculoContratoDoEPUB(t *testing.T) {
+	const id = "d157cb66-f4ae-41a7-8655-faaeb25038ba"
+	const ref = "482b0cd4-b913-438b-b518-130f5cfa2a03"
+	dir := t.TempDir()
+	file := filepath.Join(dir, "livro.epub")
+	writeIntegrationEPUB(t, file, "Livro")
+	info, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := shelfBook{path: file, info: info}
+	device := pairedDevice{Account: "c_0123456789abcdef", DeviceID: "ACDEFGHJK7", Token: "token-teste", BookSecret: strings.Repeat("a", 64)}
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name                 string
+		code                 int
+		body, status, notice string
+	}{
+		{"ambiguo", 200, `"situacao":"ambiguo","candidato":null`, "ambiguo", ""},
+		{"sem ficha", 200, `"situacao":"sem_ficha","candidato":null`, "sem_ficha", ""},
+		{"já vinculado", 200, `"situacao":"ja_vinculado","candidato":{"ficha_id":"` + id + `","titulo":"Livro"},"vinculo_ref":"` + ref + `"`, "ja_vinculado", ""},
+		{"indisponível", 404, `"erro":"nao_encontrado"`, "", "app"},
+		{"registro inválido", 422, `"erro":"registro_invalido"`, "", "Corrija os dados de “Meu livro” no EPUB"},
+		{"ficha inválida", 200, `"situacao":"sugerido","candidato":{"ficha_id":"f_1","titulo":"Livro"}`, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				var body struct {
+					Key    string `json:"chave_livro"`
+					Title  string `json:"titulo"`
+					Author string `json:"autor"`
+					ISBN   string `json:"isbn"`
+					Format string `json:"formato"`
+				}
+				decoder := json.NewDecoder(req.Body)
+				decoder.DisallowUnknownFields()
+				if err := decoder.Decode(&body); err != nil || body.Format != "epub" || body.Title != strings.Repeat("á", 280) || body.Author != strings.Repeat("é", 200) {
+					t.Errorf("metadados fora do contrato em %s: %v", req.URL.Path, err)
+				}
+				w.WriteHeader(tc.code)
+				fmt.Fprintf(w, `{"hora_servidor":"2026-12-23T12:00:00Z",%s}`, tc.body)
+			}))
+			defer server.Close()
+			api, err := newDeviceAPI(server.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			api.client.Transport = server.Client().Transport
+			client := &integrationSync{api: api, device: device, statePath: filepath.Join(t.TempDir(), "estado.json")}
+			if err := storePairedDevice(client.statePath, device); err != nil {
+				t.Fatal(err)
+			}
+			key, _, err := client.bookMetadata(entry, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cached := client.bookCache[file]
+			cached.metadata.Title = "<>" + strings.Repeat("á", 281)
+			cached.metadata.Creators = []string{"<>" + strings.Repeat("é", 201)}
+			cached.counted = true
+			client.cacheBook(file, cached)
+			result := client.requestBookLink(ctx, entry, bookLinkRequest{})
+			if tc.status == "" && result.err == nil || tc.status != "" && (result.err != nil || result.Status != tc.status) {
+				t.Errorf("situação %q, erro %v", result.Status, result.err)
+			}
+			if tc.code != 200 && !errors.Is(result.err, deviceHTTPError(tc.code)) {
+				t.Errorf("HTTP %d: %v", tc.code, result.err)
+			}
+			r := reader{integrationSync: client, bookLink: &bookLinkView{entry: shelfBook{title: "Meu livro"}}, labels: translations["pt"]}
+			if err := r.finishBookLink(ctx, result, false); err != nil || !strings.Contains(r.bookLink.notice, tc.notice) {
+				t.Errorf("aviso %q: %v", r.bookLink.notice, err)
+			}
+			if client.links.books[key] != (tc.status == "ja_vinculado") {
+				t.Fatal("vínculo local indevido ou ausente")
+			}
+		})
+	}
+}
+
+func TestFichaUsaLimitesDoVinculo(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "teste.epub")
+	writeIntegrationEPUB(t, file, "&lt;&gt;"+strings.Repeat("á", 281))
+	entry := shelfBook{path: file}
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		var body bookLinkRequest
+		if err := json.NewDecoder(req.Body).Decode(&body); err != nil || body.Title != strings.Repeat("á", 280) || body.Author != strings.Repeat("ê", 200) {
+			t.Errorf("ficha fora do contrato: %v", err)
+		}
+		fmt.Fprint(w, `{"hora_servidor":"2026-12-23T12:00:00Z","ficha_id":"d157cb66-f4ae-41a7-8655-faaeb25038ba","na_estante":true}`)
+	}))
+	defer server.Close()
+	api, err := newDeviceAPI(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api.client.Transport = server.Client().Transport
+	client := &integrationSync{api: api, device: pairedDevice{Token: "token", BookSecret: strings.Repeat("a", 64)}}
+	key, _, err := client.bookMetadata(entry, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cached := client.bookCache[file]
+	cached.metadata.Creators = []string{strings.Repeat("ê", 201)}
+	client.cacheBook(file, cached)
+	needed := map[string]bool{key: true}
+	if err := client.ensureBookCards(context.Background(), &shelf{books: []shelfBook{entry}}, needed); err != nil || len(needed) != 0 {
+		t.Fatalf("ficha: %v", err)
+	}
+}
+
+func TestBookLinkNoticesFitAndIdentifyInvalidBook(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"pt", "en", "es"} {
+		r := reader{labels: translations[lang], style: style}
+		if measure(style.settingsDetail, r.bookLinkHint()) > right-margin {
+			t.Errorf("aviso de estatísticas fora da margem em %s", lang)
+		}
+		title := "Livro " + strings.Repeat("W", 100)
+		failure := errors.Join(&bookMetadataError{title: title}, deviceHTTPError(422))
+		if strings.Contains(failure.Error(), "Livro") {
+			t.Fatal("título no log")
+		}
+		if err := r.finishManualSync(context.Background(), manualSyncResult{err: failure}, false); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(r.settingsNotice, "Livro") || !strings.Contains(r.settingsNotice, "EPUB") ||
+			len(wrap(style.detail, r.settingsNotice, right-margin)) > 2 {
+			t.Errorf("aviso incompleto em %s: %q", lang, r.settingsNotice)
+		}
+	}
+}
