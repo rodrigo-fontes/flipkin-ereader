@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,58 @@ import (
 	"sync"
 	"testing"
 )
+
+func TestBookCardErrorsDuringSync(t *testing.T) {
+	for _, status := range []int{http.StatusUnprocessableEntity, http.StatusForbidden} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			dir := t.TempDir()
+			writeIntegrationEPUB(t, filepath.Join(dir, "livro.epub"), "Noites Brancas")
+			library := &shelf{dir: dir, data: dir}
+			if err := library.refresh(); err != nil || len(library.books) != 1 {
+				t.Fatalf("estante de teste: %v", err)
+			}
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				if req.URL.Path != "/livros/ficha" {
+					t.Errorf("rota inesperada: %s", req.URL.Path)
+				}
+				w.WriteHeader(status)
+				if status == http.StatusForbidden {
+					fmt.Fprint(w, `{"erro":"conta_pausada"}`)
+				}
+			}))
+			defer server.Close()
+			api, err := newDeviceAPI(server.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			api.client.Transport = server.Client().Transport
+			client := &integrationSync{
+				api: api, statePath: filepath.Join(dir, "pareamento.json"),
+				device: pairedDevice{Account: "c_0123456789abcdef", DeviceID: "ACDEFGHJK7", Token: "token-teste", BookSecret: strings.Repeat("a", 64)},
+			}
+			if err := storePairedDevice(client.statePath, client.device); err != nil {
+				t.Fatal(err)
+			}
+			key, _, err := client.bookMetadata(library.books[0], nil)
+			if err != nil || key == "" {
+				t.Fatalf("chave do livro: %v", err)
+			}
+			if status == http.StatusForbidden {
+				err = client.sendMissingPageEstimates(context.Background(), []consultedBook{{Key: key, Card: "f_1"}}, map[string][]shelfBook{key: library.books})
+				if !errors.Is(err, errDevicePaused) {
+					t.Fatalf("a estimativa ocultou a pausa: %v", err)
+				}
+				return
+			}
+			needed := map[string]bool{key: true}
+			err = client.ensureBookCards(context.Background(), library, needed)
+			var invalid *bookMetadataError
+			if !needed[key] || !errors.As(err, &invalid) || invalid.title != "Noites Brancas" || !errors.Is(err, deviceHTTPError(status)) {
+				t.Fatalf("a ficha recusada perdeu o título, a pendência ou o código HTTP: %v", err)
+			}
+		})
+	}
+}
 
 func TestMissingPageEstimatesOnlyFillExplicitNullAndLimitEachSync(t *testing.T) {
 	dir := t.TempDir()

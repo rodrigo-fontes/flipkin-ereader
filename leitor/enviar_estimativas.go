@@ -51,7 +51,7 @@ func (sync *integrationSync) sendMissingPageEstimates(ctx context.Context, estim
 				continue
 			}
 			sent, err := sync.sendBookCard(ctx, entry, key, metadata, remote.Card)
-			if errors.Is(err, errDeviceToken) || errors.Is(err, errUpdateReader) {
+			if errors.Is(err, errDeviceToken) || errors.Is(err, errUpdateReader) || errors.Is(err, errDevicePaused) {
 				return err
 			}
 			if err != nil {
