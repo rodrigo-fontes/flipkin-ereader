@@ -1,0 +1,173 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestSessaoOfflineRecuperaDiaEDeduplicaReenvio(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "estado.json")
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef", Token: "fkd_teste", BookSecret: strings.Repeat("a", 64)}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	wantStart := time.Date(2026, 12, 23, 16, 0, 0, 0, time.UTC)
+	key := "k1:" + strings.Repeat("a", 32)
+	other := "k1:" + strings.Repeat("b", 32)
+	path := readingSessionsPath(state, device)
+	if err := storePendingReadingSessions(path, []pendingReadingSession{
+		{ID: "mesmo-boot", BookKey: key, LinkRef: "vinculo", BootID: "boot-offline", FromBoot: 5 * time.Minute, ToBoot: 7 * time.Minute, ClockUncertain: true, ReadingActivity: true},
+		{ID: "boot-sem-ancora", BookKey: key, LinkRef: "vinculo", BootID: "boot-anterior", FromBoot: 5 * time.Minute, ToBoot: 7 * time.Minute, ClockUncertain: true, ReadingActivity: true},
+		{ID: "abertura-legada", BookKey: key, LinkRef: "vinculo", Started: wantStart, Ended: wantStart.Add(2 * time.Minute)},
+		{ID: "outro-vinculo", BookKey: other, LinkRef: "vinculo-antigo", Started: wantStart, Ended: wantStart.Add(time.Minute)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var requests atomic.Int32
+	ids := make(chan string, 2)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		var body struct {
+			ID      string                 `json:"lote_id"`
+			Records []readingSessionRecord `json:"registros"`
+		}
+		if req.URL.Path != "/lote" || json.NewDecoder(req.Body).Decode(&body) != nil || len(body.Records) != 1 {
+			t.Error("lote de sessão não respeitou os vínculos ou o relógio")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		record := body.Records[0]
+		if record.Type != "sessao" || record.Key != key || !record.Start.Equal(wantStart) ||
+			!record.End.Equal(wantStart.Add(2*time.Minute)) || body.ID != device.DeviceID+"-b-"+strings.TrimPrefix(record.ID, device.DeviceID+"-") {
+			t.Errorf("sessão fora do contrato: %+v", record)
+		}
+		select {
+		case ids <- record.ID:
+		default:
+			t.Error("envio excedente")
+		}
+		if requests.Add(1) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		fmt.Fprintf(w, `{"hora_servidor":"2026-12-23T19:00:00Z","resultados":[{"id":%q,"situacao":"ja_aplicado"}]}`, record.ID)
+	}))
+	defer server.Close()
+	api, err := newDeviceAPI(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api.client.Transport = server.Client().Transport
+	client, err := newIntegrationSync(api, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	var result syncResult
+	client.replaceEditionLinks(map[string]bool{key: true, other: false}, map[string]string{key: "vinculo"})
+	if err := client.sendReadingSessions(ctx, &result); err != nil || requests.Load() != 0 {
+		t.Fatalf("enviou sem referência temporal: %v", err)
+	}
+	offset := int64(0)
+	device.deviceClock = deviceClock{BootID: "boot-offline", Offset: &offset, ServerBoot: wantStart.Add(-5 * time.Minute)}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.sendReadingSessions(ctx, &result); err == nil {
+		t.Fatal("falha simulada deveria ser retornada")
+	}
+	if err := client.sendReadingSessions(ctx, &result); err != nil || len(ids) != 2 || result.confirmed != 1 {
+		t.Fatalf("reenvio: %v", err)
+	}
+	if first, second := <-ids, <-ids; first == "" || first != second {
+		t.Fatal("reenvio mudou o ID da sessão")
+	}
+	pending, err := loadPendingReadingSessions(path)
+	if err != nil || len(pending) != 3 || pending[0].ID != "boot-sem-ancora" || pending[1].ID != "abertura-legada" || pending[2].ID != "outro-vinculo" {
+		t.Fatalf("retirou entradas que não foram enviadas: %+v, %v", pending, err)
+	}
+}
+
+func TestEnvioAutomaticoAcordaApenasParaSessaoEnviavel(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "estado.json")
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef", Token: "fkd_teste", BookSecret: strings.Repeat("a", 64)}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	api, err := newDeviceAPI("https://example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := newIntegrationSync(api, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const key, unlinked = "livro-vinculado", "livro-desvinculado"
+	client.replaceEditionLinks(map[string]bool{key: true, unlinked: false}, map[string]string{key: "origem"})
+	start := time.Date(2026, 12, 23, 16, 0, 0, 0, time.UTC)
+	ready := pendingReadingSession{ID: "valida", BookKey: key, LinkRef: "origem", Started: start, Ended: start.Add(2 * time.Minute), ReadingActivity: true}
+	tests := []struct {
+		name string
+		edit func(*pendingReadingSession)
+		want bool
+	}{
+		{"antiga sem avanço", func(s *pendingReadingSession) { s.ReadingActivity = false }, false},
+		{"relógio incerto", func(s *pendingReadingSession) { s.ClockUncertain = true }, false},
+		{"livro desvinculado", func(s *pendingReadingSession) { s.BookKey = unlinked }, false},
+		{"vínculo mudou", func(s *pendingReadingSession) { s.LinkRef = "anterior" }, false},
+		{"sessão confirmada", func(*pendingReadingSession) {}, true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			entry := ready
+			test.edit(&entry)
+			if err := storePendingReadingSessions(readingSessionsPath(state, device), []pendingReadingSession{entry}); err != nil {
+				t.Fatal(err)
+			}
+			if got := client.pendingAutoProgress(); got != test.want {
+				t.Fatalf("envio automático = %v, esperava %v", got, test.want)
+			}
+			batch, err := client.prepareReadingSessionBatch()
+			if err != nil || (len(batch.Records) != 0) != test.want {
+				t.Fatalf("o lote divergiu do gatilho automático: %+v (%v)", batch, err)
+			}
+		})
+	}
+}
+
+func TestFilaDeSessoesReservaEspacoParaLeiturasRecuperaveis(t *testing.T) {
+	links := editionLinks{books: map[string]bool{"livro": true, "removido": false}, refs: map[string]string{"livro": "origem"}}
+	start := time.Date(2026, 12, 23, 16, 0, 0, 0, time.UTC)
+	ready := pendingReadingSession{ID: "valida", BookKey: "livro", LinkRef: "origem", Started: start, Ended: start.Add(2 * time.Minute), ReadingActivity: true}
+	recoverable := ready
+	recoverable.ID, recoverable.ClockUncertain, recoverable.BootID = "recuperavel", true, "boot-atual"
+	recoverable.FromBoot, recoverable.ToBoot = time.Minute, 3*time.Minute
+	entries := make([]pendingReadingSession, offlineQueueCount)
+	entries[0], entries[1] = ready, recoverable
+	for i := 2; i < len(entries); i++ {
+		entry := ready
+		entry.ID = fmt.Sprint(i)
+		switch i % 3 {
+		case 0:
+			entry.ReadingActivity = false
+		case 1:
+			entry.ClockUncertain, entry.BootID = true, "boot-anterior"
+			entry.FromBoot, entry.ToBoot = time.Minute, 3*time.Minute
+		case 2:
+			entry.BookKey = "removido"
+		}
+		entries[i] = entry
+	}
+	kept := limitDeferredReadingSessions(entries, links, pairedDevice{}, "boot-atual")
+	if len(kept) != deferredReadingSessionLimit+2 || kept[0].ID != ready.ID || kept[1].ID != recoverable.ID ||
+		kept[2].ID != fmt.Sprint(offlineQueueCount-deferredReadingSessionLimit) || kept[len(kept)-1].ID != fmt.Sprint(offlineQueueCount-1) {
+		t.Fatal("a fila deve preservar os casos recuperáveis e as sessões locais mais recentes")
+	}
+}
