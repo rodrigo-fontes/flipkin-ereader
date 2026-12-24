@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -128,25 +129,25 @@ func (sync *integrationSync) sendLocked(ctx context.Context, shelf *shelf) (resu
 		return result, noteErr
 	}
 	result, err = sync.sendProgress(ctx, shelf, status.Quota.Warning == "cota_proxima")
-	if errors.Is(err, errUpdateReader) {
+	if errors.Is(err, errUpdateReader) || errors.Is(err, errDevicePaused) {
 		return result, err
 	}
 	if linksErr == nil && !errors.Is(err, errDeviceToken) {
 		linksErr = sync.sendLinks(ctx, shelf, status.ServerTime)
 	}
-	if errors.Is(linksErr, errUpdateReader) {
+	if errors.Is(linksErr, errUpdateReader) || errors.Is(linksErr, errDevicePaused) {
 		return result, errors.Join(err, linksErr)
 	}
 	result.serverTime = status.ServerTime
 	if !errors.Is(err, errDeviceToken) && !errors.Is(linksErr, errDeviceToken) {
 		completionErr := sync.sendCompletions(ctx, shelf.data)
-		if errors.Is(completionErr, errDeviceToken) || errors.Is(completionErr, errUpdateReader) {
+		if errors.Is(completionErr, errDeviceToken) || errors.Is(completionErr, errUpdateReader) || errors.Is(completionErr, errDevicePaused) {
 			return result, errors.Join(err, linksErr, completionErr)
 		}
 		if completionErr != nil {
 			log.Print("envio de conclusões pendente")
 		}
-		if petErr := sync.refreshPet(ctx, shelf); errors.Is(petErr, errDeviceToken) || errors.Is(petErr, errUpdateReader) {
+		if petErr := sync.refreshPet(ctx, shelf); errors.Is(petErr, errDeviceToken) || errors.Is(petErr, errUpdateReader) || errors.Is(petErr, errDevicePaused) {
 			return result, errors.Join(err, linksErr, noteErr, petErr)
 		} else if petErr != nil {
 			// A arte é opcional e não altera o resultado do envio de leitura.
@@ -378,12 +379,12 @@ func (sync *integrationSync) ensureBookCards(ctx context.Context, shelf *shelf, 
 		if err != nil || key == "" {
 			continue
 		}
-		title := epubTitle(metadata)
+		title := cleanLinkText(epubTitle(metadata), 280)
 		if title == "" {
 			continue
 		}
 		body := map[string]any{"chave_livro": key, "titulo": title, "formato": "epub"}
-		if author := epubAuthor(metadata); author != "" {
+		if author := cleanLinkText(epubAuthor(metadata), 200); author != "" {
 			body["autor"] = author
 		}
 		if isbn := epubISBN(metadata); isbn != "" {
@@ -413,6 +414,9 @@ func (sync *integrationSync) ensureBookCards(ctx context.Context, shelf *shelf, 
 			OnShelf *bool  `json:"na_estante"`
 		}
 		if err := sync.api.post(ctx, "livros/ficha", sync.device.Token, body, &result); err != nil {
+			if errors.Is(err, deviceHTTPError(http.StatusUnprocessableEntity)) {
+				return errors.Join(&bookMetadataError{title: title}, err)
+			}
 			return err
 		}
 		if result.ID == "" || result.OnShelf == nil {

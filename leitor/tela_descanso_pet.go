@@ -18,11 +18,11 @@ type petRestLabels struct {
 
 var petRestTranslations = map[string]petRestLabels{
 	"pt": {"Em descanso", "Leitura atual", "Progresso geral", "Horas", "Dias", "Saúde", "Atualizado em %s", "Horas, dias e saúde aparecem depois da próxima sincronização.",
-		map[string]string{"bem": "Bem", "ovo": "Ovo", "fome": "Com fome", "doente": "Doente", "hiberna": "Hibernando"}},
+		map[string]string{"bem": "Bem", "ovo": "Ovo", "fome": "Com fome", "doente": "Baixa", "hiberna": "Hibernando"}},
 	"en": {"Resting", "Current reading", "Overall progress", "Hours", "Days", "Health", "Updated %s", "Hours, days and health will appear after the next sync.",
-		map[string]string{"bem": "Well", "ovo": "Egg", "fome": "Hungry", "doente": "Sick", "hiberna": "Hibernating"}},
+		map[string]string{"bem": "Well", "ovo": "Egg", "fome": "Hungry", "doente": "Low", "hiberna": "Hibernating"}},
 	"es": {"En reposo", "Lectura actual", "Progreso general", "Horas", "Días", "Salud", "Actualizado el %s", "Las horas, los días y la salud aparecerán tras la próxima sincronización.",
-		map[string]string{"bem": "Bien", "ovo": "Huevo", "fome": "Con hambre", "doente": "Enfermo", "hiberna": "Hibernando"}},
+		map[string]string{"bem": "Bien", "ovo": "Huevo", "fome": "Con hambre", "doente": "Baja", "hiberna": "Hibernando"}},
 }
 
 func petRestPanel(canvas *image.Gray, area image.Rectangle) {

@@ -125,12 +125,13 @@ func (capture progressCapture) store(key string, progress readingProgress, creat
 	defer unlock()
 	var queue offlineQueue
 	var clock deviceClock
+	var device pairedDevice
 	if capture.statePath == "" {
 		queue, _, err = loadOfflineQueue(capture.filename, capture.account)
 	} else {
-		device, readErr := loadPairedDevice(capture.statePath)
-		if readErr != nil {
-			return readErr
+		device, err = loadPairedDevice(capture.statePath)
+		if err != nil {
+			return err
 		}
 		clock = device.deviceClock
 		queue, err = capture.queueForDevice(device)
@@ -158,6 +159,19 @@ func (capture progressCapture) store(key string, progress readingProgress, creat
 		return err
 	}
 	queue.Records = append(queue.Records, record)
+	if device.Token != "" {
+		wireKey, err := integrationBookKey(key, device.BookSecret)
+		if err == nil {
+			links := loadEditionLinks(capture.statePath, device)
+			ref := links.refs[wireKey]
+			if ref != "" || !links.books[wireKey] {
+				if queue.ProgressLinks == nil {
+					queue.ProgressLinks = make(map[uint64]string)
+				}
+				queue.ProgressLinks[queue.LastSequence] = ref
+			}
+		}
+	}
 	if queue.LastCapture == nil {
 		queue.LastCapture = make(map[string]readingProgress)
 	}
@@ -187,6 +201,7 @@ func (capture progressCapture) queueForDevice(device pairedDevice) (offlineQueue
 			return queue, fmt.Errorf("a fila offline pertence a outra conta")
 		}
 		queue.LastCapture = nil
+		queue.ProgressLinks = nil
 	}
 	if device.Account != "" {
 		queue.Account = device.Account
