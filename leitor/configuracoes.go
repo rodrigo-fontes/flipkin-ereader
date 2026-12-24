@@ -669,6 +669,8 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 		notice = r.revokedMessage()
 	case blocked != "":
 		notice = blocked
+	case errors.Is(err, errBookMetadata):
+		notice = r.bookMetadataNotice()
 	case errors.As(err, &quota):
 		notice = r.labels.syncQuotaFull
 		if quota.Delay > 0 {

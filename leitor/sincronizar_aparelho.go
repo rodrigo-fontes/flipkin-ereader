@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -374,12 +375,12 @@ func (sync *integrationSync) ensureBookCards(ctx context.Context, shelf *shelf, 
 		if err != nil || key == "" {
 			continue
 		}
-		title := epubTitle(metadata)
+		title := cleanLinkText(epubTitle(metadata), 280)
 		if title == "" {
 			continue
 		}
 		body := map[string]any{"chave_livro": key, "titulo": title, "formato": "epub"}
-		if author := epubAuthor(metadata); author != "" {
+		if author := cleanLinkText(epubAuthor(metadata), 200); author != "" {
 			body["autor"] = author
 		}
 		if isbn := epubISBN(metadata); isbn != "" {
@@ -409,6 +410,9 @@ func (sync *integrationSync) ensureBookCards(ctx context.Context, shelf *shelf, 
 			OnShelf *bool  `json:"na_estante"`
 		}
 		if err := sync.api.post(ctx, "livros/ficha", sync.device.Token, body, &result); err != nil {
+			if errors.Is(err, deviceHTTPError(http.StatusUnprocessableEntity)) {
+				return errors.Join(errBookMetadata, err)
+			}
 			return err
 		}
 		if result.ID == "" || result.OnShelf == nil {

@@ -7,7 +7,16 @@ import (
 	"maps"
 	"net/http"
 	"os"
+	"regexp"
 )
+
+var bookLinkUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+var errBookMetadata = errors.New("dados do livro inválidos")
+
+func (r *reader) bookMetadataNotice() string {
+	return r.pairingText("Confira os dados da edição no app e tente vincular de novo.", "Check the edition details in the app and try linking again.", "Revisa los datos de la edición en la app y vuelve a vincular.")
+}
 
 type bookLinkRequest struct {
 	Key    string `json:"chave_livro"`
@@ -144,7 +153,11 @@ func (sync *integrationSync) requestBookLink(ctx context.Context, entry shelfBoo
 	if result.err = checkFile(); result.err != nil {
 		return
 	}
-	result.request = bookLinkRequest{Key: key, Title: epubTitle(metadata), Author: epubAuthor(metadata), ISBN: epubISBN(metadata), Format: "epub"}
+	result.request = bookLinkRequest{Key: key, Title: cleanLinkText(epubTitle(metadata), 280), Author: cleanLinkText(epubAuthor(metadata), 200), ISBN: epubISBN(metadata), Format: "epub"}
+	if result.request.Title == "" || (previous.Card != "" && !bookLinkUUID.MatchString(previous.Card)) {
+		result.err = errBookMetadata
+		return
+	}
 	route := "vinculos/sugestao"
 	if previous.Card != "" {
 		result.request.Card = previous.Card
@@ -163,11 +176,11 @@ func (sync *integrationSync) requestBookLink(ctx context.Context, entry shelfBoo
 			result.Status = "sugestao_alterada"
 			return
 		}
-		if result.Candidate != nil && result.Candidate.Card != "" && result.Candidate.Title != "" {
+		if result.Candidate != nil && bookLinkUUID.MatchString(result.Candidate.Card) && result.Candidate.Title != "" {
 			return
 		}
 	case "confirmado":
-		if previous.Card != "" && result.Reference != "" {
+		if previous.Card != "" && bookLinkUUID.MatchString(result.Reference) {
 			return
 		}
 	case "ja_vinculado":
@@ -175,7 +188,7 @@ func (sync *integrationSync) requestBookLink(ctx context.Context, entry shelfBoo
 			result.Status = "vinculado_em_outra_edicao"
 			return
 		}
-		if result.Reference != "" {
+		if bookLinkUUID.MatchString(result.Reference) {
 			return
 		}
 	case "ambiguo", "sem_ficha":
@@ -244,6 +257,9 @@ func (r *reader) finishBookLink(ctx context.Context, result bookLinkResult, redr
 	case errors.Is(result.err, errUpdateReader):
 		r.updateRequired = true
 		view.notice = r.updateMessage()
+	case errors.Is(result.err, errBookMetadata), errors.Is(result.err, deviceHTTPError(http.StatusUnprocessableEntity)):
+		view.suggestion = bookLinkResult{}
+		view.notice = r.bookMetadataNotice()
 	case errors.Is(result.err, deviceHTTPError(http.StatusNotFound)):
 		view.notice = r.pairingText("O vínculo pelo Reader ainda não está disponível. Você pode vincular pelo app.", "Linking on the Reader is not available yet. You can link in the app.", "El vínculo en el Reader aún no está disponible. Puedes vincular en la app.")
 	case result.err != nil:
