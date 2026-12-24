@@ -522,6 +522,10 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			if err := app.finishDictionary(ctx, result, !asleep && !usb && wake == nil); err != nil {
 				return err
 			}
+		case result := <-app.bookLinkWork():
+			if err := app.finishBookLink(ctx, result, !asleep && !usb && wake == nil); err != nil {
+				return err
+			}
 		case result := <-app.bookOpen:
 			if err := app.finishBookOpen(ctx, result, !asleep && !usb && wake == nil); err != nil {
 				return err
