@@ -89,3 +89,61 @@ func TestEventQueuesFollowAccountAcrossPairings(t *testing.T) {
 		t.Fatalf("a conclusão pendente deveria ser reenviada com o token novo: %v", err)
 	}
 }
+
+func TestEventQueuesReconcileAfterRollback(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "estado.json")
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef", Token: "fkd_teste", BookSecret: strings.Repeat("ab", 32)}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	sessions := []pendingReadingSession{{ID: "sessao-ativa"}, {ID: "sessao-repetida"}}
+	moreSessions := []pendingReadingSession{{ID: "sessao-repetida"}, {ID: "sessao-do-retorno"}}
+	ownerSessions := readingSessionsPath(state, device)
+	oldSessions := pairingCachePath(state, device, "sessoes")
+	if err := storePendingReadingSessions(ownerSessions, sessions); err != nil {
+		t.Fatal(err)
+	}
+	if err := storePendingReadingSessions(oldSessions, moreSessions); err != nil {
+		t.Fatal(err)
+	}
+	completions := map[string]pendingCompletion{
+		"a": {ID: "ativa"}, "b": {ID: "repetida"},
+	}
+	moreCompletions := map[string]pendingCompletion{
+		"a": {ID: "conflito"}, "b": {ID: "repetida"}, "c": {ID: "do-retorno"},
+	}
+	ownerCompletions := completionQueuePath(state, device)
+	oldCompletions := pairingCachePath(state, device, "conclusoes")
+	if err := storeCompletions(ownerCompletions, completions); err != nil {
+		t.Fatal(err)
+	}
+	if err := storeCompletions(oldCompletions, moreCompletions); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if _, err := newIntegrationSync(nil, state); err != nil {
+			t.Fatalf("inicialização %d com filas após retorno: %v", i, err)
+		}
+	}
+	gotSessions, err := loadPendingReadingSessions(ownerSessions)
+	if err != nil || len(gotSessions) != 3 || gotSessions[2].ID != "sessao-do-retorno" {
+		t.Fatalf("fila de sessões reconciliada: %v (%v)", gotSessions, err)
+	}
+	gotCompletions, err := loadPendingCompletions(ownerCompletions)
+	if err != nil || len(gotCompletions) != 3 || gotCompletions["a"].ID != "ativa" || gotCompletions["c"].ID != "do-retorno" {
+		t.Fatalf("fila de conclusões reconciliada: %v (%v)", gotCompletions, err)
+	}
+	for _, path := range []string{oldSessions, oldCompletions} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("fila legada ainda ativa: %v", err)
+		}
+	}
+	backups, err := filepath.Glob(ownerCompletions + "-conclusoes-retorno-*.json")
+	if err != nil || len(backups) != 1 {
+		t.Fatalf("deveria haver uma cópia privada do conflito: %v (%v)", backups, err)
+	}
+	backup, err := loadPendingCompletions(backups[0])
+	if err != nil || backup["a"].ID != "conflito" {
+		t.Fatalf("o registro conflitante não foi preservado: %v (%v)", backup, err)
+	}
+}
