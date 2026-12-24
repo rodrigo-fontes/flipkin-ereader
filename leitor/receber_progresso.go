@@ -18,6 +18,7 @@ type consultedBook struct {
 	LinkRef    string               `json:"vinculo_ref"`
 	Card       string               `json:"ficha_id"`
 	OnShelf    *bool                `json:"na_estante"`
+	TotalPages json.RawMessage      `json:"total_paginas"`
 	Progress   *readingProgress     `json:"pos_bp"`
 	Pending    *bool                `json:"confirmacao_pendente"`
 	Completion *consultedCompletion `json:"conclusao_reader"`
@@ -92,6 +93,7 @@ func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) (
 	}
 	var moves []remoteMove
 	var reversals []completionReversal
+	var estimates []consultedBook
 	cards := make(map[string]struct{})
 	links := make(map[string]bool, len(keys))
 	refs := make(map[string]string)
@@ -127,6 +129,9 @@ func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) (
 				completeCount = false
 			} else if *remote.OnShelf {
 				cards[remote.Card] = struct{}{}
+				if string(remote.TotalPages) == "null" {
+					estimates = append(estimates, remote)
+				}
 			}
 			if remote.Pending == nil {
 				return nil, nil, errors.New("posição inválida na consulta de progresso")
@@ -187,11 +192,12 @@ func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) (
 		}
 		moves = slices.DeleteFunc(moves, func(move remoteMove) bool { return reopened[move.key] })
 	}
+	err := sync.sendMissingPageEstimates(ctx, estimates, byKey)
 	if !completeCount {
-		return moves, nil, nil
+		return moves, nil, err
 	}
 	count := len(cards)
-	return moves, &count, nil
+	return moves, &count, err
 }
 
 func hasPendingRemote(value json.RawMessage) bool {
