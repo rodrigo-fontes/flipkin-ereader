@@ -2,6 +2,7 @@
 set -eu
 
 cd "$(dirname "$0")"
+exec 3>&1
 exec > entrada-automatica.log 2>&1
 
 job=flipkin-reader.conf
@@ -51,7 +52,17 @@ case "${1-}" in
         fi
         touch automatico
         sync
-        printf 'Entrada automática habilitada para o próximo boot.\n'
+        aviso='Entrada automática habilitada para o próximo boot.'
+        if ! grep -Eq '^[[:space:]]*export FLIPKIN_AUTOMATICO_COM_SENHA=1[[:space:]]*$' "$destino"; then
+            if [ ! -x /var/local/system ]; then
+                aviso='Não foi possível verificar o bloqueio do Kindle. Abra o Reader manualmente após o desbloqueio.'
+            elif [ -e /var/local/system/userpasswdenabled ] || [ -L /var/local/system/userpasswdenabled ]; then
+                aviso='Com a senha do Kindle ativa, o Reader não abrirá automaticamente. Desbloqueie o Kindle e abra o Reader manualmente.'
+            fi
+        fi
+        printf '%s\n' "$aviso"
+        printf '%s\n' "$aviso" >&3 || :
+        exec 3>&-
         initctl reload-configuration
         if ! initctl status "${job%.conf}" | grep -q ' start/'; then
             timeout 8 initctl start "${job%.conf}"

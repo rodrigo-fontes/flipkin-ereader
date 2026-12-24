@@ -80,6 +80,77 @@ esperar() { :; }
 	}
 }
 
+// Isola a saída de "ativar" sem montar o sistema nem chamar o Upstart.
+func TestEntradaAutomaticaAvisoAoAtivar(t *testing.T) {
+	const base = "../kindle/extensions/flipkin-reader/"
+	data, err := os.ReadFile(base + "configurar-entrada.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := os.ReadFile(base + "flipkin-reader.conf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	setup, _, ok := strings.Cut(string(data), "job=flipkin-reader.conf")
+	_, notice, start := strings.Cut(string(data), "        touch automatico\n        sync\n")
+	notice, _, end := strings.Cut(notice, "        initctl reload-configuration")
+	if !ok || !start || !end {
+		t.Fatal("bloco de aviso da ativação ausente")
+	}
+	for _, tc := range []struct {
+		name, want                                string
+		locked, brokenLink, unavailable, override bool
+	}{
+		{name: "sem senha", want: "Entrada automática habilitada"},
+		{name: "com senha", locked: true, want: "senha"},
+		{name: "link quebrado", brokenLink: true, want: "senha"},
+		{name: "sistema indisponível", unavailable: true, want: "verificar"},
+		{name: "exceção explícita", locked: true, override: true, want: "Entrada automática habilitada"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			system := filepath.Join(dir, "system")
+			if !tc.unavailable {
+				if err := os.Mkdir(system, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			marker := filepath.Join(system, "userpasswdenabled")
+			if tc.brokenLink {
+				if err := os.Symlink("ausente", marker); err != nil {
+					t.Fatal(err)
+				}
+			} else if tc.locked {
+				if err := os.WriteFile(marker, nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			config := string(job)
+			if tc.override {
+				config = strings.Replace(config, "FLIPKIN_AUTOMATICO_COM_SENHA=0", "FLIPKIN_AUTOMATICO_COM_SENHA=1", 1)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "flipkin-reader.conf"), []byte(config), 0600); err != nil {
+				t.Fatal(err)
+			}
+			script := setup + "destino=flipkin-reader.conf\n" + strings.ReplaceAll(notice, "/var/local/system", "./system")
+			cmd := exec.Command("/bin/sh", "-c", script, filepath.Join(dir, "ativar"))
+			output, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("aviso: %v (%s)", err, output)
+			}
+			log, err := os.ReadFile(filepath.Join(dir, "entrada-automatica.log"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			msg := string(log)
+			if !strings.Contains(msg, tc.want) || msg != string(output) ||
+				(tc.want == "senha" && (!strings.Contains(msg, "não abrirá") || strings.Contains(msg, "habilitada"))) {
+				t.Fatalf("aviso inesperado no log %q ou no comando %q", msg, output)
+			}
+		})
+	}
+}
+
 // Exercita somente a seleção de revisões. Não executa a rotina de instalação.
 func TestEntradaAutomaticaRevisoesConhecidas(t *testing.T) {
 	data, err := os.ReadFile("../kindle/extensions/flipkin-reader/configurar-entrada.sh")
