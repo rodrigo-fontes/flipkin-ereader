@@ -56,10 +56,16 @@ type bookLinkView struct {
 }
 
 var (
-	bookLinkHome   = image.Rect(232, 1490, 1032, 1610)
 	bookLinkRead   = image.Rect(232, 1110, 1032, 1230)
 	bookLinkAction = image.Rect(232, 1250, 1032, 1370)
 )
+
+func bookLinkHomeArea(totals *readingTotals) image.Rectangle {
+	if totals != nil {
+		return image.Rect(232, 1346, 1032, 1466)
+	}
+	return image.Rect(232, 1490, 1032, 1610)
+}
 
 func (r *reader) canLinkBooks() bool {
 	return r.integrationSync != nil && r.integrationSync.api != nil && r.accountDevice().Token != ""
@@ -113,7 +119,11 @@ func (r *reader) bookLinkActionAvailable(view *bookLinkView) bool {
 func (r *reader) showBookLinkEntry(ctx context.Context, index int, home bool) error {
 	r.cancelBookOpen()
 	entry := r.shelf.books[index]
-	r.bookLink = &bookLinkView{entry: entry, key: r.shelfBookLinkKey(entry)}
+	view := &bookLinkView{entry: entry, key: r.shelfBookLinkKey(entry)}
+	if !home && (view.key == "" || r.bookLinkKnown(view)) {
+		return r.openShelfBook(ctx, index)
+	}
+	r.bookLink = view
 	if home && r.bookLinkActionAvailable(r.bookLink) {
 		return r.requestBookLink(ctx, false)
 	}

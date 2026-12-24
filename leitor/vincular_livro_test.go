@@ -152,6 +152,12 @@ func TestBookLinkOcultaAcaoParaLivroJaVinculado(t *testing.T) {
 	if _, err := r.touch(ctx, bookLinkAction.Min); err != nil || r.bookLink.work != nil {
 		t.Fatalf("uma ação oculta não pode enviar pedido: %v", err)
 	}
+	r.bookLink = nil
+	r.deferManualResume = true
+	defer r.cancelBookOpen()
+	if err := r.touchShelf(ctx, r.shelf.coverArea(0).Min); err != nil || r.bookLink != nil || r.bookOpen == nil {
+		t.Fatalf("toque na capa vinculada deve abrir o livro diretamente: %v", err)
+	}
 }
 
 func TestBookLinkVoltarCancelaEsperaDoWorkGate(t *testing.T) {

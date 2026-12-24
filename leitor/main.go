@@ -680,11 +680,17 @@ func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
 	r.shelf.loadVisibleCachedCovers()
 	totals := r.shelfReadingTotals()
 	canvas := paintShelf(r.style, r.labels, r.shelf, r.notice, feedback, r.shelfOpeningIndex, r.deviceOptions.Dark, totals != nil)
+	offerLink := r.canLinkHomeBook()
 	if totals != nil {
-		r.paintReadingTotalsBand(canvas, totals, image.Rect(margin, 1230, right, 1428))
-	} else if r.canLinkHomeBook() {
-		centeredButton(canvas, r.style.ui, bookLinkHome, r.bookLinkCaption(), false)
-	} else if r.shelfShowsReadingDetails() {
+		band := image.Rect(margin, 1230, right, 1428)
+		if offerLink {
+			band = image.Rect(margin, 1190, right, 1330)
+		}
+		r.paintReadingTotalsBand(canvas, totals, band)
+	}
+	if offerLink {
+		centeredButton(canvas, r.style.ui, bookLinkHomeArea(totals), r.bookLinkCaption(), false)
+	} else if totals == nil && r.shelfShowsReadingDetails() {
 		for line, text := range r.editionLinkLines() {
 			centeredText(canvas, r.style.settingsDetail, canvas.Bounds(), text, 1532+line*44, muted)
 		}
