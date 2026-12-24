@@ -23,7 +23,7 @@ type pendingReadingSession struct {
 }
 
 func readingSessionsPath(statePath string, device pairedDevice) string {
-	return pairingCachePath(statePath, device, "sessoes")
+	return accountEventQueuePath(statePath, device, "sessoes")
 }
 
 func (r *reader) currentSessionLink() readingSessionLink {
@@ -35,7 +35,7 @@ func (r *reader) currentSessionLink() readingSessionLink {
 	if err != nil || client.links.refs[key] == "" {
 		return readingSessionLink{}
 	}
-	return readingSessionLink{readingSessionsPath(client.statePath, client.device), key, client.links.refs[key]}
+	return readingSessionLink{pairingCachePath(client.statePath, client.device, "sessoes"), key, client.links.refs[key]}
 }
 
 func loadPendingReadingSessions(path string) ([]pendingReadingSession, error) {
@@ -67,14 +67,15 @@ func (client *integrationSync) queueReadingSession(link readingSessionLink, star
 	}
 	defer unlock()
 	current, err := loadPairedDevice(client.statePath)
-	if err != nil || current.Token == "" || !current.samePairing(client.device) || readingSessionsPath(client.statePath, current) != link.pairing {
+	if err != nil || current.Token == "" || !current.samePairing(client.device) || pairingCachePath(client.statePath, current, "sessoes") != link.pairing {
 		return errDeviceStateChanged
 	}
 	latest := loadEditionLinks(client.statePath, current)
 	if link.ref == "" || !latest.books[link.bookKey] || latest.refs[link.bookKey] != link.ref {
 		return nil
 	}
-	pending, err := loadPendingReadingSessions(link.pairing)
+	path := readingSessionsPath(client.statePath, current)
+	pending, err := loadPendingReadingSessions(path)
 	if err != nil {
 		return err
 	}
@@ -92,7 +93,7 @@ func (client *integrationSync) queueReadingSession(link readingSessionLink, star
 		ID: id, BookKey: link.bookKey, LinkRef: link.ref, Started: from, Ended: to,
 		StartProgress: before, EndProgress: after, ClockUncertain: unsureStart || unsureEnd,
 	})
-	return storePendingReadingSessions(link.pairing, pending)
+	return storePendingReadingSessions(path, pending)
 }
 
 // A consulta completa é aplicada com a trava da partição privada ativa.
@@ -103,9 +104,8 @@ func discardSessionsWithChangedLinks(path string, books map[string]bool, refs ma
 	}
 	count := len(pending)
 	pending = slices.DeleteFunc(pending, func(entry pendingReadingSession) bool {
-		linked, known := books[entry.BookKey]
 		ref := refs[entry.BookKey]
-		return known && !linked || ref != "" && ref != entry.LinkRef
+		return books[entry.BookKey] && ref != "" && ref != entry.LinkRef
 	})
 	if len(pending) == count {
 		return nil
