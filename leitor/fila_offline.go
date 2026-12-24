@@ -288,7 +288,7 @@ type progressLinkRun struct {
 
 type progressDay struct {
 	run            uint64
-	utcDate        string
+	localDate      string
 	clockUncertain bool
 }
 
@@ -325,7 +325,7 @@ func (queue *offlineQueue) compactProgress() {
 			run = progressLinkRun{link: link, start: item.sequence}
 			runs[record.BookKey] = run
 		}
-		day := progressDay{run: run.start, utcDate: record.Created.UTC().Format(time.DateOnly), clockUncertain: record.ClockUncertain}
+		day := progressDay{run: run.start, localDate: record.Created.Local().Format(time.DateOnly), clockUncertain: record.ClockUncertain}
 		group, exists := days[day]
 		if !exists {
 			group.first = item.sequence

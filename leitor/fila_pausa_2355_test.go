@@ -34,6 +34,10 @@ func TestSyncPausadoPreservaFilaEPareamento(t *testing.T) {
 					fmt.Fprintf(w, `{"erro":%q}`, code)
 					return
 				}
+				if req.URL.Path == "/aparelho/desparear" {
+					fmt.Fprint(w, `{"hora_servidor":"2026-12-23T19:05:00Z","revogado":true}`)
+					return
+				}
 				if req.URL.Path != "/aparelho/verificar" {
 					t.Errorf("sincronização prosseguiu em %s após bloqueio em %s", req.URL.Path, blocked)
 					w.WriteHeader(http.StatusInternalServerError)
@@ -65,25 +69,44 @@ func TestSyncPausadoPreservaFilaEPareamento(t *testing.T) {
 				t.Fatal(err)
 			}
 			sync.replaceEditionLinks(map[string]bool{wireKey: true}, map[string]string{wireKey: "ficha"})
-			for _, route := range []string{"/aparelho/verificar", "/lote"} {
-				blockedAt.Store(route)
-				result, moves, err := sync.sendManual(context.Background(), &shelf{})
-				if !errors.Is(err, errDevicePaused) || errors.Is(err, errDeviceToken) || len(moves) != 0 {
-					t.Fatalf("%s retornou erro ou alterações indevidas: %v %v", route, err, moves)
-				}
-				r := &reader{integrationSync: sync, labels: translations["pt"], settings: settingsAutoSync, manualSyncBack: settingsAutoSync}
-				if err := r.finishManualSync(context.Background(), manualSyncResult{client: sync, result: result, err: err}, false); err != nil ||
-					!strings.Contains(r.settingsNotice, "A sincronização está pausada") {
-					t.Fatalf("aviso da pausa: %q (%v)", r.settingsNotice, err)
-				}
-				got, err := loadPairedDevice(state)
-				if err != nil || !got.samePairing(device) || got.Revoked {
-					t.Fatalf("a pausa alterou o pareamento: %+v (%v)", got, err)
-				}
-				after, err := os.ReadFile(sync.queue.filename)
-				if err != nil || !bytes.Equal(after, before) {
-					t.Fatalf("a pausa alterou a fila: %v", err)
-				}
+			// Uma recusa inesperada de controle não confirma vínculo nem revogação.
+			blockedAt.Store("/aparelho/verificar")
+			if _, err := sync.prepareSend(context.Background()); !errors.Is(err, deviceHTTPError(http.StatusForbidden)) {
+				t.Errorf("verificar: %v", err)
+			}
+			blockedAt.Store("/aparelho/desparear")
+			refused := sync.disconnectAccount(context.Background())
+			if !errors.Is(refused.remoteErr, deviceHTTPError(http.StatusForbidden)) || !refused.after.samePairing(device) {
+				t.Errorf("desparear sem confirmação: %v", refused.remoteErr)
+			}
+			blockedAt.Store("/lote")
+			result, moves, err := sync.sendManual(context.Background(), &shelf{})
+			if !errors.Is(err, errDevicePaused) || errors.Is(err, errDeviceToken) || len(moves) != 0 {
+				t.Fatalf("lote retornou erro ou alterações indevidas: %v %v", err, moves)
+			}
+			r := &reader{integrationSync: sync, labels: translations["pt"], settings: settingsAutoSync, manualSyncBack: settingsAutoSync}
+			if err := r.finishManualSync(context.Background(), manualSyncResult{client: sync, result: result, err: err}, false); err != nil ||
+				!strings.Contains(r.settingsNotice, "A sincronização está pausada") {
+				t.Fatalf("aviso da pausa: %q (%v)", r.settingsNotice, err)
+			}
+			got, err := loadPairedDevice(state)
+			if err != nil || !got.samePairing(device) || got.Revoked {
+				t.Fatalf("a pausa alterou o pareamento: %+v (%v)", got, err)
+			}
+			after, err := os.ReadFile(sync.queue.filename)
+			if err != nil || !bytes.Equal(after, before) {
+				t.Fatalf("a pausa alterou a fila: %v", err)
+			}
+			// A pausa do lote não impede novas consultas nem o despareamento confirmado.
+			if status, err := sync.prepareSend(context.Background()); err != nil || status.DeviceID != device.DeviceID {
+				t.Fatalf("verificar durante a pausa: %v", err)
+			}
+			disconnected := sync.disconnectAccount(context.Background())
+			if disconnected.localErr != nil || disconnected.remoteErr != nil || disconnected.after.Token != "" {
+				t.Fatalf("desparear durante a pausa: %v %v", disconnected.localErr, disconnected.remoteErr)
+			}
+			if after, err := os.ReadFile(sync.queue.filename); err != nil || !bytes.Equal(after, before) {
+				t.Fatalf("a desconexão alterou a fila: %v", err)
 			}
 		})
 	}
@@ -137,9 +160,19 @@ func TestCompactacaoPreservaAmostrasEDivisoesDoProgresso(t *testing.T) {
 	}
 	queue.Records = append(queue.Records, noteRaw)
 	original[queue.LastSequence] = noteRaw
+	// O dia vira à meia-noite local. A posição das 23h59 e a primeira
+	// do dia seguinte sumiriam se a divisão ocorresse às 21h (00h UTC).
+	local := time.FixedZone("UTC-3", -3*60*60)
+	evening := time.Date(2026, 12, 23, 20, 0, 0, 0, local)
+	for i, minutes := range []int{0, 90, 239, 240, 250} {
+		add("d", "D", readingProgress(100+i), evening.Add(time.Duration(minutes)*time.Minute), false, true)
+	}
 	for i := 0; len(queue.Records) < offlineCompactAt; i++ {
 		add("c", "C", readingProgress(i), day, false, true)
 	}
+	oldZone := time.Local
+	time.Local = local
+	t.Cleanup(func() { time.Local = oldZone })
 	if err := storeOfflineQueue(path, queue); err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +180,7 @@ func TestCompactacaoPreservaAmostrasEDivisoesDoProgresso(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []uint64{1, 2, 3, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, uint64(offlineCompactAt)}
+	want := []uint64{1, 2, 3, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, uint64(offlineCompactAt)}
 	got := make([]uint64, 0, len(items))
 	for _, item := range items {
 		got = append(got, item.sequence)

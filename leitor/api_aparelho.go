@@ -200,7 +200,10 @@ func (api *deviceAPI) readResponse(ctx context.Context, method, route, token str
 			switch {
 			case response.StatusCode == http.StatusUnauthorized && envelope.Error == "token_invalido":
 				return 0, nil, nil, errDeviceToken
+				// Verificar e desparear continuam disponíveis mesmo durante a
+			// pausa. Um 403 nessas rotas é uma recusa, nunca uma confirmação.
 			case response.StatusCode == http.StatusForbidden &&
+				route != "aparelho/verificar" && route != "aparelho/desparear" &&
 				(envelope.Error == "pausado_pelo_plano" || envelope.Error == "conta_pausada"):
 				return 0, nil, nil, errDevicePaused
 			}
