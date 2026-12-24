@@ -144,6 +144,12 @@ func TestBookLinkOcultaAcaoParaLivroJaVinculado(t *testing.T) {
 		t.Fatalf("a entrada deve calcular a chave do EPUB uma vez: %v", err)
 	}
 	unlinked := r.bookLinkCanvas()
+	r.bookLink.entry.panelCover = image.NewGray(image.Rectangle{Max: shelfPanelCover.Size()})
+	withCover := r.bookLinkCanvas()
+	if !bytes.Equal(unlinked.Pix[:420*width], withCover.Pix[:420*width]) {
+		t.Fatal("a capa do Início cobriu o título ou o autor na entrada do livro")
+	}
+	r.bookLink.entry.panelCover = nil
 	client.replaceEditionLinks(map[string]bool{r.bookLink.key: true}, map[string]string{r.bookLink.key: "ref"})
 	linked := r.bookLinkCanvas()
 	if r.bookLinkActionAvailable(r.bookLink) || bytes.Equal(unlinked.Pix, linked.Pix) {
@@ -226,7 +232,7 @@ func TestVinculoContratoDoEPUB(t *testing.T) {
 		{"sem ficha", 200, `"situacao":"sem_ficha","candidato":null`, "sem_ficha", ""},
 		{"já vinculado", 200, `"situacao":"ja_vinculado","candidato":{"ficha_id":"` + id + `","titulo":"Livro"},"vinculo_ref":"` + ref + `"`, "ja_vinculado", ""},
 		{"indisponível", 404, `"erro":"nao_encontrado"`, "", "app"},
-		{"registro inválido", 422, `"erro":"registro_invalido"`, "", "dados"},
+		{"registro inválido", 422, `"erro":"registro_invalido"`, "", "Corrija os dados de “Meu livro” no EPUB"},
 		{"ficha inválida", 200, `"situacao":"sugerido","candidato":{"ficha_id":"f_1","titulo":"Livro"}`, "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -272,7 +278,7 @@ func TestVinculoContratoDoEPUB(t *testing.T) {
 			if tc.code != 200 && !errors.Is(result.err, deviceHTTPError(tc.code)) {
 				t.Errorf("HTTP %d: %v", tc.code, result.err)
 			}
-			r := reader{integrationSync: client, bookLink: &bookLinkView{}, labels: translations["pt"]}
+			r := reader{integrationSync: client, bookLink: &bookLinkView{entry: shelfBook{title: "Meu livro"}}, labels: translations["pt"]}
 			if err := r.finishBookLink(ctx, result, false); err != nil || !strings.Contains(r.bookLink.notice, tc.notice) {
 				t.Errorf("aviso %q: %v", r.bookLink.notice, err)
 			}
@@ -311,5 +317,30 @@ func TestFichaUsaLimitesDoVinculo(t *testing.T) {
 	needed := map[string]bool{key: true}
 	if err := client.ensureBookCards(context.Background(), &shelf{books: []shelfBook{entry}}, needed); err != nil || len(needed) != 0 {
 		t.Fatalf("ficha: %v", err)
+	}
+}
+
+func TestBookLinkNoticesFitAndIdentifyInvalidBook(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"pt", "en", "es"} {
+		r := reader{labels: translations[lang], style: style}
+		if measure(style.settingsDetail, r.bookLinkHint()) > right-margin {
+			t.Errorf("aviso de estatísticas fora da margem em %s", lang)
+		}
+		title := "Livro " + strings.Repeat("W", 100)
+		failure := errors.Join(&bookMetadataError{title: title}, deviceHTTPError(422))
+		if strings.Contains(failure.Error(), "Livro") {
+			t.Fatal("título no log")
+		}
+		if err := r.finishManualSync(context.Background(), manualSyncResult{err: failure}, false); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(r.settingsNotice, "Livro") || !strings.Contains(r.settingsNotice, "EPUB") ||
+			len(wrap(style.detail, r.settingsNotice, right-margin)) > 2 {
+			t.Errorf("aviso incompleto em %s: %q", lang, r.settingsNotice)
+		}
 	}
 }

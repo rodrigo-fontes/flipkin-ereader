@@ -411,7 +411,7 @@ func (sync *integrationSync) ensureBookCards(ctx context.Context, shelf *shelf, 
 		}
 		if err := sync.api.post(ctx, "livros/ficha", sync.device.Token, body, &result); err != nil {
 			if errors.Is(err, deviceHTTPError(http.StatusUnprocessableEntity)) {
-				return errors.Join(errBookMetadata, err)
+				return errors.Join(&bookMetadataError{title: title}, err)
 			}
 			return err
 		}

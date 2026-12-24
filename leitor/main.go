@@ -689,7 +689,9 @@ func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
 		r.paintReadingTotalsBand(canvas, totals, band)
 	}
 	if offerLink {
-		centeredButton(canvas, r.style.ui, bookLinkHomeArea(totals), r.bookLinkCaption(), false)
+		area := bookLinkHomeArea(totals)
+		centeredText(canvas, r.style.settingsDetail, canvas.Bounds(), r.bookLinkHint(), area.Min.Y-17, muted)
+		centeredButton(canvas, r.style.ui, area, r.bookLinkCaption(), false)
 	} else if totals == nil && r.shelfShowsReadingDetails() {
 		for line, text := range r.editionLinkLines() {
 			centeredText(canvas, r.style.settingsDetail, canvas.Bounds(), text, 1532+line*44, muted)

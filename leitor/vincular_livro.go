@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"maps"
 	"net/http"
@@ -14,8 +15,24 @@ var bookLinkUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 
 var errBookMetadata = errors.New("dados do livro inválidos")
 
-func (r *reader) bookMetadataNotice() string {
-	return r.pairingText("Confira os dados da edição no app e tente vincular de novo.", "Check the edition details in the app and try linking again.", "Revisa los datos de la edición en la app y vuelve a vincular.")
+// Keep titles local to the notice. Error logs must not contain the library.
+type bookMetadataError struct{ title string }
+
+func (*bookMetadataError) Error() string { return errBookMetadata.Error() }
+func (*bookMetadataError) Unwrap() error { return errBookMetadata }
+
+func (r *reader) bookMetadataNotice(title string) string {
+	name := cleanLinkText(title, 280)
+	if name == "" {
+		name = r.pairingText("Livro sem título", "Untitled book", "Libro sin título")
+	} else if r.style != nil {
+		name = ellipsis(r.style.detail, name, (right-margin)/2)
+	}
+	return fmt.Sprintf(r.pairingText("Corrija os dados de “%s” no EPUB e tente de novo.", "Fix the details for “%s” in the EPUB and try again.", "Corrige los datos de «%s» en el EPUB e inténtalo de nuevo."), name)
+}
+
+func (r *reader) bookLinkHint() string {
+	return r.pairingText("Sem vínculo, este livro não conta nas estatísticas.", "Unlinked books don’t count toward your stats.", "Sin vínculo, este libro no cuenta en las estadísticas.")
 }
 
 type bookLinkRequest struct {
@@ -62,9 +79,9 @@ var (
 
 func bookLinkHomeArea(totals *readingTotals) image.Rectangle {
 	if totals != nil {
-		return image.Rect(232, 1346, 1032, 1466)
+		return image.Rect(232, 1378, 1032, 1474)
 	}
-	return image.Rect(232, 1490, 1032, 1610)
+	return image.Rect(232, 1534, 1032, 1644)
 }
 
 func (r *reader) canLinkBooks() bool {
@@ -269,7 +286,7 @@ func (r *reader) finishBookLink(ctx context.Context, result bookLinkResult, redr
 		view.notice = r.updateMessage()
 	case errors.Is(result.err, errBookMetadata), errors.Is(result.err, deviceHTTPError(http.StatusUnprocessableEntity)):
 		view.suggestion = bookLinkResult{}
-		view.notice = r.bookMetadataNotice()
+		view.notice = r.bookMetadataNotice(view.entry.title)
 	case errors.Is(result.err, deviceHTTPError(http.StatusNotFound)):
 		view.notice = r.pairingText("O vínculo pelo Reader ainda não está disponível. Você pode vincular pelo app.", "Linking on the Reader is not available yet. You can link in the app.", "El vínculo en el Reader aún no está disponible. Puedes vincular en la app.")
 	case result.err != nil:
@@ -310,7 +327,14 @@ func (r *reader) bookLinkCanvas() *image.Gray {
 		if cover == nil {
 			cover = view.entry.slotCover
 		}
-		paintShelfCover(canvas, r.style, view.entry.title, cover, image.Rect(428, 445, 836, 1043), r.deviceOptions.Dark)
+		bounds := image.Rect(428, 445, 836, 1043)
+		if cover != nil && (cover.Bounds().Dx() > bounds.Dx() || cover.Bounds().Dy() > bounds.Dy()) {
+			cover = fitShelfCover(cover, bounds.Size())
+		}
+		paintShelfCover(canvas, r.style, view.entry.title, cover, bounds, r.deviceOptions.Dark)
+		if !linked {
+			centeredText(canvas, r.style.settingsDetail, canvas.Bounds(), r.bookLinkHint(), 1430, muted)
+		}
 	}
 	centeredText(canvas, r.style.shelfHeading, canvas.Bounds(), ellipsis(r.style.shelfHeading, view.entry.title, right-margin), 332, ink)
 	centeredText(canvas, r.style.detail, canvas.Bounds(), ellipsis(r.style.detail, view.entry.author, right-margin), 390, muted)
@@ -328,7 +352,7 @@ func (r *reader) bookLinkCanvas() *image.Gray {
 				detail = r.pairingText("Este livro já está vinculado.", "This book is already linked.", "Este libro ya está vinculado.")
 			}
 		case view.suggestion.Status == "vinculado_em_outra_edicao" || view.suggestion.Status == "ambiguo":
-			detail = r.pairingText("Abra Biblioteca → Livros do FlipKin Reader no app para revisar a edição.", "Open Library → FlipKin Reader Books in the app to review the edition.", "Abre Biblioteca → Libros del FlipKin Reader en la app para revisar la edición.")
+			detail = r.pairingText("Abra a Biblioteca no app e confira o aviso dos livros do Reader.", "Open Library in the app and check the notice about Reader books.", "Abre la Biblioteca en la app y revisa el aviso de los libros del Reader.")
 		case view.suggestion.Status == "sem_ficha":
 			detail = r.pairingText("Adicione a edição à biblioteca do app e tente de novo.", "Add the edition to the app library and try again.", "Añade la edición a la biblioteca de la app e inténtalo otra vez.")
 		}

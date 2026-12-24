@@ -669,6 +669,7 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 	}
 	result, err, blocked := completed.result, completed.err, completed.blocked
 	notice := ""
+	var invalid *bookMetadataError
 	var quota *deviceQuotaError
 	switch {
 	case errors.Is(err, errDeviceToken):
@@ -677,8 +678,8 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 		notice = r.pausedSyncNotice()
 	case blocked != "":
 		notice = blocked
-	case errors.Is(err, errBookMetadata):
-		notice = r.bookMetadataNotice()
+	case errors.As(err, &invalid):
+		notice = r.bookMetadataNotice(invalid.title)
 	case errors.As(err, &quota):
 		notice = r.labels.syncQuotaFull
 		if quota.Delay > 0 {
