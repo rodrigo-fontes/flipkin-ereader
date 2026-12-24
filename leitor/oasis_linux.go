@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -173,9 +174,23 @@ func nativeEntryRequired(protected bool) bool {
 	return protected && os.Getenv("FLIPKIN_AUTOMATICO_COM_SENHA") != "1"
 }
 
-// The native lock screen already owns the display. This session will not
-// survive to handle the scheduled wake, so use only an existing connection.
-func (s *restSync) syncBeforeProtectedExit(parent context.Context, app *reader) {
+func startOasisInputs(devices []device, out chan<- inputEvent) func() {
+	done := make(chan struct{})
+	for _, dev := range devices {
+		go dev.events(done, out)
+	}
+	return sync.OnceFunc(func() {
+		close(done)
+		for _, dev := range devices {
+			dev.file.Close()
+		}
+	})
+}
+
+// Closing the input files drops the exclusive grabs. The native keypad must
+// work even while we wait for an existing manual sync to finish.
+func (s *restSync) syncBeforeProtectedExit(parent context.Context, app *reader, releaseInputs func()) {
+	releaseInputs()
 	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
 	defer cancel()
 	if app.manualSync != nil {
@@ -282,16 +297,8 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		return err
 	}
 	out := make(chan inputEvent, 32)
-	done := make(chan struct{})
-	defer func() {
-		close(done)
-		for _, dev := range devices {
-			dev.file.Close()
-		}
-	}()
-	for _, dev := range devices {
-		go dev.events(done, out)
-	}
+	releaseInputs := startOasisInputs(devices, out)
+	defer releaseInputs()
 	power, err := watchPower(ctx)
 	if err != nil {
 		return err
@@ -872,7 +879,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 				if nativeEntryRequired(protected) {
 					if available, _ := readingVolumeStatus(bootMarker, volumeMarker); !usb && available {
-						sleepSync.syncBeforeProtectedExit(ctx, app)
+						sleepSync.syncBeforeProtectedExit(ctx, app, releaseInputs)
 					}
 					return nil
 				}

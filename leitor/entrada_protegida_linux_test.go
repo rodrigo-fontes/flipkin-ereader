@@ -3,14 +3,39 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func protectedExitInputs(t *testing.T) (release, checkReleased func()) {
+	t.Helper()
+	input := func() *os.File {
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { w.Close() })
+		return r
+	}
+	touch, keys := input(), input()
+	release = startOasisInputs([]device{{file: touch, touch: &touchInfo{}}, {file: keys, pageKeys: true}}, make(chan inputEvent))
+	t.Cleanup(release) // runOasis also defers release on every exit path.
+	return release, func() {
+		t.Helper()
+		for name, file := range map[string]*os.File{"toque": touch, "botões": keys} {
+			if _, err := file.Stat(); !errors.Is(err, os.ErrClosed) {
+				t.Errorf("%s ainda reservado antes de sincronizar: %v", name, err)
+			}
+		}
+	}
+}
 
 func TestProtectedExitSync(t *testing.T) {
 	for _, tc := range []string{"online", "offline", "desativado", "cota", "troca de conta", "sem confirmação", "manual em andamento", "atualização obrigatória"} {
@@ -72,10 +97,14 @@ func TestProtectedExitSync(t *testing.T) {
 				t.Fatal(err)
 			}
 			client.replaceEditionLinks(map[string]bool{wireKey: true}, map[string]string{wireKey: "ficha"})
+			release, checkReleased := protectedExitInputs(t)
 			app := &reader{integrationSync: client, autoSync: tc != "desativado", updateRequired: tc == "atualização obrigatória",
 				labels: translations["pt"], shelf: &shelf{dir: dir, data: dir},
 				network: &deviceNetwork{
-					read:       func(context.Context, networkRadio) (int, error) { return 1, nil },
+					read: func(context.Context, networkRadio) (int, error) {
+						checkReleased()
+						return 1, nil
+					},
 					connection: func(context.Context) (bool, error) { return tc != "offline", nil },
 				}}
 			ctx := context.Background()
@@ -89,10 +118,11 @@ func TestProtectedExitSync(t *testing.T) {
 				ctx, cancel = context.WithTimeout(ctx, 30*time.Millisecond)
 				defer cancel()
 				app.manualSync = make(chan manualSyncResult)
-				app.manualSyncCancel = func() {}
+				app.manualSyncCancel = checkReleased
 			}
 			var rest restSync
-			rest.syncBeforeProtectedExit(ctx, app)
+			rest.syncBeforeProtectedExit(ctx, app, release)
+			checkReleased()
 			if tc == "manual em andamento" && !app.manualSyncCancelled {
 				t.Error("sincronização manual não cancelada ao esgotar o prazo")
 			}
@@ -106,7 +136,7 @@ func TestProtectedExitSync(t *testing.T) {
 			}
 			if success {
 				before := calls.Load()
-				rest.syncBeforeProtectedExit(ctx, app)
+				rest.syncBeforeProtectedExit(ctx, app, release)
 				if batches.Load() != 1 || calls.Load() != before {
 					t.Error("envio ausente ou repetido com a fila vazia")
 				}
