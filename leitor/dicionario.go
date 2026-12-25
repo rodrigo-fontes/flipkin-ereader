@@ -169,12 +169,16 @@ func (r *reader) dictionarySource() (string, []string) {
 	return filepath.Join(filepath.Dir(r.data), "dicionarios"), dictionaryLanguages(section, r.book, r.language)
 }
 
-func (r *reader) canOpenDictionary() bool {
+func (r *reader) hasInstalledDictionary() bool {
 	if r.highlightDraft.word == "" {
 		return false
 	}
 	directory, languages := r.dictionarySource()
 	return len(installedDictionaries(directory, languages)) > 0
+}
+
+func (r *reader) canOpenDictionary() bool {
+	return r.highlightDraft.word != ""
 }
 
 func (r *reader) openDictionary(ctx context.Context) error {

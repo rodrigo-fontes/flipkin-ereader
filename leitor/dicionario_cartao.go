@@ -43,11 +43,11 @@ func dictionaryCardClose(card image.Rectangle) image.Rectangle {
 }
 
 func dictionaryCardPrevious(card image.Rectangle) image.Rectangle {
-	return image.Rect(card.Min.X+24, card.Max.Y-122, card.Min.X+310, card.Max.Y-18)
+	return image.Rect(card.Min.X+24, card.Max.Y-124, card.Min.X+310, card.Max.Y-16)
 }
 
 func dictionaryCardNext(card image.Rectangle) image.Rectangle {
-	return image.Rect(card.Max.X-310, card.Max.Y-122, card.Max.X-24, card.Max.Y-18)
+	return image.Rect(card.Max.X-310, card.Max.Y-124, card.Max.X-24, card.Max.Y-16)
 }
 
 func (r *reader) dictionaryCardCanvas() *image.Gray {

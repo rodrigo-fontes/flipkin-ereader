@@ -110,9 +110,11 @@ func (r *reader) paintPetRest(art *image.Gray, data *petPresentation, key string
 			for i, card := range cards {
 				x := 64 + i*1140/len(cards)
 				right := 64 + (i+1)*1140/len(cards) - 22
+				limit := right - x - 60
 				petRestPanel(canvas, image.Rect(x, 1260, right, 1478))
 				write(canvas, style.label, x+30, 1322, card.title, ink)
-				write(canvas, style.shelfHeading, x+30, 1408, ellipsis(style.shelfHeading, card.value, right-x-60), ink)
+				face := restCardValueFace(style, card.value, limit)
+				write(canvas, face, x+30, 1408, ellipsis(face, card.value, limit), ink)
 			}
 		}
 		center(style.detail, pageY, fmt.Sprintf(r.labels.sleepPosition, position+1, len(r.pages)), ink)
@@ -171,12 +173,16 @@ func petRestCards(labels petRestLabels, stats petReadingStats, health, language 
 	return cards
 }
 
+func restCardValueFace(style *typography, value string, limit int) font.Face {
+	if measure(style.shelfHeading, value) > limit {
+		return style.ui
+	}
+	return style.shelfHeading
+}
+
 func paintRestCard(canvas *image.Gray, style *typography, card restCard, x, limit int) {
 	write(canvas, style.label, x, 1306, card.title, ink)
-	face := style.shelfHeading
-	if measure(face, card.value) > limit {
-		face = style.ui
-	}
+	face := restCardValueFace(style, card.value, limit)
 	write(canvas, face, x, 1368, ellipsis(face, card.value, limit), ink)
 }
 
