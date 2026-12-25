@@ -107,16 +107,22 @@ func usbFrontlightState() string {
 	if len(paths) == 0 {
 		paths, _ = filepath.Glob("/sys/class/backlight/*/brightness")
 	}
-	var values []string
+	state := "indisponível"
 	for _, path := range paths {
-		if value, err := os.ReadFile(path); err == nil {
-			values = append(values, filepath.Base(filepath.Dir(path))+"/"+filepath.Base(path)+"="+strings.TrimSpace(string(value)))
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			continue
 		}
+		level, err := strconv.ParseUint(strings.TrimSpace(string(raw)), 10, 32)
+		if err != nil {
+			continue
+		}
+		if level > 0 {
+			return "acesa"
+		}
+		state = "apagada"
 	}
-	if len(values) == 0 {
-		return "indisponível"
-	}
-	return strings.Join(values, ", ")
+	return state
 }
 
 func portrait(properties ...string) (string, error) {
@@ -424,7 +430,8 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 		if usbResumeStarted.IsZero() || time.Since(usbResumeStarted) > usbResumeTraceWindow {
 			return
 		}
-		app.recordProof("USB +%d ms: %s", time.Since(usbResumeStarted).Milliseconds(), fmt.Sprintf(format, args...))
+		fields := append([]any{time.Since(usbResumeStarted).Milliseconds()}, args...)
+		app.recordProof("USB +%d ms: "+format, fields...)
 	}
 	traceUSBFrame := func(stage string) {
 		if !usbResumeStarted.IsZero() && time.Since(usbResumeStarted) <= usbResumeTraceWindow {
