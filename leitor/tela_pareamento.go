@@ -39,15 +39,20 @@ type readerPairResult struct {
 
 func (r *reader) pairingText(pt, en, es string) string { return shelfText(r.labels, pt, en, es) }
 
+func pairingStepOneText(words func(pt, en, es string) string) string {
+	return words(
+		"No app FlipKin, em Ajustes > Dispositivos FlipKin, toque em Parear Dispositivo FlipKin (ou em Gerenciar dispositivos > Parear outro dispositivo).",
+		"In the FlipKin app, go to Settings > FlipKin Devices and tap Pair FlipKin Device (or Manage devices > Pair another device).",
+		"En la app FlipKin, ve a Ajustes > Dispositivos FlipKin y toca Emparejar Dispositivo FlipKin (o Gestionar dispositivos > Emparejar otro dispositivo).",
+	)
+}
+
 func (r *reader) pairCanvas(pressed image.Rectangle) *image.Gray {
 	canvas := blank()
 	words := r.pairingText
 	style := r.style
 	paintSettingsHeader(canvas, style, words("Parear com o app", "Pair with app", "Emparejar con la app"))
-	paintPairStep(canvas, style, 1, 232, words(
-		"No app FlipKin, abra Ajustes e escolha Parear FlipKin Reader.",
-		"On your phone, open the FlipKin app and go to Settings, Pair FlipKin Reader.",
-		"En el móvil, abre la app FlipKin y ve a Ajustes, Emparejar FlipKin Reader."), false)
+	paintPairStep(canvas, style, 1, 224, pairingStepOneText(words), false)
 	form := r.pairing
 	hasCode := len(form.request.Code) == 8 && !form.expired
 	paintPairStep(canvas, style, 2, 388, words("Digite este código no app:", "Enter this code in the app:", "Introduce este código en la app:"), !hasCode)

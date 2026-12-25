@@ -223,6 +223,48 @@ func TestDescansoSaudeBaixaNosTresIdiomas(t *testing.T) {
 	}
 }
 
+func TestDescansoComLivroAjustaFonteDosEstadosDoPetSemCortar(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const (
+		cardX          = 64 + 2*1140/3
+		cardRight      = 64 + 3*1140/3 - 22
+		threeCardLimit = cardRight - cardX - 60
+	)
+	valueBox := image.Rect(cardX+20, 1350, cardRight-12, 1430)
+	art := blank()
+	rect(art, image.Rect(367, 370, 897, 930), color.Gray{Y: 140})
+	minutes, days := 45, 2
+	for lang, labels := range petRestTranslations {
+		for health, value := range labels.states {
+			face := restCardValueFace(style, value, threeCardLimit)
+			if got := ellipsis(face, value, threeCardLimit); got != value {
+				t.Fatalf("%s (%s): estado %q cortado para %q em %d px", lang, health, value, got, threeCardLimit)
+			}
+			r := reader{style: style, language: lang, labels: translations[lang], book: &book{title: "Exemplo"}, pages: []page{{progress: 4300}}}
+			data := petPresentation{
+				Name: "Pipo", Date: "2026-12-25", Health: health, BookKey: "livro",
+				Book: petReadingStats{Minutes: &minutes, Days: &days},
+			}
+			canvas := r.paintPetRest(art, &data, "livro", true)
+			if canvas == nil {
+				t.Fatalf("%s (%s): descanso vazio", lang, health)
+			}
+			want := blank()
+			write(want, face, cardX+30, 1408, value, ink)
+			for y := valueBox.Min.Y; y < valueBox.Max.Y; y++ {
+				for x := valueBox.Min.X; x < valueBox.Max.X; x++ {
+					if canvas.GrayAt(x, y) != want.GrayAt(x, y) {
+						t.Fatalf("%s (%s): paintPetRest divergiu em (%d,%d) ao desenhar %q", lang, health, x, y, value)
+					}
+				}
+			}
+		}
+	}
+}
+
 func TestDescansoOfflineRecompoeEstadoSemLagrima(t *testing.T) {
 	style, err := newTypography()
 	if err != nil {

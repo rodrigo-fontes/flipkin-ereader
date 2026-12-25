@@ -46,7 +46,7 @@ func (r *reader) paintHighlightTools(canvas *image.Gray) {
 	}
 	dictionary := words("Dicionário", "Dictionary", "Diccionario")
 	canLookUp := r.canOpenDictionary()
-	if r.highlightDraft.word != "" && !canLookUp {
+	if canLookUp && !r.hasInstalledDictionary() {
 		dictionary = words("Sem dicionário", "No dictionary", "Sin diccionario")
 	}
 	tool(highlightDictionary, iconReading, dictionary, canLookUp)
