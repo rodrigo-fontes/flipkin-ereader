@@ -1,6 +1,6 @@
 # Arquitetura do FlipKin Reader
 
-O FlipKin Reader é um aplicativo independente para o Kindle Oasis 9 com jailbreak. Ele tem entrada, interface e armazenamento próprios. O plugin KOReader existente serve como referência de comportamento e continua executável pelo seu ponto de entrada atual. O núcleo Lua contém os serviços do plugin de referência. O Reader implementa a leitura em Go e sincroniza com o app quando há pareamento e Wi-Fi.
+O FlipKin Reader é um aplicativo independente em Go para o Kindle Oasis 9 com jailbreak. Ele tem entrada, interface e armazenamento próprios. O plugin KOReader existente serve como referência de comportamento e continua executável pelo seu ponto de entrada atual. O núcleo Lua contém os serviços do plugin de referência. O Reader implementa a leitura em Go e sincroniza com o app quando há pareamento e Wi-Fi.
 
 ## Experiência FlipKin
 
@@ -21,7 +21,7 @@ O FlipKin Reader é um aplicativo independente para o Kindle Oasis 9 com jailbre
 | Leitor em Go | Biblioteca e busca, composição do texto, navegação e retomada da posição local. |
 | Adaptador de EPUB | Processa ZIP, XML e a ordem do `spine`. Renderiza e pagina o texto conforme as preferências do Reader. |
 | Adaptador do Oasis | Apresentação e atualização e-ink, botões físicos, orientação, Wi-Fi, USB e ciclo de energia. A entrada automática usa Upstart e a manutenção manual usa KUAL. |
-| Integração | Pareamento, sincronização de progresso, inventário e consulta do pet pela API do FlipKin. |
+| Integração | Pareamento, inventário, vínculo de edições, progresso, sessões, envio opcional de notas e citações e consulta do pet pela API do FlipKin. |
 
 ## Posição e paginação
 

@@ -4,12 +4,17 @@
 
 O leitor independente em Go abre EPUBs importados por USB e guarda a posição no aparelho. O pareamento por código e a sincronização de progresso e inventário usam a API do FlipKin. A Biblioteca do app permite associar os arquivos do Reader às edições, individualmente ou em lote.
 
+Na Biblioteca do Reader, a pessoa pode vincular um EPUB por vez. O Reader guarda grifos locais e permite escolher quais notas enviar. O código também trata a versão mínima exigida pelo servidor, a revogação do acesso e o despareamento sem rede.
+
 ## Trabalho aprovado
 
-1. Proteger credenciais, tratar a versão mínima e disponibilizar diagnóstico sem dados pessoais.
-2. Alinhar os nomes do produto e os comandos de pareamento no app e no Reader.
-3. Usar o vínculo confirmado como critério de confiança para metas e estatísticas.
-4. Aplicar o desenho aprovado por etapas e validar as transições, a orientação e o repouso no aparelho. As provas numeradas ficam no documento aprovado de revisão de UX.
+- Alinhar os nomes do produto e os comandos de pareamento entre app e Reader.
+- Conferir o vínculo da edição antes de atribuir metas e estatísticas.
+- Aplicar e validar por etapas o desenho aprovado.
+
+## Validação no aparelho
+
+A prova no Oasis ainda precisa confirmar o despareamento sem Wi-Fi e o aviso de atualização obrigatória durante a sincronização. O [roteiro de UX](ux-revisao-reader.md) orienta as provas de transição, orientação e repouso.
 
 ## Importação e validação
 
