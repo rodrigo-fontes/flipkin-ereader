@@ -31,7 +31,7 @@ func TestQuadroParcialDoBotaoBiblioteca(t *testing.T) {
 	labels.home = labels.library
 	for _, pressed := range []bool{false, true} {
 		full := blank()
-		paintReadingFooter(full, style, labels, "1 / 7 · 0%", pressed, false)
+		paintReadingFooter(full, style, labels, "1 / 7 · 0%", pressed, false, false)
 		frame := footerButtonFrame(style, labels.home, pressed)
 		area := frame.Bounds()
 		if !readingHomeArea.Inset(8).In(area) || !area.In(readingHomeArea) {

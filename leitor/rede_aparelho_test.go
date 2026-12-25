@@ -178,3 +178,75 @@ func TestDesconectarFicaNoProprioBotao(t *testing.T) {
 		t.Fatal("botão Desconectar não foi desenhado")
 	}
 }
+
+func TestDesconectarWiFiExigeConfirmacaoComCancelar(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	desligou := make(chan struct{}, 1)
+	novaRede := func() *deviceNetwork {
+		return &deviceNetwork{
+			state:      [2]int{1, 1},
+			connected:  1,
+			read:       func(_ context.Context, radio networkRadio) (int, error) { return 1, nil },
+			connection: func(context.Context) (bool, error) { return false, nil },
+			disconnect: func(context.Context) error {
+				desligou <- struct{}{}
+				return nil
+			},
+		}
+	}
+	r := reader{settings: settingsNetwork, style: style, labels: translations["pt"], panel: &testDisplay{}, network: novaRede()}
+
+	if err := r.touchNetwork(ctx, networkDisconnect.Min); err != nil {
+		t.Fatal(err)
+	}
+	if r.settings != settingsDisconnectWiFi {
+		t.Fatalf("o primeiro toque deve abrir a confirmação, não desconectar: ajustes=%v", r.settings)
+	}
+	select {
+	case <-desligou:
+		t.Fatal("um só toque não pode desconectar o Wi-Fi")
+	default:
+	}
+	if err := r.touchSettings(ctx, settingsCancelButton.Min); err != nil {
+		t.Fatal(err)
+	}
+	if r.settings != settingsNetwork {
+		t.Fatalf("cancelar deve voltar à tela de rede: ajustes=%v", r.settings)
+	}
+	select {
+	case <-desligou:
+		t.Fatal("cancelar não pode desconectar")
+	default:
+	}
+
+	if err := r.touchNetwork(ctx, networkDisconnect.Min); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.touchSettings(ctx, settingsConfirmButton.Min); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-desligou:
+	case <-ctx.Done():
+		t.Fatal("a confirmação não executou a desconexão")
+	}
+	if r.settings != settingsNetwork {
+		t.Fatalf("a desconexão confirmada deve terminar na tela de rede: ajustes=%v", r.settings)
+	}
+	select {
+	case result := <-r.wifiWork:
+		if err := r.finishWiFiWork(ctx, result, true); err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("o trabalho de desconexão não terminou")
+	}
+	if r.network.connected != 0 {
+		t.Fatal("a tela deve refletir a rede desconectada")
+	}
+}

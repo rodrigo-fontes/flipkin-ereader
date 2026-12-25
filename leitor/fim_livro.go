@@ -125,6 +125,12 @@ func (r *reader) bookFinishCanvas(pressed image.Rectangle) *image.Gray {
 	primaryButton(canvas, style.action, finishConfirm, action, pressed == finishConfirm)
 	shade := plainAction(canvas, finishReturn, pressed == finishReturn)
 	centeredText(canvas, style.ui, finishReturn, r.pairingText("Voltar ao livro", "Back to the book", "Volver al libro"), centeredBaseline(style.ui, finishReturn), shade)
+	if r.touchLocked {
+		centeredText(canvas, style.detail, canvas.Bounds(), r.pairingText(
+			"Toque bloqueado: bloqueie e acorde o aparelho para liberar.",
+			"Touch locked: sleep and wake the device to unlock.",
+			"Toque bloqueado: bloquea y despierta el dispositivo para liberarlo."), 1658, muted)
+	}
 	return canvas
 }
 

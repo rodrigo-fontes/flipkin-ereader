@@ -624,7 +624,7 @@ func (r *reader) readingCanvas(pressed bool) *image.Gray {
 func (r *reader) readingCanvasBelow(pressed bool, y int) *image.Gray {
 	labels := r.labels
 	labels.home = r.readingDestination()
-	canvas := paintPage(r.style, labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), y, r.touchLocked, r.readingFooter(), r.readingMarks())
+	canvas := paintPage(r.style, labels, r.book, r.pages, r.current, pressed, r.layoutFace(), r.readingOptions.normalized(), r.bookStroke, r.activeAnchor(), y, r.touchLocked, r.readingFooter(), r.readingFooterWarning(), r.readingMarks())
 	r.paintQuickHandle(canvas)
 	if y == 0 {
 		r.paintReaderBattery(canvas)
@@ -810,7 +810,7 @@ func (r *reader) showAndSave(ctx context.Context, flash bool) error {
 	before := r.notice
 	r.flushReading()
 	if r.settings == settingsClosed && before != r.notice {
-		return r.redrawArea(ctx, readingFooterArea)
+		return r.redrawReadingFooter(ctx)
 	}
 	return nil
 }
@@ -880,6 +880,13 @@ func (r *reader) turn(ctx context.Context, delta int) error {
 	}
 	if r.settings == settingsChapters {
 		return r.moveChapters(ctx, delta)
+	}
+	if r.settings == settingsBookFinish {
+		if delta < 0 {
+			r.settings = settingsClosed
+			return r.show(ctx, true)
+		}
+		return nil
 	}
 	if r.settings != settingsClosed {
 		return nil

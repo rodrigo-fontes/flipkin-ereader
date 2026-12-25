@@ -687,7 +687,7 @@ func paintHome(style *typography, labels words, book *book, progress *page, noti
 	return canvas
 }
 
-func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool, face font.Face, options readingOptions, stroke int, at anchor, minY int, locked bool, status string, marks readingMarks) *image.Gray {
+func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool, face font.Face, options readingOptions, stroke int, at anchor, minY int, locked bool, status string, warning bool, marks readingMarks) *image.Gray {
 	canvas := blank()
 	current := pages[index]
 	var section chapter
@@ -701,10 +701,10 @@ func paintPage(style *typography, labels words, book *book, pages []page, index 
 	}
 	paintReadingLines(canvas, current, section, face, options, stroke, at, minY, marks)
 
-	if status == "" || locked {
+	if status == "" || (locked && !warning) {
 		status = fmt.Sprintf("%d / %d · %s", index+1, len(pages), current.displayProgress(book, at).percentLabel())
 	}
-	paintReadingFooter(canvas, style, labels, status, pressed, locked)
+	paintReadingFooter(canvas, style, labels, status, pressed, locked, warning)
 
 	return canvas
 }

@@ -235,22 +235,27 @@ func (r *reader) touchNetwork(ctx context.Context, point image.Point) error {
 	case point.In(networkBrowse) && r.network != nil && r.network.state == [2]int{1, 1} && r.network.scan != nil:
 		return r.startWiFiScan(ctx)
 	case point.In(networkDisconnect) && r.network != nil && !r.airplane() && r.network.connected == 1 && r.network.disconnect != nil && r.network.connection != nil:
-		if err := r.confirmSetting(ctx, networkDisconnect); err != nil {
-			return err
-		}
-		disconnect, connection := r.network.disconnect, r.network.connection
-		err := r.runWiFiWork(ctx, r.wifiWords().disconnecting, func(ctx context.Context) wifiResult {
-			commandErr := disconnect(ctx)
-			confirmErr := waitForWiFiConnection(ctx, connection, false, 4*time.Second)
-			if confirmErr != nil {
-				log.Printf("desconectar Wi-Fi: comando %v, confirmação %v", commandErr, confirmErr)
-			}
-			return wifiResult{disconnecting: true, err: confirmErr}
-		})
-		r.wifiDisconnecting = err == nil
-		return err
+		return r.selectSettings(ctx, settingsDisconnectWiFi, networkDisconnect)
 	}
 	return nil
+}
+
+func (r *reader) disconnectWiFi(ctx context.Context) error {
+	if r.network == nil || r.network.disconnect == nil || r.network.connection == nil {
+		return r.selectSettings(ctx, settingsNetwork, footerArea)
+	}
+	disconnect, connection := r.network.disconnect, r.network.connection
+	r.settings = settingsNetwork
+	err := r.runWiFiWork(ctx, r.wifiWords().disconnecting, func(ctx context.Context) wifiResult {
+		commandErr := disconnect(ctx)
+		confirmErr := waitForWiFiConnection(ctx, connection, false, 4*time.Second)
+		if confirmErr != nil {
+			log.Printf("desconectar Wi-Fi: comando %v, confirmação %v", commandErr, confirmErr)
+		}
+		return wifiResult{disconnecting: true, err: confirmErr}
+	})
+	r.wifiDisconnecting = err == nil
+	return err
 }
 
 func (r *reader) changeRadio(ctx context.Context, area image.Rectangle, radio networkRadio) error {

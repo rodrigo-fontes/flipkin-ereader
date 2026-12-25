@@ -595,7 +595,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						return err
 					}
 				} else if before != app.notice {
-					if err := app.redrawArea(ctx, readingFooterArea); err != nil {
+					if err := app.redrawReadingFooter(ctx); err != nil {
 						return err
 					}
 				}
