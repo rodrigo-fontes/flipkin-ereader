@@ -259,7 +259,7 @@ func (r *reader) paintSessionRest(art *image.Gray, data *petPresentation, summar
 	centeredText(canvas, style.shelfHeading, canvas.Bounds(),
 		ellipsis(style.shelfHeading, data.Name, right-margin), 1030, ink)
 	if r.reading && r.book != nil && r.current >= 0 && r.current < len(r.pages) {
-		progress := int(r.pages[r.current].progress)
+		progress := int(r.restProgress(r.current))
 		paintRestProgress(canvas, style, r.book.title, &progress, true)
 	}
 	cards := []restCard{

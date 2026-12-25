@@ -61,6 +61,11 @@ func TestDescansoNaBibliotecaUsaUltimaPosicaoConfirmada(t *testing.T) {
 	if !bytes.Equal(r.sleepCanvas().Pix, want.Pix) {
 		t.Fatal("navegar pela biblioteca não deve ocultar a última posição confirmada")
 	}
+	r.shelf.books[0].positionKnown = true
+	r.shelf.books[0].progress = 2550
+	if got := r.restProgress(1); got != 2550 {
+		t.Fatalf("a Biblioteca deveria usar a posição confirmada, obteve %d", got)
+	}
 	r.shelf.last.Key = "outro-livro"
 	fallback := r.sleepCanvas()
 	art := style.sleepArt
@@ -302,5 +307,82 @@ func TestDescansoOfflineRecompoeEstadoSemLagrima(t *testing.T) {
 	data.Health = ""
 	if !bytes.Equal(r.sleepCanvas().Pix, r.paintPetRest(base, &data, "", false).Pix) {
 		t.Fatal("a pose triste reapareceu sem a pose neutra")
+	}
+}
+
+func TestDescansoUsaAncoraDoSaltoSemMudarRetomada(t *testing.T) {
+	r := readerForPositionTest(t)
+	path := filepath.Join(r.data, "salto.epub")
+	writeIntegrationEPUB(t, path, "O salto")
+	if err := r.chooseBook(path); err != nil {
+		t.Fatal(err)
+	}
+	r.reading, r.language = true, "pt"
+	r.settings = settingsJump
+	r.readingJump = jumpForm{percent: true, value: "37.50"}
+	if err := r.touchJump(context.Background(), jumpConfirm.Min); err != nil {
+		t.Fatal(err)
+	}
+	at := r.activeAnchor()
+	exact, ok := r.book.progressForAnchor(at)
+	if !ok || exact.percent() != 37 || exact.percent() == r.pages[r.current].progress.percent() {
+		t.Fatalf("salto sem diferença de percentual: %d / %d", exact, r.pages[r.current].progress)
+	}
+	// Referência visual: a mesma página começando exatamente na âncora escolhida.
+	want := *r
+	want.pages = append([]page(nil), r.pages...)
+	want.pages[r.current].start = at
+	want.pages[r.current].progress = exact
+	art := blank()
+	rect(art, image.Rect(367, 370, 897, 930), ink)
+	data := &petPresentation{Name: "Pipo"}
+	for name, render := range map[string]func(*reader) *image.Gray{
+		"rodapé": func(a *reader) *image.Gray {
+			return a.readingCanvas(false).SubImage(image.Rect(0, readingFooterTop, width, height)).(*image.Gray)
+		},
+		"livro":  func(a *reader) *image.Gray { return a.sleepCanvas() },
+		"pet":    func(a *reader) *image.Gray { return a.paintPetRest(art, data, "", true) },
+		"sessao": func(a *reader) *image.Gray { return a.paintSessionRest(art, data, sessionSummary{}) },
+		"totais": func(a *reader) *image.Gray { return a.paintSessionRestWithTotals(art, "Pipo", "", &readingTotals{}) },
+	} {
+		if !bytes.Equal(render(r).Pix, render(&want).Pix) {
+			t.Errorf("%s ignorou o progresso de 37%%", name)
+		}
+	}
+	if saved, err := loadAnchor(r.position); err != nil || saved != at || r.activeAnchor() != at {
+		t.Fatalf("retomada alterada: %+v, %v", saved, err)
+	}
+	r.loadReadingPosition()
+	if r.viewAnchor != at || r.saved != r.current {
+		t.Fatal("retomada perdeu a posição do salto")
+	}
+	for _, value := range []string{"0", "100"} {
+		r.settings = settingsJump
+		r.readingJump = jumpForm{percent: true, value: value}
+		if err := r.touchJump(context.Background(), jumpConfirm.Min); err != nil {
+			t.Fatal(err)
+		}
+		// O salto a 100% abre a última página sem marcar o livro como concluído.
+		if got := r.restProgress(r.current); got != r.pages[r.current].progress {
+			t.Fatalf("salto a %s%%: descanso=%d, página=%d", value, got, r.pages[r.current].progress)
+		}
+	}
+
+}
+
+func TestPercentualExibidoNosLimitesENaFaltaDeAncora(t *testing.T) {
+	r := readerForPositionTest(t)
+	r.reading = true
+	r.pages[0].progress = 2300
+	for _, at := range []anchor{{}, {Chapter: "ausente"}, {Chapter: "cap.xhtml", Byte: 999}} {
+		r.viewAnchor = at
+		if got := r.restProgress(0); got != 2300 {
+			t.Errorf("sem âncora utilizável: %d", got)
+		}
+	}
+	for value, want := range map[readingProgress]string{0: "0%", 1: "<1%", 99: "<1%", 100: "1%", 9999: "99%", 10000: "100%"} {
+		if got := value.percentLabel(); got != want {
+			t.Errorf("%d: %s, esperado %s", value, got, want)
+		}
 	}
 }

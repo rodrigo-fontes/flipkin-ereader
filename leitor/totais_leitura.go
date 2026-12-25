@@ -121,12 +121,12 @@ func (r *reader) paintSessionRestWithTotals(art *image.Gray, petName, message st
 	paintRestSprite(canvas, art, petRestArt(art), image.Rect(320, 464, width-320, 920))
 	centeredText(canvas, style.shelfHeading, canvas.Bounds(), ellipsis(style.shelfHeading, petName, right-margin), 1012, ink)
 	if r.reading && r.book != nil && r.current >= 0 && r.current < len(r.pages) {
-		percent := r.pages[r.current].progress.percent()
-		progress := fmt.Sprintf("%d%%", percent)
+		position := r.restProgress(r.current)
+		progress := position.percentLabel()
 		left, edge := margin+24, right-24
 		write(canvas, style.ui, left, 1150, ellipsis(style.ui, r.book.title, edge-left-160), ink)
 		write(canvas, style.ui, edge-measure(style.ui, progress), 1150, progress, ink)
-		paintShelfProgress(canvas, image.Rect(left, 1180, edge, 1190), percent)
+		paintShelfProgress(canvas, image.Rect(left, 1180, edge, 1190), position.percent())
 	}
 	r.paintReadingTotalsBand(canvas, totals, image.Rect(margin, 1250, right, 1440))
 	return canvas
