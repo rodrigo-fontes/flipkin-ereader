@@ -10,7 +10,7 @@ Aprovado pelo Rodrigo: projetar a medição. Não há número ainda; a medição
 
 ## Diagnóstico no Reader
 
-O diagnóstico para o protótipo usa marcos técnicos da execução, como duração de abertura e estado de transições. Ele tem limite de 200 KB. Não registra posições de leitura, toques, conteúdo de EPUB, nomes de rede ou credenciais. A exportação em **Ajustes → Sobre o aparelho → Exportar log** usa os eventos da execução atual. O arquivo pode ser consultado por USB em `extensions/flipkin-reader/diagnostico-reader.txt`.
+O diagnóstico para o protótipo usa marcos técnicos da execução, como duração de abertura e estado de transições. Ao ultrapassar 200 KB, o registro recomeça com o evento novo. O log preserva as durações em milissegundos e omite data e hora. O estado da luz se limita a acesa, apagada ou indisponível. Não registra posições de leitura, toques, conteúdo de EPUB, nomes de rede ou credenciais. A exportação em **Ajustes → Sobre o aparelho → Exportar log** usa os eventos da execução atual. O arquivo pode ser consultado por USB em `extensions/flipkin-reader/diagnostico-reader.txt`.
 
 ## Logs no servidor
 
