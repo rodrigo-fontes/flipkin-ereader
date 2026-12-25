@@ -19,8 +19,10 @@ func (r *reader) bookRestCards(now time.Time) []restCard {
 	if sameBook && last.Minutes > 0 && !now.Before(last.Ended) && now.Sub(last.Ended) <= sessionRestWindow {
 		cards = append(cards, restCard{word("Última sessão", "Last session", "Última sesión"), fmt.Sprintf(minutes, last.Minutes)})
 	}
-	if sameAccount && last.TodaySecs > 0 && last.Ended.In(now.Location()).Format(time.DateOnly) == now.Format(time.DateOnly) {
-		cards = append(cards, restCard{word("Hoje", "Today", "Hoy"), fmt.Sprintf(minutes, last.TodaySecs/60)})
+	if linked {
+		if seconds := r.readingSeconds(r.integrationSync.device.Account, now); seconds > 0 {
+			cards = append(cards, restCard{word("Hoje", "Today", "Hoy"), fmt.Sprintf(minutes, seconds/60)})
+		}
 	}
 	if totals := r.accountReadingTotals(); totals != nil {
 		cards = append(cards, restCard{word("Sequência", "Streak", "Racha"), r.readingStreakLabel(totals.streak)})
