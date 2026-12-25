@@ -166,7 +166,7 @@ func (r *reader) expirePairing(ctx context.Context, now time.Time, redraw bool) 
 
 func pairingDeviceName(device pairedDevice) string {
 	name := strings.TrimSpace(device.Name)
-	if name == "" || name == "FlipKin Wing" {
+	if name == "" || name == "Wing" || name == "FlipKin Wing" {
 		return readerProductName
 	}
 	return name

@@ -10,11 +10,11 @@ esac
 case "${2-reboot}" in
     localizado)
         alvo=/var/local/blanket/low_level_screens/images/reboot.raw.gz
-        arte=wing/reinicio.raw.gz
+        arte=reader/reinicio.raw.gz
         ;;
     reboot)
         alvo=/opt/amazon/low_level_screens/reboot.png
-        arte=wing/reinicio-reserva.png
+        arte=reader/reinicio-reserva.png
         ;;
     preparar)
         alvo=/usr/share/blanket/splash/bg_logo.png

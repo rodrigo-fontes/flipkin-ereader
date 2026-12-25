@@ -2,10 +2,11 @@
 set -eu
 
 cd "$(dirname "$0")"
-exec > arte-boot-wing.log 2>&1
+exec > arte-boot-reader.log 2>&1
 
 acao=${1-}
-arte=wing
+arte=reader
+estado_boot=$(/bin/sh ./estado-boot.sh)
 raiz_boot=/app/EinkBootActions/res
 raiz_blanket=/usr/share/blanket
 compartilhado=$raiz_blanket/bg_default.png
@@ -14,6 +15,7 @@ fundo=/mnt/wfm/images/splash.raw.gz
 reinicio_wfm=/mnt/wfm/images/reboot.raw.gz
 trava_wfm=/tmp/flipkin-splash-wfm.lock
 trava_boot=/tmp/flipkin-bootactions.lock
+# A versão anterior usa a mesma trava durante a atualização.
 trava_blanket=/tmp/flipkin-blanket-wing.lock
 lista='marca ave reinicio carregamento intermediaria'
 lista_reserva='marca-reserva carregamento-reserva reinicio-reserva reinicio-local reinicio-wfm'
@@ -219,7 +221,7 @@ limpar() {
             fi
         fi
         if [ "$falha_restauracao" -eq 0 ]; then
-            if [ "$pendente_novo" -eq 1 ]; then rm -f "$arte/pendente"; fi
+            if [ "$pendente_novo" -eq 1 ]; then rm -f "$estado_boot/pendente"; fi
             printf 'Operação interrompida. Estado anterior recuperado.\n' >&2
         else
             printf 'Recuperação incompleta. Backup disponível em %s.\n' "$backup" >&2
@@ -274,16 +276,16 @@ fi
 raiz_em_modo ro || falhar 'A raiz do firmware deve estar em somente leitura antes da operação.'
 
 backup=
-if [ -s "$arte/ativo" ] || [ -s "$arte/pendente" ]; then
-    marca_estado=$arte/ativo
-    if [ -s "$arte/pendente" ]; then
+if [ -s "$estado_boot/ativo" ] || [ -s "$estado_boot/pendente" ]; then
+    marca_estado=$estado_boot/ativo
+    if [ -s "$estado_boot/pendente" ]; then
         [ "$acao" = restaurar ] || falhar 'Há instalação pendente. Recupere a arte anterior primeiro.'
-        marca_estado=$arte/pendente
+        marca_estado=$estado_boot/pendente
     fi
     ref=$(cat "$marca_estado")
     case "$ref" in backup.*) ;; *) falhar 'Nome de backup inválido.' ;; esac
     case "$ref" in *[!a-zA-Z0-9.]*|*..*) falhar 'Nome de backup inválido.' ;; esac
-    backup="$arte/$ref"
+    backup="$estado_boot/$ref"
     [ -d "$backup" ] || falhar 'Backup anterior ausente.'
 fi
 
@@ -347,10 +349,10 @@ done
 [ "$preparacao_falhou" -eq 0 ] || falhar 'A verificação encontrou alvos incompatíveis. Nenhuma tela foi alterada.'
 
 if [ "$acao" = instalar ] && [ -z "$backup" ]; then
-    backup=$(mktemp -d "$arte/backup.XXXXXX")
+    backup=$(mktemp -d "$estado_boot/backup.XXXXXX")
     copiar_backup "$lista_base" "$backup"
     case "$lista_base" in *local-script) touch "$backup/persistente" ;; esac
-    printf '%s\n' "${backup##*/}" > "$arte/pendente"
+    printf '%s\n' "${backup##*/}" > "$estado_boot/pendente"
     pendente_novo=1
     sync
 fi
@@ -385,16 +387,16 @@ for item in $lista; do
 done
 case "$acao" in
     restaurar)
-        rm -f "$arte/ativo" "$arte/pendente" "$arte/carregamento-pendente"
+        rm -f "$estado_boot/ativo" "$estado_boot/pendente" "$estado_boot/carregamento-pendente"
         printf 'As artes anteriores foram restauradas.\n'
         ;;
     instalar)
-        if [ "$pendente_novo" -eq 1 ]; then mv -f "$arte/pendente" "$arte/ativo"; fi
-        rm -f "$arte/carregamento-pendente"
+        if [ "$pendente_novo" -eq 1 ]; then mv -f "$estado_boot/pendente" "$estado_boot/ativo"; fi
+        rm -f "$estado_boot/carregamento-pendente"
         printf 'Artes FlipKin Reader instaladas e verificadas.\n'
         ;;
     atualizar-carregamento)
-        rm -f "$arte/carregamento-pendente"
+        rm -f "$estado_boot/carregamento-pendente"
         printf 'Assinatura horizontal instalada nas telas de carregamento.\n'
         ;;
 esac

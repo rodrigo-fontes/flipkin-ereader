@@ -2,6 +2,7 @@
 set -eu
 
 cd "$(dirname "$0")"
+estado_boot=$(/bin/sh ./estado-boot.sh)
 exec > configurar-orientacao-boot.txt 2>&1
 
 pasta=/var/local/flipkin-boot
@@ -36,7 +37,7 @@ copiar() {
 
 case "${1-}" in
     ativar)
-        if [ -s wing/pendente ]; then
+        if [ -s "$estado_boot/pendente" ]; then
             printf '%s\n' 'Recupere as artes de boot antes de atualizar a orientação.' >&2
             exit 1
         fi
@@ -52,11 +53,11 @@ case "${1-}" in
         fonte_intermediaria=tela-intermediaria.sh
         esquerda=intermediaria-pagina-em-voo.raw.gz
         direita=intermediaria-botoes-direita.raw.gz
-        if [ -s wing/ativo ]; then
-            if [ -r wing/ori.sh ]; then fonte_boot=wing/ori.sh; fi
-            if [ -r wing/wfm.sh ]; then fonte_intermediaria=wing/wfm.sh; fi
-            esquerda=wing/intermediaria-esquerda.raw.gz
-            direita=wing/intermediaria-direita.raw.gz
+        if [ -s "$estado_boot/ativo" ]; then
+            if [ -r reader/ori.sh ]; then fonte_boot=reader/ori.sh; fi
+            if [ -r reader/wfm.sh ]; then fonte_intermediaria=reader/wfm.sh; fi
+            esquerda=reader/intermediaria-esquerda.raw.gz
+            direita=reader/intermediaria-direita.raw.gz
         fi
         for arquivo in "$fonte_boot" "$fonte_intermediaria" "$esquerda" "$direita" reinicio-originais/wfm-splash.raw.gz; do
             if [ ! -r "$arquivo" ]; then

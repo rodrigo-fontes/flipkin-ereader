@@ -260,7 +260,7 @@ Tipo: **D** só desenho (coordenadas, tamanhos, textos), **C** comportamento, **
 | Redes Wi-Fi | Força do sinal. `wifiNetwork` não guarda esse dado. Se a varredura não o fornecer, manter o ícone de Wi-Fi atual. | N | `redes_wifi.go:11-15`; `redes_wifi_lipc.go` |
 | Texto da leitura | Abas, botões e rótulos novos. | D | `tela_texto_leitura.go:48-59`, `:74` `typographyCanvas`, `:80` |
 | USB | Tela desenhada pelo código nos três idiomas, no lugar do PNG. | C | `oasis_linux.go:174-202`, `:540-570` |
-| Abertura e reinício | Artes regeradas com a assinatura na posição única e sem barra. | D | `kindle/extensions/flipkin-tela/arte-boot-wing.sh`, `abertura.png`, `wing/*.png`, `*.raw.gz` |
+| Abertura e reinício | Artes regeradas com a assinatura na posição única e sem barra. | D | `kindle/extensions/flipkin-tela/arte-boot-reader.sh`, `abertura.png`, `reader/*.png`, `*.raw.gz` |
 | Reinício | Frase única abaixo da assinatura, sem o cabeçalho de Ajustes. | D | `configuracoes.go:204-206` |
 | Descanso com pet | Painel único nos casos sem dado. Cartões só com valor. | D | `tela_descanso_pet.go:57` `paintPetRest`, `:147-174` |
 | Modo escuro | Guardar os retângulos de imagem e devolvê-los ao positivo depois de inverter. Não inverter descanso, abertura e USB. | C | `tela_controles_leitura.go:60` `displayFrame`; `oasis_linux.go:616` |

@@ -110,6 +110,7 @@ func TestPareamentoExpiraSemToqueERetiraCodigo(t *testing.T) {
 		t.Fatal("o prazo deve redesenhar a tela e remover o código e o segredo expirados")
 	}
 	if pairingDeviceName(pairedDevice{Name: "Reader da Família"}) != "Reader da Família" ||
+		pairingDeviceName(pairedDevice{Name: "Wing"}) != readerProductName ||
 		pairingDeviceName(pairedDevice{Name: "FlipKin Wing"}) != readerProductName {
 		t.Fatal("o nome personalizado ou o nome padrão aprovado foi perdido")
 	}

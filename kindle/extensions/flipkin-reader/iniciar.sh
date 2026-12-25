@@ -40,13 +40,15 @@ atualizar_orientacao() {
     confirmado=$arte_boot/orientacao-confirmada
     [ -r "$confirmado" ] || return 0
     orientacao_local=/var/local/flipkin-boot
-    nova_rotina=$arte_boot/wing/ori.sh
+    nova_rotina=$arte_boot/reader/ori.sh
+    # A extensão de boot pode ser atualizada separadamente do leitor.
+    if [ ! -d "$arte_boot/reader" ]; then nova_rotina=$arte_boot/wing/ori.sh; fi
     rotina=$orientacao_local/orientacao-boot.sh
 
     # Jobs do FlipKin Reader copiados de flipkin-tela e validados no Oasis 5.16.2.1.1.
     [ "$(cksum < /etc/upstart/flipkin-orientacao-guardar.conf)" = '2263462141 316' ] || return 1
     [ "$(cksum < /etc/upstart/flipkin-orientacao-aplicar.conf)" = '3763137926 402' ] || return 1
-    # wing/ori.sh no pacote; o outro checksum aceita a revisão instalada anterior.
+    # reader/ori.sh no pacote; o outro checksum aceita a revisão instalada anterior.
     [ "$(cksum < "$nova_rotina")" = '2869798751 3092' ] || return 1
     case "$(cat "$confirmado")" in U|D) ;; *) return 1 ;; esac
     case "$(cksum < "$rotina")" in
@@ -87,7 +89,7 @@ preparar_imagem_inicial() {
 
     rotina_boot=$local_boot/orientacao-boot.sh
     [ -r "$rotina_boot" ] && [ -r "$local_boot/tela-intermediaria.sh" ] || return 1
-    # Cópias locais de wing/ori.sh e wing/wfm.sh para o Oasis 5.16.2.1.1.
+    # Cópias locais de reader/ori.sh e reader/wfm.sh para o Oasis 5.16.2.1.1.
     [ "$(cksum < "$rotina_boot")" = '2869798751 3092' ] || return 1
     case "$(cksum < "$local_boot/tela-intermediaria.sh")" in
         '3737029007 2539'|'786039924 2653'|'2364185376 2691'|'494604069 2767'|'2449369883 2729') ;;
@@ -101,13 +103,18 @@ preparar_imagem_inicial() {
 
 atualizar_carregamento() {
     pasta_boot=$pasta/../flipkin-tela
-    pendente=$pasta_boot/wing/carregamento-pendente
+    [ -f "$pasta_boot/reader/carregamento-pendente" ] ||
+        [ -f "$pasta_boot/wing/carregamento-pendente" ] || return 0
+    # Não consuma a pendência se a extensão de boot ainda não foi atualizada.
+    [ -f "$pasta_boot/arte-boot-reader.sh" ] || return 0
+    estado_boot=$(/bin/sh "$pasta_boot/estado-boot.sh") || return 0
+    pendente=$pasta_boot/$estado_boot/carregamento-pendente
     [ -f "$pendente" ] || return 0
     if [ "$(cat "$pendente")" = horizontal-v1 ] &&
-       /bin/sh "$pasta_boot/arte-boot-wing.sh" atualizar-carregamento; then
+       /bin/sh "$pasta_boot/arte-boot-reader.sh" atualizar-carregamento; then
         printf 'assinatura horizontal do carregamento instalada.\n' >> "$destino_log" || :
     else
-        mv "$pendente" "$pasta_boot/wing/carregamento-falhou" || :
+        mv "$pendente" "$pasta_boot/$estado_boot/carregamento-falhou" || :
         printf 'atualização do carregamento falhou.\n' >> "$destino_log" || :
     fi
 }
