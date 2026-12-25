@@ -104,7 +104,7 @@ Decidido em 12/12/2026:
 
 - Código expirado: novo código por toque, nunca automático.
 - Limite de 5 tentativas erradas, depois bloqueio de 10 minutos.
-- Token revogado: o aparelho mostra "Conexão perdida" e volta ao pareamento. A fila local é preservada, e o que não foi enviado é enviado depois do novo pareamento.
+- Quando o servidor revoga o acesso, o Reader mostra "Pareamento revogado", inclusive ao consultar ou confirmar o vínculo de um livro. A leitura e a fila local ficam salvas. Pareie de novo em Ajustes com a mesma conta para retomar o envio.
 
 Estados da tela: aguardando código, pareado, código expirado, código inválido, bloqueado.
 
@@ -149,7 +149,7 @@ Esta mudança mexe na API. Entra como Issue no `flipkin`, com referência aqui (
 
 ### 7. Avisos de estado
 
-- Sem Wi-Fi, sincronização pendente, limite diário atingido, "Conexão perdida" (token revogado), "aguardando ficha".
+- Sem Wi-Fi, sincronização pendente, limite diário atingido, "Pareamento revogado", "aguardando ficha".
 - Texto curto, sem bloquear a leitura.
 
 ## Features
