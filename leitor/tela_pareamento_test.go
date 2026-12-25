@@ -115,3 +115,35 @@ func TestPareamentoExpiraSemToqueERetiraCodigo(t *testing.T) {
 		t.Fatal("o nome personalizado ou o nome padrão aprovado foi perdido")
 	}
 }
+
+func TestPareamentoOrientaCaminhoAtualNosTresIdiomasSemSobreporPasso2(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := map[string][]string{
+		"pt": {"Dispositivos FlipKin", "Parear Dispositivo FlipKin", "Gerenciar dispositivos", "Parear outro dispositivo"},
+		"en": {"FlipKin Devices", "Pair FlipKin Device", "Manage devices", "Pair another device"},
+		"es": {"Dispositivos FlipKin", "Emparejar Dispositivo FlipKin", "Gestionar dispositivos", "Emparejar otro dispositivo"},
+	}
+	descent := style.detail.Metrics().Descent.Ceil()
+	for lang, terms := range expected {
+		r := &reader{
+			style: style, labels: translations[lang], language: lang, settings: settingsPairing,
+			pairing: pairingForm{request: pairingRequest{Code: "ABCD1234"}, expires: time.Now().Add(5 * time.Minute), name: readerProductName},
+		}
+		text := pairingStepOneText(r.pairingText)
+		for _, term := range terms {
+			if !strings.Contains(text, term) {
+				t.Fatalf("%s: falta %q em %q", lang, term, text)
+			}
+		}
+		rows := wrap(style.detail, text, 1030)
+		if len(rows) == 0 || 224+30+(len(rows)-1)*48+descent >= 388 {
+			t.Fatalf("%s: passo 1 (%d linhas) invade o passo 2 em y=388", lang, len(rows))
+		}
+		if canvas := r.pairCanvas(image.Rectangle{}); canvas == nil {
+			t.Fatalf("%s: tela de pareamento vazia", lang)
+		}
+	}
+}

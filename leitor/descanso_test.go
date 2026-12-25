@@ -223,6 +223,33 @@ func TestDescansoSaudeBaixaNosTresIdiomas(t *testing.T) {
 	}
 }
 
+func TestDescansoComLivroAjustaFonteDosEstadosDoPetSemCortar(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const threeCardLimit = 1140/3 - 22 - 60
+	art := blank()
+	rect(art, image.Rect(367, 370, 897, 930), color.Gray{Y: 140})
+	minutes, days := 45, 2
+	for lang, labels := range petRestTranslations {
+		for health, value := range labels.states {
+			face := restCardValueFace(style, value, threeCardLimit)
+			if got := ellipsis(face, value, threeCardLimit); got != value {
+				t.Fatalf("%s (%s): estado %q cortado para %q em %d px", lang, health, value, got, threeCardLimit)
+			}
+			r := reader{style: style, language: lang, labels: translations[lang], book: &book{title: "Exemplo"}, pages: []page{{progress: 4300}}}
+			data := petPresentation{
+				Name: "Pipo", Date: "2026-12-25", Health: health, BookKey: "livro",
+				Book: petReadingStats{Minutes: &minutes, Days: &days},
+			}
+			if canvas := r.paintPetRest(art, &data, "livro", true); canvas == nil {
+				t.Fatalf("%s (%s): descanso vazio", lang, health)
+			}
+		}
+	}
+}
+
 func TestDescansoOfflineRecompoeEstadoSemLagrima(t *testing.T) {
 	style, err := newTypography()
 	if err != nil {
