@@ -741,8 +741,32 @@ func (r *reader) screenKind() string {
 	return "leitura"
 }
 
+// Os formatos são mensagens fixas do Reader. Nunca expanda erros ou texto
+// livre de um livro, serviço ou aparelho no arquivo exportável.
+func diagnosticArgument(arg any) bool {
+	switch value := arg.(type) {
+	case int, int64, bool:
+		return true
+	case string:
+		switch value {
+		case "estante", "leitura", "configurações", "gerar código", "verificar conexão",
+			"U", "D", "", "trava de retrato", "sensor físico", "última rotação física", "sensor da interface nativa",
+			"USB", "descanso", "volume disponível", "primeiro quadro", "refresco completo após USB",
+			"acesa", "apagada", "indisponível",
+			"goingToScreenSaver", "outOfScreenSaver", "exitingScreenSaver", "readyToSuspend", "wakeupFromSuspend":
+			return true
+		}
+	}
+	return false
+}
+
 func (r *reader) recordProof(format string, args ...any) {
-	line := []byte(time.Now().UTC().Format(time.RFC3339) + " · " + fmt.Sprintf(format, args...) + "\n")
+	for _, arg := range args {
+		if !diagnosticArgument(arg) {
+			return
+		}
+	}
+	line := []byte(fmt.Sprintf(format, args...) + "\n")
 	if len(line) > diagnosticLimit {
 		return
 	}
