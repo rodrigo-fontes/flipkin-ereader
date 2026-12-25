@@ -205,7 +205,7 @@ func batchQueueAction(status, reason string) string {
 		return "confirmar"
 	case "rejeitado":
 		switch reason {
-		case "formato_invalido", "campo_grande_demais", "tipo_desconhecido", "alvo_inexistente":
+		case "formato_invalido", "campo_grande_demais", "tipo_desconhecido", "alvo_inexistente", "anterior_ao_vinculo", "campo_desconhecido":
 			return "descartar_rejeitado"
 		}
 	}

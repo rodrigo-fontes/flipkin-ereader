@@ -110,17 +110,43 @@ func (r *reader) captureSavedProgress() error {
 		}
 		r.captureKey = key
 	}
-	return r.progressCapture.store(r.captureKey, progress, time.Now())
+	usage, err := r.progressCapture.storeProgress(r.captureKey, progress, time.Now())
+	if err == nil || usage == queueFull {
+		r.showQueueUsage(usage)
+	}
+	return err
+}
+
+func (r *reader) showQueueUsage(usage queueUsage) {
+	near := r.pairingText("Fila quase cheia. Sincronize.", "Queue almost full. Sync now.", "Cola casi llena. Sincroniza.")
+	full := r.pairingText("Fila cheia. Sincronize.", "Queue full. Sync now.", "Cola llena. Sincroniza.")
+	var message string
+	switch usage {
+	case queueNear:
+		message = near
+	case queueFull:
+		message = full
+	}
+	for _, dest := range []*string{&r.notice, &r.readingWarning} {
+		if *dest == "" || *dest == near || *dest == full {
+			*dest = message
+		}
+	}
 }
 
 func (capture progressCapture) store(key string, progress readingProgress, created time.Time) error {
+	_, err := capture.storeProgress(key, progress, created)
+	return err
+}
+
+func (capture progressCapture) storeProgress(key string, progress readingProgress, created time.Time) (queueUsage, error) {
 	dir := filepath.Dir(capture.filename)
 	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
+		return queueNormal, err
 	}
 	unlock, err := lockOfflineQueue(dir)
 	if err != nil {
-		return err
+		return queueNormal, err
 	}
 	defer unlock()
 	var queue offlineQueue
@@ -131,22 +157,26 @@ func (capture progressCapture) store(key string, progress readingProgress, creat
 	} else {
 		device, err = loadPairedDevice(capture.statePath)
 		if err != nil {
-			return err
+			return queueNormal, err
 		}
 		clock = device.deviceClock
 		queue, err = capture.queueForDevice(device)
 	}
 	if err != nil {
-		return err
+		return queueNormal, err
 	}
 	if queue.Device != "" && queue.Device != capture.device {
-		return fmt.Errorf("a fila offline pertence a outro aparelho")
+		return queueNormal, fmt.Errorf("a fila offline pertence a outro aparelho")
 	}
 	if previous, exists := queue.LastCapture[key]; exists && previous == progress {
-		return nil
+		info, err := os.Stat(capture.filename)
+		if err != nil {
+			return queueNormal, err
+		}
+		return offlineUsage(len(queue.Records), int(info.Size())), nil
 	}
 	if queue.LastSequence == math.MaxUint64 {
-		return fmt.Errorf("a fila offline esgotou a sequência de registros")
+		return queueNormal, fmt.Errorf("a fila offline esgotou a sequência de registros")
 	}
 	queue.Device = capture.device
 	queue.LastSequence++
@@ -156,7 +186,7 @@ func (capture progressCapture) store(key string, progress readingProgress, creat
 	}
 	record, err := json.Marshal(item)
 	if err != nil {
-		return err
+		return queueNormal, err
 	}
 	queue.Records = append(queue.Records, record)
 	if device.Token != "" {
@@ -176,7 +206,7 @@ func (capture progressCapture) store(key string, progress readingProgress, creat
 		queue.LastCapture = make(map[string]readingProgress)
 	}
 	queue.LastCapture[key] = progress
-	return storeOfflineQueue(capture.filename, queue)
+	return writeOfflineQueue(capture.filename, queue)
 }
 
 // loadDeviceQueue só é chamada com o diretório da fila bloqueado.
