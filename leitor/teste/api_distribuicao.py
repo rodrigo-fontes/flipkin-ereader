@@ -35,7 +35,7 @@ class ApiDistribuicao(unittest.TestCase):
                         self.assertEqual(presente, endereco == api, endereco)
 
     def test_recusa_endereco_invalido_antes_de_compilar(self):
-        for api in ("http://teste.invalid", "https://", "https://nome@teste.invalid",
+        for api in ("http://teste.invalid", "https://", "https://nome@localhost:9443",
                     "https://teste.invalid/?a=1", "https://teste.invalid/#parte"):
             with self.subTest(api=api), tempfile.TemporaryDirectory() as pasta:
                 destino = Path(pasta)
