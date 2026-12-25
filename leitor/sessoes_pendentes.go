@@ -39,7 +39,7 @@ func (r *reader) currentSessionLink() readingSessionLink {
 	}
 	client := r.integrationSync
 	key, err := integrationBookKey(r.book.partialKey, client.device.BookSecret)
-	if err != nil || client.links.refs[key] == "" {
+	if _, paused := client.links.outside[key]; paused || err != nil || client.links.refs[key] == "" {
 		return readingSessionLink{}
 	}
 	return readingSessionLink{pairingCachePath(client.statePath, client.device, "sessoes"), key, client.links.refs[key]}
@@ -112,7 +112,7 @@ func (client *integrationSync) queueReadingSession(link readingSessionLink, star
 		return errDeviceStateChanged
 	}
 	latest := loadEditionLinks(client.statePath, current)
-	if link.ref == "" || !latest.books[link.bookKey] || latest.refs[link.bookKey] != link.ref {
+	if _, paused := latest.outside[link.bookKey]; paused || link.ref == "" || !latest.books[link.bookKey] || latest.refs[link.bookKey] != link.ref {
 		return nil
 	}
 	path := readingSessionsPath(client.statePath, current)
