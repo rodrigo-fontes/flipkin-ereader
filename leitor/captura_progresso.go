@@ -234,6 +234,7 @@ func (queue *offlineQueue) addPosition(device, wireKey string, links editionLink
 	if queue.LastCapture == nil {
 		queue.LastCapture = make(map[string]readingProgress)
 	}
+	delete(queue.Rejected, pos.Key)
 	queue.LastCapture[pos.Key] = pos.Progress
 	return nil
 }
@@ -260,6 +261,7 @@ func (capture progressCapture) queueForDevice(device pairedDevice) (offlineQueue
 			return queue, fmt.Errorf("a fila offline pertence a outra conta")
 		}
 		queue.LastCapture = nil
+		queue.Rejected = nil
 		queue.ProgressLinks = nil
 	}
 	if device.Account != "" {

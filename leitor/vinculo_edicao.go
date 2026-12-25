@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -79,41 +80,8 @@ func (sync *integrationSync) applyEditionLinks(books map[string]bool, refs map[s
 	old := loadEditionLinks(sync.statePath, current)
 	links := editionLinks{path: pairingCachePath(sync.statePath, current, "vinculos"), books: books, refs: refs, outside: old.outside}
 	if shelf != nil {
-		links.outside = make(map[string]*localPosition)
-		var queue offlineQueue
-		for key, present := range shelf {
-			pos := old.outside[key]
-			if !present {
-				links.outside[key] = pos
-				continue
-			}
-			if pos == nil {
-				continue
-			}
-			wire, err := integrationBookKey(pos.Key, current.BookSecret)
-			if err != nil || wire != key || pos.Progress < 0 || pos.Progress > fullReadingProgress || pos.Created.IsZero() {
-				continue
-			}
-			if queue.Records == nil {
-				queue, err = sync.queue.queueForDevice(current)
-				if err != nil {
-					return err
-				}
-			}
-			if last, ok := queue.LastCapture[pos.Key]; ok && last == pos.Progress {
-				continue
-			}
-			if err := queue.addPosition(current.DeviceID, key, links, *pos); err != nil {
-				return err
-			}
-			if resumed != nil {
-				*resumed = append(*resumed, queue.Records[len(queue.Records)-1])
-			}
-		}
-		if queue.LastSequence > 0 {
-			if err := storeOfflineQueue(sync.queue.filename, queue); err != nil {
-				return err
-			}
+		if err := sync.resumePositions(current, &links, shelf, resumed); err != nil {
+			return err
 		}
 	}
 	if err := links.save(); err != nil {
@@ -121,6 +89,87 @@ func (sync *integrationSync) applyEditionLinks(books map[string]bool, refs map[s
 	}
 	sync.links = links
 	return discardSessionsWithChangedLinks(readingSessionsPath(sync.statePath, current), books, refs)
+}
+
+// Sob a trava da fila, transfira a última amostra rejeitada para o
+// cache do pareamento antes de apagar a cópia de recuperação da fila.
+func (sync *integrationSync) resumePositions(current pairedDevice, links *editionLinks, shelf map[string]bool, resumed *[]json.RawMessage) error {
+	old := links.outside
+	links.outside = make(map[string]*localPosition)
+	var queue offlineQueue
+	if sync.queue.filename != "" {
+		var err error
+		queue, err = sync.queue.queueForDevice(current)
+		if err != nil {
+			return err
+		}
+	}
+	moved := false
+	for partial, pos := range queue.Rejected {
+		key, err := integrationBookKey(partial, current.BookSecret)
+		if err != nil || partial != pos.Key {
+			continue
+		}
+		if _, known := shelf[key]; !known {
+			continue
+		}
+		if old == nil {
+			old = make(map[string]*localPosition)
+		}
+		if old[key] == nil {
+			old[key] = &pos
+		}
+		delete(queue.Rejected, partial)
+		moved = true
+	}
+	var records []json.RawMessage
+	for key, present := range shelf {
+		pos := old[key]
+		if !present {
+			links.outside[key] = pos
+			continue
+		}
+		if pos == nil {
+			continue
+		}
+		wire, err := integrationBookKey(pos.Key, current.BookSecret)
+		if err != nil || wire != key || pos.Progress < 0 || pos.Progress > fullReadingProgress || pos.Created.IsZero() {
+			continue
+		}
+		if last, ok := queue.LastCapture[pos.Key]; ok && last == pos.Progress {
+			continue
+		}
+		if err := queue.addPosition(current.DeviceID, key, *links, *pos); err != nil {
+			return err
+		}
+		records = append(records, queue.Records[len(queue.Records)-1])
+		links.outside[key] = pos
+	}
+	if !moved && len(records) == 0 {
+		return nil
+	}
+	// Se a fila estiver cheia, a consulta continua válida. A próxima
+	// consulta tenta retomar de novo, sem reservar IDs nem perder posições.
+	if moved {
+		if err := links.save(); err != nil {
+			return err
+		}
+	}
+	if err := storeOfflineQueue(sync.queue.filename, queue); err != nil {
+		if errors.Is(err, errOfflineFull) {
+			return nil
+		}
+		return err
+	}
+	for key, present := range shelf {
+		if present {
+			delete(links.outside, key)
+		}
+	}
+	if resumed != nil {
+		*resumed = records
+	}
+	return nil
 }
 
 func (r *reader) editionLinkLines() []string {

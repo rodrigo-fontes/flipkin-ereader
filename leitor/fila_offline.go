@@ -23,7 +23,11 @@ const (
 	batchCount         = 100
 )
 
+var errOfflineFull = errors.New("fila offline cheia")
+
 type offlineQueue struct {
+	// Até a próxima consulta, a rejeição e a retirada do registro são atômicas.
+	Rejected      map[string]localPosition   `json:"posicoes_fora,omitempty"`
 	Format        string                     `json:"formato"`
 	Account       string                     `json:"conta_ref"`
 	Device        string                     `json:"aparelho_id"`
@@ -283,12 +287,16 @@ func updateOfflineQueue(filename, account string, request batchPayload, review *
 		queue.Records = queue.Records[:0]
 		// A resposta pode chegar depois de outra captura. Só a rejeição
 		// da última posição libera a recaptura do mesmo ponto.
-		retry := make(map[string]bool)
+		retry := make(map[string]localPosition)
 		for _, item := range pending {
 			outcome, done := retired[item.sequence]
 			if item.isProgress {
 				if done && outcome.Status == "rejeitado" && outcome.Reason == "alvo_inexistente" {
-					retry[item.bookKey] = true
+					var rec progressRecord
+					if err := json.Unmarshal(item.raw, &rec); err != nil {
+						return err
+					}
+					retry[item.bookKey] = localPosition{rec.BookKey, rec.Progress, rec.Created, rec.ClockUncertain}
 				} else {
 					delete(retry, item.bookKey)
 				}
@@ -299,7 +307,11 @@ func updateOfflineQueue(filename, account string, request batchPayload, review *
 				queue.Records = append(queue.Records, item.raw)
 			}
 		}
-		for key := range retry {
+		for key, pos := range retry {
+			if queue.Rejected == nil {
+				queue.Rejected = make(map[string]localPosition)
+			}
+			queue.Rejected[key] = pos
 			delete(queue.LastCapture, key)
 		}
 	}
@@ -408,7 +420,7 @@ func writeOfflineQueue(filename string, queue offlineQueue) (queueUsage, error) 
 	}
 	size := len(data) + 1
 	if len(queue.Records) > offlineQueueCount || size > offlineQueueBytes {
-		return queueFull, fmt.Errorf("fila offline cheia")
+		return queueFull, errOfflineFull
 	}
 	err = writeAtomic(filepath.Dir(filename), filename, func(file *os.File) error {
 		_, err := file.Write(append(data, '\n'))
