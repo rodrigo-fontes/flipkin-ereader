@@ -41,9 +41,9 @@ func (r *reader) pairingText(pt, en, es string) string { return shelfText(r.labe
 
 func pairingStepOneText(words func(pt, en, es string) string) string {
 	return words(
-		"No app FlipKin, em Ajustes → Dispositivos FlipKin, toque em Parear Dispositivo FlipKin (ou em Gerenciar dispositivos → Parear outro dispositivo).",
-		"In the FlipKin app, go to Settings → FlipKin Devices and tap Pair FlipKin Device (or Manage devices → Pair another device).",
-		"En la app FlipKin, ve a Ajustes → Dispositivos FlipKin y toca Emparejar Dispositivo FlipKin (o Gestionar dispositivos → Emparejar otro dispositivo).",
+		"No app FlipKin, em Ajustes > Dispositivos FlipKin, toque em Parear Dispositivo FlipKin (ou em Gerenciar dispositivos > Parear outro dispositivo).",
+		"In the FlipKin app, go to Settings > FlipKin Devices and tap Pair FlipKin Device (or Manage devices > Pair another device).",
+		"En la app FlipKin, ve a Ajustes > Dispositivos FlipKin y toca Emparejar Dispositivo FlipKin (o Gestionar dispositivos > Emparejar otro dispositivo).",
 	)
 }
 

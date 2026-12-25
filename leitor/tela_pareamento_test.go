@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"golang.org/x/image/font/sfnt"
 )
 
 func TestPareamentoConcluiSemToqueDepoisDaConfirmacao(t *testing.T) {
@@ -126,6 +128,10 @@ func TestPareamentoOrientaCaminhoAtualNosTresIdiomasSemSobreporPasso2(t *testing
 		"en": {"FlipKin Devices", "Pair FlipKin Device", "Manage devices", "Pair another device"},
 		"es": {"Dispositivos FlipKin", "Emparejar Dispositivo FlipKin", "Gestionar dispositivos", "Emparejar otro dispositivo"},
 	}
+	var glyphBuf sfnt.Buffer
+	if missingIdx, err := style.bookFont.GlyphIndex(&glyphBuf, '→'); err != nil || missingIdx != 0 {
+		t.Fatalf("esperava que '→' não existisse em Inter-Regular: idx=%d err=%v", missingIdx, err)
+	}
 	descent := style.detail.Metrics().Descent.Ceil()
 	for lang, terms := range expected {
 		r := &reader{
@@ -136,6 +142,12 @@ func TestPareamentoOrientaCaminhoAtualNosTresIdiomasSemSobreporPasso2(t *testing
 		for _, term := range terms {
 			if !strings.Contains(text, term) {
 				t.Fatalf("%s: falta %q em %q", lang, term, text)
+			}
+		}
+		for _, ch := range text {
+			idx, err := style.bookFont.GlyphIndex(&glyphBuf, ch)
+			if err != nil || idx == 0 {
+				t.Fatalf("%s: caractere %q (%U) sem glifo em Inter-Regular (idx=%d err=%v)", lang, ch, ch, idx, err)
 			}
 		}
 		rows := wrap(style.detail, text, 1030)
