@@ -72,7 +72,7 @@ func salvarRAW(nome string, g *image.Gray, girar bool) {
 	_, err := z.Write(raw)
 	conferir(err)
 	conferir(z.Close())
-	conferir(os.WriteFile(filepath.Join(destino, "wing", nome+".raw.gz"), out.Bytes(), 0644))
+	conferir(os.WriteFile(filepath.Join(destino, "reader", nome+".raw.gz"), out.Bytes(), 0644))
 }
 
 func main() {
@@ -89,9 +89,9 @@ func main() {
 	}
 	salvarPNG("marca-firmware", primeiro, false)
 	salvarPNG("abertura", abertura, false)
-	salvarPNG("wing/carregamento", abertura, true)
-	salvarPNG("wing/reinicio", reinicio, true)
-	salvarPNG("wing/reinicio-reserva", reinicio, false)
+	salvarPNG("reader/carregamento", abertura, true)
+	salvarPNG("reader/reinicio", reinicio, true)
+	salvarPNG("reader/reinicio-reserva", reinicio, false)
 	salvarRAW("intermediaria-esquerda", primeiro, false)
 	salvarRAW("intermediaria-direita", primeiro, true)
 	salvarRAW("reinicio", reinicio, false)
