@@ -67,8 +67,12 @@ func (sync *integrationSync) sendManual(ctx context.Context, library *shelf) (sy
 		(sendErr != nil && !errors.As(sendErr, &quota)) {
 		return result, nil, sendErr
 	}
-	moves, count, err := sync.readProgress(ctx, library)
+	var resumed []json.RawMessage
+	moves, count, err := sync.consultProgress(ctx, library, &resumed)
 	result.bookCount = count
+	if err == nil && sendErr == nil && len(resumed) > 0 {
+		err = sync.sendResumed(ctx, library, resumed, &result)
+	}
 	if err == nil && sendErr == nil {
 		err = sync.sendReadingSessions(ctx, &result)
 	}
@@ -79,6 +83,31 @@ func (sync *integrationSync) sendManual(ctx context.Context, library *shelf) (sy
 }
 
 func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) ([]remoteMove, *int, error) {
+	return sync.consultProgress(ctx, library, nil)
+}
+
+// Envie apenas as posições reativadas, sem repetir notas ou lotes retidos.
+func (sync *integrationSync) sendResumed(ctx context.Context, library *shelf, records []json.RawMessage, result *syncResult) error {
+	items, err := offlineItems(records)
+	if err != nil {
+		return err
+	}
+	blocked := make(map[string]string)
+	for len(items) > 0 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		batch, consumed := selectOfflineBatch(items, nil)
+		if err := sync.sendProgressBatch(ctx, library, batch, result, blocked); err != nil {
+			return err
+		}
+		items = items[consumed:]
+	}
+	return nil
+}
+
+func (sync *integrationSync) consultProgress(ctx context.Context, library *shelf, resumed *[]json.RawMessage) ([]remoteMove, *int, error) {
+	shelfState := make(map[string]bool)
 	keys := make([]string, 0, len(library.books))
 	byKey := make(map[string][]shelfBook)
 	for _, entry := range library.books {
@@ -127,6 +156,9 @@ func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) (
 				if *remote.Linked && len(remote.LinkRef) <= 256 && remote.LinkRef != "" {
 					refs[remote.Key] = remote.LinkRef
 				}
+			}
+			if remote.OnShelf != nil {
+				shelfState[remote.Key] = *remote.OnShelf
 			}
 			if remote.OnShelf == nil || remote.Card == "" {
 				completeCount = false
@@ -187,7 +219,9 @@ func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) (
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
-	sync.replaceEditionLinks(links, refs)
+	if err := sync.applyEditionLinks(links, refs, shelfState, resumed); err != nil {
+		return nil, nil, err
+	}
 	if len(reversals) > 0 {
 		reopened, err := sync.applyCompletionReversals(library.data, reversals)
 		if err != nil {

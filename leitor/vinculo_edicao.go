@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,14 +12,16 @@ import (
 // O cache é uma fotografia da última consulta completa. A gorrotina de
 // sincronização publica um mapa novo, sem alterar o mapa usado pela tela.
 type editionLinks struct {
-	path  string
-	books map[string]bool
-	refs  map[string]string
+	path    string
+	books   map[string]bool
+	refs    map[string]string
+	outside map[string]*localPosition
 }
 
 type editionLinkFile struct {
-	Books map[string]bool   `json:"livros"`
-	Refs  map[string]string `json:"referencias,omitempty"`
+	Books   map[string]bool           `json:"livros"`
+	Refs    map[string]string         `json:"referencias,omitempty"`
+	Outside map[string]*localPosition `json:"fora_da_estante,omitempty"`
 }
 
 func pairingCachePath(statePath string, device pairedDevice, kind string) string {
@@ -31,13 +34,13 @@ func loadEditionLinks(statePath string, device pairedDevice) editionLinks {
 		return editionLinks{}
 	}
 	path := pairingCachePath(statePath, device, "vinculos")
-	raw, err := readIntegrationFile(path, 512<<10)
+	raw, err := readIntegrationFile(path, offlineQueueBytes)
 	if err != nil {
 		return editionLinks{}
 	}
 	var cached editionLinkFile
 	if json.Unmarshal(raw, &cached) == nil && cached.Books != nil {
-		return editionLinks{path: path, books: cached.Books, refs: cached.Refs}
+		return editionLinks{path: path, books: cached.Books, refs: cached.Refs, outside: cached.Outside}
 	}
 	var legacy map[string]bool
 	if json.Unmarshal(raw, &legacy) != nil {
@@ -46,30 +49,127 @@ func loadEditionLinks(statePath string, device pairedDevice) editionLinks {
 	return editionLinks{path: path, books: legacy}
 }
 
+func (links editionLinks) save() error {
+	return writeAtomic(filepath.Dir(links.path), links.path, func(file *os.File) error {
+		return json.NewEncoder(file).Encode(editionLinkFile{Books: links.books, Refs: links.refs, Outside: links.outside})
+	})
+}
+
 func (sync *integrationSync) replaceEditionLinks(books map[string]bool, refs map[string]string) {
+	_ = sync.applyEditionLinks(books, refs, nil, nil)
+}
+
+// A consulta publica uma fotografia completa. A confirmação de vínculo
+// isolada não informa a presença na estante e preserva as demais chaves.
+func (sync *integrationSync) applyEditionLinks(books map[string]bool, refs map[string]string, shelf map[string]bool, resumed *[]json.RawMessage) error {
 	if sync.statePath == "" || sync.device.Token == "" {
-		return
+		return nil
 	}
-	dir := filepath.Dir(sync.statePath)
-	unlock, err := lockOfflineQueue(dir)
+	unlock, err := lockOfflineQueue(filepath.Dir(sync.statePath))
 	if err != nil {
-		return
+		return err
 	}
 	defer unlock()
 	current, err := loadPairedDevice(sync.statePath)
-	if err != nil || !current.samePairing(sync.device) {
-		return
+	if err != nil {
+		return err
 	}
-	path := pairingCachePath(sync.statePath, current, "vinculos")
-	sync.links = editionLinks{path: path, books: books, refs: refs}
-	// Falha do cache local não invalida posições já recebidas. Evite
-	// restaurar vínculos antigos na próxima abertura.
-	if err := writeAtomic(filepath.Dir(path), path, func(file *os.File) error {
-		return json.NewEncoder(file).Encode(editionLinkFile{Books: books, Refs: refs})
-	}); err != nil {
-		_ = removePairingCache(path)
+	if !current.samePairing(sync.device) {
+		return errDeviceStateChanged
 	}
-	_ = discardSessionsWithChangedLinks(readingSessionsPath(sync.statePath, current), books, refs)
+	old := loadEditionLinks(sync.statePath, current)
+	links := editionLinks{path: pairingCachePath(sync.statePath, current, "vinculos"), books: books, refs: refs, outside: old.outside}
+	if shelf != nil {
+		if err := sync.resumePositions(current, &links, shelf, resumed); err != nil {
+			return err
+		}
+	}
+	if err := links.save(); err != nil {
+		return err
+	}
+	sync.links = links
+	return discardSessionsWithChangedLinks(readingSessionsPath(sync.statePath, current), books, refs)
+}
+
+// Sob a trava da fila, transfira a última amostra rejeitada para o
+// cache do pareamento antes de apagar a cópia de recuperação da fila.
+func (sync *integrationSync) resumePositions(current pairedDevice, links *editionLinks, shelf map[string]bool, resumed *[]json.RawMessage) error {
+	old := links.outside
+	links.outside = make(map[string]*localPosition)
+	var queue offlineQueue
+	if sync.queue.filename != "" {
+		var err error
+		queue, err = sync.queue.queueForDevice(current)
+		if err != nil {
+			return err
+		}
+	}
+	moved := false
+	for partial, pos := range queue.Rejected {
+		key, err := integrationBookKey(partial, current.BookSecret)
+		if err != nil || partial != pos.Key {
+			continue
+		}
+		if _, known := shelf[key]; !known {
+			continue
+		}
+		if old == nil {
+			old = make(map[string]*localPosition)
+		}
+		if old[key] == nil {
+			old[key] = &pos
+		}
+		delete(queue.Rejected, partial)
+		moved = true
+	}
+	var records []json.RawMessage
+	for key, present := range shelf {
+		pos := old[key]
+		if !present {
+			links.outside[key] = pos
+			continue
+		}
+		if pos == nil {
+			continue
+		}
+		wire, err := integrationBookKey(pos.Key, current.BookSecret)
+		if err != nil || wire != key || pos.Progress < 0 || pos.Progress > fullReadingProgress || pos.Created.IsZero() {
+			continue
+		}
+		if last, ok := queue.LastCapture[pos.Key]; ok && last == pos.Progress {
+			continue
+		}
+		if err := queue.addPosition(current.DeviceID, key, *links, *pos); err != nil {
+			return err
+		}
+		records = append(records, queue.Records[len(queue.Records)-1])
+		links.outside[key] = pos
+	}
+	if !moved && len(records) == 0 {
+		return nil
+	}
+	// Se a fila estiver cheia, a consulta continua válida. A próxima
+	// consulta tenta retomar de novo, sem reservar IDs nem perder posições.
+	if moved {
+		if err := links.save(); err != nil {
+			return err
+		}
+	}
+	if err := storeOfflineQueue(sync.queue.filename, queue); err != nil {
+		if errors.Is(err, errOfflineFull) {
+			return nil
+		}
+		return err
+	}
+	for key, present := range shelf {
+		if present {
+			delete(links.outside, key)
+		}
+	}
+	if resumed != nil {
+		*resumed = records
+	}
+	return nil
 }
 
 func (r *reader) editionLinkLines() []string {
