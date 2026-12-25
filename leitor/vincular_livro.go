@@ -129,7 +129,7 @@ func (r *reader) bookLinkKnown(view *bookLinkView) bool {
 }
 
 func (r *reader) bookLinkActionAvailable(view *bookLinkView) bool {
-	return view.work == nil && !r.bookLinkKnown(view) &&
+	return r.canLinkBooks() && view.work == nil && !r.bookLinkKnown(view) &&
 		view.suggestion.Status != "ambiguo" && view.suggestion.Status != "vinculado_em_outra_edicao"
 }
 
@@ -280,7 +280,18 @@ func (r *reader) finishBookLink(ctx context.Context, result bookLinkResult, redr
 		view.notice = r.pairingText("A conta mudou. Consulte a edição novamente.", "The account changed. Look up the edition again.", "La cuenta cambió. Busca la edición otra vez.")
 	case errors.Is(result.err, errDeviceToken):
 		view.suggestion = bookLinkResult{}
-		view.notice = r.pairingText("Pareie o Reader de novo em Ajustes.", "Pair the Reader again in Settings.", "Empareja el Reader otra vez en Ajustes.")
+		// clearPairing confere o pareamento em disco sob a trava da fila.
+		if err := r.integrationSync.clearPairing(true); err != nil {
+			r.refreshAccount()
+		}
+		switch {
+		case r.accountDevice().Revoked:
+			view.notice = r.revokedMessage()
+		case !result.device.samePairing(r.accountDevice()):
+			view.notice = r.pairingText("A conta mudou. Consulte a edição novamente.", "The account changed. Look up the edition again.", "La cuenta cambió. Busca la edición otra vez.")
+		default:
+			view.notice = r.pairingText("Pareamento revogado. Não foi possível atualizar o Reader. Verifique o armazenamento.", "Pairing revoked. Could not update the Reader. Check storage.", "Emparejamiento revocado. No se pudo actualizar el Reader. Revisa el almacenamiento.")
+		}
 	case errors.Is(result.err, errUpdateReader):
 		r.updateRequired = true
 		view.notice = r.updateMessage()
