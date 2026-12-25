@@ -84,7 +84,9 @@ func TestFilaConsultaForaEVolta(t *testing.T) {
 	}
 	query(0)
 	c = open()
-	now := time.Now()
+	// A consulta calibra o relógio em sistemas que informam o boot.
+	now := time.Now().UTC().Add(-time.Minute).Truncate(time.Millisecond)
+	expected, uncertain := c.device.deviceClock.stamp(now, currentBootID())
 	for _, pos := range []readingProgress{123, 456, 789} {
 		if err := c.queue.store(volume.partialKey, pos, now); err != nil {
 			t.Fatal(err)
@@ -118,7 +120,7 @@ func TestFilaConsultaForaEVolta(t *testing.T) {
 		t.Fatal("não retomou a última posição", err)
 	}
 
-	if !rec.Created.Equal(now.Truncate(time.Millisecond)) || !rec.ClockUncertain {
+	if !rec.Created.Equal(expected) || rec.ClockUncertain != uncertain {
 		t.Fatal("alterou hora ou confiança do relógio na retomada")
 	}
 	if err := c.sendResumed(context.Background(), lib, resumed, &syncResult{}); err != nil {
