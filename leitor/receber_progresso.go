@@ -18,6 +18,7 @@ type consultedBook struct {
 	LinkRef    string               `json:"vinculo_ref"`
 	Card       string               `json:"ficha_id"`
 	OnShelf    *bool                `json:"na_estante"`
+	TotalPages json.RawMessage      `json:"total_paginas"`
 	Progress   *readingProgress     `json:"pos_bp"`
 	Pending    *bool                `json:"confirmacao_pendente"`
 	Completion *consultedCompletion `json:"conclusao_reader"`
@@ -66,8 +67,15 @@ func (sync *integrationSync) sendManual(ctx context.Context, library *shelf) (sy
 		(sendErr != nil && !errors.As(sendErr, &quota)) {
 		return result, nil, sendErr
 	}
-	moves, count, err := sync.readProgress(ctx, library)
+	var resumed []json.RawMessage
+	moves, count, err := sync.consultProgress(ctx, library, &resumed)
 	result.bookCount = count
+	if err == nil && sendErr == nil && len(resumed) > 0 {
+		err = sync.sendResumed(ctx, library, resumed, &result)
+	}
+	if err == nil && sendErr == nil {
+		err = sync.sendReadingSessions(ctx, &result)
+	}
 	if errors.Is(err, errDeviceToken) {
 		err = errors.Join(err, sync.clearPairing(true))
 	}
@@ -75,6 +83,31 @@ func (sync *integrationSync) sendManual(ctx context.Context, library *shelf) (sy
 }
 
 func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) ([]remoteMove, *int, error) {
+	return sync.consultProgress(ctx, library, nil)
+}
+
+// Envie apenas as posições reativadas, sem repetir notas ou lotes retidos.
+func (sync *integrationSync) sendResumed(ctx context.Context, library *shelf, records []json.RawMessage, result *syncResult) error {
+	items, err := offlineItems(records)
+	if err != nil {
+		return err
+	}
+	blocked := make(map[string]string)
+	for len(items) > 0 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		batch, consumed := selectOfflineBatch(items, nil)
+		if err := sync.sendProgressBatch(ctx, library, batch, result, blocked); err != nil {
+			return err
+		}
+		items = items[consumed:]
+	}
+	return nil
+}
+
+func (sync *integrationSync) consultProgress(ctx context.Context, library *shelf, resumed *[]json.RawMessage) ([]remoteMove, *int, error) {
+	shelfState := make(map[string]bool)
 	keys := make([]string, 0, len(library.books))
 	byKey := make(map[string][]shelfBook)
 	for _, entry := range library.books {
@@ -92,6 +125,7 @@ func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) (
 	}
 	var moves []remoteMove
 	var reversals []completionReversal
+	var estimates []consultedBook
 	cards := make(map[string]struct{})
 	links := make(map[string]bool, len(keys))
 	refs := make(map[string]string)
@@ -123,10 +157,16 @@ func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) (
 					refs[remote.Key] = remote.LinkRef
 				}
 			}
+			if remote.OnShelf != nil {
+				shelfState[remote.Key] = *remote.OnShelf
+			}
 			if remote.OnShelf == nil || remote.Card == "" {
 				completeCount = false
 			} else if *remote.OnShelf {
 				cards[remote.Card] = struct{}{}
+				if string(remote.TotalPages) == "null" {
+					estimates = append(estimates, remote)
+				}
 			}
 			if remote.Pending == nil {
 				return nil, nil, errors.New("posição inválida na consulta de progresso")
@@ -179,7 +219,9 @@ func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) (
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
-	sync.replaceEditionLinks(links, refs)
+	if err := sync.applyEditionLinks(links, refs, shelfState, resumed); err != nil {
+		return nil, nil, err
+	}
 	if len(reversals) > 0 {
 		reopened, err := sync.applyCompletionReversals(library.data, reversals)
 		if err != nil {
@@ -187,11 +229,12 @@ func (sync *integrationSync) readProgress(ctx context.Context, library *shelf) (
 		}
 		moves = slices.DeleteFunc(moves, func(move remoteMove) bool { return reopened[move.key] })
 	}
+	err := sync.sendMissingPageEstimates(ctx, estimates, byKey)
 	if !completeCount {
-		return moves, nil, nil
+		return moves, nil, err
 	}
 	count := len(cards)
-	return moves, &count, nil
+	return moves, &count, err
 }
 
 func hasPendingRemote(value json.RawMessage) bool {

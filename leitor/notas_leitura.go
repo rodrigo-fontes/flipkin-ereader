@@ -25,7 +25,12 @@ type readingNote struct {
 	Text     string           `json:"texto"`
 	Sync     *readingNoteSync `json:"sincronizacao,omitempty"`
 	Deleted  bool             `json:"apagada,omitempty"`
+	Hidden   bool             `json:"oculta_no_reader,omitempty"`
 	Citation bool             `json:"citacao,omitempty"`
+}
+
+func (note readingNote) visible() bool {
+	return !note.Deleted && !note.Hidden
 }
 
 type readingNoteForm struct {
@@ -33,6 +38,7 @@ type readingNoteForm struct {
 	keys           keyboard
 	originalText   string
 	syncAccount    string
+	deleteAccount  string
 	confirm        bool
 	discard        bool
 	accent         bool
@@ -90,14 +96,21 @@ func (r *reader) openReadingNote(ctx context.Context) error {
 	}
 	selected := r.highlightDraft.value
 	draft := readingNote{Range: selected}
+	account := r.readingNoteDestination()
 	for _, note := range notes {
-		if !note.Deleted && !note.Citation && note.Range == selected {
+		if !note.visible() || note.Citation || note.Range != selected {
+			continue
+		}
+		if note.Sync != nil && note.Sync.Account == account {
 			draft = note
 			break
 		}
+		if draft.ID == "" || (draft.Sync != nil && note.Sync == nil) {
+			draft = note
+		}
 	}
 	r.notes, r.noteForm = notes, readingNoteForm{
-		note: draft, originalText: draft.Text, keyboardHidden: draft.ID != "", syncAccount: r.readingNoteDestination(),
+		note: draft, originalText: draft.Text, keyboardHidden: draft.ID != "", syncAccount: account,
 	}
 	r.settings, r.settingsNotice = settingsReadingNote, ""
 	return r.show(ctx, false)
@@ -118,9 +131,10 @@ func (r *reader) readingNoteCanvas(pressed image.Rectangle) *image.Gray {
 		footer(canvas, style, r.pairingText("Continuar editando", "Keep editing", "Seguir editando"), false)
 		return canvas
 	}
+	account := r.readingNoteDestination()
 	if form.confirm {
 		question := r.pairingText("Apagar esta nota do Reader?", "Delete this note from the Reader?", "¿Borrar esta nota del Reader?")
-		if form.note.Sync != nil {
+		if form.deleteAccount != "" && form.deleteAccount == account {
 			question = r.pairingText("Apagar esta nota do Reader e do FlipKin?", "Delete this note from the Reader and FlipKin?", "¿Borrar esta nota del Reader y de FlipKin?")
 		}
 		paintSettingsText(canvas, style, question, margin, 460, right-margin)
@@ -132,14 +146,16 @@ func (r *reader) readingNoteCanvas(pressed image.Rectangle) *image.Gray {
 	r.paintNoteKeyboard(canvas, layout, pressed)
 	if form.note.Sync != nil {
 		label := r.pairingText("Salvar alterações", "Save changes", "Guardar cambios")
-		if r.canSyncReadingNote() && form.note.Sync.Account == r.integrationSync.device.Account {
+		if form.note.Sync.Account == account && form.syncAccount == account {
 			label = r.pairingText("Salvar para sincronizar", "Save for sync", "Guardar para sincronizar")
+		} else {
+			label = r.pairingText("Salvar cópia no Reader", "Save a copy on Reader", "Guardar copia en el Reader")
 		}
 		primaryButton(canvas, style.action, noteSave.Union(noteSyncSave), label, false)
 	} else if form.syncAccount != "" {
 		primaryButton(canvas, style.ui, noteSave, r.pairingText("Salvar só no Reader", "Save on Reader only", "Guardar solo en el Reader"), false)
 		state := buttonReady
-		if form.syncAccount != r.readingNoteDestination() {
+		if form.syncAccount != account {
 			state = buttonDisabled
 		}
 		centeredButtonState(canvas, style.ui, noteSyncSave, r.pairingText("Salvar para sincronizar", "Save for sync", "Guardar para sincronizar"), state)
@@ -320,7 +336,11 @@ func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error 
 		r.closeReadingNote()
 		return r.show(ctx, false)
 	case point.In(noteDelete) && form.note.ID != "":
-		form.confirm = true
+		form.confirm, form.deleteAccount = true, ""
+		if form.note.Sync != nil && form.note.Sync.Account == form.syncAccount &&
+			form.syncAccount == r.readingNoteDestination() {
+			form.deleteAccount = form.syncAccount
+		}
 		return r.show(ctx, true)
 	case point.In(noteSave.Union(noteSyncSave)):
 		if form.note.Sync != nil || form.syncAccount == "" || point.In(noteSave) {
@@ -465,14 +485,18 @@ func (r *reader) saveReadingNote(ctx context.Context, remove, send bool) error {
 		return r.show(ctx, false)
 	}
 	notes, err := loadReadingNotes(r.data, r.book)
+	account := r.readingNoteDestination()
 	if err == nil && send {
 		note.Sync, err = r.currentAnnotationSync(note.Range.Start)
-		if err == nil && note.Sync.Account != form.syncAccount {
+		if err == nil && (note.Sync.Account != form.syncAccount || note.Sync.Account != account) {
 			err = errDeviceStateChanged
 		}
 	}
 	if err == nil {
-		notes, err = changeReadingNote(notes, r.book, note, remove)
+		if account != form.syncAccount || (remove && account != form.deleteAccount) {
+			account = ""
+		}
+		notes, note, err = changeReadingNoteForAccount(notes, r.book, note, remove, account)
 	}
 	if err == nil {
 		err = storeReadingNotes(r.data, r.book, notes)
@@ -494,6 +518,22 @@ func (r *reader) saveReadingNote(ctx context.Context, remove, send bool) error {
 	}
 	r.settings, r.highlightDraft = settingsClosed, highlightSelection{}
 	return r.show(ctx, false)
+}
+
+func changeReadingNoteForAccount(notes []readingNote, b *book, note readingNote, remove bool, account string) ([]readingNote, readingNote, error) {
+	index := slices.IndexFunc(notes, func(current readingNote) bool { return current.ID == note.ID })
+	if index >= 0 {
+		original := notes[index]
+		if original.Sync != nil && original.Sync.Account != account {
+			if remove {
+				notes[index].Hidden = true
+				return notes, readingNote{}, nil
+			}
+			note.ID, note.Sync = "", nil
+		}
+	}
+	updated, err := changeReadingNote(notes, b, note, remove)
+	return updated, note, err
 }
 
 func changeReadingNote(notes []readingNote, b *book, note readingNote, remove bool) ([]readingNote, error) {

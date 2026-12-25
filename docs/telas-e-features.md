@@ -15,11 +15,11 @@ A interface é renderizada pelo leitor em Go para a tela e-ink do Oasis. Os esta
 
 ## Biblioteca e progresso
 
-O app permite vincular individualmente ou em lote os arquivos que já estão no Reader. O arquivo entra no aparelho exclusivamente por USB. O Reader conserva sua posição offline e sincroniza o progresso pela rede quando está pareado.
+O app permite vincular individualmente ou em lote os arquivos que já estão no Reader. Na Biblioteca do Reader, ao abrir um EPUB sem vínculo, você pode começar a ler ou vincular esse livro. O arquivo entra no aparelho exclusivamente por USB. O Reader conserva sua posição offline e sincroniza o progresso pela rede quando está pareado.
 
 ## Cobertura
 
-O Reader guarda a posição, os grifos e as sessões no aparelho. A posição de um livro vinculado pode ser sincronizada com o app. Grifos e sessões ficam no aparelho. Notas podem ficar locais ou entrar na fila de sincronização conforme a escolha feita ao salvar. Os testes de hardware estão registrados na [revisão de UX](ux-revisao-reader.md).
+O Reader guarda a posição e os grifos no aparelho. Para livros vinculados, sincroniza o progresso e envia as sessões elegíveis. Os grifos ficam no Reader. Notas podem ficar locais ou entrar na fila de sincronização conforme a escolha feita ao salvar. Os testes de hardware estão registrados na [revisão de UX](ux-revisao-reader.md).
 
 ## Regras de E-Ink (valem para todas as telas)
 
@@ -101,7 +101,11 @@ A leitura local está disponível desde a primeira abertura e o pareamento é op
 2. No app FlipKin, abra **Ajustes → Parear FlipKin Reader**, digite o código e confirme o aparelho mostrado.
 3. Deixe a tela de pareamento aberta no Reader. Ele verifica a confirmação automaticamente e guarda o token recebido. **Cancelar** sai do fluxo.
 
-O código vale 10 minutos desde a emissão e só pode ser usado uma vez. A tela mostra **Válido até HH:MM**. Se vencer, use **Gerar novo código**. Desparear remove a credencial do aparelho. O token fica fora da tela e dos logs. As regras de emissão, bloqueio e revogação estão nas seções 3 e 4.1 a 4.4 do [contrato da API do aparelho](https://github.com/rodrigo-fontes/flipkin/blob/main/docs/especificacoes/api_aparelho.md).
+O código vale 10 minutos desde a emissão e só pode ser usado uma vez. A tela mostra **Válido até HH:MM**. Se vencer, toque em **Gerar novo código**. O token fica fora da tela e dos logs. As seções 3 e 4.1 a 4.4 do [contrato da API do aparelho](https://github.com/rodrigo-fontes/flipkin/blob/main/docs/especificacoes/api_aparelho.md) descrevem emissão, bloqueio e revogação.
+
+Quando o servidor revoga o acesso, o Reader mostra **Pareamento revogado**, inclusive ao consultar ou confirmar o vínculo de um livro. A leitura e a fila local ficam salvas. Pareie de novo em Ajustes com a mesma conta para retomar o envio.
+
+Em **Ajustes → Conta FlipKin → Desparear**, confirme a desconexão. Com Wi-Fi, o Reader remove a credencial após a confirmação do servidor ou a resposta de credencial inválida. Se o pedido falhar, mantém o pareamento. Sem Wi-Fi, remove apenas a credencial local. Revogue também o acesso do aparelho no app. Seus livros, sua posição e os envios pendentes ficam no Reader.
 
 ### 3. Estante
 
@@ -140,7 +144,7 @@ O código vale 10 minutos desde a emissão e só pode ser usado uma vez. A tela 
 
 ### 7. Avisos de estado
 
-- Sem Wi-Fi, sincronização pendente, limite diário atingido, "Conexão perdida" (token revogado), "aguardando ficha".
+- Sem Wi-Fi, sincronização pendente, limite diário atingido, "Pareamento revogado", "aguardando ficha".
 - Texto curto, sem bloquear a leitura.
 
 ## Features

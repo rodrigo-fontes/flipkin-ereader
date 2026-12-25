@@ -46,7 +46,7 @@ As seções citadas remetem à [API do aparelho v1](https://github.com/rodrigo-f
 - **Por quê:** hoje o `flipkin` não tem token de aparelho nem API de integração.
 - **Pedido:** emitir um token por aparelho, ligado à pessoa, com escopo só da API de integração. Guardar só o hash. A pessoa pode revogar no app. Resposta "token inválido" distinguível de erro de rede.
 - **Pronto quando:** token revogado no app faz a próxima chamada do aparelho voltar "token inválido"; o token nunca aparece em log nem em tela depois de emitido; nenhuma chamada aceita pessoa vinda do aparelho.
-- **Resposta contratual (§3, 4.3, 4.4 e 4.9)**. O servidor emite, valida e revoga tokens. O Reader guarda a credencial localmente e reconhece a resposta de token inválido. A proteção da credencial e da revogação no aparelho continua acompanhada pela [#1905](https://github.com/rodrigo-fontes/flipkin/issues/1905).
+- **Resposta contratual (§3, 4.3, 4.4 e 4.9)**. O servidor emite, valida e revoga tokens. O Reader guarda a credencial localmente e reconhece a resposta de token inválido. Ao desparear sem Wi-Fi, o Reader remove a credencial local e preserva a fila. A pessoa ainda precisa revogar o acesso no app.
 
 ### PED-02 · Pareamento por código curto
 
@@ -88,7 +88,7 @@ As seções citadas remetem à [API do aparelho v1](https://github.com/rodrigo-f
 - **Pedido:** receber hash do arquivo, título, autor, ISBN e formato. Procurar primeiro a edição no catálogo (ISBN-13, depois título e autor); se não existir, criar edição privada (`privada_de`). Incluir o livro na estante da pessoa. Idempotente pelo hash: repetir não cria segunda ficha. Devolver o id da ficha.
 - **Atenção:** `app_criar_livro` exige páginas de 1 a 20000; o EPUB não traz páginas impressas (ver PED-07).
 - **Pronto quando:** mesmo hash enviado duas vezes resulta em uma ficha e uma entrada na estante; ficha privada não aparece no catálogo comum.
-- **Resposta contratual (§4.8)**. A atualização da [#2285](https://github.com/rodrigo-fontes/flipkin/issues/2285) separa a ficha da presença na estante. O Reader Go envia os metadados do EPUB quando precisa de uma ficha. A ficha é reconhecida ou criada uma vez por arquivo, e a pessoa decide no app se adiciona o livro. Uma ficha válida fora da estante permite prosseguir com o lote. O EPUB é importado no Reader por USB.
+- **Resposta contratual (§4.8)**. A atualização da [#2285](https://github.com/rodrigo-fontes/flipkin/issues/2285) separa a ficha da presença na estante. O Reader Go envia os metadados do EPUB quando precisa de uma ficha. A ficha é reconhecida ou criada uma vez por arquivo, e a pessoa decide no app se adiciona o livro. Para uma ficha conhecida fora da estante, o Reader suspende a captura de progresso e sessões. Quando a consulta confirma a volta do livro, o Reader retoma o envio da última posição salva. O EPUB entra no Reader por USB.
 
 ### PED-07 · Total de páginas por pessoa
 
@@ -96,14 +96,14 @@ As seções citadas remetem à [API do aparelho v1](https://github.com/rodrigo-f
 - **Pedido:** campo por pessoa e livro (na estante, `livros_da_pessoa`) com o total de páginas de leitura, vazio por padrão. Quando vazio, o app usa o total da ficha. O aparelho envia o total ao vincular o EPUB (estimado pelo texto, marcado como estimado). O app converte a porcentagem em página com esse total.
 - **Pronto quando:** mudar o total de uma pessoa não altera a ficha nem a de outra pessoa; o app exibe "página X de Y" derivada da porcentagem.
 - **Observação:** pede migração. Migração com risco depende da aprovação do Rodrigo, conforme o protocolo do `flipkin`.
-- **Resposta contratual (§4.5, 4.7 e 4.8)**. O contrato distingue percentual sincronizado, páginas próprias da conta, páginas da edição e estimativa do EPUB. O Go já envia estimativa em fichas novas. Completar o total ausente de fichas conhecidas está no [PR #105 do Reader](https://github.com/rodrigo-fontes/flipkin-ereader/pull/105), ainda em revisão.
+- **Resposta contratual (§4.5, 4.7 e 4.8)**. O contrato distingue percentual sincronizado, páginas próprias da conta, páginas da edição e estimativa do EPUB. O Reader envia a estimativa em fichas novas e tenta completar até três estimativas ausentes por sincronização para livros na estante.
 
 ### PED-08 · Resumo e lista de vínculos
 
 - **Decisão:** o aparelho informa o app de quais livros estão sincronizados nele. Em cada sincronização envia um resumo (hash e contagem); a lista completa só quando o resumo muda. Fora do limite diário.
 - **Pedido:** receber o resumo e responder "igual" ou "mande a lista". Receber a lista com, por livro: título, autor, ISBN e formato lidos do EPUB, nome do aparelho, estado (`no aparelho`, `sem arquivo`, `revalidar`, `aguardando ficha`) e data da última sincronização. Nunca receber nome nem caminho do arquivo.
 - **Pronto quando:** resumo igual não gera gravação; a lista completa substitui a anterior de forma atômica.
-- **Resposta contratual (§4.6)**. O Go envia resumo e, quando o servidor pede, a lista de inventário. O App usa a lista em Biblioteca → Livros do FlipKin Reader. A confirmação direta pelo EPUB aberto depende do [PR #2300 da API](https://github.com/rodrigo-fontes/flipkin/pull/2300) e do [PR #104 do Reader](https://github.com/rodrigo-fontes/flipkin-ereader/pull/104).
+- **Resposta contratual (§4.6, 4.15 e 4.16)**. O Reader envia o resumo e, a pedido do servidor, a lista de arquivos. O app usa essa lista em Biblioteca → Livros do FlipKin Reader. Ao abrir um EPUB sem vínculo na Biblioteca do Reader, a pessoa pode consultar a sugestão e confirmar a edição de um livro por vez.
 
 ### PED-09 · Leitura de progresso e da estante para o aparelho
 

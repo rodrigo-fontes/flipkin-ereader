@@ -261,9 +261,27 @@ func (r *reader) unsentCompletionWarning(device pairedDevice) string {
 			"No se pudieron comprobar los finales. Cancela y sincroniza antes de desemparejar.")
 	}
 	return r.pairingText(
-		"Há términos ainda não enviados. Ao desparear, eles ficam só no Reader. Cancele para sincronizar primeiro.",
-		"Some finishes haven't synced. Unpairing keeps them on the Reader. Cancel to sync first.",
-		"Hay libros terminados sin sincronizar. Al desemparejar, solo quedan en el Reader. Cancela para sincronizar primero.")
+		"Há términos ainda não enviados. Eles ficam no Reader e podem ser enviados ao parear a mesma conta.",
+		"Some finishes haven't synced. They stay on the Reader and can be sent after pairing the same account.",
+		"Hay libros terminados sin sincronizar. Se conservan en el Reader y puedes enviarlos al emparejar la misma cuenta.")
+}
+
+func (r *reader) disconnectState(pressed bool) buttonState {
+	if r.updateRequired || r.manualSync != nil || r.disconnectWork != nil || r.accountDevice().Token == "" {
+		return buttonDisabled
+	}
+	return buttonPressState(pressed)
+}
+
+func (r *reader) unpairWarning() string {
+	if r.updateRequired {
+		return r.updateMessage()
+	}
+	return r.pairingText("Sem Wi-Fi, o acesso continua ativo no app. Revogue-o lá também.", "Without Wi-Fi, access stays active in the app. Revoke it there too.", "Sin Wi-Fi, el acceso sigue activo en la app. Revócalo allí también.")
+}
+
+func (r *reader) unpairedOfflineNotice() string {
+	return r.pairingText("Reader despareado. Revogue o acesso também no app.", "Reader unpaired. Revoke access in the app too.", "Reader desemparejado. Revoca el acceso también en la app.")
 }
 
 func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
@@ -277,16 +295,16 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 	if r.settings == settingsDisconnectAccount {
 		write(canvas, style.shelfHeading, margin, 342, word("Desparear este FlipKin Reader?", "Unpair this FlipKin Reader?", "¿Desemparejar este FlipKin Reader?"), ink)
 		paintSettingsText(canvas, style, word(
-			"Seus livros e seu ponto de leitura ficam no FlipKin Reader. Para retomar a sincronização, pareie com a mesma conta.",
-			"Your books and reading position stay on the FlipKin Reader. To resume syncing, pair with the same account.",
-			"Tus libros y tu posición de lectura se quedan en el FlipKin Reader. Para volver a sincronizar, empareja el dispositivo con la misma cuenta."), margin, 448, right-margin)
-		paintSettingsText(canvas, style, block, margin, 609, right-margin)
-		paintSettingsText(canvas, style, r.unsentCompletionWarning(device), margin, 703, right-margin)
+			"Livros e leituras ficam aqui. Para sincronizar, pareie com a mesma conta.",
+			"Books and progress stay here. Pair with the same account to sync.",
+			"Libros y lecturas quedan aquí. Para sincronizar, usa la misma cuenta."), margin, 448, right-margin)
+		paintSettingsText(canvas, style, r.unpairWarning(), margin, 597, right-margin)
+		paintSettingsText(canvas, style, r.unsentCompletionWarning(device), margin, 745, right-margin)
 		if r.disconnectWork != nil {
 			paintSettingsText(canvas, style, word("Despareando…", "Unpairing…", "Desemparejando…"), margin, 972, right-margin)
 		} else {
 			centeredButton(canvas, style.ui, accountCancel, labels.cancel, pressed == accountCancel)
-			primaryButtonState(canvas, style.action, accountConfirm, word("Desparear", "Unpair", "Desemparejar"), r.onlineActionState(pressed == accountConfirm))
+			primaryButtonState(canvas, style.action, accountConfirm, word("Desparear", "Unpair", "Desemparejar"), r.disconnectState(pressed == accountConfirm))
 		}
 	} else if device.Token != "" {
 		badge := image.Rect(margin, 204, margin+112, 316)
@@ -366,10 +384,7 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 		for i, row := range wrap(style.settingsDetail, hint, right-margin) {
 			write(canvas, style.settingsDetail, margin, 1216+i*42, row.text, muted)
 		}
-		disconnectState := r.onlineActionState(pressed == accountDisconnect)
-		if r.manualSync != nil {
-			disconnectState = buttonDisabled
-		}
+		disconnectState := r.disconnectState(pressed == accountDisconnect)
 		centeredButtonState(canvas, style.ui, accountDisconnect, word("Desparear", "Unpair", "Desemparejar"), disconnectState)
 	} else {
 		badge := image.Rect(margin, 204, margin+112, 316)
@@ -445,7 +460,7 @@ func (r *reader) touchAccount(ctx context.Context, point image.Point) error {
 		}
 		r.captureReading()
 		return r.syncFromSettings(ctx)
-	case point.In(accountDisconnect) && device.Token != "" && r.manualSync == nil && r.onlineBlock() == "":
+	case point.In(accountDisconnect) && r.disconnectState(false) != buttonDisabled:
 		if err := r.confirmSetting(ctx, accountDisconnect); err != nil {
 			return err
 		}
@@ -463,7 +478,16 @@ type accountDisconnectResult struct {
 }
 
 func (sync *integrationSync) disconnectAccount(ctx context.Context) accountDisconnectResult {
-	result := accountDisconnectResult{before: sync.device, after: sync.device}
+	return sync.disconnectWithNetwork(ctx, nil)
+}
+
+// Só a falta de Wi-Fi antes do pedido permite desparear apenas no Reader.
+// Uma recusa do servidor ou falha durante a requisição mantém o pareamento.
+func (sync *integrationSync) disconnectWithNetwork(ctx context.Context, wifiErr error) accountDisconnectResult {
+	result := accountDisconnectResult{before: sync.device, after: sync.device, remoteErr: wifiErr}
+	if wifiErr != nil && !errors.Is(wifiErr, errWiFiNotConfirmed) {
+		return result
+	}
 	release, err := sync.acquireSend(ctx)
 	if err != nil {
 		result.localErr = err
@@ -475,17 +499,23 @@ func (sync *integrationSync) disconnectAccount(ctx context.Context) accountDisco
 		result.localErr = errors.Join(err, errDeviceStateChanged)
 		return result
 	}
-	var response struct {
-		Revoked bool `json:"revogado"`
-	}
-	result.remoteErr = sync.api.post(ctx, "aparelho/desparear", current.Token, struct{}{}, &response)
-	if errors.Is(result.remoteErr, errDeviceToken) {
-		result.remoteErr = nil
-	} else if result.remoteErr == nil && !response.Revoked {
-		result.remoteErr = errors.New("a API não confirmou a desconexão")
-	}
-	if result.remoteErr != nil {
+	if err := ctx.Err(); err != nil {
+		result.localErr = err
 		return result
+	}
+	if wifiErr == nil {
+		var response struct {
+			Revoked bool `json:"revogado"`
+		}
+		result.remoteErr = sync.api.post(ctx, "aparelho/desparear", current.Token, struct{}{}, &response)
+		if errors.Is(result.remoteErr, errDeviceToken) {
+			result.remoteErr = nil
+		} else if result.remoteErr == nil && !response.Revoked {
+			result.remoteErr = errors.New("a API não confirmou a desconexão")
+		}
+		if result.remoteErr != nil {
+			return result
+		}
 	}
 	result.localErr = sync.clearPairing(false)
 	result.after = sync.device
@@ -499,7 +529,7 @@ func (r *reader) touchAccountDisconnect(ctx context.Context, point image.Point) 
 	if point.In(accountCancel) {
 		return r.selectSettings(ctx, settingsAutoSync, accountCancel)
 	}
-	if !point.In(accountConfirm) || r.accountDevice().Token == "" || r.manualSync != nil || r.onlineBlock() != "" {
+	if !point.In(accountConfirm) || r.disconnectState(false) == buttonDisabled {
 		return nil
 	}
 	if err := r.confirmSetting(ctx, accountConfirm); err != nil {
@@ -507,7 +537,11 @@ func (r *reader) touchAccountDisconnect(ctx context.Context, point image.Point) 
 	}
 	worker := *r.integrationSync
 	if _, native := r.panel.(regionDisplay); !native {
-		return r.finishAccountDisconnect(ctx, worker.disconnectAccount(ctx), true)
+		var wifiErr error
+		if r.network.wifiBlock(r.labels) != "" {
+			wifiErr = errWiFiNotConfirmed
+		}
+		return r.finishAccountDisconnect(ctx, worker.disconnectWithNetwork(ctx, wifiErr), true)
 	}
 	background, cancel := context.WithCancel(ctx)
 	results := make(chan accountDisconnectResult, 1)
@@ -519,11 +553,7 @@ func (r *reader) touchAccountDisconnect(ctx context.Context, point image.Point) 
 	}
 	network, labels := r.quickSnapshot().network, r.labels
 	go func() {
-		if err := network.verifyWiFi(background, labels); err != nil {
-			results <- accountDisconnectResult{before: worker.device, after: worker.device, remoteErr: err}
-			return
-		}
-		results <- worker.disconnectAccount(background)
+		results <- worker.disconnectWithNetwork(background, network.verifyWiFi(background, labels))
 	}()
 	return nil
 }
@@ -544,6 +574,8 @@ func (r *reader) finishAccountDisconnect(ctx context.Context, result accountDisc
 	r.integrationSync.device = result.after
 	if result.after.Token == "" {
 		r.integrationSync.quotaUntil = time.Time{}
+		r.integrationSync.links = editionLinks{}
+		r.integrationSync.readingTotals = nil
 		r.idleSleepCover.schedule(sleepCoverSource{})
 	}
 	r.settings = settingsAutoSync
@@ -551,7 +583,9 @@ func (r *reader) finishAccountDisconnect(ctx context.Context, result accountDisc
 	switch {
 	case errors.Is(result.remoteErr, errUpdateReader):
 		return r.showUpdate(ctx, redraw)
-	case result.remoteErr != nil:
+	case errors.Is(result.remoteErr, errWiFiNotConfirmed) && result.after.Token == "":
+		r.settingsNotice = r.unpairedOfflineNotice()
+	case result.remoteErr != nil && !errors.Is(result.remoteErr, errWiFiNotConfirmed):
 		r.settingsNotice = shelfText(labels, "Pareamento mantido. Confira o Wi-Fi e tente desparear de novo.", "Still paired. Check Wi-Fi and try unpairing again.", "Sigue emparejado. Comprueba la red Wi-Fi e intenta desemparejar de nuevo.")
 	case result.after.Token != "":
 		r.settingsNotice = shelfText(labels, "Não foi possível apagar a credencial. Tente novamente.", "Could not remove the credential. Try again.", "No se pudo borrar la credencial. Inténtalo de nuevo.")

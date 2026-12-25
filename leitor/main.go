@@ -48,6 +48,7 @@ type reader struct {
 	deferManualResume    bool
 	pendingResume        *lastBook
 	bookOpen             <-chan bookOpenResult
+	bookLink             *bookLinkView
 	idleSleepCover       sleepCoverCache
 	launchedAt           time.Time
 	bookOpenCancel       context.CancelFunc
@@ -590,6 +591,9 @@ func (r *reader) screenCanvas() *image.Gray {
 }
 
 func (r *reader) baseCanvas() *image.Gray {
+	if r.bookLink != nil {
+		return r.bookLinkCanvas()
+	}
 	if r.reading {
 		return r.readingCanvas(false)
 	}
@@ -676,9 +680,19 @@ func (r *reader) shelfCanvas(feedback shelfFeedback) *image.Gray {
 	r.shelf.loadVisibleCachedCovers()
 	totals := r.shelfReadingTotals()
 	canvas := paintShelf(r.style, r.labels, r.shelf, r.notice, feedback, r.shelfOpeningIndex, r.deviceOptions.Dark, totals != nil)
+	offerLink := r.canLinkHomeBook()
 	if totals != nil {
-		r.paintReadingTotalsBand(canvas, totals, image.Rect(margin, 1230, right, 1428))
-	} else if r.shelfShowsReadingDetails() {
+		band := image.Rect(margin, 1230, right, 1428)
+		if offerLink {
+			band = image.Rect(margin, 1190, right, 1330)
+		}
+		r.paintReadingTotalsBand(canvas, totals, band)
+	}
+	if offerLink {
+		area := bookLinkHomeArea(totals)
+		centeredText(canvas, r.style.settingsDetail, canvas.Bounds(), r.bookLinkHint(), area.Min.Y-17, muted)
+		centeredButton(canvas, r.style.ui, area, r.bookLinkCaption(), false)
+	} else if totals == nil && r.shelfShowsReadingDetails() {
 		for line, text := range r.editionLinkLines() {
 			centeredText(canvas, r.style.settingsDetail, canvas.Bounds(), text, 1532+line*44, muted)
 		}
@@ -727,8 +741,32 @@ func (r *reader) screenKind() string {
 	return "leitura"
 }
 
+// Os formatos são mensagens fixas do Reader. Nunca expanda erros ou texto
+// livre de um livro, serviço ou aparelho no arquivo exportável.
+func diagnosticArgument(arg any) bool {
+	switch value := arg.(type) {
+	case int, int64, bool:
+		return true
+	case string:
+		switch value {
+		case "estante", "leitura", "configurações", "gerar código", "verificar conexão",
+			"U", "D", "", "trava de retrato", "sensor físico", "última rotação física", "sensor da interface nativa",
+			"USB", "descanso", "volume disponível", "primeiro quadro", "refresco completo após USB",
+			"acesa", "apagada", "indisponível",
+			"goingToScreenSaver", "outOfScreenSaver", "exitingScreenSaver", "readyToSuspend", "wakeupFromSuspend":
+			return true
+		}
+	}
+	return false
+}
+
 func (r *reader) recordProof(format string, args ...any) {
-	line := []byte(time.Now().UTC().Format(time.RFC3339) + " · " + fmt.Sprintf(format, args...) + "\n")
+	for _, arg := range args {
+		if !diagnosticArgument(arg) {
+			return
+		}
+	}
+	line := []byte(fmt.Sprintf(format, args...) + "\n")
 	if len(line) > diagnosticLimit {
 		return
 	}
@@ -831,6 +869,9 @@ func (r *reader) activate(ctx context.Context, flash bool) error {
 }
 
 func (r *reader) turn(ctx context.Context, delta int) error {
+	if r.bookLink != nil {
+		return nil
+	}
 	if r.settings == settingsDictionary {
 		return r.moveDictionary(ctx, delta)
 	}
@@ -978,6 +1019,8 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 		return true, r.confirmSetting(ctx, aboutExitArea)
 	case r.settings != settingsClosed:
 		return false, r.touchSettings(ctx, point)
+	case r.bookLink != nil:
+		return false, r.touchBookLink(ctx, point)
 	case r.reading && r.touchLocked:
 		return false, nil
 	case !r.reading && r.shelfSearch != nil:

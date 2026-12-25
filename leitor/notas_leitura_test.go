@@ -178,7 +178,7 @@ func TestRemoverGrifoRetiraCitacaoSemApagarNotaNoMesmoTrecho(t *testing.T) {
 	text := "O café chegou quente."
 	b := &book{key: "teste", length: len(text), chapters: []chapter{{href: "c.xhtml", paragraphs: []string{text}}}}
 	selected := readingHighlight{Start: anchor{"c.xhtml", 0, 0}, End: anchor{"c.xhtml", 0, len(text)}}
-	device := pairedDevice{DeviceID: "ACDEFGHJKM", Account: "conta-a"}
+	device := pairedDevice{DeviceID: "ACDEFGHJKM", Token: "fkd_teste", BookSecret: strings.Repeat("cd", 32), Account: "c_1234567890abcdef"}
 	queue := offlineQueue{Notes: map[string]queuedNoteState{}}
 	quote := readingNote{ID: "citacao", Range: selected, Text: text, Citation: true, Sync: &readingNoteSync{
 		Account: device.Account, BookKey: "k1:bbbb", Position: 2500, Version: 1, Changed: time.Now(),
@@ -193,6 +193,7 @@ func TestRemoverGrifoRetiraCitacaoSemApagarNotaNoMesmoTrecho(t *testing.T) {
 	}
 	r := reader{data: t.TempDir(), style: style, labels: translations["pt"], reading: true, panel: &testDisplay{}}
 	r.useBookPages(filepath.Join(r.data, "livro.epub"), b, paginate(b, style))
+	pairCitationReader(t, &r, device)
 	r.notes = []readingNote{quote, note}
 	if err := storeReadingNotes(r.data, b, r.notes); err != nil {
 		t.Fatal(err)
@@ -294,5 +295,154 @@ func TestSincronizacaoEnviaSomenteNotaECitacaoAutorizadasUmaVez(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("o servidor recebeu %d lotes, esperava 1", calls)
+	}
+}
+
+func TestNotasDaContaOriginalPreservadasAoTrocarDeConta(t *testing.T) {
+	const text = "Primeiro trecho. Segundo trecho."
+	b := &book{key: "troca", length: len(text), chapters: []chapter{{href: "c.xhtml", paragraphs: []string{text}}}}
+	first := readingHighlight{Start: anchor{"c.xhtml", 0, 0}, End: anchor{"c.xhtml", 0, 16}}
+	second := readingHighlight{Start: anchor{"c.xhtml", 0, 17}, End: anchor{"c.xhtml", 0, len(text)}}
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := t.TempDir()
+	state := filepath.Join(data, "estado.json")
+	queuePath := filepath.Join(data, "fila.json")
+	a := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_conta_a", BookSecret: strings.Repeat("ab", 32), Account: "c_1234567890abcdef"}
+	other := a
+	other.Account, other.Token = "c_234567890abcdef1", "fkd_conta_b"
+	dest := &readingNoteSync{Account: a.Account, BookKey: "k1:" + strings.Repeat("a", 32), Version: 1, Changed: time.Now().UTC()}
+	if err := storeReadingNotes(data, b, []readingNote{
+		{ID: "original-editada", Range: first, Text: "Original A", Sync: dest},
+		{ID: "original-oculta", Range: second, Text: "Outra nota A", Sync: dest},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	open := func(device pairedDevice, selected readingHighlight) *reader {
+		t.Helper()
+		if err := storePairedDevice(state, device); err != nil {
+			t.Fatal(err)
+		}
+		client := &integrationSync{statePath: state, device: device, queue: progressCapture{
+			filename: queuePath, statePath: state, device: device.DeviceID,
+		}}
+		r := &reader{data: data, style: style, labels: translations["pt"], reading: true, panel: &testDisplay{},
+			integrationSync: client, progressCapture: &client.queue}
+		r.useBookPages(filepath.Join(data, "livro.epub"), b, paginate(b, style))
+		r.highlightDraft.value = selected
+		if err := r.openReadingNote(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	r := open(a, first)
+	if r.noteForm.note.ID != "original-editada" {
+		t.Fatal("nota original não abriu na conta A")
+	}
+	if err := storePairedDevice(state, pairedDevice{DeviceID: a.DeviceID}); err != nil {
+		t.Fatal(err)
+	}
+	r.noteForm.note.Text = "Cópia local após sair da conta"
+	if err := r.touchReadingNote(ctx, noteSave.Min); err != nil {
+		t.Fatal(err)
+	}
+
+	r = open(other, first)
+	if r.noteForm.note.ID == "original-editada" || r.noteForm.note.Sync != nil ||
+		r.noteForm.note.Text != "Cópia local após sair da conta" {
+		t.Fatalf("a reabertura na conta B não encontrou a cópia local: %+v", r.noteForm.note)
+	}
+	r.noteForm.note.Text = "Cópia editada na conta B"
+	if err := r.touchReadingNote(ctx, noteSave.Min); err != nil {
+		t.Fatal(err)
+	}
+	r = open(other, second)
+	if r.noteForm.note.ID != "original-oculta" {
+		t.Fatal("a nota original precisa estar disponível para ocultar")
+	}
+	if err := r.touchReadingNote(ctx, noteDelete.Min); err != nil {
+		t.Fatal(err)
+	}
+	// A confirmação aberta em B continua local se A voltar antes do toque final.
+	if err := storePairedDevice(state, a); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.touchReadingNote(ctx, noteConfirm.Min); err != nil {
+		t.Fatal(err)
+	}
+	if err := storePairedDevice(state, other); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.integrationSync.stageReadingNotes(data); err != nil {
+		t.Fatal(err)
+	}
+	batch, err := nextOfflineBatch(queuePath, other.Account)
+	if err != nil || len(batch.Records) != 0 {
+		t.Fatalf("a conta B recebeu registros: %+v (%v)", batch, err)
+	}
+
+	r = open(a, first)
+	if r.noteForm.note.ID != "original-editada" || r.noteForm.note.Text != "Original A" {
+		t.Fatalf("a conta A perdeu a nota original: %+v", r.noteForm.note)
+	}
+	r = open(a, second)
+	if r.noteForm.note.ID != "" {
+		t.Fatalf("a nota oculta reapareceu após reinício: %+v", r.noteForm.note)
+	}
+	if err := r.integrationSync.stageReadingNotes(data); err != nil {
+		t.Fatal(err)
+	}
+	batch, err = nextOfflineBatch(queuePath, a.Account)
+	if err != nil || len(batch.Records) != 2 {
+		t.Fatalf("a conta A deve receber apenas as duas versões originais: %+v (%v)", batch, err)
+	}
+	for i, comment := range []string{"Original A", "Outra nota A"} {
+		var record noteRecord
+		if err := json.Unmarshal(batch.Records[i], &record); err != nil || record.Type != "nota" || record.Comment != comment {
+			t.Fatalf("registro inesperado no lote da conta A: %+v (%v)", record, err)
+		}
+	}
+}
+
+func TestNotaApagadaAntesDoEnvioNaoBloqueiaPrimeiroRegistro(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "fila.json")
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef"}
+	queue, _, err := readOfflineQueue(path, device.Account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue.Notes = make(map[string]queuedNoteState)
+	dest := &readingNoteSync{Account: device.Account, BookKey: "k1:" + strings.Repeat("a", 32), Version: 2, Changed: time.Now().UTC()}
+	deleted := readingNote{ID: "apagada", Sync: dest, Deleted: true}
+	if changed, err := stageReadingNote(&queue, device, deleted); changed || err != nil || len(queue.Notes) != 0 {
+		t.Fatalf("nota sem ID remoto alterou a fila: %+v (%v)", queue, err)
+	}
+
+	// Estado persistido por versões anteriores ao apagar a primeira nota.
+	queue.Notes[deleted.ID] = queuedNoteState{Version: dest.Version}
+	if err := storeOfflineQueue(path, queue); err != nil {
+		t.Fatal(err)
+	}
+	queue, items, err := loadOfflineQueue(path, device.Account)
+	if err != nil || len(items) != 0 || queue.Notes[deleted.ID].Version != dest.Version {
+		t.Fatalf("fila legada não abriu com sua marca de exclusão: %+v (%v)", queue, err)
+	}
+	if _, _, err := loadOfflineQueue(path, "c_234567890abcdef1"); err == nil {
+		t.Fatal("a fila legada foi aceita para outra conta")
+	}
+	active := readingNote{ID: "ativa", Text: "Primeira nota a enviar", Sync: dest}
+	if changed, err := stageReadingNote(&queue, device, active); !changed || err != nil {
+		t.Fatalf("primeira nota após recuperação: %v", err)
+	}
+	if err := storeOfflineQueue(path, queue); err != nil {
+		t.Fatal(err)
+	}
+	queue, items, err = loadOfflineQueue(path, device.Account)
+	if err != nil || queue.Device != device.DeviceID || queue.LastSequence != 1 || len(items) != 1 {
+		t.Fatalf("fila recuperada inválida: %+v (%v)", queue, err)
 	}
 }

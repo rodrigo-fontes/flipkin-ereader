@@ -35,6 +35,7 @@ type highlightSelection struct {
 	existing       bool
 	word           string
 	confirmRemoval bool
+	deleteAccount  string
 }
 
 // A seleção temporária pertence ao contato até o dedo sair da tela. Um
@@ -109,7 +110,7 @@ func (g *highlightGesture) open(r *reader) bool {
 		}
 	}
 	for _, note := range r.notes {
-		if !note.Deleted && highlightContains(note.Range, at) && note.Range.validFor(r.book) {
+		if note.visible() && highlightContains(note.Range, at) && note.Range.validFor(r.book) {
 			selected.value = note.Range
 			selected.existing = slices.Contains(r.highlights, note.Range)
 			break
@@ -430,20 +431,22 @@ func (r *reader) touchHighlight(ctx context.Context, point image.Point) error {
 	// A second tap in the same spot must never confirm a deletion.
 	if r.highlightDraft.confirmRemoval && !point.In(highlightRemoveBoth) {
 		if point.In(highlightKeepBoth) || point.In(bodyArea) {
-			r.highlightDraft.confirmRemoval = false
+			r.highlightDraft.confirmRemoval, r.highlightDraft.deleteAccount = false, ""
 			return r.show(ctx, false)
 		}
 		return nil
 	}
 	switch {
 	case point.In(highlightSave), r.highlightDraft.confirmRemoval:
-		if r.highlightDraft.existing && !r.highlightDraft.confirmRemoval && r.hasReadingCitation() {
-			r.highlightDraft.confirmRemoval = true
-			r.settingsNotice = ""
-			return r.show(ctx, false)
+		if r.highlightDraft.existing && !r.highlightDraft.confirmRemoval {
+			if account := r.activeCitationAccount(r.highlightDraft.value); account != "" {
+				r.highlightDraft.confirmRemoval, r.highlightDraft.deleteAccount = true, account
+				r.settingsNotice = ""
+				return r.show(ctx, false)
+			}
 		}
-		r.highlightDraft.confirmRemoval = false
 		if err := r.setHighlight(r.highlightDraft.value, !r.highlightDraft.existing); err != nil {
+			r.highlightDraft.confirmRemoval, r.highlightDraft.deleteAccount = false, ""
 			r.settingsNotice = r.pairingText("Não foi possível salvar a alteração do grifo.", "Could not save the highlight change.", "No se pudo guardar el cambio del resaltado.")
 			return r.show(ctx, false)
 		}

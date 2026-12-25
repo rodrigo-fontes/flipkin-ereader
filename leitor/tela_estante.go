@@ -91,7 +91,7 @@ func (r *reader) shelfReadingTotals() *readingTotals {
 	if !r.shelfShowsReadingDetails() {
 		return nil
 	}
-	return r.accountReadingTotals()
+	return r.pairedReadingTotals()
 }
 
 func paintShelf(style *typography, labels words, shelf *shelf, notice string, feedback shelfFeedback, openingIndex int, dark, withTotals bool) *image.Gray {
@@ -440,7 +440,8 @@ func (r *reader) touchShelf(ctx context.Context, point image.Point) error {
 	active := s.activeBook()
 	if s.continueView && active >= 0 {
 		read, browse := shelfRead, shelfBrowse
-		if r.shelfReadingTotals() != nil {
+		totals := r.shelfReadingTotals()
+		if totals != nil {
 			read, browse = shelfTotalsRead, shelfTotalsBrowse
 		}
 		switch {
@@ -448,6 +449,8 @@ func (r *reader) touchShelf(ctx context.Context, point image.Point) error {
 			return r.openShelfBook(ctx, active)
 		case point.In(browse):
 			return r.navigateShelf(ctx, 1)
+		case point.In(bookLinkHomeArea(totals)) && r.canLinkHomeBook():
+			return r.showBookLinkEntry(ctx, active, true)
 		}
 		return nil
 	}
@@ -470,6 +473,9 @@ func (r *reader) touchShelf(ctx context.Context, point image.Point) error {
 	default:
 		for slot, index := range s.visibleBooks() {
 			if point.In(s.bookArea(slot)) {
+				if r.canLinkBooks() {
+					return r.showBookLinkEntry(ctx, index, false)
+				}
 				return r.openShelfBook(ctx, index)
 			}
 		}

@@ -26,7 +26,16 @@ func (r *reader) accountReadingTotals() *readingTotals {
 	if !r.sessionBookLinked() {
 		return nil
 	}
+	return r.pairedReadingTotals()
+}
+
+// A meta, a sequência e a semana pertencem à conta. Só a tela de
+// sessão exige também que o livro esteja vinculado.
+func (r *reader) pairedReadingTotals() *readingTotals {
 	client := r.integrationSync
+	if client == nil || client.device.Token == "" {
+		return nil
+	}
 	totals := client.readingTotals
 	if totals == nil {
 		return nil

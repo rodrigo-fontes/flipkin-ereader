@@ -136,7 +136,7 @@ func paintLineHighlights(canvas *image.Gray, face font.Face, options readingOpti
 		paint(marks.selection, false, color.Gray{Y: 168})
 	}
 	for _, note := range marks.notes {
-		if !note.Deleted && !note.Citation {
+		if note.visible() && !note.Citation {
 			paint(note.Range, true, muted)
 		}
 	}

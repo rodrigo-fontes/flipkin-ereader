@@ -18,7 +18,7 @@ if ! mkdir "$trava" 2>/dev/null; then
     printf 'Outra execução está ativa ou deixou uma trava temporária.\n' >&2
     exit 1
 fi
-if ! printf 'FlipKin Reader (%s): %s\n' "$modo" "$(date)" > "$destino_log"; then
+if ! printf 'FlipKin Reader (%s)\n' "$modo" > "$destino_log"; then
     rmdir "$trava"
     exit 1
 fi
@@ -58,7 +58,7 @@ atualizar_orientacao() {
     cmp -s "$confirmado" "$orientacao_local/orientacao-leitor" || return 1
     cmp -s "$nova_rotina" "$rotina" || return 1
     touch "$orientacao_local/orientacao-ativa" || return 1
-    printf '%s · orientação de partida atualizada: %s\n' "$(date)" "$(cat "$confirmado")" >> "$destino_log" || return 1
+    printf 'orientação de partida atualizada.\n' >> "$destino_log" || return 1
     rm -f "$confirmado" || return 1
     sync
 }
@@ -96,7 +96,7 @@ preparar_imagem_inicial() {
     # Reinícios que pulam o job de desligamento deixam o quadro anterior no firmware.
     timeout 10 /bin/sh "$rotina_boot" guardar > "$local_boot/orientacao-desligamento.txt" 2>&1 || return 1
     grep -Fxq "$quadro" "$aplicacao" || return 1
-    printf '%s · imagem inicial preparada para o próximo boot.\n' "$(date)" >> "$destino_log"
+    printf 'imagem inicial preparada para o próximo boot.\n' >> "$destino_log"
 }
 
 atualizar_carregamento() {
@@ -105,10 +105,10 @@ atualizar_carregamento() {
     [ -f "$pendente" ] || return 0
     if [ "$(cat "$pendente")" = horizontal-v1 ] &&
        /bin/sh "$pasta_boot/arte-boot-wing.sh" atualizar-carregamento; then
-        printf '%s · assinatura horizontal do carregamento instalada.\n' "$(date)" >> "$destino_log" || :
+        printf 'assinatura horizontal do carregamento instalada.\n' >> "$destino_log" || :
     else
         mv "$pendente" "$pasta_boot/wing/carregamento-falhou" || :
-        printf '%s · atualização do carregamento falhou.\n' "$(date)" >> "$destino_log" || :
+        printf 'atualização do carregamento falhou.\n' >> "$destino_log" || :
     fi
 }
 
@@ -209,7 +209,7 @@ if [ "$modo" = automatico ]; then
     set -- "$@" -automatic -launch-log "$marcos" -boot-marker "$pasta/automatico" \
         -orientation-state /var/local/flipkin-boot/orientacao-leitor
     if ! atualizar_orientacao; then
-        printf '%s · não foi possível atualizar a orientação de partida.\n' "$(date)" >> "$destino_log" || :
+        printf 'não foi possível atualizar a orientação de partida.\n' >> "$destino_log" || :
     fi
 else
     set -- "$@" -volume-marker "$pasta/iniciar.sh" -launch-log "$marcos"
@@ -222,14 +222,13 @@ fi
 # Os testes pelo KUAL também deixam pronto o quadro que o firmware desenha
 # antes do carregamento, usando a última orientação de retrato registrada.
 if ! preparar_imagem_inicial /var/local/flipkin-boot; then
-    printf '%s · não foi possível preparar a imagem inicial para o próximo boot.\n' "$(date)" >> "$destino_log" || :
+    printf 'não foi possível preparar a imagem inicial para o próximo boot.\n' >> "$destino_log" || :
 fi
 if [ "$modo" = automatico ]; then
     atualizar_carregamento
 fi
 
-printf 'FlipKin Reader (%s): %s\n' "$modo" "$(date)"
-uname -smr
+printf 'FlipKin Reader (%s)\n' "$modo"
 "$trava/leitor" "$@" &
 pid=$!
 if [ "$modo" = manual ]; then
@@ -248,7 +247,7 @@ fi
 if [ "$modo" = manual ] && [ "$status" -eq 0 ] && [ -r "$pasta/iniciar.sh" ]; then
     # A leitura pode ter mudado de lado desde a abertura do KUAL.
     if ! preparar_imagem_inicial /var/local/flipkin-boot; then
-        printf '%s · não foi possível preparar a imagem inicial ao sair.\n' "$(date)" >> "$destino_log" || :
+        printf 'não foi possível preparar a imagem inicial ao sair.\n' >> "$destino_log" || :
     fi
 fi
 printf 'Processo do leitor encerrado com status %s.\n' "$status"

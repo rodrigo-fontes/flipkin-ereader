@@ -150,7 +150,7 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 	known = false
 	sync(0, 0)
 	if notice := r.quickNotice(); !strings.Contains(notice, "Biblioteca → Livros do FlipKin Reader") ||
-		!strings.Contains(notice, "Conta FlipKin → Sincronizar") {
+		!strings.Contains(notice, "Conta FlipKin → Sincronizar biblioteca") {
 		t.Fatal("o aviso precisa indicar como vincular e como atualizar um vínculo já feito")
 	}
 	after, err := loadAnchor(r.position)
