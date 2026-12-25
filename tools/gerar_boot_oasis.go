@@ -1,5 +1,5 @@
-// Uso na raiz do repositório: go run tools/gerar_boot_oasis.go /caminho/desenho/png
-// As referências 24–26 já incluem a assinatura Editorial rasterizada a 642 × 80.
+// Uso na raiz: go run tools/gerar_boot_oasis.go ../flipkin/docs/arte_aparelho/1995_1996
+// O primeiro quadro é o pássaro já distribuído. Barra e reinício vêm da #1995.
 // O firmware 5.16.2.1.1 exige PNG indexado de 4 bits no Blanket e linhas RAW de 1280 bytes.
 package main
 
@@ -22,7 +22,7 @@ func conferir(err error) {
 	}
 }
 func carregar(nome string) *image.Gray {
-	f, err := os.Open(filepath.Join(os.Args[1], nome+".png"))
+	f, err := os.Open(nome)
 	conferir(err)
 	defer f.Close()
 	src, err := png.Decode(f)
@@ -32,9 +32,10 @@ func carregar(nome string) *image.Gray {
 	}
 	g := image.NewGray(src.Bounds())
 	draw.Draw(g, g.Bounds(), src, image.Point{}, draw.Src)
-	// Arredondar ao nível de cinza mais próximo sem difusão de erro.
-	for i, v := range g.Pix {
-		g.Pix[i] = byte((int(v) + 8) / 17 * 17)
+	for _, v := range g.Pix {
+		if v%17 != 0 {
+			panic("referência fora dos 16 tons: " + nome)
+		}
 	}
 	return g
 }
@@ -76,23 +77,26 @@ func salvarRAW(nome string, g *image.Gray, girar bool) {
 }
 
 func main() {
-	primeiro := carregar("24-primeiro-quadro")
-	abertura := carregar("25-carregamento")
-	reinicio := carregar("26-reiniciando")
-	for y := 420; y < 500; y++ {
-		i := primeiro.PixOffset(311, y)
-		for _, g := range []*image.Gray{abertura, reinicio} {
-			if !bytes.Equal(primeiro.Pix[i:i+642], g.Pix[i:i+642]) {
-				panic("assinatura divergente")
-			}
-		}
+	if len(os.Args) != 2 {
+		panic("informe a pasta das artes 1995_1996")
+	}
+	primeiro := carregar(filepath.Join(destino, "reader/carregamento.png"))
+	arte := func(nome string) *image.Gray {
+		return carregar(filepath.Join(os.Args[1], nome+"_16tons.png"))
+	}
+	abertura := arte("abertura")
+	pt, es, en := arte("reinicio_pt"), arte("reinicio_es"), arte("reinicio_en")
+	if !bytes.Equal(pt.Pix, es.Pix) {
+		panic("as legendas PT e ES deixaram de ser idênticas")
 	}
 	salvarPNG("marca-firmware", primeiro, false)
 	salvarPNG("abertura", abertura, false)
-	salvarPNG("reader/carregamento", abertura, true)
-	salvarPNG("reader/reinicio", reinicio, true)
-	salvarPNG("reader/reinicio-reserva", reinicio, false)
+	salvarPNG("reader/barra", abertura, true)
 	salvarRAW("intermediaria-esquerda", primeiro, false)
 	salvarRAW("intermediaria-direita", primeiro, true)
-	salvarRAW("reinicio", reinicio, false)
+	for nome, reinicio := range map[string]*image.Gray{"reinicio": pt, "reinicio-en": en} {
+		salvarPNG("reader/"+nome, reinicio, true)
+		salvarPNG("reader/"+nome+"-reserva", reinicio, false)
+		salvarRAW(nome, reinicio, false)
+	}
 }

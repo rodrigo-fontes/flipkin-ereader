@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
+	"fmt"
 	"image"
 	"image/draw"
 	"image/png"
@@ -49,23 +51,31 @@ func TestQuadrosBootOasis(t *testing.T) {
 		return g
 	}
 	primeiro := quadro(base+"/marca-firmware.png", false)
-	abertura := quadro(pasta+"/carregamento.png", true)
+	ave := quadro(pasta+"/carregamento.png", true)
+	abertura := quadro(pasta+"/barra.png", true)
 	reinicio := quadro(pasta+"/reinicio.png", true)
-	if !bytes.Equal(abertura.Pix, quadro(base+"/abertura.png", false).Pix) ||
+	ingles := quadro(pasta+"/reinicio-en.png", true)
+	if !bytes.Equal(ave.Pix, primeiro.Pix) ||
+		!bytes.Equal(abertura.Pix, quadro(base+"/abertura.png", false).Pix) ||
+		!bytes.Equal(ingles.Pix, quadro(pasta+"/reinicio-en-reserva.png", false).Pix) ||
 		!bytes.Equal(reinicio.Pix, quadro(pasta+"/reinicio-reserva.png", false).Pix) {
 		t.Fatal("a arte de reserva difere da arte principal")
 	}
-	temMarca := false
-	for y := 420; y < 500; y++ {
-		i := primeiro.PixOffset(311, y)
-		logo := primeiro.Pix[i : i+642]
-		temMarca = temMarca || bytes.Contains(logo, []byte{17})
-		if !bytes.Equal(logo, abertura.Pix[i:i+642]) || !bytes.Equal(logo, reinicio.Pix[i:i+642]) {
-			t.Fatalf("assinatura desalinhada na linha %d", y)
+	// Pixels decodificados das referências da #1940. A ave precede a barra.
+	// As legendas pt/es da #1995 são idênticas. O logo maior começa em y=641.
+	for _, ref := range []struct {
+		nome   string
+		imagem *image.Gray
+		soma   string
+	}{
+		{"pássaro", ave, "4e08c5ef91a413de991e74c07c83fc1464c201076bf981f4a5dcefa0f91e2cde"},
+		{"barra", abertura, "1be3966dd01bec42f47f4204f3212605495652c8a81144721037e985788aba78"},
+		{"reinicio_pt/es", reinicio, "da8a117212a7f3b24919f8cefe0f34da34d69aca2a77182af200f13f1dcecda4"},
+		{"reinicio_en", ingles, "bcea1f3f7a9c8c66508b30e6bb1b0d54250df503db23be3e6f6a0d35578ba4c1"},
+	} {
+		if fmt.Sprintf("%x", sha256.Sum256(ref.imagem.Pix)) != ref.soma {
+			t.Fatalf("%s diverge da arte aprovada", ref.nome)
 		}
-	}
-	if !temMarca {
-		t.Fatal("assinatura ausente no primeiro quadro")
 	}
 	for _, tc := range []struct {
 		nome  string
@@ -75,6 +85,7 @@ func TestQuadrosBootOasis(t *testing.T) {
 		{"intermediaria-esquerda", primeiro, false},
 		{"intermediaria-direita", primeiro, true},
 		{"reinicio", reinicio, false},
+		{"reinicio-en", ingles, false},
 	} {
 		t.Run(tc.nome, func(t *testing.T) {
 			f, err := os.Open(filepath.Join(pasta, tc.nome+".raw.gz"))
