@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"image"
+	"image/color"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -240,6 +241,121 @@ type quickTestDisplay struct {
 func (d *quickTestDisplay) showRegion(_ context.Context, _ *image.Gray, area image.Rectangle) error {
 	d.regions = append(d.regions, area)
 	return nil
+}
+
+func TestModoAviaoMostraAjustandoNoPrimeiroQuadro(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frames []*image.Gray
+	panel := &quickTestDisplay{}
+	panel.inspect = func(canvas *image.Gray) {
+		quadro := image.NewGray(canvas.Bounds())
+		copy(quadro.Pix, canvas.Pix)
+		frames = append(frames, quadro)
+	}
+	release := make(chan struct{})
+	writes := make(chan int, 1)
+	scans := make(chan struct{}, 1)
+	state := [2]int{1, 1}
+	r := reader{
+		settings: settingsQuick, style: style, labels: translations["pt"], panel: panel, shelf: &shelf{},
+		network: &deviceNetwork{
+			state: state,
+			scan: func(context.Context) ([]wifiNetwork, error) {
+				scans <- struct{}{}
+				return nil, nil
+			},
+			read: func(_ context.Context, radio networkRadio) (int, error) {
+				return state[radio], nil
+			},
+			write: func(ctx context.Context, radio networkRadio, value int) error {
+				writes <- value
+				select {
+				case <-release:
+					state[radio] = value
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			},
+		},
+	}
+	antes := r.quickCanvas(image.Rectangle{})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := r.touchQuick(ctx, quickAirplane.Min); err != nil {
+		t.Fatal(err)
+	}
+	if !r.wifiRadioBusy {
+		t.Fatal("o rádio deve ficar ocupado até a confirmação do estado")
+	}
+	if len(frames) != 1 {
+		t.Fatalf("o primeiro quadro de espera não foi desenhado: %d quadros", len(frames))
+	}
+	select {
+	case value := <-writes:
+		if value != 0 {
+			t.Fatalf("modo avião deveria ligar com valor 0, veio %d", value)
+		}
+	case <-ctx.Done():
+		t.Fatal("o ajuste do rádio não começou")
+	}
+	if err := r.touchQuick(ctx, quickAirplane.Min); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case value := <-writes:
+		t.Fatalf("o segundo toque deveria estar indisponível, mas escreveu %d", value)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if err := r.touchQuick(ctx, quickWiFi.Min); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-scans:
+		t.Fatal("a busca de redes não pode começar durante o ajuste do rádio")
+	case <-time.After(50 * time.Millisecond):
+	}
+	if r.settings != settingsQuick {
+		t.Fatalf("o painel deve continuar aberto durante o ajuste: ajustes=%v", r.settings)
+	}
+
+	texto := "Ajustando…"
+	x, baseline := quickAirplane.Min.X+96, quickAirplane.Min.Y+95
+	referencia := blank()
+	write(referencia, style.settingsDetail, x, baseline, texto, color.Gray{Y: 102})
+	area := image.Rect(x, baseline-34, x+190, baseline+12)
+	for y := area.Min.Y; y < area.Max.Y; y++ {
+		for x := area.Min.X; x < area.Max.X; x++ {
+			if frames[0].GrayAt(x, y) != referencia.GrayAt(x, y) {
+				t.Fatalf("o primeiro quadro não mostra %q indisponível em (%d,%d)", texto, x, y)
+			}
+		}
+	}
+	igual := true
+	for y := area.Min.Y; y < area.Max.Y && igual; y++ {
+		for x := area.Min.X; x < area.Max.X && igual; x++ {
+			igual = frames[0].GrayAt(x, y) == antes.GrayAt(x, y)
+		}
+	}
+	if igual {
+		t.Fatal("o controle ocupado ficou idêntico ao controle anterior")
+	}
+
+	close(release)
+	select {
+	case result := <-r.wifiWork:
+		if err := r.finishWiFiWork(ctx, result, true); err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("o ajuste do rádio não terminou")
+	}
+	if r.wifiRadioBusy || r.network.state[wirelessRadio] != 0 {
+		t.Fatalf("o controle deve sair do ajuste com o modo avião ligado: ocupado=%t estado=%v", r.wifiRadioBusy, r.network.state)
+	}
 }
 
 func TestPainelRapidoPodeCancelarAntesDeAbrir(t *testing.T) {

@@ -337,6 +337,12 @@ func TestWiFiDesconectaEReconectaSemApagarPerfil(t *testing.T) {
 	if err := r.touchNetwork(ctx, networkDisconnect.Min); err != nil {
 		t.Fatal(err)
 	}
+	if r.settings != settingsDisconnectWiFi {
+		t.Fatal("a desconexão deve pedir confirmação")
+	}
+	if err := r.touchSettings(ctx, settingsConfirmButton.Min); err != nil {
+		t.Fatal(err)
+	}
 	if !r.wifiDisconnecting || r.settingsNotice != r.wifiWords().disconnecting {
 		t.Fatal("faltou feedback durante a desconexão")
 	}

@@ -281,7 +281,7 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		noticeY = export.Max.Y + 66
 	case settingsDisconnectWiFi:
 		write(canvas, style.shelfHeading, margin, 480, r.pairingText("Desconectar do Wi-Fi?", "Disconnect from Wi-Fi?", "¿Desconectar del Wi-Fi?"), ink)
-		write(canvas, style.settingsDetail, margin, 540, r.pairingText("O Reader para de sincronizar até você conectar de novo.", "The Reader stops syncing until you connect again.", "El Reader deja de sincronizar hasta que te conectes de nuevo."), muted)
+		write(canvas, style.settingsDetail, margin, 540, r.disconnectWiFiWarning(), muted)
 		centeredButton(canvas, style.action, settingsCancelButton, labels.cancel, pressed == settingsCancelButton)
 		primaryButton(canvas, style.action, settingsConfirmButton, r.pairingText("Desconectar", "Disconnect", "Desconectar"), pressed == settingsConfirmButton)
 		noticeY = 859

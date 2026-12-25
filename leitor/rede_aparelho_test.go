@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"image"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -179,6 +180,30 @@ func TestDesconectarFicaNoProprioBotao(t *testing.T) {
 	}
 }
 
+func TestConfirmacaoWiFiExplicaConsequenciaSemCortar(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for lang, labels := range translations {
+		r := reader{style: style, labels: labels, settings: settingsDisconnectWiFi}
+		if measure(style.settingsDetail, r.disconnectWiFiWarning()) > right-margin {
+			t.Errorf("%s: explicação da desconexão não cabe na linha", lang)
+		}
+		canvas := r.settingsCanvas(image.Rectangle{})
+		referencia := blank()
+		write(referencia, style.settingsDetail, margin, 540, r.disconnectWiFiWarning(), muted)
+		area := image.Rect(margin, 510, right, 556)
+		for y := area.Min.Y; y < area.Max.Y; y++ {
+			for x := area.Min.X; x < area.Max.X; x++ {
+				if canvas.GrayAt(x, y) != referencia.GrayAt(x, y) {
+					t.Fatalf("%s: explicação diverge em (%d,%d)", lang, x, y)
+				}
+			}
+		}
+	}
+}
+
 func TestDesconectarWiFiExigeConfirmacaoComCancelar(t *testing.T) {
 	style, err := newTypography()
 	if err != nil {
@@ -187,13 +212,16 @@ func TestDesconectarWiFiExigeConfirmacaoComCancelar(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	desligou := make(chan struct{}, 1)
+	var ligada atomic.Bool
 	novaRede := func() *deviceNetwork {
+		ligada.Store(true)
 		return &deviceNetwork{
 			state:      [2]int{1, 1},
 			connected:  1,
 			read:       func(_ context.Context, radio networkRadio) (int, error) { return 1, nil },
-			connection: func(context.Context) (bool, error) { return false, nil },
+			connection: func(context.Context) (bool, error) { return ligada.Load(), nil },
 			disconnect: func(context.Context) error {
+				ligada.Store(false)
 				desligou <- struct{}{}
 				return nil
 			},

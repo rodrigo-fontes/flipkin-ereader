@@ -273,6 +273,13 @@ func (r *reader) disconnectState(pressed bool) buttonState {
 	return buttonPressState(pressed)
 }
 
+func (r *reader) unpairRetainedText() string {
+	return r.pairingText(
+		"Livros e leituras ficam aqui. Para sincronizar, pareie com a mesma conta.",
+		"Books and progress stay here. Pair with the same account to sync.",
+		"Libros y lecturas quedan aquí. Para sincronizar, usa la misma cuenta.")
+}
+
 func (r *reader) unpairWarning() string {
 	if r.updateRequired {
 		return r.updateMessage()
@@ -282,6 +289,13 @@ func (r *reader) unpairWarning() string {
 
 func (r *reader) unpairedOfflineNotice() string {
 	return r.pairingText("Reader despareado. Revogue o acesso também no app.", "Reader unpaired. Revoke access in the app too.", "Reader desemparejado. Revoca el acceso también en la app.")
+}
+
+func unpairNextTextY(nominal, previousY, rows int) int {
+	if rows == 0 {
+		return nominal
+	}
+	return max(nominal, previousY+46*(rows-1)+72)
 }
 
 func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
@@ -294,12 +308,11 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 
 	if r.settings == settingsDisconnectAccount {
 		write(canvas, style.shelfHeading, margin, 342, word("Desparear este FlipKin Reader?", "Unpair this FlipKin Reader?", "¿Desemparejar este FlipKin Reader?"), ink)
-		paintSettingsText(canvas, style, word(
-			"Livros e leituras ficam aqui. Para sincronizar, pareie com a mesma conta.",
-			"Books and progress stay here. Pair with the same account to sync.",
-			"Libros y lecturas quedan aquí. Para sincronizar, usa la misma cuenta."), margin, 448, right-margin)
-		paintSettingsText(canvas, style, r.unpairWarning(), margin, 597, right-margin)
-		paintSettingsText(canvas, style, r.unsentCompletionWarning(device), margin, 745, right-margin)
+		stayRows := paintSettingsTextMax(canvas, style, r.unpairRetainedText(), margin, 448, right-margin, 3)
+		warningY := unpairNextTextY(597, 448, stayRows)
+		warningRows := paintSettingsTextMax(canvas, style, r.unpairWarning(), margin, warningY, right-margin, 3)
+		completionY := unpairNextTextY(745, warningY, warningRows)
+		paintSettingsTextMax(canvas, style, r.unsentCompletionWarning(device), margin, completionY, right-margin, 3)
 		if r.disconnectWork != nil {
 			paintSettingsText(canvas, style, word("Despareando…", "Unpairing…", "Desemparejando…"), margin, 972, right-margin)
 		} else {

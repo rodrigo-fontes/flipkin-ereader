@@ -970,13 +970,20 @@ func paintSettingsGear(canvas *image.Gray, origin image.Point, shade color.Gray)
 }
 
 func clippedLines(face font.Face, text string, width int) []string {
+	return clippedLinesMax(face, text, width, 2)
+}
+
+func clippedLinesMax(face font.Face, text string, width, maxRows int) []string {
+	if maxRows < 1 {
+		return nil
+	}
 	lines := wrap(face, text, width)
-	rows := make([]string, 0, min(len(lines), 2))
-	for i := 0; i < len(lines) && i < 2; i++ {
+	rows := make([]string, 0, min(len(lines), maxRows))
+	for i := 0; i < len(lines) && i < maxRows; i++ {
 		rows = append(rows, lines[i].text)
 	}
-	if len(lines) > 2 {
-		rows[1] = ellipsis(face, rows[1]+"…", width)
+	if len(lines) > maxRows {
+		rows[maxRows-1] = ellipsis(face, rows[maxRows-1]+"…", width)
 	}
 	return rows
 }

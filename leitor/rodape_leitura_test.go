@@ -2,8 +2,9 @@ package main
 
 import (
 	"context"
-	"path/filepath"
 	"image"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -165,6 +166,46 @@ func TestRedesenhoDoRodapeCobreAFaixaInteiraComToqueBloqueado(t *testing.T) {
 			}
 		} else if area != readingFooterArea {
 			t.Fatalf("desbloqueado: a área parcial mudou sem motivo: %v", area)
+		}
+	}
+}
+
+func TestFalhaAoSalvarComToqueBloqueadoRedesenhaAvisoInteiro(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &wifiRegionDisplay{}
+	r := &reader{style: style, labels: translations["pt"], data: t.TempDir(), panel: panel, reading: true, touchLocked: true}
+	section := chapter{href: "cap.xhtml", paragraphs: []string{"Um parágrafo."}}
+	volume := &book{key: "amostra", length: 47, chapters: []chapter{section}}
+	pages := []page{{start: anchor{section.href, 0, 0}}}
+	r.useBookPages("livro.epub", volume, pages)
+	if err := os.Mkdir(r.position, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.activate(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	if r.notice != r.labels.saveFailed {
+		t.Fatalf("a falha de gravação não virou aviso: %q", r.notice)
+	}
+	if len(panel.regions) != 1 {
+		t.Fatalf("a falha deve redesenhar uma região parcial, vieram %d", len(panel.regions))
+	}
+	area := panel.regions[0]
+	if area.Min.X > margin || area.Max.X < right || area.Min.Y > readingFooterTop {
+		t.Fatalf("a região parcial %v não cobre o aviso inteiro", area)
+	}
+	quadro := panel.frames[0]
+	referencia := blank()
+	write(referencia, style.settingsDetail, margin+88, 1606, r.readingFooter(), ink)
+	manchete := image.Rect(margin+88, 1575, margin+620, 1615)
+	for y := manchete.Min.Y; y < manchete.Max.Y; y++ {
+		for x := manchete.Min.X; x < manchete.Max.X; x++ {
+			if quadro.GrayAt(x, y) != referencia.GrayAt(x, y) {
+				t.Fatalf("o aviso redesenhado diverge em (%d,%d)", x, y)
+			}
 		}
 	}
 }

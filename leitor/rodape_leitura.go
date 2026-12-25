@@ -26,7 +26,7 @@ var (
 )
 
 func (r *reader) readingFooterWarning() bool {
-	return r.notice == r.labels.saveFailed && r.notice != "" || r.readingWarning != ""
+	return (r.notice == r.labels.saveFailed && r.notice != "") || r.readingWarning != ""
 }
 
 func (r *reader) redrawReadingFooter(ctx context.Context) error {

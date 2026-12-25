@@ -174,10 +174,19 @@ func (r *reader) paintNetworkRow(canvas *image.Gray, area image.Rectangle, n wif
 }
 
 func (r *reader) runWiFiWork(ctx context.Context, notice string, work func(context.Context) wifiResult) error {
+	return r.runWiFiWorkState(ctx, notice, work, false)
+}
+
+func (r *reader) runWiFiRadioWork(ctx context.Context, notice string, work func(context.Context) wifiResult) error {
+	return r.runWiFiWorkState(ctx, notice, work, true)
+}
+
+func (r *reader) runWiFiWorkState(ctx context.Context, notice string, work func(context.Context) wifiResult, radioBusy bool) error {
 	r.cancelWiFiWork()
 	background, cancel := context.WithCancel(ctx)
 	results := make(chan wifiResult, 1)
 	r.wifiWork, r.wifiCancel = results, cancel
+	r.wifiRadioBusy = radioBusy
 	r.settingsNotice = notice
 	if err := r.show(ctx, false); err != nil {
 		r.cancelWiFiWork()
@@ -196,6 +205,9 @@ func (r *reader) cancelWiFiWork() {
 }
 
 func (r *reader) startWiFiScan(ctx context.Context) error {
+	if r.wifiRadioBusy {
+		return nil
+	}
 	r.cancelQuickProbe()
 	r.settings, r.wifiPage, r.wifiNetworks = settingsWiFiNetworks, 0, nil
 	scan := r.network.scan

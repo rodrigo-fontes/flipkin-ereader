@@ -240,6 +240,13 @@ func (r *reader) touchNetwork(ctx context.Context, point image.Point) error {
 	return nil
 }
 
+func (r *reader) disconnectWiFiWarning() string {
+	return r.pairingText(
+		"Sem Wi-Fi, o Reader não sincroniza; os livros continuam no aparelho.",
+		"Without Wi-Fi, the Reader stops syncing; books stay on the device.",
+		"Sin Wi-Fi, el Reader no sincroniza; los libros siguen en el dispositivo.")
+}
+
 func (r *reader) disconnectWiFi(ctx context.Context) error {
 	if r.network == nil || r.network.disconnect == nil || r.network.connection == nil {
 		return r.selectSettings(ctx, settingsNetwork, footerArea)
@@ -268,12 +275,10 @@ func (r *reader) changeRadio(ctx context.Context, area image.Rectangle, radio ne
 	if _, native := r.panel.(regionDisplay); native && r.bluetooth == nil && r.volume == nil {
 		copy := *d
 		value := 1 - copy.state[radio]
-		err := r.runWiFiWork(ctx, "", func(ctx context.Context) wifiResult {
+		return r.runWiFiRadioWork(ctx, "", func(ctx context.Context) wifiResult {
 			err := copy.setRadio(ctx, radio, value)
 			return wifiResult{radioUpdate: &copy, err: err}
 		})
-		r.wifiRadioBusy = err == nil
-		return err
 	}
 	if err := r.confirmSetting(ctx, area); err != nil {
 		return err
