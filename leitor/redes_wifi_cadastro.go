@@ -234,22 +234,24 @@ func (r *reader) clearWiFiJoin() {
 }
 
 func (r *reader) touchWiFiJoin(ctx context.Context, point image.Point) error {
+	if point.In(footerArea) {
+		r.cancelWiFiWork()
+		r.clearWiFiJoin()
+		r.settings, r.settingsNotice = settingsWiFiNetworks, ""
+		return r.show(ctx, false)
+	}
 	if r.wifiWork != nil {
 		return nil
 	}
 	form := r.wifiJoin
 	key, char := form.keyAt(point)
-	if key.Empty() && !point.In(footerArea) {
+	if key.Empty() {
 		return nil
 	}
 	hadNotice := r.settingsNotice != ""
 	r.settingsNotice = ""
 	areas := []image.Rectangle{key, keyboardInput}
 	switch {
-	case point.In(footerArea):
-		r.clearWiFiJoin()
-		r.settings = settingsWiFiNetworks
-		return r.show(ctx, false)
 	case key == keyboardSubmit:
 		password := string(form.password)
 		if form.network.security != wifiOpen && !validWiFiPassword(password) {

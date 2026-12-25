@@ -387,3 +387,84 @@ func TestCartaoRapidoWiFiAbreBuscaSemAlterarRadio(t *testing.T) {
 		t.Fatal(ctx.Err())
 	}
 }
+
+func TestVoltarDuranteCadastroWiFiDescartaConexaoTardia(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cancelled, release := make(chan struct{}), make(chan struct{})
+	r := reader{style: style, labels: translations["pt"], panel: &testDisplay{}, settings: settingsWiFiNetworks,
+		wifiNetworks: []wifiNetwork{{name: "A", security: wifiWPA2}, {name: "B", security: wifiWPA2}},
+		network: &deviceNetwork{join: func(work context.Context, n wifiNetwork, _ string) error {
+			if n.name == "B" {
+				return errors.New("senha recusada")
+			}
+			<-work.Done()
+			close(cancelled)
+			// Simula um adaptador que ainda responde com sucesso após o cancelamento.
+			select {
+			case <-release:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}},
+	}
+	tap := func(p image.Point) {
+		t.Helper()
+		if _, err := r.touch(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tap(r.wifiRow(0).Min)
+	password := []byte("exemplo1")
+	r.wifiJoin.password = password
+	tap(keyboardSubmit.Min)
+	old := r.wifiWork
+	tap(wifiPasswordEye.Min)
+	if old == nil || r.wifiWork != old || r.wifiJoin.visible {
+		t.Fatal("controles ativos durante a conexão")
+	}
+	tap(footerArea.Min)
+	if r.settings != settingsWiFiNetworks || r.settingsNotice != "" || r.wifiJoin != nil || r.wifiWork != nil || r.wifiCancel != nil || !bytes.Equal(password, make([]byte, len(password))) {
+		t.Fatal("Voltar deveria cancelar a tentativa, limpar a senha e exibir a lista")
+	}
+	select {
+	case <-cancelled:
+	case <-ctx.Done():
+		t.Fatal("o adaptador não recebeu o cancelamento")
+	}
+	tap(r.wifiRow(1).Min)
+	if len(r.wifiJoin.password) != 0 {
+		t.Fatal("a senha anterior reapareceu")
+	}
+	r.wifiJoin.password = []byte("incorreta")
+	tap(keyboardSubmit.Min)
+	close(release)
+	select {
+	case late := <-old:
+		if late.err != nil || late.target != "A" {
+			t.Fatal("resposta tardia inesperada")
+		}
+	case <-ctx.Done():
+		t.Fatal("a primeira tentativa não terminou")
+	}
+	select {
+	case current := <-r.wifiWork:
+		if err := r.finishWiFiWork(ctx, current, true); err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("segunda tentativa sem resposta")
+	}
+	if r.settings != settingsWiFiJoin || r.wifiJoin.network.name != "B" || r.network.connectedName != "" || r.settingsNotice != r.wifiJoinWords().failed {
+		t.Fatal("somente o erro da rede B deveria aparecer")
+	}
+	tap(footerArea.Min)
+	if r.settings != settingsWiFiNetworks || r.settingsNotice != "" {
+		t.Fatal("Voltar após erro não limpou o aviso")
+	}
+}
