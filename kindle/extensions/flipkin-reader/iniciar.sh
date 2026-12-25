@@ -78,7 +78,7 @@ preparar_imagem_inicial() {
     [ -r "$arte_local" ] || return 1
     soma_quadro=$(cksum < "$arte_local") || return 1
     case "$soma_quadro" in
-        '765318347 32224'|'104861565 32300'|'2145574981 33965'|'4080805226 13990'|'1299772278 34247'|'4016339532 15595') ;;
+        '765318347 32224'|'104861565 32300'|'2145574981 33965'|'4080805226 13990'|'1299772278 34247'|'4016339532 15595'|'2303421520 30041'|'1011885648 29651') ;;
         *) return 1 ;;
     esac
     quadro="$soma_quadro /mnt/wfm/images/splash.raw.gz"
@@ -92,7 +92,7 @@ preparar_imagem_inicial() {
     # Cópias locais de reader/ori.sh e reader/wfm.sh para o Oasis 5.16.2.1.1.
     [ "$(cksum < "$rotina_boot")" = '2869798751 3092' ] || return 1
     case "$(cksum < "$local_boot/tela-intermediaria.sh")" in
-        '3737029007 2539'|'786039924 2653'|'2364185376 2691'|'494604069 2767'|'2449369883 2729') ;;
+        '3737029007 2539'|'786039924 2653'|'2364185376 2691'|'494604069 2767'|'2449369883 2729'|'656370474 2805'|'3820490820 2843') ;;
         *) return 1 ;;
     esac
     # Reinícios que pulam o job de desligamento deixam o quadro anterior no firmware.

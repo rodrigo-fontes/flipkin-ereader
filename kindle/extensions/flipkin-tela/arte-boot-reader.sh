@@ -55,15 +55,25 @@ alvo() {
     esac
 }
 
+# PT e ES compartilham a mesma arte. O idioma do Oasis é lido na instalação.
+quadro_reinicio() {
+    case "$1" in
+        en|en[-_.]*|LANG=en|LANG=en[-_.]*) printf '%s\n' reinicio-en ;;
+        *) printf '%s\n' reinicio ;;
+    esac
+}
+reinicio=$(quadro_reinicio "$(sed -n '1p' /var/local/system/locale 2>/dev/null || :)")
+
 fonte() {
     case "$1" in
         marca) printf '%s\n' "$arte/bootactions-marca.svg" ;;
         ave) printf '%s\n' "$arte/bootactions-ave.svg" ;;
-        reinicio|carregamento) printf '%s/%s.png\n' "$arte" "$1" ;;
+        reinicio) printf '%s/%s.png\n' "$arte" "$reinicio" ;;
+        carregamento) printf '%s/barra.png\n' "$arte" ;;
         intermediaria) printf '%s/intermediaria-%s.raw.gz\n' "$arte" "$lado" ;;
         marca-reserva|carregamento-reserva) printf '%s\n' marca-firmware.png ;;
-        reinicio-reserva) printf '%s\n' "$arte/reinicio-reserva.png" ;;
-        reinicio-local|reinicio-wfm) printf '%s\n' "$arte/reinicio.raw.gz" ;;
+        reinicio-reserva) printf '%s\n' "$arte/$reinicio-reserva.png" ;;
+        reinicio-local|reinicio-wfm) printf '%s\n' "$arte/$reinicio.raw.gz" ;;
         local-esquerda) printf '%s\n' "$arte/intermediaria-esquerda.raw.gz" ;;
         local-direita) printf '%s\n' "$arte/intermediaria-direita.raw.gz" ;;
         local-script) printf '%s\n' "$arte/wfm.sh" ;;
@@ -75,17 +85,17 @@ aceita_arquivo() {
     case "$1:$2" in
         'marca:3957993443 9607'|'marca:1872130295 3960'|'marca:3082091225 5721'|'marca:2036247427 3029'|'marca:3580151663 3960'|'marca:1013604764 3981'|'marca:3929909195 4309'|'marca:2815437473 4314'|'marca:621940594 4436'|'marca:2848908701 5737') ;;
         'ave:498085067 480668'|'ave:231532908 70226'|'ave:2581526643 136034') ;;
-        'reinicio:1347861142 7507'|'reinicio:310848686 15398'|'reinicio:1221758359 8568'|'reinicio:4256019975 7184'|'reinicio:158339899 9575'|'reinicio:3200310260 9571'|'reinicio:1605093114 16441'|'reinicio:3199350647 15398'|'reinicio:3762045261 13456') ;;
-        'carregamento:4114673346 19876'|'carregamento:2926097627 28738'|'carregamento:3347813843 27538'|'carregamento:2841658928 29908'|'carregamento:1527943574 25827'|'carregamento:341380921 34252'|'carregamento:2026949655 23288') ;;
-        'intermediaria:3126030626 32446'|'intermediaria:2280790960 24565'|'intermediaria:2524216984 24664'|'intermediaria:127774286 18362'|'intermediaria:2464867470 25914'|'intermediaria:52640958 18352'|'intermediaria:1988713613 25675'|'intermediaria:104861565 32300'|'intermediaria:1299772278 34247'|'intermediaria:4016339532 15595'|'intermediaria:765318347 32224'|'intermediaria:2145574981 33965'|'intermediaria:4080805226 13990') ;;
-        'marca-reserva:3061495642 9643'|'marca-reserva:1628806932 16844'|'marca-reserva:2037529236 19354'|'marca-reserva:38218780 17081') ;;
-        'carregamento-reserva:528532315 31105'|'carregamento-reserva:1628806932 16844'|'carregamento-reserva:2037529236 19354'|'carregamento-reserva:38218780 17081') ;;
-        'reinicio-reserva:1050774084 45823'|'reinicio-reserva:4061581371 11405'|'reinicio-reserva:3387816083 18642'|'reinicio-reserva:2357738826 21438') ;;
-        'reinicio-local:3038019679 27465'|'reinicio-local:432955602 18177'|'reinicio-local:728964045 20300'|'reinicio-local:2795728915 16003'|'reinicio-local:4228647279 19096') ;;
-        'reinicio-wfm:3038019679 27465'|'reinicio-wfm:2795728915 16003'|'reinicio-wfm:4228647279 19096') ;;
-        'local-esquerda:127774286 18362'|'local-esquerda:2464867470 25914'|'local-esquerda:104861565 32300'|'local-esquerda:1299772278 34247'|'local-esquerda:4016339532 15595') ;;
-        'local-direita:52640958 18352'|'local-direita:1988713613 25675'|'local-direita:765318347 32224'|'local-direita:2145574981 33965'|'local-direita:4080805226 13990') ;;
-        'local-script:786039924 2653'|'local-script:2364185376 2691'|'local-script:3824293741 2393'|'local-script:3737029007 2539') ;;
+        'reinicio:1347861142 7507'|'reinicio:310848686 15398'|'reinicio:1221758359 8568'|'reinicio:4256019975 7184'|'reinicio:158339899 9575'|'reinicio:3200310260 9571'|'reinicio:1605093114 16441'|'reinicio:3199350647 15398'|'reinicio:3762045261 13456'|'reinicio:1077857041 12097'|'reinicio:2458329048 11964') ;;
+        'carregamento:4114673346 19876'|'carregamento:2926097627 28738'|'carregamento:3347813843 27538'|'carregamento:2841658928 29908'|'carregamento:1527943574 25827'|'carregamento:341380921 34252'|'carregamento:2026949655 23288'|'carregamento:3034393578 10440') ;;
+        'intermediaria:3126030626 32446'|'intermediaria:2280790960 24565'|'intermediaria:2524216984 24664'|'intermediaria:127774286 18362'|'intermediaria:2464867470 25914'|'intermediaria:52640958 18352'|'intermediaria:1988713613 25675'|'intermediaria:104861565 32300'|'intermediaria:1299772278 34247'|'intermediaria:4016339532 15595'|'intermediaria:765318347 32224'|'intermediaria:2145574981 33965'|'intermediaria:4080805226 13990'|'intermediaria:2303421520 30041'|'intermediaria:1011885648 29651') ;;
+        'marca-reserva:3061495642 9643'|'marca-reserva:1628806932 16844'|'marca-reserva:2037529236 19354'|'marca-reserva:38218780 17081'|'marca-reserva:3021632209 30646') ;;
+        'carregamento-reserva:528532315 31105'|'carregamento-reserva:1628806932 16844'|'carregamento-reserva:2037529236 19354'|'carregamento-reserva:38218780 17081'|'carregamento-reserva:3021632209 30646') ;;
+        'reinicio-reserva:1050774084 45823'|'reinicio-reserva:4061581371 11405'|'reinicio-reserva:3387816083 18642'|'reinicio-reserva:2357738826 21438'|'reinicio-reserva:3168904861 19752'|'reinicio-reserva:2043286881 19709') ;;
+        'reinicio-local:3038019679 27465'|'reinicio-local:432955602 18177'|'reinicio-local:728964045 20300'|'reinicio-local:2795728915 16003'|'reinicio-local:4228647279 19096'|'reinicio-local:4152594258 17755'|'reinicio-local:2964545468 17602') ;;
+        'reinicio-wfm:3038019679 27465'|'reinicio-wfm:2795728915 16003'|'reinicio-wfm:4228647279 19096'|'reinicio-wfm:4152594258 17755'|'reinicio-wfm:2964545468 17602') ;;
+        'local-esquerda:127774286 18362'|'local-esquerda:2464867470 25914'|'local-esquerda:104861565 32300'|'local-esquerda:1299772278 34247'|'local-esquerda:4016339532 15595'|'local-esquerda:2303421520 30041') ;;
+        'local-direita:52640958 18352'|'local-direita:1988713613 25675'|'local-direita:765318347 32224'|'local-direita:2145574981 33965'|'local-direita:4080805226 13990'|'local-direita:1011885648 29651') ;;
+        'local-script:786039924 2653'|'local-script:2364185376 2691'|'local-script:3824293741 2393'|'local-script:3737029007 2539'|'local-script:2449369883 2729'|'local-script:494604069 2767') ;;
         local-script:*) [ "$2" = "$(cksum < "$arte/wfm.sh")" ] || [ "$2" = "$(cksum < tela-intermediaria.sh)" ] ;;
         *) return 1 ;;
     esac
@@ -247,15 +257,16 @@ for lock in "$trava_wfm" "$trava_boot" "$trava_blanket"; do
     travas="$lock $travas"
 done
 
-# PNG e RAW gerados por tools/gerar_boot_oasis.go a partir dos quadros 24–26.
+# O quadro intermediário mostra o pássaro antes da barra do Blanket (#1940).
 [ "$(cksum < "$arte/bootactions-marca.svg")" = '2848908701 5737' ] &&
     [ "$(cksum < "$arte/bootactions-ave.svg")" = '2581526643 136034' ] &&
-    [ "$(cksum < "$arte/reinicio.png")" = '3762045261 13456' ] &&
-    [ "$(cksum < "$arte/carregamento.png")" = '2026949655 23288' ] &&
-    [ "$(cksum < "$arte/intermediaria-esquerda.raw.gz")" = '4016339532 15595' ] &&
-    [ "$(cksum < "$arte/intermediaria-direita.raw.gz")" = '4080805226 13990' ] ||
+    [ "$(cksum < "$arte/reinicio.png")" = '1077857041 12097' ] &&
+    [ "$(cksum < "$arte/reinicio-en.png")" = '2458329048 11964' ] &&
+    [ "$(cksum < "$arte/barra.png")" = '3034393578 10440' ] &&
+    [ "$(cksum < "$arte/intermediaria-esquerda.raw.gz")" = '2303421520 30041' ] &&
+    [ "$(cksum < "$arte/intermediaria-direita.raw.gz")" = '1011885648 29651' ] ||
     falhar 'Os arquivos FlipKin Reader divergem das versões verificadas.'
-for nome in reinicio carregamento; do
+for nome in reinicio reinicio-en barra; do
     [ "$(od -An -tx1 -N29 "$arte/$nome.png")" = "$(od -An -tx1 -N29 "$compartilhado")" ] ||
         falhar "PNG incompatível: $nome."
 done
@@ -312,12 +323,14 @@ if [ "$acao" = instalar ] || { [ "$acao" = restaurar ] && [ -d "$backup/reserva"
     lista="$lista $lista_reserva"
 fi
 if [ "$acao" = instalar ]; then
-    [ "$(cksum < marca-firmware.png)" = '38218780 17081' ] &&
-        [ "$(cksum < "$arte/reinicio-reserva.png")" = '2357738826 21438' ] &&
-        [ "$(cksum < "$arte/reinicio.raw.gz")" = '4228647279 19096' ] ||
+    [ "$(cksum < marca-firmware.png)" = '3021632209 30646' ] &&
+        [ "$(cksum < "$arte/reinicio-reserva.png")" = '3168904861 19752' ] &&
+        [ "$(cksum < "$arte/reinicio-en-reserva.png")" = '2043286881 19709' ] &&
+        [ "$(cksum < "$arte/reinicio.raw.gz")" = '4152594258 17755' ] &&
+        [ "$(cksum < "$arte/reinicio-en.raw.gz")" = '2964545468 17602' ] ||
         falhar 'Os arquivos de reserva divergem do pacote FlipKin Reader.'
-    gzip -t "$arte/reinicio.raw.gz"
-    [ "$(gzip -dc "$arte/reinicio.raw.gz" | wc -c)" -eq 2150400 ] ||
+    gzip -t "$arte/$reinicio.raw.gz"
+    [ "$(gzip -dc "$arte/$reinicio.raw.gz" | wc -c)" -eq 2150400 ] ||
         falhar 'O quadro de reserva do reinício tem tamanho incompatível.'
 fi
 

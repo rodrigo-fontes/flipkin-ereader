@@ -34,6 +34,39 @@ for arte in ../kindle/extensions/flipkin-tela/reader/*; do
     [ -f "$arte" ] || continue
     cmp "$arte" "$tela/reader/${arte##*/}"
 done
+
+# Testa só as funções de escolha e validação, sem ler nem escrever no Oasis.
+(
+    cd "$tela"
+    sed -n -e '/^quadro_reinicio() {$/,/^}$/p' -e '/^fonte() {$/,/^}$/p' \
+        -e '/^aceita_arquivo() {$/,/^}$/p' arte-boot-reader.sh > ./prova-arte.sh
+    . ./prova-arte.sh
+    arte=reader
+    [ "$(quadro_reinicio pt_BR)" = reinicio ]
+    [ "$(quadro_reinicio es-ES)" = reinicio ]
+    [ "$(quadro_reinicio en_US)" = reinicio-en ]
+    [ "$(quadro_reinicio LANG=en_GB.UTF-8)" = reinicio-en ]
+    [ "$(fonte carregamento)" = reader/barra.png ]
+    for lado in esquerda direita; do
+        [ "$(fonte intermediaria)" = "reader/intermediaria-$lado.raw.gz" ]
+        for reinicio in reinicio reinicio-en; do
+            [ "$(fonte reinicio)" = "reader/$reinicio.png" ]
+            [ "$(fonte reinicio-reserva)" = "reader/$reinicio-reserva.png" ]
+            [ "$(fonte reinicio-wfm)" = "reader/$reinicio.raw.gz" ]
+            for item in marca ave carregamento intermediaria local-esquerda local-direita local-script \
+                marca-reserva carregamento-reserva reinicio reinicio-reserva reinicio-local reinicio-wfm; do
+                arquivo=$(fonte "$item")
+                aceita_arquivo "$item" "$(cksum < "$arquivo")"
+                if aceita_arquivo "$item" '0 1'; then exit 1; fi
+            done
+        done
+    done
+    aceita_arquivo local-script '2449369883 2729'
+    aceita_arquivo local-script '494604069 2767'
+    aceita_arquivo carregamento '2026949655 23288'
+    aceita_arquivo reinicio '3762045261 13456'
+)
+
 estado() {
     sh "$tela/estado-boot.sh"
 }
