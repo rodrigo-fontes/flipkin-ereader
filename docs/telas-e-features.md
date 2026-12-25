@@ -107,74 +107,53 @@ Quando o servidor revoga o acesso, o Reader mostra **Pareamento revogado**, incl
 
 Em **Ajustes → Conta FlipKin → Desparear**, confirme a desconexão. Com Wi-Fi, o Reader remove a credencial após a confirmação do servidor ou a resposta de credencial inválida. Se o pedido falhar, mantém o pareamento. Sem Wi-Fi, remove apenas a credencial local. Revogue também o acesso do aparelho no app. Seus livros, sua posição e os envios pendentes ficam no Reader.
 
-### 3. Estante
+### 3. Biblioteca e vínculo
 
-- Cada livro tem um rótulo de estado, com texto. Tocar no rótulo abre uma caixa de detalhe.
-- Com arquivo: nome do aparelho, formato, título, autor, ISBN, estado e última sincronização.
-- Sem vínculo: instrução de como vincular.
-- Sem arquivo: botão "Ignorar aviso".
-- "Ignorar aviso" não apaga nada. O aviso fica escondido até o estado mudar. Se o livro for vinculado de novo, ou se o arquivo voltar e sair de novo, o aviso reaparece.
-- Livro sem ficha: o app cria uma ficha privada com os dados do EPUB e adiciona o livro à estante da pessoa automaticamente.
-- Sem ficha e sem Wi-Fi: o rótulo mostra "aguardando ficha" e o livro fica na fila até a ficha existir (regras em `docs/regras-de-sincronizacao.md`).
-- O nome do arquivo não vai ao app. Vão só título, autor, ISBN e formato do EPUB, nome do aparelho, estado e data da última sincronização.
+A Biblioteca do Reader mostra os EPUBs copiados por USB. É possível ler sem uma conta. Com o Reader pareado, abra um livro sem vínculo para ler ou escolher **Vincular este livro**. Confira o título e o autor antes de confirmar a edição. A retomada pelo Início abre a leitura diretamente.
+
+O app recebe o inventário e os metadados do EPUB. Uma ficha reconhecida pelo servidor não adiciona o livro à estante por conta própria. Se o app indicar que um livro conhecido saiu da estante, o Reader guarda a última posição local sem acumular novos envios desse livro. Quando a consulta confirma a volta, o Reader pode enviar essa posição.
 
 ### 4. Ajustes
 
-- Sincronizar: botão que envia agora, mesmo sem dado novo, e também puxa o progresso do app. O envio automático continua só com dado novo. Fica nos Ajustes do aparelho, sempre disponível. É a única forma de puxar o progresso do app.
-- Sincronização automática: liga ou desliga o envio depois de 30 minutos na tela de descanso (um envio por período de descanso, intervalo mínimo de 15 minutos entre envios).
-- Fila offline: quantidade de registros pendentes e data do último envio. Apagar entra na fila como marca de apagado, enviada como qualquer mudança.
-- Apagados recentemente: mostra só a contagem. A lista e o restaurar ficam no app, que é a fonte da verdade.
-- Avisos ignorados: lista dos avisos escondidos na Estante, com opção de reativar.
-- Exportar log: envia o arquivo de log para conferência.
-- Desparear.
+- Em **Conta FlipKin**, use **Sincronizar biblioteca** com Wi-Fi para enviar registros e consultar o progresso do app. A tela mostra o resultado da sincronização.
+- **Envio automático** permite uma tentativa após 30 minutos de descanso, com registros pendentes, conexão disponível e intervalo mínimo de 15 minutos entre tentativas.
+- **Exportar log** grava o diagnóstico local em `flipkin-reader/diagnostico-reader.txt`.
+- Para desconectar o aparelho, siga [Pareamento](#2-pareamento).
 
 ### 5. Progresso do livro
 
-- Porcentagem lida, mostrada dentro do KOReader. A página é só exibição, com o total de páginas de cada pessoa.
-- Sincronizado pela porcentagem. Vale sempre a posição mais avançada (porcentagem).
-- Se uma sincronização levar para trás, o app pede confirmação e mostra os dois valores. A pessoa escolhe qual fica.
-- O aparelho abre sempre na posição sincronizada. Com a confirmação pendente (por exemplo, aparelho desligado), abre na última posição local.
+A paginação depende da fonte, das margens e da tela. O Reader salva a posição no texto para retomar a leitura após uma mudança de layout. O app e o Reader sincronizam o percentual do texto. O número de páginas pode variar entre os dois.
 
-### 6. Destaques e notas
+Quando o app pede confirmação de recuo, a pessoa escolhe a posição no app. Enquanto a decisão estiver pendente, o Reader conserva a posição local.
 
-- Criar destaque ou nota no KOReader. Vai para a fila de envio.
-- Citação acima de 280 caracteres fica só no aparelho.
-- Apagar marca o registro como apagado, sem remover de imediato (regra em `docs/regras-de-sincronizacao.md`).
-- No FlipKin Reader, o grifo local é guardado por livro. A marcação usa a posição do trecho no EPUB e reaparece após reabrir o livro ou alterar a tipografia. Durante a leitura, segure um trecho e solte para selecionar a frase. **+ Frase** acrescenta a próxima, quando a seleção total cabe em 280 caracteres. Use **Grifar** para guardar a seleção ou segure um grifo para removê-lo. Na seleção, **Nota** abre o teclado. **Só no Reader** mantém a nota local; **Salvar para sincronizar** envia o comentário e a posição na próxima sincronização com a conta escolhida. Segure o trecho marcado para editar ou apagar a nota. A estrela para enviar uma citação segue separadamente.
+### 6. Grifos, notas e citações
+
+Segure um trecho e solte para selecionar a frase. Use **+ Frase** para incluir a seguinte se a seleção couber em 280 caracteres.
+
+- **Grifar** guarda a seleção por livro no Reader. O grifo acompanha o texto quando a tipografia muda. Segure o grifo para removê-lo.
+- **Nota** abre o teclado. Com a conta disponível, escolha **Salvar só no Reader** ou **Salvar para sincronizar**. Sem pareamento, use **Salvar no Reader**. Segure o trecho marcado para editar ou apagar a nota.
+- A estrela permite enviar uma citação separadamente. Grifar um trecho não o envia ao app.
 
 ### 7. Avisos de estado
 
 - Sem Wi-Fi, sincronização pendente, limite diário atingido, "Pareamento revogado", "aguardando ficha".
 - Texto curto, sem bloquear a leitura.
 
-## Features
+## Sessões e envio
 
-- **Sessão de leitura:** começa ao abrir um livro e termina ao sair dele ou pausar. O aparelho mede o tempo, mas não mostra cronômetro nem atualiza a tela por tempo.
-- **Pet:** alimentado pelas sessões de leitura, do mesmo jeito que o app.
-- **Fila local:** tudo o que muda fica guardado no aparelho e é enviado em lotes, pelo gatilho da tela de descanso (30 minutos, um envio por período, intervalo mínimo de 15 minutos) ou pelo botão "Sincronizar".
-- **Envio em lote:** só o que mudou. Sem capas nem imagens. Limite diário de 2 MB e 1000 registros, a revisar com o `comercial`. O envio dos vínculos fica fora desse limite.
-- **Medição:** bateria com a sincronização ligada e desligada, e log local sem dados pessoais (título, nota ou citação). Ver `docs/medicao-e-logs.md`.
+O Reader mede a leitura no aparelho. Para enviar uma sessão, o vínculo da edição precisa permanecer confirmado durante a leitura. A fila mantém os registros que precisam de nova tentativa. O servidor informa a cota dos lotes. Consulte [Medição e logs](medicao-e-logs.md) para acompanhar a bateria e o diagnóstico.
 
 ## Espaço de leitura
 
 Nas páginas que continuam na próxima tela, o Reader distribui uma pequena parte do espaço livre entre as linhas. A última página do capítulo mantém a entrelinha escolhida.
 
-## Depois (fora da fase 1)
+## Decisões pendentes
 
-- Polvo companheiro: depois.
-- Capas e imagens de livros.
-- UI própria do FlipKin, com os dados do app (fase 2).
-- Multi-aparelho (mais de um aparelho por pessoa): R2 em diante.
-- Venda ou distribuição do aparelho.
-
-## Pendências
-
-- Elementos do layout do app que entram na tela de descanso: somente os do layout aprovado do sapo, por enquanto.
-- Parecer do `advogado` e do `comercial`, conforme `docs/projeto.md`.
+A distribuição do aparelho e o suporte a vários aparelhos por conta ficam fora da cobertura deste protótipo. A validação de orientação, transições e uso em e-ink está no [roteiro de UX](ux-revisao-reader.md).
 
 ## Rodapé da leitura
 
-Por padrão, o canto inferior direito mostra a página atual, o total de páginas e a porcentagem do livro, como em **24 / 180 · 13%**. Toque no indicador para alternar entre o progresso do livro, as páginas do capítulo e o tempo restante estimado no capítulo.
+Por padrão, o canto inferior direito mostra a página atual, o total de páginas e a porcentagem do livro, como em **24 / 180 · 13%**. Toque no indicador para alternar entre o progresso do livro, as páginas do capítulo e o tempo restante estimado no capítulo. O indicador mostra **Medindo ritmo…** até a sessão ter pelo menos duas páginas cronometradas. Na última página, mostra **Fim do capítulo**.
 
 ## Alinhamento do texto
 
