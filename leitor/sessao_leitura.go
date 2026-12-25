@@ -8,6 +8,7 @@ import (
 	"image"
 	"io/fs"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,6 +39,7 @@ type localReadingSession struct {
 	pageReadingTime   time.Duration
 	timedPages        int
 	last              sessionSummary
+	daily             map[string]readingDay
 }
 
 type sessionSummary struct {
@@ -49,21 +51,60 @@ type sessionSummary struct {
 	Pages     int       `json:"paginas,omitempty"`
 }
 
+type readingDay struct {
+	Date    string `json:"dia"`
+	Seconds int    `json:"segundos"`
+}
+
+// Keep the last linked session and the daily counters in one atomic write.
+// The counters contain no book details or unlinked reading.
+type sessionHistory struct {
+	sessionSummary
+	Daily map[string]readingDay `json:"por_conta,omitempty"`
+}
+
 func readSessionSummary(dir string) sessionSummary {
+	return readSessionHistory(dir).sessionSummary
+}
+
+func readSessionHistory(dir string) sessionHistory {
 	path := filepath.Join(dir, sessionFile)
 	file, err := os.Open(path)
 	if err != nil {
-		return sessionSummary{}
+		return sessionHistory{}
 	}
-	var summary sessionSummary
+	var summary sessionHistory
 	err = json.NewDecoder(file).Decode(&summary)
 	_ = file.Close()
 	if err != nil || !deviceAccount.MatchString(summary.Account) {
 		// Versões anteriores gravavam em disco a última sessão sem vínculo.
 		_ = os.Remove(path)
-		return sessionSummary{}
+		return sessionHistory{}
 	}
 	return summary
+}
+
+func (r *reader) dailyReading() map[string]readingDay {
+	if r.session.daily == nil {
+		history := readSessionHistory(r.data)
+		r.session.daily = history.Daily
+		if r.session.daily == nil {
+			r.session.daily = make(map[string]readingDay)
+			// Older summaries only retained the total for the day they ended.
+			if history.TodaySecs > 0 && !history.Ended.IsZero() {
+				r.session.daily[history.Account] = readingDay{Date: history.Ended.Format(time.DateOnly), Seconds: history.TodaySecs}
+			}
+		}
+	}
+	return r.session.daily
+}
+
+func (r *reader) readingSeconds(account string, now time.Time) int {
+	day := r.dailyReading()[account]
+	if day.Date != now.Format(time.DateOnly) {
+		return 0
+	}
+	return day.Seconds
 }
 
 func (r *reader) trackReadingSession(now time.Time) {
@@ -83,6 +124,10 @@ func (r *reader) trackReadingSession(now time.Time) {
 	if session.started.IsZero() {
 		session.started, session.book = now, r.book.key
 		session.link, session.first = r.currentSessionLink(), progress
+		if session.link.ref != "" {
+			// Load before the first sleep frame, not when the session ends.
+			r.dailyReading()
+		}
 	}
 	session.activity, session.latest = now, progress
 }
@@ -122,15 +167,9 @@ func (r *reader) prepareReadingSessionEnd(end time.Time) func() {
 	if session.link.ref != "" && session.link == r.currentSessionLink() {
 		result.Account = r.integrationSync.device.Account
 		result.Pages = pages
-		begin := time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, end.Location())
-		todayStart := start
-		if todayStart.Before(begin) {
-			todayStart = begin
-		}
-		result.TodaySecs = int(end.Sub(todayStart) / time.Second)
-		if session.last.Account == result.Account && !session.last.Ended.Before(begin) {
-			result.TodaySecs += session.last.TodaySecs
-		}
+		seconds := r.readingSeconds(result.Account, start) + int(duration/time.Second)
+		session.daily[result.Account] = readingDay{Date: start.Format(time.DateOnly), Seconds: seconds}
+		result.TodaySecs = r.readingSeconds(result.Account, end)
 	}
 	session.last = result
 	session.lastLocalPath, session.lastLocalSource = "", nil
@@ -144,15 +183,18 @@ func (r *reader) prepareReadingSessionEnd(end time.Time) func() {
 	}
 	client, data := r.integrationSync, r.data
 	link, first, latest := session.link, session.first, session.latest
+	history := sessionHistory{sessionSummary: result, Daily: maps.Clone(session.daily)}
 	return func() {
 		if pages > 0 || first != latest {
 			if err := client.queueReadingSession(link, start, end, first, latest); err != nil {
 				log.Print("não foi possível preparar uma sessão local")
 			}
 		}
-		_ = writeAtomic(data, filepath.Join(data, sessionFile), func(file *os.File) error {
-			return json.NewEncoder(file).Encode(result)
-		})
+		if err := writeAtomic(data, filepath.Join(data, sessionFile), func(file *os.File) error {
+			return json.NewEncoder(file).Encode(history)
+		}); err != nil {
+			log.Print("não foi possível salvar o resumo de leitura")
+		}
 	}
 }
 
@@ -188,6 +230,7 @@ func (r *reader) sessionRest(now time.Time) (sessionSummary, bool) {
 	if !r.sessionBookLinked() || last.Account != r.integrationSync.device.Account {
 		return sessionSummary{}, false
 	}
+	last.TodaySecs = r.readingSeconds(last.Account, now)
 	return last, true
 }
 
