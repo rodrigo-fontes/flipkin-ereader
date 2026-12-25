@@ -168,6 +168,27 @@ func (capture progressCapture) storeProgress(key string, progress readingProgres
 	if queue.Device != "" && queue.Device != capture.device {
 		return queueNormal, fmt.Errorf("a fila offline pertence a outro aparelho")
 	}
+	var links editionLinks
+	var wireKey string
+	if device.Token != "" {
+		wireKey, _ = integrationBookKey(key, device.BookSecret)
+		links = loadEditionLinks(capture.statePath, device)
+	}
+	stamp, uncertain := created.UTC(), false
+	if capture.statePath != "" {
+		stamp, uncertain = clock.stamp(stamp.Truncate(time.Millisecond), currentBootID())
+	}
+	if previous, paused := links.outside[wireKey]; paused {
+		// A posição local já está salva. Guarde só a última amostra, sem
+		// reservar ID nem consumir espaço da fila de envio.
+		if previous == nil || previous.Progress != progress {
+			links.outside[wireKey] = &localPosition{key, progress, stamp, uncertain}
+			if err := links.save(); err != nil {
+				return queueNormal, err
+			}
+		}
+		return queueNormal, nil
+	}
 	if previous, exists := queue.LastCapture[key]; exists && previous == progress {
 		info, err := os.Stat(capture.filename)
 		if err != nil {
@@ -175,38 +196,46 @@ func (capture progressCapture) storeProgress(key string, progress readingProgres
 		}
 		return offlineUsage(len(queue.Records), int(info.Size())), nil
 	}
-	if queue.LastSequence == math.MaxUint64 {
-		return queueNormal, fmt.Errorf("a fila offline esgotou a sequência de registros")
-	}
-	queue.Device = capture.device
-	queue.LastSequence++
-	item := newProgressRecord(queue.Device, queue.LastSequence, key, progress, created)
-	if capture.statePath != "" {
-		item.Created, item.ClockUncertain = clock.stamp(item.Created.Truncate(time.Millisecond), currentBootID())
-	}
-	record, err := json.Marshal(item)
-	if err != nil {
+	if err := queue.addPosition(capture.device, wireKey, links, localPosition{key, progress, stamp, uncertain}); err != nil {
 		return queueNormal, err
 	}
+	return writeOfflineQueue(capture.filename, queue)
+}
+
+type localPosition struct {
+	Key       string          `json:"chave"`
+	Progress  readingProgress `json:"pos_bp"`
+	Created   time.Time       `json:"criado_em"`
+	Uncertain bool            `json:"relogio_incerto,omitempty"`
+}
+
+func (queue *offlineQueue) addPosition(device, wireKey string, links editionLinks, pos localPosition) error {
+	if queue.LastSequence == math.MaxUint64 {
+		return fmt.Errorf("a fila offline esgotou a sequência de registros")
+	}
+	item := newProgressRecord(device, queue.LastSequence+1, pos.Key, pos.Progress, pos.Created)
+	item.ClockUncertain = pos.Uncertain
+	record, err := json.Marshal(item)
+	if err != nil {
+		return err
+	}
+	queue.Device = device
+	queue.LastSequence++
 	queue.Records = append(queue.Records, record)
-	if device.Token != "" {
-		wireKey, err := integrationBookKey(key, device.BookSecret)
-		if err == nil {
-			links := loadEditionLinks(capture.statePath, device)
-			ref := links.refs[wireKey]
-			if ref != "" || !links.books[wireKey] {
-				if queue.ProgressLinks == nil {
-					queue.ProgressLinks = make(map[uint64]string)
-				}
-				queue.ProgressLinks[queue.LastSequence] = ref
+	if wireKey != "" {
+		ref := links.refs[wireKey]
+		if ref != "" || !links.books[wireKey] {
+			if queue.ProgressLinks == nil {
+				queue.ProgressLinks = make(map[uint64]string)
 			}
+			queue.ProgressLinks[queue.LastSequence] = ref
 		}
 	}
 	if queue.LastCapture == nil {
 		queue.LastCapture = make(map[string]readingProgress)
 	}
-	queue.LastCapture[key] = progress
-	return writeOfflineQueue(capture.filename, queue)
+	queue.LastCapture[pos.Key] = pos.Progress
+	return nil
 }
 
 // loadDeviceQueue só é chamada com o diretório da fila bloqueado.
