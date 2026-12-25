@@ -97,7 +97,8 @@ func (r *reader) paintPetRest(art *image.Gray, data *petPresentation, key string
 	cards := petRestCards(labels, stats, data.Health, r.language)
 	updatedY := 1506
 	if reading {
-		current := int(r.pages[r.current].progress)
+		position, _ := r.sleepBookPosition()
+		current := int(r.restProgress(position))
 		paintRestProgress(canvas, style, r.book.title, &current, true)
 		pageY := 1492
 		if len(cards) == 0 {
@@ -114,7 +115,7 @@ func (r *reader) paintPetRest(art *image.Gray, data *petPresentation, key string
 				write(canvas, style.shelfHeading, x+30, 1408, ellipsis(style.shelfHeading, card.value, right-x-60), ink)
 			}
 		}
-		center(style.detail, pageY, fmt.Sprintf(r.labels.sleepPosition, r.current+1, len(r.pages)), ink)
+		center(style.detail, pageY, fmt.Sprintf(r.labels.sleepPosition, position+1, len(r.pages)), ink)
 		updatedY = pageY + 62
 	} else {
 		paintRestProgress(canvas, style, labels.progress, data.Progress, false)
@@ -194,10 +195,7 @@ func paintRestProgress(canvas *image.Gray, style *typography, title string, basi
 	petRestPanel(canvas, image.Rect(64, 1100, 1188, bottom))
 	label := ""
 	if basisPoints != nil && *basisPoints >= 0 && *basisPoints <= 10000 {
-		label = fmt.Sprintf("%d%%", *basisPoints/100)
-		if *basisPoints > 0 && *basisPoints < 100 {
-			label = "<1%"
-		}
+		label = readingProgress(*basisPoints).percentLabel()
 	}
 	labelWidth := measure(style.shelfHeading, label)
 	write(canvas, style.action, 96, barY-24, ellipsis(style.action, title, 1032-labelWidth), ink)

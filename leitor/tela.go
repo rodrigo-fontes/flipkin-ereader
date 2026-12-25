@@ -467,6 +467,39 @@ func paintMark(canvas *image.Gray, style *typography) {
 	paintMarkAt(canvas, style, image.Pt(margin+markWidth/2, deviceHeaderCenterY), markWidth)
 }
 
+// A posição de um salto pode estar no meio da página. Só a leitura ativa
+// usa essa âncora, pois a Biblioteca mostra a última posição confirmada.
+func (r *reader) restProgress(position int) readingProgress {
+	if r.reading && position == r.current {
+		return r.pages[position].displayProgress(r.book, r.activeAnchor())
+	}
+	if r.shelf != nil {
+		if i := r.shelf.activeBook(); i >= 0 {
+			item := &r.shelf.books[i]
+			if item.positionKnown && item.savedPage == position && item.path == r.bookPath && r.book != nil && item.key == r.book.key {
+				return item.progress
+			}
+		}
+	}
+	return r.pages[position].progress
+}
+
+func (p page) displayProgress(b *book, at anchor) readingProgress {
+	if at != p.start && at.Chapter != "" && b != nil && b.length > 0 {
+		if exact, ok := b.progressForAnchor(at); ok {
+			return exact
+		}
+	}
+	return p.progress
+}
+
+func (p readingProgress) percentLabel() string {
+	if p > 0 && p < 100 {
+		return "<1%"
+	}
+	return fmt.Sprintf("%d%%", p.percent())
+}
+
 func (r *reader) sleepBookPosition() (int, bool) {
 	if r.book == nil {
 		return 0, false
@@ -669,13 +702,7 @@ func paintPage(style *typography, labels words, book *book, pages []page, index 
 	paintReadingLines(canvas, current, section, face, options, stroke, at, minY, marks)
 
 	if status == "" || locked {
-		progress := current.progress
-		if at != current.start && at.Chapter != "" {
-			if exact, ok := book.progressForAnchor(at); ok {
-				progress = exact
-			}
-		}
-		status = fmt.Sprintf("%d / %d · %d%%", index+1, len(pages), progress.percent())
+		status = fmt.Sprintf("%d / %d · %s", index+1, len(pages), current.displayProgress(book, at).percentLabel())
 	}
 	paintReadingFooter(canvas, style, labels, status, pressed, locked)
 
