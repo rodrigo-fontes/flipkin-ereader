@@ -15,6 +15,18 @@ import (
 	"time"
 )
 
+const readerProductName = "FlipKin Reader"
+
+// Reconhece os nomes padrão de versões anteriores sem alterar nomes personalizados.
+func readerDeviceName(name string) string {
+	switch strings.TrimSpace(name) {
+	case "", "Wing", "FlipKin Wing":
+		return readerProductName
+	default:
+		return name
+	}
+}
+
 type pairedDevice struct {
 	deviceClock
 	Revoked        bool               `json:"pareamento_revogado,omitempty"`
@@ -151,6 +163,7 @@ func pairDevice(ctx context.Context, api *deviceAPI, filename, name string, inpu
 	if err != nil {
 		return err
 	}
+	name = readerDeviceName(name)
 	started := time.Now()
 	request, err := api.startPairing(ctx, device.DeviceID, name)
 	if err != nil {

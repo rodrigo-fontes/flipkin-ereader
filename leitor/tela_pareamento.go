@@ -11,7 +11,6 @@ import (
 )
 
 const (
-	readerProductName    = "FlipKin Reader"
 	pairingCheckInterval = 8 * time.Second
 	pairingRetryInterval = 30 * time.Second
 )
@@ -170,11 +169,7 @@ func (r *reader) expirePairing(ctx context.Context, now time.Time, redraw bool) 
 }
 
 func pairingDeviceName(device pairedDevice) string {
-	name := strings.TrimSpace(device.Name)
-	if name == "" || name == "Wing" || name == "FlipKin Wing" {
-		return readerProductName
-	}
-	return name
+	return readerDeviceName(strings.TrimSpace(device.Name))
 }
 
 func (r *reader) needsPairing() bool {

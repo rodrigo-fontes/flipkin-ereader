@@ -63,9 +63,9 @@ func linkHash(books []deviceLink) string {
 }
 
 func (sync *integrationSync) libraryLinks(shelf *shelf, now time.Time) (deviceLinkList, error) {
-	list := deviceLinkList{Name: cleanLinkText(sync.device.Name, 20), Books: make([]deviceLink, 0, len(shelf.books))}
-	if list.Name == "" || list.Name == "Wing" || list.Name == "FlipKin Wing" {
-		list.Name = readerProductName
+	list := deviceLinkList{
+		Name:  readerDeviceName(cleanLinkText(sync.device.Name, 20)),
+		Books: make([]deviceLink, 0, len(shelf.books)),
 	}
 	stamp := now.UTC().Format("2006-01-02T15:04:05Z")
 	seen := make(map[string]bool)
