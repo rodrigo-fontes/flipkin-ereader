@@ -24,6 +24,21 @@ func TestBookKeyCTOVector(t *testing.T) {
 }
 
 func TestPairDeviceContract(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{"Reader teste", "Reader teste"},
+		{"Wing da família", "Wing da família"},
+		{"Wing", "FlipKin Reader"},
+		{" FlipKin Wing ", "FlipKin Reader"},
+		{"", "FlipKin Reader"},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			checkPairDeviceContract(t, tc.input, tc.want)
+		})
+	}
+}
+
+func checkPairDeviceContract(t *testing.T, name, want string) {
+	t.Helper()
 	const code = "ACDEFGHJ"
 	waitSecret, bookSecret := strings.Repeat("ab", 32), strings.Repeat("cd", 32)
 	const token, account = "fkd_teste", "c_1234567890abcdef"
@@ -48,7 +63,7 @@ func TestPairDeviceContract(t *testing.T) {
 		switch r.URL.Path {
 		case "/functions/v1/aparelho/v1/pareamento/iniciar":
 			id = body["aparelho_id"]
-			if len(body) != 2 || !validDeviceID(id) || body["nome_aparelho"] != "Reader teste" {
+			if len(body) != 2 || !validDeviceID(id) || body["nome_aparelho"] != want {
 				t.Error("pedido de início inválido")
 			}
 			data["codigo"], data["segredo_espera"], data["expira_em"] = code, waitSecret, now.Add(10*time.Minute)
@@ -78,7 +93,7 @@ func TestPairDeviceContract(t *testing.T) {
 	api.client.Transport = server.Client().Transport
 	state := filepath.Join(t.TempDir(), "estado.json")
 	var output bytes.Buffer
-	if err := pairDevice(context.Background(), api, state, "Reader teste", strings.NewReader("\n\n"), &output); err != nil {
+	if err := pairDevice(context.Background(), api, state, name, strings.NewReader("\n\n"), &output); err != nil {
 		t.Fatal(err)
 	}
 	saved, err := loadPairedDevice(state)
@@ -86,7 +101,7 @@ func TestPairDeviceContract(t *testing.T) {
 		t.Fatal("o pareamento não registrou a medição deste boot")
 	}
 	saved.deviceClock = deviceClock{}
-	if err != nil || saved != (pairedDevice{DeviceID: id, Token: token, BookSecret: bookSecret, Account: account, Name: "Reader teste", PairedAt: pairedAt}) || pairedAt == "" || exchanges != 2 {
+	if err != nil || saved != (pairedDevice{DeviceID: id, Token: token, BookSecret: bookSecret, Account: account, Name: want, PairedAt: pairedAt}) || pairedAt == "" || exchanges != 2 {
 		t.Fatal("pareamento não persistido")
 	}
 	info, err := os.Stat(state)
