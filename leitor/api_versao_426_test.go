@@ -17,6 +17,10 @@ import (
 
 // O mesmo teste roda no build local e com -ldflags=-X do pacote.
 func TestVersaoBuildEAtualizacaoNoLote(t *testing.T) {
+	testProgressClocks(t, "", checkVersaoBuildEAtualizacaoNoLote)
+}
+
+func checkVersaoBuildEAtualizacaoNoLote(t *testing.T, clock progressClockCase) {
 	if !regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,3}$`).MatchString(readerVersion) {
 		t.Fatal("versão não comparável pelo servidor")
 	}
@@ -56,6 +60,8 @@ func TestVersaoBuildEAtualizacaoNoLote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	clock.startSend()
+	wantQueue := clock.expectedQueue(t, before, time.Date(2026, 12, 23, 19, 5, 0, 0, time.UTC))
 	ctx := context.Background()
 	result, moves, err := client.sendManual(ctx, &shelf{})
 	if !errors.Is(err, errUpdateReader) || len(moves) != 0 {
@@ -73,7 +79,7 @@ func TestVersaoBuildEAtualizacaoNoLote(t *testing.T) {
 	if cur, err := loadPairedDevice(state); err != nil || !cur.samePairing(device) {
 		t.Fatal("426 alterou o pareamento", err)
 	}
-	if after, err := os.ReadFile(client.queue.filename); err != nil || !bytes.Equal(before, after) {
+	if after, err := os.ReadFile(client.queue.filename); err != nil || !bytes.Equal(wantQueue, after) {
 		t.Fatal("426 alterou a fila de progresso", err)
 	}
 }
