@@ -151,7 +151,7 @@ func TestPedidosReaisDoReaderViramFixtures(t *testing.T) {
 		epub := filepath.Join(dir, "local.epub")
 		writeContratoEPUB(t, epub, "Livro teste")
 		state := filepath.Join(dir, "estado.json")
-		device := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_teste", BookSecret: strings.Repeat("cd", 32), Account: "c_1234567890abcdef"}
+		device := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_" + strings.Repeat("a", 43), BookSecret: strings.Repeat("cd", 32), Account: "c_1234567890abcdef"}
 		if err := storePairedDevice(state, device); err != nil {
 			t.Fatal(err)
 		}
@@ -217,7 +217,7 @@ func TestPedidosReaisDoReaderViramFixtures(t *testing.T) {
 
 	t.Run("lote de sessão", func(t *testing.T) {
 		state := filepath.Join(t.TempDir(), "estado.json")
-		device := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_teste", BookSecret: strings.Repeat("a", 64), Account: "c_1234567890abcdef"}
+		device := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_" + strings.Repeat("a", 43), BookSecret: strings.Repeat("a", 64), Account: "c_1234567890abcdef"}
 		if err := storePairedDevice(state, device); err != nil {
 			t.Fatal(err)
 		}
@@ -279,7 +279,7 @@ func TestPedidosReaisDoReaderViramFixtures(t *testing.T) {
 			}
 			_ = json.NewEncoder(w).Encode(resposta)
 		})
-		texto, err := clienteContrato(t, servidor).interpretSelection(context.Background(), "fkd_teste", "A chuva passava pelas janelas.", "pt")
+		texto, err := clienteContrato(t, servidor).interpretSelection(context.Background(), "fkd_"+strings.Repeat("a", 43), "A chuva passava pelas janelas.", "pt")
 		if err != nil || texto != "Estava chovendo." {
 			t.Fatalf("interpretação: %q, %v", texto, err)
 		}
