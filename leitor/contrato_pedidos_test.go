@@ -78,7 +78,8 @@ func lerPedidoCapturado(t *testing.T, r *http.Request) []byte {
 	t.Helper()
 	corpo, err := io.ReadAll(r.Body)
 	if err != nil {
-		t.Fatalf("ler corpo capturado: %v", err)
+		t.Errorf("ler corpo capturado: %v", err)
+		return nil
 	}
 	return corpo
 }
