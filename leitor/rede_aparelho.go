@@ -206,8 +206,16 @@ func (r *reader) paintNetwork(canvas *image.Gray, pressed image.Rectangle) {
 	labels, style := r.labels.network, r.style
 	airKnown := r.network != nil && r.network.state[wirelessRadio] >= 0
 	wifiKnown := airKnown && !r.airplane() && r.network.state[wifiRadio] >= 0
-	paintSettingsSwitch(canvas, style, networkAirplane, labels.airplane, iconAirplane, r.airplane(), airKnown, pressed)
-	paintSettingsSwitch(canvas, style, networkWiFi, labels.wifi, iconWiFi, wifiKnown && r.network.state[wifiRadio] == 1, wifiKnown, pressed)
+	airplaneDetail, wifiDetail := "", ""
+	if r.wifiRadioBusy {
+		if r.wifiRadioAdjusting == wirelessRadio {
+			airplaneDetail = r.adjustingText()
+		} else {
+			wifiDetail = r.adjustingText()
+		}
+	}
+	paintSettingsSwitchDetail(canvas, style, networkAirplane, labels.airplane, iconAirplane, r.airplane(), airKnown && !r.wifiRadioBusy, pressed, airplaneDetail)
+	paintSettingsSwitchDetail(canvas, style, networkWiFi, labels.wifi, iconWiFi, wifiKnown && r.network.state[wifiRadio] == 1, wifiKnown && !r.wifiRadioBusy, pressed, wifiDetail)
 	paintSettingsText(canvas, style, r.wifiLabel(), margin+12, 639, right-margin-24)
 	if wifiKnown && r.network.connected == 1 && r.network.disconnect != nil {
 		centeredButton(canvas, style.ui, networkDisconnect, r.labels.controls.wifiDisconnect, pressed == networkDisconnect)
@@ -235,22 +243,34 @@ func (r *reader) touchNetwork(ctx context.Context, point image.Point) error {
 	case point.In(networkBrowse) && r.network != nil && r.network.state == [2]int{1, 1} && r.network.scan != nil:
 		return r.startWiFiScan(ctx)
 	case point.In(networkDisconnect) && r.network != nil && !r.airplane() && r.network.connected == 1 && r.network.disconnect != nil && r.network.connection != nil:
-		if err := r.confirmSetting(ctx, networkDisconnect); err != nil {
-			return err
-		}
-		disconnect, connection := r.network.disconnect, r.network.connection
-		err := r.runWiFiWork(ctx, r.wifiWords().disconnecting, func(ctx context.Context) wifiResult {
-			commandErr := disconnect(ctx)
-			confirmErr := waitForWiFiConnection(ctx, connection, false, 4*time.Second)
-			if confirmErr != nil {
-				log.Printf("desconectar Wi-Fi: comando %v, confirmação %v", commandErr, confirmErr)
-			}
-			return wifiResult{disconnecting: true, err: confirmErr}
-		})
-		r.wifiDisconnecting = err == nil
-		return err
+		return r.selectSettings(ctx, settingsDisconnectWiFi, networkDisconnect)
 	}
 	return nil
+}
+
+func (r *reader) disconnectWiFiWarning() string {
+	return r.pairingText(
+		"Sem Wi-Fi, o Reader não sincroniza; os livros continuam no aparelho.",
+		"Without Wi-Fi, the Reader stops syncing; books stay on the device.",
+		"Sin Wi-Fi, el Reader no sincroniza; los libros siguen en el dispositivo.")
+}
+
+func (r *reader) disconnectWiFi(ctx context.Context) error {
+	if r.network == nil || r.network.disconnect == nil || r.network.connection == nil {
+		return r.selectSettings(ctx, settingsNetwork, footerArea)
+	}
+	disconnect, connection := r.network.disconnect, r.network.connection
+	r.settings = settingsNetwork
+	err := r.runWiFiWork(ctx, r.wifiWords().disconnecting, func(ctx context.Context) wifiResult {
+		commandErr := disconnect(ctx)
+		confirmErr := waitForWiFiConnection(ctx, connection, false, 4*time.Second)
+		if confirmErr != nil {
+			log.Printf("desconectar Wi-Fi: comando %v, confirmação %v", commandErr, confirmErr)
+		}
+		return wifiResult{disconnecting: true, err: confirmErr}
+	})
+	r.wifiDisconnecting = err == nil
+	return err
 }
 
 func (r *reader) changeRadio(ctx context.Context, area image.Rectangle, radio networkRadio) error {
@@ -263,12 +283,10 @@ func (r *reader) changeRadio(ctx context.Context, area image.Rectangle, radio ne
 	if _, native := r.panel.(regionDisplay); native && r.bluetooth == nil && r.volume == nil {
 		copy := *d
 		value := 1 - copy.state[radio]
-		err := r.runWiFiWork(ctx, "", func(ctx context.Context) wifiResult {
+		return r.runWiFiRadioWork(ctx, "", radio, func(ctx context.Context) wifiResult {
 			err := copy.setRadio(ctx, radio, value)
 			return wifiResult{radioUpdate: &copy, err: err}
 		})
-		r.wifiRadioBusy = err == nil
-		return err
 	}
 	if err := r.confirmSetting(ctx, area); err != nil {
 		return err

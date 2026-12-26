@@ -49,6 +49,7 @@ const (
 	settingsRestMode
 	settingsReadingNote
 	settingsPositionRecovery
+	settingsDisconnectWiFi
 )
 
 var (
@@ -218,7 +219,7 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	switch r.settings {
 	case settingsLighting:
 		title = labels.lighting.title
-	case settingsNetwork:
+	case settingsNetwork, settingsDisconnectWiFi:
 		title = labels.network.title
 	case settingsBluetooth:
 		title = labels.controls.bluetooth
@@ -278,6 +279,12 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		export := settingsRow(storageRow + 3)
 		paintSettingsEntry(canvas, style, export, shelfText(labels, "Exportar log", "Export log", "Exportar registro"), "", iconStorage, pressed)
 		noticeY = export.Max.Y + 66
+	case settingsDisconnectWiFi:
+		write(canvas, style.shelfHeading, margin, 480, r.pairingText("Desconectar do Wi-Fi?", "Disconnect from Wi-Fi?", "¿Desconectar del Wi-Fi?"), ink)
+		write(canvas, style.settingsDetail, margin, 540, r.disconnectWiFiWarning(), muted)
+		centeredButton(canvas, style.action, settingsCancelButton, labels.cancel, pressed == settingsCancelButton)
+		primaryButton(canvas, style.action, settingsConfirmButton, r.pairingText("Desconectar", "Disconnect", "Desconectar"), pressed == settingsConfirmButton)
+		noticeY = 859
 	case settingsConfirm:
 		write(canvas, style.shelfHeading, margin, 480, labels.restartQuestion, ink)
 		write(canvas, style.settingsDetail, margin, 540, r.pairingText("A leitura volta na mesma página.", "Your reading resumes on the same page.", "La lectura vuelve en la misma página."), muted)
@@ -461,6 +468,17 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		if restart := r.restartArea(); point.In(restart) {
 			return r.selectSettings(ctx, settingsConfirm, restart)
 		}
+	case settingsDisconnectWiFi:
+		switch {
+		case point.In(settingsCancelButton):
+			return r.selectSettings(ctx, settingsNetwork, settingsCancelButton)
+		case point.In(settingsConfirmButton):
+			if err := r.confirmSetting(ctx, settingsConfirmButton); err != nil {
+				return err
+			}
+			return r.disconnectWiFi(ctx)
+		}
+		return nil
 	case settingsConfirm:
 		switch {
 		case point.In(settingsCancelButton):

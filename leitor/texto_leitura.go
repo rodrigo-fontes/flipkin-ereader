@@ -372,7 +372,7 @@ func (r *reader) typographyPreview() *image.Gray {
 				break
 			}
 		}
-		return paintPage(r.style, r.labels, r.book, []page{current}, 0, false, face, r.typographyOptions(), r.bookStroke, r.activeAnchor(), 0, r.touchLocked, "", r.readingMarks())
+		return paintPage(r.style, r.labels, r.book, []page{current}, 0, false, face, r.typographyOptions(), r.bookStroke, r.activeAnchor(), 0, r.touchLocked, "", false, r.readingMarks())
 	}
 	canvas := blank()
 	at := r.activeAnchor()

@@ -25,6 +25,17 @@ var (
 	readingJumpButton = image.Rect(right-actionHeight, readingFooterTop, right, height)
 )
 
+func (r *reader) readingFooterWarning() bool {
+	return (r.notice == r.labels.saveFailed && r.notice != "") || r.readingWarning != ""
+}
+
+func (r *reader) redrawReadingFooter(ctx context.Context) error {
+	if r.touchLocked {
+		return r.redrawArea(ctx, image.Rect(margin, readingFooterTop, right, height))
+	}
+	return r.redrawArea(ctx, readingFooterArea)
+}
+
 func (r *reader) cycleReadingFooter(ctx context.Context) error {
 	if r.focus.active() {
 		r.settings = settingsFocus
@@ -71,15 +82,21 @@ func (r *reader) readingFooter() string {
 	return fmt.Sprintf(r.pairingText("~%d min no capítulo", "~%d min in chapter", "~%d min del capítulo"), minutes)
 }
 
-func paintReadingFooter(canvas *image.Gray, style *typography, labels words, status string, pressed, locked bool) {
+func paintReadingFooter(canvas *image.Gray, style *typography, labels words, status string, pressed, locked, warning bool) {
 	if locked {
 		paintSettingsIcon(canvas, image.Rect(margin, 1584, margin+72, 1656), iconTouchLock, ink)
-		write(canvas, style.settingsDetail, margin+88, 1606, shelfText(labels, "Toque bloqueado", "Touch locked", "Toque bloqueado"), ink)
+		headline := shelfText(labels, "Toque bloqueado", "Touch locked", "Toque bloqueado")
+		if warning {
+			headline = status
+		}
+		write(canvas, style.settingsDetail, margin+88, 1606, headline, ink)
 		write(canvas, style.settingsDetail, margin+88, 1650, shelfText(labels,
 			"Bloqueie e acorde o aparelho para liberar.",
 			"Sleep and wake the device to unlock.",
 			"Bloquea y despierta el dispositivo para liberarlo."), muted)
-		write(canvas, style.settingsDetail, right-measure(style.settingsDetail, status), 1606, status, ink)
+		if !warning {
+			write(canvas, style.settingsDetail, right-measure(style.settingsDetail, status), 1606, status, ink)
+		}
 		return
 	}
 

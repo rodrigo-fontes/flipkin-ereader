@@ -155,7 +155,7 @@ func TestAberturaNaoInventaNumeroDeCapitulo(t *testing.T) {
 	pages := paginate(volume, style)
 	labels := translations["pt"]
 	for i, page := range pages {
-		frame := paintPage(style, labels, volume, pages, i, false, style.book, defaultReadingOptions, 0, page.start, 0, false, "", readingMarks{})
+		frame := paintPage(style, labels, volume, pages, i, false, style.book, defaultReadingOptions, 0, page.start, 0, false, "", false, readingMarks{})
 		if !whiteMarkBackground(frame, image.Rect(margin, 98, right, 160)) {
 			t.Fatalf("a seção %d ganhou um rótulo que não veio do EPUB", i)
 		}

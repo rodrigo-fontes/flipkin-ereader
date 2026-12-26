@@ -81,6 +81,37 @@ func TestAvisosDesparearCabemNaTela(t *testing.T) {
 	}
 }
 
+func TestCondicaoRetomadaDesparearNaoCorta(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"pt", "en", "es"} {
+		r := reader{style: style, labels: translations[lang]}
+		texto := r.unpairRetainedText()
+		want := wrap(style.detail, texto, right-margin)
+		got := clippedLinesMax(style.detail, texto, right-margin, 3)
+		if len(got) != len(want) {
+			t.Errorf("%s: condição de retomada cortada em %d de %d linhas", lang, len(got), len(want))
+			continue
+		}
+		for i, line := range want {
+			if got[i] != line.text {
+				t.Errorf("%s: linha %d diverge: %q != %q", lang, i, got[i], line.text)
+			}
+		}
+		if strings.HasSuffix(got[len(got)-1], "…") {
+			t.Errorf("%s: condição de retomada termina em reticências", lang)
+		}
+	}
+
+	legado := "Tus libros y tu posición de lectura se quedan en el FlipKin Reader. Para volver a sincronizar, empareja el dispositivo con la misma cuenta."
+	linhas := clippedLinesMax(style.detail, legado, right-margin, 3)
+	if len(linhas) != 3 || strings.HasSuffix(linhas[2], "…") {
+		t.Fatalf("a área deve aceitar a condição em três linhas sem reticências: %v", linhas)
+	}
+}
+
 func TestDesparearOfflineNaoRemovePareamentoNovoNemCancelado(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "estado.json")
 	device := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef", Token: "teste", BookSecret: strings.Repeat("ab", 32)}
