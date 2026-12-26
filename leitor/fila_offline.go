@@ -34,6 +34,8 @@ type offlineQueue struct {
 	LastSequence  uint64                     `json:"seq_max"`
 	Records       []json.RawMessage          `json:"registros"`
 	LastCapture   map[string]readingProgress `json:"ultima_captura,omitempty"`
+	ProgressBoots map[string]progressBoot    `json:"boots_progresso,omitempty"`
+	CaptureRefs   map[string]string          `json:"ultima_captura_vinculo,omitempty"`
 	ProgressLinks map[uint64]string          `json:"vinculos_progresso,omitempty"`
 	Notes         map[string]queuedNoteState `json:"notas_enfileiradas,omitempty"`
 }
@@ -296,13 +298,18 @@ func updateOfflineQueue(filename, account string, request batchPayload, review *
 					if err := json.Unmarshal(item.raw, &rec); err != nil {
 						return err
 					}
-					retry[item.bookKey] = localPosition{rec.BookKey, rec.Progress, rec.Created, rec.ClockUncertain}
+					pos := localPosition{Key: rec.BookKey, Progress: rec.Progress, Created: rec.Created, Uncertain: rec.ClockUncertain}
+					if sample, ok := queue.ProgressBoots[rec.ID]; ok {
+						pos.Boot = &sample
+					}
+					retry[item.bookKey] = pos
 				} else {
 					delete(retry, item.bookKey)
 				}
 			}
 			if done {
 				delete(queue.ProgressLinks, item.sequence)
+				delete(queue.ProgressBoots, item.device+"-"+item.sequenceText)
 			} else {
 				queue.Records = append(queue.Records, item.raw)
 			}
@@ -313,6 +320,7 @@ func updateOfflineQueue(filename, account string, request batchPayload, review *
 			}
 			queue.Rejected[key] = pos
 			delete(queue.LastCapture, key)
+			delete(queue.CaptureRefs, key)
 		}
 	}
 	return storeOfflineQueue(filename, queue)
@@ -381,6 +389,7 @@ func (queue *offlineQueue) compactProgress() {
 	for i, item := range items {
 		if keep, found := samples[item.sequence]; found && !keep {
 			delete(queue.ProgressLinks, item.sequence)
+			delete(queue.ProgressBoots, item.device+"-"+item.sequenceText)
 		} else {
 			kept = append(kept, queue.Records[i])
 		}

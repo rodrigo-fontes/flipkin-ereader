@@ -81,8 +81,11 @@ func (sync *integrationSync) bindQueue() error {
 	if !device.samePairing(sync.device) {
 		return errDeviceStateChanged
 	}
-	queue, err := sync.queue.loadDeviceQueue()
+	queue, err := sync.queue.queueForDevice(device)
 	if err != nil || queue.Device == "" {
+		return err
+	}
+	if err := queue.resolveProgressClock(device.deviceClock); err != nil {
 		return err
 	}
 	return storeOfflineQueue(sync.queue.filename, queue)

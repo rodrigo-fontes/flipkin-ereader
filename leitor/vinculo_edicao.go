@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 )
@@ -198,4 +200,49 @@ func (r *reader) editionLinkLines() []string {
 		r.pairingText("No app: Biblioteca → Livros do FlipKin Reader", "In the app: Library → FlipKin Reader books", "En la app: Biblioteca → Libros de FlipKin Reader"),
 		r.pairingText("Já vinculou? Conta FlipKin → Sincronizar biblioteca", "Already linked? FlipKin account → Sync library", "¿Ya lo vinculaste? Cuenta FlipKin → Sincronizar biblioteca"),
 	}
+}
+
+// Só abra EPUBs sem amostra do vínculo atual. Na primeira consulta a
+// posição da conta ainda não foi aplicada. A fila revalida o vínculo sob trava.
+func (sync *integrationSync) captureMissingBases(ctx context.Context, data string, entries map[string][]shelfBook, shelfState map[string]bool) error {
+	if sync.queue.filename == "" || len(sync.links.refs) == 0 {
+		return nil
+	}
+	queue, err := sync.queue.queueForDevice(sync.device)
+	if err != nil {
+		return err
+	}
+	captured := make(map[string]string, len(queue.CaptureRefs))
+	for partial, ref := range queue.CaptureRefs {
+		if key, err := integrationBookKey(partial, sync.device.BookSecret); err == nil {
+			captured[key] = ref
+		}
+	}
+	for key, ref := range sync.links.refs {
+		if !shelfState[key] || ref == "" || captured[key] == ref {
+			continue
+		}
+		for _, entry := range entries[key] {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			volume, err := openBookContext(ctx, entry.path)
+			if err != nil || !sameEPUBFile(entry.info, volume.source) {
+				continue
+			}
+			wire, err := integrationBookKey(volume.partialKey, sync.device.BookSecret)
+			if err != nil || wire != key {
+				continue
+			}
+			_, err = sync.queue.captureLinkBase(volume, data, ref)
+			switch {
+			case errors.Is(err, errInvalidBasePosition), errors.Is(err, errOfflineFull):
+				log.Printf("base de um livro adiada: %v", err)
+			case err != nil:
+				return err
+			}
+			break
+		}
+	}
+	return ctx.Err()
 }

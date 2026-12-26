@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -140,6 +141,12 @@ func (capture progressCapture) store(key string, progress readingProgress, creat
 }
 
 func (capture progressCapture) storeProgress(key string, progress readingProgress, created time.Time) (queueUsage, error) {
+	return capture.recordPosition(key, progress, created, "")
+}
+
+// Com uma referência explícita só interessa a primeira posição daquele vínculo.
+// Revalidar sob a trava evita registrar uma consulta atrasada em outra edição.
+func (capture progressCapture) recordPosition(key string, progress readingProgress, created time.Time, baseRef string) (queueUsage, error) {
 	dir := filepath.Dir(capture.filename)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return queueNormal, err
@@ -174,35 +181,49 @@ func (capture progressCapture) storeProgress(key string, progress readingProgres
 		wireKey, _ = integrationBookKey(key, device.BookSecret)
 		links = loadEditionLinks(capture.statePath, device)
 	}
+	ref := links.refs[wireKey]
+	if baseRef != "" {
+		if ref != baseRef || !links.books[wireKey] {
+			return queueNormal, errDeviceStateChanged
+		}
+		if _, paused := links.outside[wireKey]; paused || queue.CaptureRefs[key] == ref {
+			return queueNormal, nil
+		}
+	}
 	stamp, uncertain := created.UTC(), false
 	if capture.statePath != "" {
 		stamp, uncertain = clock.stamp(stamp.Truncate(time.Millisecond), currentBootID())
+	}
+	pos := localPosition{Key: key, Progress: progress, Created: stamp, Uncertain: uncertain}
+	if uncertain {
+		pos.Boot = captureBoot()
 	}
 	if previous, paused := links.outside[wireKey]; paused {
 		// A posição local já está salva. Guarde só a última amostra, sem
 		// reservar ID nem consumir espaço da fila de envio.
 		if previous == nil || previous.Progress != progress {
-			links.outside[wireKey] = &localPosition{key, progress, stamp, uncertain}
+			links.outside[wireKey] = &pos
 			if err := links.save(); err != nil {
 				return queueNormal, err
 			}
 		}
 		return queueNormal, nil
 	}
-	if previous, exists := queue.LastCapture[key]; exists && previous == progress {
+	if previous, exists := queue.LastCapture[key]; exists && previous == progress && baseRef == "" {
 		info, err := os.Stat(capture.filename)
 		if err != nil {
 			return queueNormal, err
 		}
 		return offlineUsage(len(queue.Records), int(info.Size())), nil
 	}
-	if err := queue.addPosition(capture.device, wireKey, links, localPosition{key, progress, stamp, uncertain}); err != nil {
+	if err := queue.addPosition(capture.device, wireKey, links, pos); err != nil {
 		return queueNormal, err
 	}
 	return writeOfflineQueue(capture.filename, queue)
 }
 
 type localPosition struct {
+	Boot      *progressBoot   `json:"boot,omitempty"`
 	Key       string          `json:"chave"`
 	Progress  readingProgress `json:"pos_bp"`
 	Created   time.Time       `json:"criado_em"`
@@ -219,6 +240,12 @@ func (queue *offlineQueue) addPosition(device, wireKey string, links editionLink
 	if err != nil {
 		return err
 	}
+	if pos.Boot != nil && pos.Uncertain {
+		if queue.ProgressBoots == nil {
+			queue.ProgressBoots = make(map[string]progressBoot)
+		}
+		queue.ProgressBoots[item.ID] = *pos.Boot
+	}
 	queue.Device = device
 	queue.LastSequence++
 	queue.Records = append(queue.Records, record)
@@ -233,6 +260,14 @@ func (queue *offlineQueue) addPosition(device, wireKey string, links editionLink
 	}
 	if queue.LastCapture == nil {
 		queue.LastCapture = make(map[string]readingProgress)
+	}
+	if ref := links.refs[wireKey]; ref != "" && links.books[wireKey] {
+		if queue.CaptureRefs == nil {
+			queue.CaptureRefs = make(map[string]string)
+		}
+		queue.CaptureRefs[pos.Key] = ref
+	} else {
+		delete(queue.CaptureRefs, pos.Key)
 	}
 	delete(queue.Rejected, pos.Key)
 	queue.LastCapture[pos.Key] = pos.Progress
@@ -263,9 +298,100 @@ func (capture progressCapture) queueForDevice(device pairedDevice) (offlineQueue
 		queue.LastCapture = nil
 		queue.Rejected = nil
 		queue.ProgressLinks = nil
+		queue.CaptureRefs = nil
+		queue.ProgressBoots = nil
 	}
 	if device.Account != "" {
 		queue.Account = device.Account
 	}
 	return queue, nil
+}
+
+func (r *reader) captureBookBase(volume *book, ref string) {
+	client := r.integrationSync
+	if client.queue.filename == "" {
+		return
+	}
+	var usage queueUsage
+	var err error
+	// A última virada pode ainda aguardar a gravação assíncrona da página.
+	if r.reading && volume == r.book {
+		if pos, ok := volume.progressForAnchor(r.activeAnchor()); ok {
+			usage, err = client.queue.recordPosition(volume.partialKey, pos, time.Now(), ref)
+		} else {
+			return
+		}
+	} else {
+		usage, err = client.queue.captureLinkBase(volume, r.data, ref)
+	}
+	if err != nil {
+		log.Printf("capturar base do vínculo: %v", err)
+	}
+	if usage != queueNormal {
+		r.showQueueUsage(usage)
+	}
+}
+
+var (
+	errInvalidBasePosition = errors.New("posição local indisponível ou inválida")
+	errMissingCaptureBase  = errors.New("falta a base do vínculo atual")
+)
+
+// A base é sempre a posição do arquivo local, antes de aplicar avanços da
+// conta. Um livro que ainda não foi aberto começa em zero.
+func (capture progressCapture) captureLinkBase(volume *book, data, ref string) (queueUsage, error) {
+	if ref == "" || volume.partialKey == "" {
+		return queueNormal, nil
+	}
+	saved, err := loadAnchor(filepath.Join(data, volume.key+".json"))
+	var progress readingProgress
+	if err == nil {
+		var valid bool
+		progress, valid = volume.progressForAnchor(saved)
+		if !valid {
+			return queueNormal, errInvalidBasePosition
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return queueNormal, errInvalidBasePosition
+	}
+	return capture.recordPosition(volume.partialKey, progress, time.Now(), ref)
+}
+
+// A adoção não é leitura. Mude apenas a comparação local, sem reservar um
+// novo ID nem substituir a base que ainda aguarda envio.
+func (capture progressCapture) adoptPosition(key, ref string, progress readingProgress, save func() error) error {
+	unlock, err := lockOfflineQueue(filepath.Dir(capture.filename))
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	device, err := loadPairedDevice(capture.statePath)
+	if err != nil {
+		return err
+	}
+	q, err := capture.queueForDevice(device)
+	if err != nil {
+		return err
+	}
+	wire, err := integrationBookKey(key, device.BookSecret)
+	if err != nil {
+		return err
+	}
+	links := loadEditionLinks(capture.statePath, device)
+	if ref == "" || links.refs[wire] != ref || !links.books[wire] {
+		return errDeviceStateChanged
+	}
+	previous, ok := q.LastCapture[key]
+	if !ok || q.CaptureRefs[key] != ref {
+		return errMissingCaptureBase
+	}
+	q.LastCapture[key] = progress
+	if err := storeOfflineQueue(capture.filename, q); err != nil {
+		return err
+	}
+	if err := save(); err != nil {
+		q.LastCapture[key] = previous
+		return errors.Join(err, storeOfflineQueue(capture.filename, q))
+	}
+	return nil
 }
