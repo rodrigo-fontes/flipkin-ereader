@@ -26,6 +26,7 @@ type consultedBook struct {
 
 type remoteMove struct {
 	path, key               string
+	partial, ref            string
 	source                  fs.FileInfo
 	pending                 bool
 	target, previouslySaved anchor
@@ -197,6 +198,9 @@ func (sync *integrationSync) consultProgress(ctx context.Context, library *shelf
 					reversals = append(reversals, completionReversal{volume.key, remote.LinkRef, remote.Completion.ID})
 				}
 				move := remoteMove{path: entry.path, key: volume.key, source: volume.source, pending: *remote.Pending}
+				if sync.queue.filename != "" && shelfState[remote.Key] && refs[remote.Key] != "" {
+					move.partial, move.ref = volume.partialKey, refs[remote.Key]
+				}
 				if !move.pending && progress > 0 {
 					position := filepath.Join(library.data, volume.key+".json")
 					old, err := loadAnchor(position)
@@ -220,6 +224,9 @@ func (sync *integrationSync) consultProgress(ctx context.Context, library *shelf
 		return nil, nil, err
 	}
 	if err := sync.applyEditionLinks(links, refs, shelfState, resumed); err != nil {
+		return nil, nil, err
+	}
+	if err := sync.captureMissingBases(ctx, library.data, byKey, shelfState); err != nil {
 		return nil, nil, err
 	}
 	if len(reversals) > 0 {
@@ -328,8 +335,18 @@ func (r *reader) applyRemoteMoves(moves []remoteMove) (advanced, pending int, er
 		} else if existing != move.previouslySaved {
 			continue
 		}
-		if err := storeAnchor(position, move.target); err != nil {
-			return advanced, pending, fmt.Errorf("salvar progresso recebido: %w", err)
+		save := func() error { return storeAnchor(position, move.target) }
+		var saveErr error
+		if move.ref != "" {
+			if r.integrationSync == nil {
+				return advanced, pending, errDeviceStateChanged
+			}
+			saveErr = r.integrationSync.queue.adoptPosition(move.partial, move.ref, move.advance, save)
+		} else {
+			saveErr = save()
+		}
+		if saveErr != nil {
+			return advanced, pending, fmt.Errorf("salvar progresso recebido: %w", saveErr)
 		}
 		if active {
 			r.current, r.saved, r.viewAnchor = nextPage, nextPage, move.target

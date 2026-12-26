@@ -104,13 +104,13 @@ func testFilaConsulta(t *testing.T, rejected bool) {
 	}
 	var seq uint64
 	if rejected {
-		seq = 3
+		seq = 4 // base do vínculo e as três posições de leitura
 		batch, err := nextOfflineBatch(c.queue.filename, device.Account)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var results []recordReview
-		for i := 1; i <= 3; i++ {
+		for i := 1; i <= int(seq); i++ {
 			results = append(results, recordReview{ID: fmt.Sprintf("%s-%06d", device.DeviceID, i), Status: "rejeitado", Reason: "alvo_inexistente"})
 		}
 		review, err := reviewBatchResults(batch, true, results)

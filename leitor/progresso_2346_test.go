@@ -2,7 +2,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -129,7 +135,7 @@ func TestProgresso2346AdotarNaoContaLeitura(t *testing.T) {
 	if _, err := c.queue.captureLinkBase(volume, dir, "edicao"); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.queue.alignAdoptedPosition(partial2346, "edicao", 5000); err != nil {
+	if err := c.queue.adoptPosition(partial2346, "edicao", 5000, func() error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.queue.captureLinkBase(volume, dir, "edicao"); err != nil {
@@ -147,5 +153,101 @@ func TestProgresso2346AdotarNaoContaLeitura(t *testing.T) {
 		if err := json.Unmarshal(q.Records[0], &base); err != nil || base.Progress != 0 {
 			t.Fatal("alterou a base anterior à adoção", err)
 		}
+	}
+}
+
+func TestProgresso2346Fluxos(t *testing.T) {
+	for _, flow := range []string{"confirmar", "abrir", "consulta"} {
+		t.Run(flow, func(t *testing.T) {
+			ctx := context.Background()
+			r := readerForPositionTest(t)
+			c := paired2346(t)
+			r.progressCapture, r.integrationSync = &c.queue, c
+			file := filepath.Join(r.data, "teste.epub")
+			if output, err := exec.Command("python3", "teste/gerar_epub.py", file).CombinedOutput(); err != nil {
+				t.Fatal(err, string(output))
+			}
+			r.shelf = &shelf{dir: r.data, data: r.data}
+			if err := r.shelf.refresh(); err != nil {
+				t.Fatal(err)
+			}
+			volume, err := openBook(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			k, err := integrationBookKey(volume.partialKey, c.device.BookSecret)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, start, before := volume.anchorForProgress(2000)
+			_, next, after := volume.anchorForProgress(6000)
+			if err := storeAnchor(filepath.Join(r.data, volume.key+".json"), start); err != nil {
+				t.Fatal(err)
+			}
+			r.loadBook(file, volume)
+			const ref = "482b0cd4-b913-438b-b518-130f5cfa2a03"
+			records := func(want ...readingProgress) {
+				t.Helper()
+				q, _, err := loadOfflineQueue(c.queue.filename, c.device.Account)
+				if err != nil || len(q.Records) != len(want) {
+					t.Fatalf("fila %d, esperava %v: %v", len(q.Records), want, err)
+				}
+				for i, raw := range q.Records {
+					var rec progressRecord
+					if err := json.Unmarshal(raw, &rec); err != nil || rec.Progress != want[i] || q.ProgressLinks[uint64(i+1)] != ref {
+						t.Fatalf("amostra %d: %v %v", i, rec.Progress, err)
+					}
+				}
+			}
+			switch flow {
+			case "confirmar":
+				r.bookLink = &bookLinkView{entry: r.shelf.books[0]}
+				result := bookLinkResult{device: c.device, request: bookLinkRequest{Key: k}, bookLinkResponse: bookLinkResponse{Reference: ref, Status: "confirmado"}}
+				if err := r.finishBookLink(ctx, result, false); err != nil {
+					t.Fatal(err)
+				}
+				r.bookLink = nil
+				records(before)
+			case "abrir":
+				c.replaceEditionLinks(map[string]bool{k: true}, map[string]string{k: ref})
+			case "consulta":
+				server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+					fmt.Fprintf(w, `{"hora_servidor":"2026-12-24T03:00:00Z","livros":[{"chave_livro":%q,"conhecido":true,"vinculado":true,"vinculo_ref":%q,"ficha_id":"f","na_estante":true,"pos_bp":5000,"confirmacao_pendente":false}]}`, k, ref)
+				}))
+				defer server.Close()
+				c.api, err = newDeviceAPI(server.URL)
+				if err != nil {
+					t.Fatal(err)
+				}
+				c.api.client.Transport = server.Client().Transport
+				moves, _, err := c.readProgress(ctx, r.shelf)
+				if err != nil {
+					t.Fatal(err)
+				}
+				records(before)
+				if n, _, err := r.applyRemoteMoves(moves); err != nil || n != 1 {
+					t.Fatal("adoção", n, err)
+				}
+			}
+			if err := r.activate(ctx, false); err != nil {
+				t.Fatal(err)
+			}
+			r.captureReading()
+			records(before)
+			if err := storeAnchor(r.position, next); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.captureSavedProgress(); err != nil {
+				t.Fatal(err)
+			}
+			records(before, after)
+			if err := c.queue.adoptPosition(volume.partialKey, ref, 8000, func() error { return errors.New("falha de escrita") }); err == nil {
+				t.Fatal("falha ignorada")
+			}
+			if err := r.captureSavedProgress(); err != nil {
+				t.Fatal(err)
+			}
+			records(before, after)
+		})
 	}
 }

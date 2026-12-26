@@ -280,11 +280,7 @@ func (capture progressCapture) loadDeviceQueue() (offlineQueue, error) {
 	if err != nil {
 		return offlineQueue{}, err
 	}
-	queue, err := capture.queueForDevice(device)
-	if err == nil {
-		err = queue.resolveProgressClock(device.deviceClock)
-	}
-	return queue, err
+	return capture.queueForDevice(device)
 }
 
 func (capture progressCapture) queueForDevice(device pairedDevice) (offlineQueue, error) {
@@ -311,6 +307,31 @@ func (capture progressCapture) queueForDevice(device pairedDevice) (offlineQueue
 	return queue, nil
 }
 
+func (r *reader) captureBookBase(volume *book, ref string) {
+	client := r.integrationSync
+	if client.queue.filename == "" {
+		return
+	}
+	var usage queueUsage
+	var err error
+	// A última virada pode ainda aguardar a gravação assíncrona da página.
+	if r.reading && volume == r.book {
+		if pos, ok := volume.progressForAnchor(r.activeAnchor()); ok {
+			usage, err = client.queue.recordPosition(volume.partialKey, pos, time.Now(), ref)
+		} else {
+			return
+		}
+	} else {
+		usage, err = client.queue.captureLinkBase(volume, r.data, ref)
+	}
+	if err != nil {
+		log.Printf("capturar base do vínculo: %v", err)
+	}
+	if usage != queueNormal {
+		r.showQueueUsage(usage)
+	}
+}
+
 // A base é sempre a posição do arquivo local, antes de aplicar avanços da
 // conta. Um livro que ainda não foi aberto começa em zero.
 func (capture progressCapture) captureLinkBase(volume *book, data, ref string) (queueUsage, error) {
@@ -333,7 +354,7 @@ func (capture progressCapture) captureLinkBase(volume *book, data, ref string) (
 
 // A adoção não é leitura. Mude apenas a comparação local, sem reservar um
 // novo ID nem substituir a base que ainda aguarda envio.
-func (capture progressCapture) alignAdoptedPosition(key, ref string, progress readingProgress) error {
+func (capture progressCapture) adoptPosition(key, ref string, progress readingProgress, save func() error) error {
 	unlock, err := lockOfflineQueue(filepath.Dir(capture.filename))
 	if err != nil {
 		return err
@@ -355,6 +376,17 @@ func (capture progressCapture) alignAdoptedPosition(key, ref string, progress re
 	if ref == "" || links.refs[wire] != ref || !links.books[wire] || q.CaptureRefs[key] != ref || q.LastCapture == nil {
 		return errDeviceStateChanged
 	}
+	previous, ok := q.LastCapture[key]
+	if !ok {
+		return errDeviceStateChanged
+	}
 	q.LastCapture[key] = progress
-	return storeOfflineQueue(capture.filename, q)
+	if err := storeOfflineQueue(capture.filename, q); err != nil {
+		return err
+	}
+	if err := save(); err != nil {
+		q.LastCapture[key] = previous
+		return errors.Join(err, storeOfflineQueue(capture.filename, q))
+	}
+	return nil
 }

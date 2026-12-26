@@ -314,7 +314,24 @@ func (r *reader) finishBookLink(ctx context.Context, result bookLinkResult, redr
 				refs = make(map[string]string)
 			}
 			books[result.request.Key], refs[result.request.Key] = true, result.Reference
-			client.replaceEditionLinks(books, refs)
+			if err := client.applyEditionLinks(books, refs, nil, nil); err != nil {
+				return err
+			}
+			if client.queue.filename != "" {
+				volume := r.book
+				if volume == nil || r.bookPath != view.entry.path || !sameEPUBFile(view.entry.info, volume.source) {
+					var err error
+					volume, err = openBookContext(ctx, view.entry.path)
+					if err != nil {
+						return err
+					}
+				}
+				key, err := integrationBookKey(volume.partialKey, client.device.BookSecret)
+				if err != nil || key != result.request.Key {
+					return errBookMetadata
+				}
+				r.captureBookBase(volume, result.Reference)
+			}
 		}
 	}
 	if redraw {

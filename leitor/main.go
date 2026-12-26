@@ -865,6 +865,13 @@ func (r *reader) activate(ctx context.Context, flash bool) error {
 		return r.show(ctx, false)
 	}
 	r.current = max(r.saved, 0)
+	if !r.reading && r.integrationSync != nil && r.book != nil {
+		client := r.integrationSync
+		key, err := integrationBookKey(r.book.partialKey, client.device.BookSecret)
+		if err == nil && client.links.books[key] && client.links.refs[key] != "" {
+			r.captureBookBase(r.book, client.links.refs[key])
+		}
+	}
 	r.reading = true
 	return r.showAndSave(ctx, flash)
 }
