@@ -146,6 +146,10 @@ func writeIntegrationEPUB(t *testing.T, epub, title string) {
 }
 
 func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
+	testProgressClocks(t, "", checkIntegrationSendsCardAndRetriesSameProgress)
+}
+
+func checkIntegrationSendsCardAndRetriesSameProgress(t *testing.T, clock progressClockCase) {
 	dir := t.TempDir()
 	epub := filepath.Join(dir, "local.epub")
 	writeIntegrationEPUB(t, epub, "Livro teste")
@@ -153,6 +157,11 @@ func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
 	device := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_teste", BookSecret: strings.Repeat("cd", 32), Account: "c_1234567890abcdef"}
 	if err := storePairedDevice(state, pairedDevice{DeviceID: device.DeviceID}); err != nil {
 		t.Fatal(err)
+	}
+	created := time.Date(2026, 12, 14, 16, 0, 0, 987654321, time.UTC)
+	wantCreated := created.Truncate(time.Millisecond)
+	if clock.resolves() {
+		wantCreated = time.Date(2026, 12, 14, 15, 57, 0, 0, time.UTC)
 	}
 	sent := 0
 	var firstID, expectedKey string
@@ -191,7 +200,7 @@ func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
 				return
 			}
 			record := batch.Records[0]
-			if record.BookKey != expectedKey || record.Progress != 4231 || record.Created.Nanosecond() != 987000000 || !record.ClockUncertain {
+			if record.BookKey != expectedKey || record.Progress != 4231 || !record.Created.Equal(wantCreated) || record.ClockUncertain == clock.resolves() {
 				t.Error("progresso inválido")
 			}
 			sent++
@@ -239,7 +248,6 @@ func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	created := time.Date(2026, 12, 14, 16, 0, 0, 987654321, time.UTC)
 	if err := sync.queue.store(partial, 4231, created); err != nil {
 		t.Fatal(err)
 	}
@@ -248,9 +256,10 @@ func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
 		t.Fatal("captura anterior ao pareamento não foi gravada")
 	}
 	var local progressRecord
-	if err := json.Unmarshal(beforePairing.Records[0], &local); err != nil || local.BookKey != partial {
+	if err := json.Unmarshal(beforePairing.Records[0], &local); err != nil || local.BookKey != partial || !local.ClockUncertain || !local.Created.Equal(created.Truncate(time.Millisecond)) {
 		t.Fatal("a fila precisa guardar a impressão parcial antes do pareamento")
 	}
+	clock.startSend()
 	if _, err := sync.send(context.Background(), shelf); err == nil || sent != 0 {
 		t.Fatal("envio sem pareamento deveria ficar na fila")
 	}
