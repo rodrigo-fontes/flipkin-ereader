@@ -19,7 +19,7 @@ import (
 
 func TestSyncPausadoPreservaFilaEPareamento(t *testing.T) {
 	for _, code := range []string{"pausado_pelo_plano", "conta_pausada"} {
-		t.Run(code, func(t *testing.T) {
+		testProgressClocks(t, code+"/", func(t *testing.T, clock progressClockCase) {
 			dir := t.TempDir()
 			state := filepath.Join(dir, "estado.json")
 			device := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef", Token: "fkd_teste", BookSecret: strings.Repeat("a", 64)}
@@ -63,6 +63,8 @@ func TestSyncPausadoPreservaFilaEPareamento(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			clock.startSend()
+			wantQueue := clock.expectedQueue(t, before, time.Date(2026, 12, 23, 19, 5, 0, 0, time.UTC))
 			// A consulta da ficha já foi feita antes; o lote vai direto ao servidor.
 			wireKey, err := integrationBookKey(volume, device.BookSecret)
 			if err != nil {
@@ -94,7 +96,7 @@ func TestSyncPausadoPreservaFilaEPareamento(t *testing.T) {
 				t.Fatalf("a pausa alterou o pareamento: %+v (%v)", got, err)
 			}
 			after, err := os.ReadFile(sync.queue.filename)
-			if err != nil || !bytes.Equal(after, before) {
+			if err != nil || !bytes.Equal(after, wantQueue) {
 				t.Fatalf("a pausa alterou a fila: %v", err)
 			}
 			// A pausa do lote não impede novas consultas nem o despareamento confirmado.
@@ -105,7 +107,7 @@ func TestSyncPausadoPreservaFilaEPareamento(t *testing.T) {
 			if disconnected.localErr != nil || disconnected.remoteErr != nil || disconnected.after.Token != "" {
 				t.Fatalf("desparear durante a pausa: %v %v", disconnected.localErr, disconnected.remoteErr)
 			}
-			if after, err := os.ReadFile(sync.queue.filename); err != nil || !bytes.Equal(after, before) {
+			if after, err := os.ReadFile(sync.queue.filename); err != nil || !bytes.Equal(after, wantQueue) {
 				t.Fatalf("a desconexão alterou a fila: %v", err)
 			}
 		})

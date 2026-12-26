@@ -139,3 +139,62 @@ func TestRevogacaoRemotaMantemLeitura(t *testing.T) {
 		t.Fatal("aviso de revogação persistiu após parear")
 	}
 }
+
+// A captura ocorre aos dois minutos de atividade e a verificação aos cinco.
+// Não dependa de /proc do computador que executa os testes.
+type progressClockCase struct {
+	name, captureBoot, sendBoot string
+}
+
+func testProgressClocks(t *testing.T, prefix string, check func(*testing.T, progressClockCase)) {
+	t.Helper()
+	for _, c := range []progressClockCase{
+		{"sem amostra", "", ""},
+		{"reinício", "anterior", "atual"},
+		{"mesmo boot", "atual", "atual"},
+	} {
+		t.Run(prefix+c.name, func(t *testing.T) {
+			id, uptime := currentBootID, deviceUptime
+			t.Cleanup(func() { currentBootID, deviceUptime = id, uptime })
+			currentBootID = func() string { return c.captureBoot }
+			deviceUptime = func() (time.Duration, bool) { return 2 * time.Minute, c.captureBoot != "" }
+			check(t, c)
+		})
+	}
+}
+
+func (c progressClockCase) startSend() {
+	currentBootID = func() string { return c.sendBoot }
+	deviceUptime = func() (time.Duration, bool) { return 5 * time.Minute, c.sendBoot != "" }
+}
+
+func (c progressClockCase) resolves() bool {
+	return c.captureBoot != "" && c.captureBoot == c.sendBoot
+}
+
+// Antes de /lote, /aparelho/verificar fornece a hora do servidor. Só a
+// correção do relógio no mesmo boot pode mudar os bytes da fila original.
+func (c progressClockCase) expectedQueue(t *testing.T, before []byte, server time.Time) []byte {
+	t.Helper()
+	if !c.resolves() {
+		return before
+	}
+	var q offlineQueue
+	var rec progressRecord
+	if json.Unmarshal(before, &q) != nil || len(q.Records) != 1 || json.Unmarshal(q.Records[0], &rec) != nil ||
+		!rec.ClockUncertain || len(q.ProgressBoots) != 1 || q.ProgressBoots[rec.ID] != (progressBoot{c.captureBoot, 2 * time.Minute}) {
+		t.Fatal("esperava um progresso com hora incerta e a amostra da captura")
+	}
+	rec.Created, rec.ClockUncertain = server.Add(-3*time.Minute), false
+	q.ProgressBoots = nil
+	var err error
+	q.Records[0], err = json.Marshal(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append(data, '\n')
+}
