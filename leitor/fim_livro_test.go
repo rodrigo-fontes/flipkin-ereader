@@ -131,3 +131,16 @@ func TestFimDoLivroComToqueBloqueadoMostraInstrucao(t *testing.T) {
 		}
 	}
 }
+
+func TestInstrucaoDeToqueBloqueadoCabeNasMargens(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for lang, labels := range translations {
+		r := reader{style: style, labels: labels, language: lang}
+		if width := measure(style.detail, r.finishTouchLockedInstruction()); width > right-margin {
+			t.Errorf("%s: instrução de desbloqueio com %d px para %d px úteis", lang, width, right-margin)
+		}
+	}
+}

@@ -206,8 +206,16 @@ func (r *reader) paintNetwork(canvas *image.Gray, pressed image.Rectangle) {
 	labels, style := r.labels.network, r.style
 	airKnown := r.network != nil && r.network.state[wirelessRadio] >= 0
 	wifiKnown := airKnown && !r.airplane() && r.network.state[wifiRadio] >= 0
-	paintSettingsSwitch(canvas, style, networkAirplane, labels.airplane, iconAirplane, r.airplane(), airKnown, pressed)
-	paintSettingsSwitch(canvas, style, networkWiFi, labels.wifi, iconWiFi, wifiKnown && r.network.state[wifiRadio] == 1, wifiKnown, pressed)
+	airplaneDetail, wifiDetail := "", ""
+	if r.wifiRadioBusy {
+		if r.wifiRadioAdjusting == wirelessRadio {
+			airplaneDetail = r.adjustingText()
+		} else {
+			wifiDetail = r.adjustingText()
+		}
+	}
+	paintSettingsSwitchDetail(canvas, style, networkAirplane, labels.airplane, iconAirplane, r.airplane(), airKnown && !r.wifiRadioBusy, pressed, airplaneDetail)
+	paintSettingsSwitchDetail(canvas, style, networkWiFi, labels.wifi, iconWiFi, wifiKnown && r.network.state[wifiRadio] == 1, wifiKnown && !r.wifiRadioBusy, pressed, wifiDetail)
 	paintSettingsText(canvas, style, r.wifiLabel(), margin+12, 639, right-margin-24)
 	if wifiKnown && r.network.connected == 1 && r.network.disconnect != nil {
 		centeredButton(canvas, style.ui, networkDisconnect, r.labels.controls.wifiDisconnect, pressed == networkDisconnect)
@@ -275,7 +283,7 @@ func (r *reader) changeRadio(ctx context.Context, area image.Rectangle, radio ne
 	if _, native := r.panel.(regionDisplay); native && r.bluetooth == nil && r.volume == nil {
 		copy := *d
 		value := 1 - copy.state[radio]
-		return r.runWiFiRadioWork(ctx, "", func(ctx context.Context) wifiResult {
+		return r.runWiFiRadioWork(ctx, "", radio, func(ctx context.Context) wifiResult {
 			err := copy.setRadio(ctx, radio, value)
 			return wifiResult{radioUpdate: &copy, err: err}
 		})

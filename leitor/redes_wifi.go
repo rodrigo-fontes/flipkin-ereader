@@ -174,19 +174,20 @@ func (r *reader) paintNetworkRow(canvas *image.Gray, area image.Rectangle, n wif
 }
 
 func (r *reader) runWiFiWork(ctx context.Context, notice string, work func(context.Context) wifiResult) error {
-	return r.runWiFiWorkState(ctx, notice, work, false)
+	return r.runWiFiWorkState(ctx, notice, work, false, wirelessRadio)
 }
 
-func (r *reader) runWiFiRadioWork(ctx context.Context, notice string, work func(context.Context) wifiResult) error {
-	return r.runWiFiWorkState(ctx, notice, work, true)
+func (r *reader) runWiFiRadioWork(ctx context.Context, notice string, radio networkRadio, work func(context.Context) wifiResult) error {
+	return r.runWiFiWorkState(ctx, notice, work, true, radio)
 }
 
-func (r *reader) runWiFiWorkState(ctx context.Context, notice string, work func(context.Context) wifiResult, radioBusy bool) error {
+func (r *reader) runWiFiWorkState(ctx context.Context, notice string, work func(context.Context) wifiResult, radioBusy bool, radioAdjusting networkRadio) error {
 	r.cancelWiFiWork()
 	background, cancel := context.WithCancel(ctx)
 	results := make(chan wifiResult, 1)
 	r.wifiWork, r.wifiCancel = results, cancel
 	r.wifiRadioBusy = radioBusy
+	r.wifiRadioAdjusting = radioAdjusting
 	r.settingsNotice = notice
 	if err := r.show(ctx, false); err != nil {
 		r.cancelWiFiWork()
@@ -202,6 +203,7 @@ func (r *reader) cancelWiFiWork() {
 	}
 	r.wifiCancel, r.wifiWork = nil, nil
 	r.wifiDisconnecting, r.wifiRadioBusy = false, false
+	r.wifiRadioAdjusting = wirelessRadio
 }
 
 func (r *reader) startWiFiScan(ctx context.Context) error {

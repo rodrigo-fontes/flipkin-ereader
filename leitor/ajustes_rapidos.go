@@ -118,6 +118,10 @@ func paintSettingsInfo(canvas *image.Gray, style *typography, area image.Rectang
 }
 
 func paintSettingsSwitch(canvas *image.Gray, style *typography, area image.Rectangle, title string, icon settingsIcon, enabled, available bool, pressed image.Rectangle) {
+	paintSettingsSwitchDetail(canvas, style, area, title, icon, enabled, available, pressed, "")
+}
+
+func paintSettingsSwitchDetail(canvas *image.Gray, style *typography, area image.Rectangle, title string, icon settingsIcon, enabled, available bool, pressed image.Rectangle, detail string) {
 	shade := muted
 	if available {
 		shade = plainAction(canvas, area, area == pressed)
@@ -125,7 +129,14 @@ func paintSettingsSwitch(canvas *image.Gray, style *typography, area image.Recta
 	x := paintSettingsRowIcon(canvas, area, icon, shade)
 	y := area.Min.Y + (area.Dy()-56)/2
 	toggle := image.Rect(area.Max.X-134, y, area.Max.X-14, y+56)
-	write(canvas, style.ui, x, centeredBaseline(style.ui, area), ellipsis(style.ui, title, toggle.Min.X-x-22), shade)
+	titleBaseline := centeredBaseline(style.ui, area)
+	if detail != "" {
+		titleBaseline = area.Min.Y + 62
+	}
+	write(canvas, style.ui, x, titleBaseline, ellipsis(style.ui, title, toggle.Min.X-x-22), shade)
+	if detail != "" {
+		write(canvas, style.settingsDetail, x, area.Min.Y+106, ellipsis(style.settingsDetail, detail, toggle.Min.X-x-22), shade)
+	}
 	inner, fill := white, shade
 	if enabled {
 		inner, fill = shade, white
@@ -716,9 +727,12 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 	if air {
 		wifiState = r.pairingText("Desative o modo avião", "Turn off airplane mode", "Desactiva el modo avión")
 	}
+	if r.wifiRadioBusy && r.wifiRadioAdjusting == wifiRadio {
+		wifiState = r.adjustingText()
+	}
 	r.paintQuickNetworkTile(canvas, quickWiFi, labels.network.wifi, wifiState, iconWiFi, air, false, false, r.wifiRadioBusy, pressed)
 	airplaneState := r.settingState(airKnown, air)
-	if r.wifiRadioBusy {
+	if r.wifiRadioBusy && r.wifiRadioAdjusting == wirelessRadio {
 		airplaneState = r.adjustingText()
 	}
 	r.paintQuickNetworkTile(canvas, quickAirplane, labels.network.airplane, airplaneState, iconAirplane, false, airKnown, air, r.wifiRadioBusy, pressed)
@@ -935,6 +949,9 @@ func (r *reader) touchQuick(ctx context.Context, point image.Point) error {
 		r.captureReading()
 		return r.syncFromSettings(ctx)
 	case point.In(quickWiFi):
+		if r.wifiRadioBusy {
+			return nil
+		}
 		if r.network != nil && r.network.state == [2]int{1, 1} && r.network.scan != nil {
 			return r.startWiFiScan(ctx)
 		}

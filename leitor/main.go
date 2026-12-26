@@ -116,6 +116,7 @@ type reader struct {
 	updateRequired       bool
 	manualSyncNotice     string
 	wifiRadioBusy        bool
+	wifiRadioAdjusting   networkRadio
 	manualSyncBack       settingsState
 	deferredRemoteMove   *deferredRemoteMove
 	quickHandleUntil     time.Time

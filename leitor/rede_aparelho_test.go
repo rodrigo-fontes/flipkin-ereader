@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"image"
@@ -8,6 +9,36 @@ import (
 	"testing"
 	"time"
 )
+
+func TestModoAviaoEmAjustesMostraAjustando(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{settings: settingsNetwork, style: style, labels: translations["pt"],
+		network: &deviceNetwork{state: [2]int{1, 1}, connected: 1},
+	}
+	antes := r.settingsCanvas(image.Rectangle{})
+	r.wifiRadioBusy = true
+	ocupado := r.settingsCanvas(image.Rectangle{})
+	if bytes.Equal(antes.Pix, ocupado.Pix) {
+		t.Fatal("o ajuste do rádio não mudou a tela de Conexão")
+	}
+
+	texto := "Ajustando…"
+	x := networkAirplane.Min.X + 8 + 90 + 26
+	baseline := networkAirplane.Min.Y + 106
+	referencia := blank()
+	write(referencia, style.settingsDetail, x, baseline, texto, muted)
+	area := image.Rect(x, baseline-32, x+220, baseline+12)
+	for y := area.Min.Y; y < area.Max.Y; y++ {
+		for x := area.Min.X; x < area.Max.X; x++ {
+			if ocupado.GrayAt(x, y) != referencia.GrayAt(x, y) {
+				t.Fatalf("Conexão não mostra %q indisponível em (%d,%d)", texto, x, y)
+			}
+		}
+	}
+}
 
 func TestWiFiAtualizaConexaoDepoisDeLigarRadio(t *testing.T) {
 	style, err := newTypography()

@@ -358,6 +358,78 @@ func TestModoAviaoMostraAjustandoNoPrimeiroQuadro(t *testing.T) {
 	}
 }
 
+func TestToqueWiFiDuranteAjusteNaoAbreConexao(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := make(chan struct{})
+	writeStarted := make(chan struct{}, 1)
+	writeDone := make(chan error, 1)
+	state := [2]int{0, 1}
+	r := reader{
+		settings: settingsQuick, style: style, labels: translations["pt"], panel: &quickTestDisplay{}, shelf: &shelf{},
+		network: &deviceNetwork{
+			state: state,
+			read: func(_ context.Context, radio networkRadio) (int, error) {
+				return state[radio], nil
+			},
+			write: func(ctx context.Context, radio networkRadio, value int) error {
+				writeStarted <- struct{}{}
+				select {
+				case <-release:
+					state[radio] = value
+					writeDone <- nil
+					return nil
+				case <-ctx.Done():
+					writeDone <- ctx.Err()
+					return ctx.Err()
+				}
+			},
+		},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := r.touchQuick(ctx, quickAirplane.Min); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-writeStarted:
+	case <-ctx.Done():
+		t.Fatal("o ajuste para desligar o modo avião não começou")
+	}
+	if !r.wifiRadioBusy {
+		t.Fatal("o rádio deve ficar ocupado até a confirmação do estado")
+	}
+	if err := r.touchQuick(ctx, quickWiFi.Min); err != nil {
+		t.Fatal(err)
+	}
+	if r.settings != settingsQuick {
+		t.Fatalf("o toque no Wi-Fi não pode abrir Conexão durante o ajuste: ajustes=%v", r.settings)
+	}
+	if !r.wifiRadioBusy {
+		t.Fatal("o toque no Wi-Fi cancelou a ocupação do rádio")
+	}
+	select {
+	case err := <-writeDone:
+		t.Fatalf("o toque no Wi-Fi cancelou a escrita do rádio: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(release)
+	select {
+	case result := <-r.wifiWork:
+		if err := r.finishWiFiWork(ctx, result, true); err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("o ajuste do rádio não terminou")
+	}
+	if r.wifiRadioBusy || r.network.state[wirelessRadio] != 1 {
+		t.Fatalf("o ajuste deve terminar com o modo avião desligado: ocupado=%t estado=%v", r.wifiRadioBusy, r.network.state)
+	}
+}
+
 func TestPainelRapidoPodeCancelarAntesDeAbrir(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
