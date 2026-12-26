@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"log"
 	"os"
 	"path/filepath"
@@ -80,4 +81,54 @@ func saveClockSample(path string, server, received time.Time, boot string) {
 			log.Print("falha ao salvar o desvio de relógio")
 		}
 	}
+}
+
+// Privado da fila. O lote continua a conter apenas criado_em e a marca de incerteza.
+type progressBoot struct {
+	ID      string        `json:"boot_id"`
+	Elapsed time.Duration `json:"desde_boot"`
+}
+
+func captureBoot() *progressBoot {
+	id := currentBootID()
+	if id == "" {
+		return nil
+	}
+	elapsed, ok := deviceUptime()
+	if !ok || elapsed < 0 {
+		return nil
+	}
+	return &progressBoot{id, elapsed}
+}
+
+// A verificação do aparelho atualiza o relógio antes de vincular a fila.
+// Grave a hora resolvida junto do registro para que tentativas futuras
+// mantenham a mesma data, inclusive após reiniciar.
+func (q *offlineQueue) resolveProgressClock(clock deviceClock) error {
+	if len(q.ProgressBoots) == 0 || clock.BootID == "" || clock.BootID != currentBootID() || clock.ServerBoot.IsZero() {
+		return nil
+	}
+	now, ok := deviceUptime()
+	if !ok {
+		return nil
+	}
+	for i, raw := range q.Records {
+		var record progressRecord
+		if err := json.Unmarshal(raw, &record); err != nil {
+			return err
+		}
+		sample, found := q.ProgressBoots[record.ID]
+		if !found || record.Type != "progresso" || !record.ClockUncertain || sample.ID != clock.BootID || sample.Elapsed < 0 || sample.Elapsed > now {
+			continue
+		}
+		record.Created = clock.ServerBoot.Add(sample.Elapsed).UTC().Truncate(time.Millisecond)
+		record.ClockUncertain = false
+		data, err := json.Marshal(record)
+		if err != nil {
+			return err
+		}
+		q.Records[i] = data
+		delete(q.ProgressBoots, record.ID)
+	}
+	return nil
 }
