@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 )
@@ -233,7 +234,11 @@ func (sync *integrationSync) captureMissingBases(ctx context.Context, data strin
 			if err != nil || wire != key {
 				continue
 			}
-			if _, err = sync.queue.captureLinkBase(volume, data, ref); err != nil {
+			_, err = sync.queue.captureLinkBase(volume, data, ref)
+			switch {
+			case errors.Is(err, errInvalidBasePosition), errors.Is(err, errOfflineFull):
+				log.Printf("base de um livro adiada: %v", err)
+			case err != nil:
 				return err
 			}
 			break

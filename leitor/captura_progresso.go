@@ -332,6 +332,11 @@ func (r *reader) captureBookBase(volume *book, ref string) {
 	}
 }
 
+var (
+	errInvalidBasePosition = errors.New("posição local indisponível ou inválida")
+	errMissingCaptureBase  = errors.New("falta a base do vínculo atual")
+)
+
 // A base é sempre a posição do arquivo local, antes de aplicar avanços da
 // conta. Um livro que ainda não foi aberto começa em zero.
 func (capture progressCapture) captureLinkBase(volume *book, data, ref string) (queueUsage, error) {
@@ -344,10 +349,10 @@ func (capture progressCapture) captureLinkBase(volume *book, data, ref string) (
 		var valid bool
 		progress, valid = volume.progressForAnchor(saved)
 		if !valid {
-			return queueNormal, fmt.Errorf("a posição salva não corresponde ao texto do EPUB")
+			return queueNormal, errInvalidBasePosition
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return queueNormal, err
+		return queueNormal, errInvalidBasePosition
 	}
 	return capture.recordPosition(volume.partialKey, progress, time.Now(), ref)
 }
@@ -373,12 +378,12 @@ func (capture progressCapture) adoptPosition(key, ref string, progress readingPr
 		return err
 	}
 	links := loadEditionLinks(capture.statePath, device)
-	if ref == "" || links.refs[wire] != ref || !links.books[wire] || q.CaptureRefs[key] != ref || q.LastCapture == nil {
+	if ref == "" || links.refs[wire] != ref || !links.books[wire] {
 		return errDeviceStateChanged
 	}
 	previous, ok := q.LastCapture[key]
-	if !ok {
-		return errDeviceStateChanged
+	if !ok || q.CaptureRefs[key] != ref {
+		return errMissingCaptureBase
 	}
 	q.LastCapture[key] = progress
 	if err := storeOfflineQueue(capture.filename, q); err != nil {

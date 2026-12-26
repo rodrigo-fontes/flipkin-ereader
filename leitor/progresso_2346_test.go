@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -248,6 +249,120 @@ func TestProgresso2346Fluxos(t *testing.T) {
 				t.Fatal(err)
 			}
 			records(before, after)
+		})
+	}
+}
+
+func TestProgresso2346FalhaLocalNaoBloqueiaBiblioteca(t *testing.T) {
+	for _, tc := range []string{"json inválido", "capítulo inexistente", "fila cheia", "base ausente"} {
+		t.Run(tc, func(t *testing.T) {
+			c := paired2346(t)
+			dir := t.TempDir()
+			a, b := filepath.Join(dir, "a.epub"), filepath.Join(dir, "b.epub")
+			writeIntegrationEPUB(t, a, "Livro A")
+			if out, err := exec.Command("python3", "teste/gerar_epub.py", b).CombinedOutput(); err != nil {
+				t.Fatal(err, string(out))
+			}
+			lib := &shelf{dir: dir, data: dir}
+			if err := lib.refresh(); err != nil {
+				t.Fatal(err)
+			}
+			first, err := openBook(a)
+			if err != nil {
+				t.Fatal(err)
+			}
+			other, err := openBook(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			firstFile := filepath.Join(dir, first.key+".json")
+			secondFile := filepath.Join(dir, other.key+".json")
+			switch tc {
+			case "json inválido":
+				if err := os.WriteFile(firstFile, []byte("{"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "capítulo inexistente":
+				if err := storeAnchor(firstFile, anchor{Chapter: "ausente"}); err != nil {
+					t.Fatal(err)
+				}
+			case "fila cheia":
+				key, err := integrationBookKey(other.partialKey, c.device.BookSecret)
+				if err != nil {
+					t.Fatal(err)
+				}
+				c.replaceEditionLinks(map[string]bool{key: true}, map[string]string{key: "ref"})
+				if _, err = c.queue.captureLinkBase(other, dir, "ref"); err != nil {
+					t.Fatal(err)
+				}
+				q, err := c.queue.loadDeviceQueue()
+				if err != nil {
+					t.Fatal(err)
+				}
+				for len(q.Records) < offlineQueueCount {
+					q.LastSequence++
+					raw, err := json.Marshal(newProgressRecord(q.Device, q.LastSequence, "outro", 10, time.Now()))
+					if err != nil {
+						t.Fatal(err)
+					}
+					q.Records = append(q.Records, raw)
+				}
+				if err := storeOfflineQueue(c.queue.filename, q); err != nil {
+					t.Fatal(err)
+				}
+			}
+			original, _ := os.ReadFile(firstFile)
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				var body struct {
+					Keys []string `json:"chaves"`
+				}
+				if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+					t.Error(err)
+					return
+				}
+				var books []consultedBook
+				yes, no, pos := true, false, readingProgress(5000)
+				for _, k := range body.Keys {
+					books = append(books, consultedBook{Key: k, Known: &yes, Linked: &yes, LinkRef: "ref", Card: k, OnShelf: &yes, Progress: &pos, Pending: &no, TotalPages: json.RawMessage("300")})
+				}
+				json.NewEncoder(w).Encode(map[string]any{"livros": books, "hora_servidor": "2026-12-24T03:00:00Z"})
+			}))
+			defer srv.Close()
+			c.api, err = newDeviceAPI(srv.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.api.client.Transport = srv.Client().Transport
+			moves, count, err := c.readProgress(context.Background(), lib)
+			if err != nil || count == nil || *count != 2 {
+				t.Fatalf("consulta interrompida: %v, %v", count, err)
+			}
+			q, err := c.queue.loadDeviceQueue()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc == "base ausente" {
+				delete(q.CaptureRefs, first.partialKey)
+				if err := storeOfflineQueue(c.queue.filename, q); err != nil {
+					t.Fatal(err)
+				}
+			} else if q.CaptureRefs[first.partialKey] != "" {
+				t.Fatal("gravou base inválida")
+			}
+			if len(moves) == 2 && moves[0].key != first.key {
+				moves[0], moves[1] = moves[1], moves[0]
+			}
+			r := reader{shelf: lib, integrationSync: c}
+			if n, _, err := r.applyRemoteMoves(moves); err != nil || n != 1 {
+				t.Fatalf("adoção interrompida: %d, %v", n, err)
+			}
+			if data, _ := os.ReadFile(firstFile); !bytes.Equal(original, data) {
+				t.Fatal("substituiu a posição sem base")
+			}
+			_, want, _ := other.anchorForProgress(5000)
+			if got, err := loadAnchor(secondFile); err != nil || got != want {
+				t.Fatal("livro seguinte não avançou", err)
+			}
 		})
 	}
 }

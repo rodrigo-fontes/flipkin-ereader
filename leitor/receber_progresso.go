@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -342,6 +343,11 @@ func (r *reader) applyRemoteMoves(moves []remoteMove) (advanced, pending int, er
 				return advanced, pending, errDeviceStateChanged
 			}
 			saveErr = r.integrationSync.queue.adoptPosition(move.partial, move.ref, move.advance, save)
+			// Sem base, adotar agora poderia transformar a posição da conta em leitura.
+			if errors.Is(saveErr, errMissingCaptureBase) || errors.Is(saveErr, errOfflineFull) {
+				log.Printf("adoção de um livro adiada: %v", saveErr)
+				continue
+			}
 		} else {
 			saveErr = save()
 		}
