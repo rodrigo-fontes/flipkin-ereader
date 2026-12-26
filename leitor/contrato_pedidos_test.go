@@ -16,7 +16,7 @@ import (
 )
 
 const fixtureContratoFicha = `{
-  "chave_livro": "k1:82a8f838592afad84b0fe2fec59453a9",
+  "chave_livro": "k1:e0b8a82007a909fa9b78bb0ef99853ff",
   "titulo": "Livro teste",
   "autor": "Autora teste",
   "formato": "epub",
@@ -31,7 +31,7 @@ const fixtureContratoLoteProgresso = `{
       "relogio_incerto": true,
       "id": "ACDEFGHJK7-000001",
       "tipo": "progresso",
-      "chave_livro": "k1:82a8f838592afad84b0fe2fec59453a9",
+      "chave_livro": "k1:e0b8a82007a909fa9b78bb0ef99853ff",
       "criado_em": "2026-12-14T16:00:00.987Z",
       "pos_bp": 4231
     }
@@ -129,7 +129,7 @@ func writeContratoEPUB(t *testing.T, epub, title string) {
 		{"chapter.xhtml", `<html><body><p>` + strings.Repeat("á", 1300) + `</p></body></html>`},
 	}
 	for _, entry := range entries {
-		part, err := writer.Create(entry.nome)
+		part, err := writer.CreateHeader(&zip.FileHeader{Name: entry.nome, Method: zip.Store})
 		if err != nil {
 			t.Fatal(err)
 		}
