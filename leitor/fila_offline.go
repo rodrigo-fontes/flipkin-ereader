@@ -173,15 +173,164 @@ func separateProgressQueue(filename, account, device string) error {
 			return err
 		}
 	}
+	stored := accountQueuePath(dir, account, device)
+	side := ownerlessQueuePath(dir, device)
+	if queue.Account == "" {
+		if _, err := os.Stat(filename); err == nil {
+			if _, err := os.Stat(stored); err == nil {
+				if _, err := os.Stat(side); err == nil {
+					return fmt.Errorf("a fila sem conta já está guardada")
+				} else if !errors.Is(err, os.ErrNotExist) {
+					return err
+				}
+				if err := os.Rename(filename, side); err != nil {
+					return err
+				}
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
 	if _, err := os.Stat(filename); errors.Is(err, os.ErrNotExist) {
-		legacy := accountQueuePath(dir, account, device)
-		if err := os.Rename(legacy, filename); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := os.Rename(stored, filename); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	} else if err != nil {
 		return err
 	}
-	return nil
+	return mergeOwnerlessQueue(filename, side, account)
+}
+
+func ownerlessQueuePath(dir, device string) string {
+	return filepath.Join(dir, "fila-sem-conta-"+device+".json")
+}
+
+func mergeOwnerlessQueue(filename, side, account string) error {
+	if _, err := os.Stat(side); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	ownerless, _, err := readOfflineQueue(side, "")
+	if err != nil {
+		return nil
+	}
+	current, _, err := readOfflineQueue(filename, "")
+	if err != nil {
+		if _, statErr := os.Stat(filename); errors.Is(statErr, os.ErrNotExist) {
+			ownerless.Account = account
+			return storeOfflineQueue(filename, ownerless)
+		}
+		return nil
+	}
+	if current.Account != "" && current.Account != account {
+		return nil
+	}
+	if current.Device == "" {
+		ownerless.Account = account
+		return storeOfflineQueue(filename, ownerless)
+	}
+	have := make(map[string]bool, len(current.Records))
+	for _, raw := range current.Records {
+		have[string(raw)] = true
+	}
+	for _, raw := range ownerless.Records {
+		if !have[string(raw)] {
+			current.Records = append(current.Records, raw)
+			have[string(raw)] = true
+		}
+	}
+	if ownerless.LastSequence > current.LastSequence {
+		current.LastSequence = ownerless.LastSequence
+	}
+	current.LastCapture = mergeProgressMap(current.LastCapture, ownerless.LastCapture)
+	current.Rejected = mergePositionMap(current.Rejected, ownerless.Rejected)
+	current.CaptureRefs = mergeStringMap(current.CaptureRefs, ownerless.CaptureRefs)
+	current.ProgressLinks = mergeLinkMap(current.ProgressLinks, ownerless.ProgressLinks)
+	current.ProgressBoots = mergeBootMap(current.ProgressBoots, ownerless.ProgressBoots)
+	current.Notes = mergeNoteMap(current.Notes, ownerless.Notes)
+	current.Account = account
+	return storeOfflineQueue(filename, current)
+}
+
+func mergeProgressMap(dst, src map[string]readingProgress) map[string]readingProgress {
+	if len(src) == 0 {
+		return dst
+	}
+	if dst == nil {
+		dst = make(map[string]readingProgress, len(src))
+	}
+	for key, value := range src {
+		dst[key] = value
+	}
+	return dst
+}
+
+func mergePositionMap(dst, src map[string]localPosition) map[string]localPosition {
+	if len(src) == 0 {
+		return dst
+	}
+	if dst == nil {
+		dst = make(map[string]localPosition, len(src))
+	}
+	for key, value := range src {
+		dst[key] = value
+	}
+	return dst
+}
+
+func mergeStringMap(dst, src map[string]string) map[string]string {
+	if len(src) == 0 {
+		return dst
+	}
+	if dst == nil {
+		dst = make(map[string]string, len(src))
+	}
+	for key, value := range src {
+		dst[key] = value
+	}
+	return dst
+}
+
+func mergeLinkMap(dst, src map[uint64]string) map[uint64]string {
+	if len(src) == 0 {
+		return dst
+	}
+	if dst == nil {
+		dst = make(map[uint64]string, len(src))
+	}
+	for key, value := range src {
+		dst[key] = value
+	}
+	return dst
+}
+
+func mergeBootMap(dst, src map[string]progressBoot) map[string]progressBoot {
+	if len(src) == 0 {
+		return dst
+	}
+	if dst == nil {
+		dst = make(map[string]progressBoot, len(src))
+	}
+	for key, value := range src {
+		dst[key] = value
+	}
+	return dst
+}
+
+func mergeNoteMap(dst, src map[string]queuedNoteState) map[string]queuedNoteState {
+	if len(src) == 0 {
+		return dst
+	}
+	if dst == nil {
+		dst = make(map[string]queuedNoteState, len(src))
+	}
+	for key, value := range src {
+		dst[key] = value
+	}
+	return dst
 }
 
 func deviceQueueSequence(dir, device string) uint64 {
@@ -192,9 +341,10 @@ func deviceQueueSequence(dir, device string) uint64 {
 	}
 	suffix := "-" + device + ".json"
 	active := "fila-" + device + ".json"
+	ownerless := "fila-sem-conta-" + device + ".json"
 	for _, entry := range entries {
 		name := entry.Name()
-		if name != active && !(strings.HasPrefix(name, "fila-") && strings.HasSuffix(name, suffix)) {
+		if name != active && name != ownerless && !(strings.HasPrefix(name, "fila-") && strings.HasSuffix(name, suffix)) {
 			continue
 		}
 		queue, _, err := readOfflineQueue(filepath.Join(dir, name), "")
