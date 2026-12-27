@@ -320,4 +320,45 @@ func TestDeviceQueuePreservesOwnerAfterRevocation(t *testing.T) {
 	if _, _, err := loadOfflineQueue(sync.queue.filename, device.Account); err == nil {
 		t.Fatal("a fila ativa da segunda conta não deve abrir para a conta anterior")
 	}
+	if queue.LastSequence < previous.LastSequence {
+		t.Fatal("a sequência da segunda conta não deve reiniciar")
+	}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	if err := sync.queue.store(fingerprint, 45, time.Now()); err != nil {
+		t.Fatal("a volta à conta anterior deve capturar:", err)
+	}
+	returned, _, err := readOfflineQueue(sync.queue.filename, "")
+	if err != nil || returned.Account != device.Account || len(returned.Records) != 3 {
+		t.Fatal("a fila guardada deve voltar para a conta anterior")
+	}
+	if returned.LastSequence <= queue.LastSequence {
+		t.Fatal("a sequência da conta anterior não deve reiniciar")
+	}
+	kept, _, err := readOfflineQueue(filepath.Join(filepath.Dir(state), "fila-"+other.Account+"-"+device.DeviceID+".json"), "")
+	if err != nil || kept.Account != other.Account || len(kept.Records) != 1 {
+		t.Fatal("a fila da segunda conta deve continuar guardada")
+	}
+	reopened, err := newIntegrationSync(nil, state)
+	if err != nil {
+		t.Fatal("a volta à conta anterior não deve impedir a abertura:", err)
+	}
+	again, _, err := readOfflineQueue(reopened.queue.filename, "")
+	if err != nil || again.Account != device.Account || len(again.Records) != 3 {
+		t.Fatal("a abertura deve manter a fila da conta anterior")
+	}
+	if err := storePairedDevice(state, other); err != nil {
+		t.Fatal(err)
+	}
+	if err := reopened.queue.store(fingerprint, 46, time.Now()); err != nil {
+		t.Fatal("a segunda volta à outra conta deve capturar:", err)
+	}
+	second, _, err := readOfflineQueue(reopened.queue.filename, "")
+	if err != nil || second.Account != other.Account || len(second.Records) != 2 {
+		t.Fatal("a fila guardada da segunda conta deve voltar")
+	}
+	if second.LastSequence <= returned.LastSequence {
+		t.Fatal("a sequência da segunda volta não deve reiniciar")
+	}
 }

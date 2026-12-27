@@ -307,6 +307,9 @@ func (capture progressCapture) queueForDevice(device pairedDevice) (offlineQueue
 	if device.Account != "" {
 		queue.Account = device.Account
 	}
+	if seq := deviceQueueSequence(filepath.Dir(capture.filename), device.DeviceID); seq > queue.LastSequence {
+		queue.LastSequence = seq
+	}
 	return queue, nil
 }
 

@@ -159,7 +159,7 @@ func separateProgressQueue(filename, account, device string) error {
 		// Arquivo ilegível fica como está: o pareamento e a abertura não o alteram.
 		return nil
 	}
-	if queue.Account != "" && queue.Account != account && queueHasPending(queue) {
+	if queue.Account != "" && queue.Account != account {
 		if !deviceAccount.MatchString(queue.Account) {
 			return fmt.Errorf("a fila offline pertence a outra conta")
 		}
@@ -182,6 +182,30 @@ func separateProgressQueue(filename, account, device string) error {
 		return err
 	}
 	return nil
+}
+
+func deviceQueueSequence(dir, device string) uint64 {
+	var highest uint64
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	suffix := "-" + device + ".json"
+	active := "fila-" + device + ".json"
+	for _, entry := range entries {
+		name := entry.Name()
+		if name != active && !(strings.HasPrefix(name, "fila-") && strings.HasSuffix(name, suffix)) {
+			continue
+		}
+		queue, _, err := readOfflineQueue(filepath.Join(dir, name), "")
+		if err != nil {
+			continue
+		}
+		if queue.LastSequence > highest {
+			highest = queue.LastSequence
+		}
+	}
+	return highest
 }
 
 func readOfflineQueue(filename, account string) (offlineQueue, []offlineItem, error) {
