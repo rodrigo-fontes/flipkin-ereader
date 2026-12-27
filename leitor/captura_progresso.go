@@ -287,12 +287,15 @@ func (capture progressCapture) queueForDevice(device pairedDevice) (offlineQueue
 	if device.DeviceID != capture.device {
 		return offlineQueue{}, fmt.Errorf("a fila offline pertence a outro aparelho")
 	}
+	if err := separateProgressQueue(capture.filename, device.Account, device.DeviceID); err != nil {
+		return offlineQueue{}, err
+	}
 	queue, _, err := readOfflineQueue(capture.filename, "")
 	if err != nil {
 		return queue, err
 	}
 	if queue.Account != "" && device.Account != "" && queue.Account != device.Account {
-		if len(queue.Records) > 0 {
+		if queueHasPending(queue) {
 			return queue, fmt.Errorf("a fila offline pertence a outra conta")
 		}
 		queue.LastCapture = nil

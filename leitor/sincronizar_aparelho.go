@@ -48,15 +48,8 @@ func newIntegrationSync(api *deviceAPI, statePath string) (*integrationSync, err
 		return nil, err
 	}
 	filename := filepath.Join(dir, "fila-"+device.DeviceID+".json")
-	if deviceAccount.MatchString(device.Account) {
-		if _, err := os.Stat(filename); errors.Is(err, os.ErrNotExist) {
-			legacy := filepath.Join(dir, "fila-"+device.Account+"-"+device.DeviceID+".json")
-			if err := os.Rename(legacy, filename); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return nil, err
-			}
-		} else if err != nil {
-			return nil, err
-		}
+	if err := separateProgressQueue(filename, device.Account, device.DeviceID); err != nil {
+		return nil, err
 	}
 	if api != nil {
 		local := *api

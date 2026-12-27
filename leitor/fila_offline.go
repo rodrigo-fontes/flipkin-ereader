@@ -136,6 +136,54 @@ func loadOfflineQueue(filename, account string) (offlineQueue, []offlineItem, er
 	return queue, items, err
 }
 
+func accountQueuePath(dir, account, device string) string {
+	return filepath.Join(dir, "fila-"+account+"-"+device+".json")
+}
+
+func queueHasPending(queue offlineQueue) bool {
+	return len(queue.Records) > 0 || len(queue.Notes) > 0
+}
+
+// separateProgressQueue deixa a conta atual no arquivo do aparelho e guarda a
+// fila pendente da conta anterior. Nada é apagado. Quem chama já segura a trava.
+func separateProgressQueue(filename, account, device string) error {
+	if filename == "" || device == "" || !deviceAccount.MatchString(account) {
+		return nil
+	}
+	if filepath.Base(filename) != "fila-"+device+".json" {
+		return nil
+	}
+	dir := filepath.Dir(filename)
+	queue, _, err := readOfflineQueue(filename, "")
+	if err != nil {
+		// Arquivo ilegível fica como está: o pareamento e a abertura não o alteram.
+		return nil
+	}
+	if queue.Account != "" && queue.Account != account && queueHasPending(queue) {
+		if !deviceAccount.MatchString(queue.Account) {
+			return fmt.Errorf("a fila offline pertence a outra conta")
+		}
+		archived := accountQueuePath(dir, queue.Account, device)
+		if _, err := os.Stat(archived); err == nil {
+			return fmt.Errorf("a fila da conta anterior já está guardada")
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if err := os.Rename(filename, archived); err != nil {
+			return err
+		}
+	}
+	if _, err := os.Stat(filename); errors.Is(err, os.ErrNotExist) {
+		legacy := accountQueuePath(dir, account, device)
+		if err := os.Rename(legacy, filename); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	return nil
+}
+
 func readOfflineQueue(filename, account string) (offlineQueue, []offlineItem, error) {
 	queue := offlineQueue{Format: offlineQueueFormat, Account: account, Records: []json.RawMessage{}}
 	file, err := os.Open(filename)

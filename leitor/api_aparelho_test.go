@@ -303,11 +303,21 @@ func TestDeviceQueuePreservesOwnerAfterRevocation(t *testing.T) {
 	if err := storePairedDevice(state, other); err != nil {
 		t.Fatal(err)
 	}
-	if err := sync.queue.store(fingerprint, 44, time.Now()); err == nil {
-		t.Fatal("uma segunda conta não deve anexar registros à fila pendente")
+	if err := sync.queue.store(fingerprint, 44, time.Now()); err != nil {
+		t.Fatal("a segunda conta deve capturar na própria fila:", err)
 	}
 	queue, _, err := readOfflineQueue(sync.queue.filename, "")
-	if err != nil || queue.Account != device.Account || len(queue.Records) != 2 {
+	if err != nil || queue.Account != other.Account || len(queue.Records) != 1 {
+		t.Fatal("a segunda conta deve gravar só na própria fila")
+	}
+	previous, _, err := readOfflineQueue(filepath.Join(filepath.Dir(state), "fila-"+device.Account+"-"+device.DeviceID+".json"), "")
+	if err != nil || previous.Account != device.Account || len(previous.Records) != 2 {
 		t.Fatal("os registros pendentes devem ficar com a conta anterior")
+	}
+	if _, items, err := loadOfflineQueue(sync.queue.filename, other.Account); err != nil || len(items) != 1 {
+		t.Fatal("a segunda conta deve enviar só a própria fila")
+	}
+	if _, _, err := loadOfflineQueue(sync.queue.filename, device.Account); err == nil {
+		t.Fatal("a fila ativa da segunda conta não deve abrir para a conta anterior")
 	}
 }
