@@ -119,7 +119,7 @@ func TestEnvioAutomaticoAcordaApenasParaSessaoEnviavel(t *testing.T) {
 		want bool
 	}{
 		{"antiga sem avanço", func(s *pendingReadingSession) { s.ReadingActivity = false }, false},
-		{"relógio incerto", func(s *pendingReadingSession) { s.ClockUncertain = true }, false},
+		{"relógio incerto", func(s *pendingReadingSession) { s.ClockUncertain = true }, true},
 		{"livro desvinculado", func(s *pendingReadingSession) { s.BookKey = unlinked }, false},
 		{"vínculo mudou", func(s *pendingReadingSession) { s.LinkRef = "anterior" }, false},
 		{"sessão confirmada", func(*pendingReadingSession) {}, true},
@@ -142,6 +142,43 @@ func TestEnvioAutomaticoAcordaApenasParaSessaoEnviavel(t *testing.T) {
 	}
 }
 
+func TestSessaoComRelogioIncertoVaiMarcada(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "estado.json")
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef", Token: "fkd_teste", BookSecret: strings.Repeat("a", 64)}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	api, err := newDeviceAPI("https://example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := newIntegrationSync(api, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := "k1:" + strings.Repeat("c", 32)
+	start := time.Date(2026, 12, 23, 16, 0, 0, 0, time.UTC)
+	entry := pendingReadingSession{
+		ID: "sem-desvio", BookKey: key, LinkRef: "origem", Started: start, Ended: start.Add(2 * time.Minute),
+		StartProgress: 1000, EndProgress: 1100, ClockUncertain: true, ReadingActivity: true, BootID: "boot-anterior",
+	}
+	if err := storePendingReadingSessions(readingSessionsPath(state, device), []pendingReadingSession{entry}); err != nil {
+		t.Fatal(err)
+	}
+	client.replaceEditionLinks(map[string]bool{key: true}, map[string]string{key: "origem"})
+	batch, err := client.prepareReadingSessionBatch()
+	if err != nil || len(batch.Records) != 1 {
+		t.Fatalf("sessão marcada ficou fora do lote: %+v (%v)", batch, err)
+	}
+	var record map[string]any
+	if err := json.Unmarshal(batch.Records[0], &record); err != nil {
+		t.Fatal(err)
+	}
+	if record["relogio_incerto"] != true || record["inicio"] != "2026-12-23T16:00:00Z" || record["fim"] != "2026-12-23T16:02:00Z" {
+		t.Fatalf("sessão perdeu a marca ou inventou hora: %+v", record)
+	}
+}
+
 func TestFilaDeSessoesReservaEspacoParaLeiturasRecuperaveis(t *testing.T) {
 	links := editionLinks{books: map[string]bool{"livro": true, "removido": false}, refs: map[string]string{"livro": "origem"}}
 	start := time.Date(2026, 12, 23, 16, 0, 0, 0, time.UTC)
@@ -149,16 +186,18 @@ func TestFilaDeSessoesReservaEspacoParaLeiturasRecuperaveis(t *testing.T) {
 	recoverable := ready
 	recoverable.ID, recoverable.ClockUncertain, recoverable.BootID = "recuperavel", true, "boot-atual"
 	recoverable.FromBoot, recoverable.ToBoot = time.Minute, 3*time.Minute
+	sendableUncertain := ready
+	sendableUncertain.ID, sendableUncertain.ClockUncertain, sendableUncertain.BootID = "incerto-enviavel", true, "boot-anterior"
 	entries := make([]pendingReadingSession, offlineQueueCount)
-	entries[0], entries[1] = ready, recoverable
-	for i := 2; i < len(entries); i++ {
+	entries[0], entries[1], entries[2] = ready, recoverable, sendableUncertain
+	for i := 3; i < len(entries); i++ {
 		entry := ready
 		entry.ID = fmt.Sprint(i)
 		switch i % 3 {
 		case 0:
 			entry.ReadingActivity = false
 		case 1:
-			entry.ClockUncertain, entry.BootID = true, "boot-anterior"
+			entry.ClockUncertain, entry.BootID, entry.LinkRef = true, "boot-anterior", "vinculo-trocado"
 			entry.FromBoot, entry.ToBoot = time.Minute, 3*time.Minute
 		case 2:
 			entry.BookKey = "removido"
@@ -166,8 +205,8 @@ func TestFilaDeSessoesReservaEspacoParaLeiturasRecuperaveis(t *testing.T) {
 		entries[i] = entry
 	}
 	kept := limitDeferredReadingSessions(entries, links, pairedDevice{}, "boot-atual")
-	if len(kept) != deferredReadingSessionLimit+2 || kept[0].ID != ready.ID || kept[1].ID != recoverable.ID ||
-		kept[2].ID != fmt.Sprint(offlineQueueCount-deferredReadingSessionLimit) || kept[len(kept)-1].ID != fmt.Sprint(offlineQueueCount-1) {
-		t.Fatal("a fila deve preservar os casos recuperáveis e as sessões locais mais recentes")
+	if len(kept) != deferredReadingSessionLimit+3 || kept[0].ID != ready.ID || kept[1].ID != recoverable.ID || kept[2].ID != sendableUncertain.ID ||
+		kept[3].ID != fmt.Sprint(offlineQueueCount-deferredReadingSessionLimit) || kept[len(kept)-1].ID != fmt.Sprint(offlineQueueCount-1) {
+		t.Fatal("a fila deve preservar os casos enviáveis ou recuperáveis e as sessões locais mais recentes")
 	}
 }

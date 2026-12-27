@@ -13,14 +13,15 @@ import (
 )
 
 type readingSessionRecord struct {
-	ID            string          `json:"id"`
-	Type          string          `json:"tipo"`
-	Key           string          `json:"chave_livro"`
-	Created       time.Time       `json:"criado_em"`
-	Start         time.Time       `json:"inicio"`
-	End           time.Time       `json:"fim"`
-	StartProgress readingProgress `json:"pos_ini_bp"`
-	EndProgress   readingProgress `json:"pos_fim_bp"`
+	ClockUncertain bool            `json:"relogio_incerto,omitempty"`
+	ID             string          `json:"id"`
+	Type           string          `json:"tipo"`
+	Key            string          `json:"chave_livro"`
+	Created        time.Time       `json:"criado_em"`
+	Start          time.Time       `json:"inicio"`
+	End            time.Time       `json:"fim"`
+	StartProgress  readingProgress `json:"pos_ini_bp"`
+	EndProgress    readingProgress `json:"pos_fim_bp"`
 }
 
 func (entry *pendingReadingSession) resolveClock(clock deviceClock) bool {
@@ -38,10 +39,11 @@ func (entry *pendingReadingSession) resolveClock(clock deviceClock) bool {
 }
 
 func (entry *pendingReadingSession) readyToSend(links editionLinks, device pairedDevice) bool {
+	clockResolvedOrMarked := entry.resolveClock(device.deviceClock) || entry.ClockUncertain
 	return (entry.ReadingActivity || entry.StartProgress != entry.EndProgress) &&
 		entry.LinkRef != "" && links.books[entry.BookKey] && links.refs[entry.BookKey] == entry.LinkRef &&
 		(entry.WireID == "" || strings.HasPrefix(entry.WireID, device.DeviceID+"-")) &&
-		entry.resolveClock(device.deviceClock) && entry.Ended.Sub(entry.Started) >= time.Minute
+		clockResolvedOrMarked && entry.Ended.Sub(entry.Started) >= time.Minute
 }
 
 // Called after a successful progress consultation in the same sync. Only the
@@ -143,7 +145,7 @@ func (sync *integrationSync) prepareReadingSessionBatch() (batchPayload, error) 
 			batch.ID = device.DeviceID + "-b-" + strings.TrimPrefix(entry.WireID, prefix)
 		}
 		record, err := json.Marshal(readingSessionRecord{
-			ID: entry.WireID, Type: "sessao", Key: entry.BookKey,
+			ClockUncertain: entry.ClockUncertain, ID: entry.WireID, Type: "sessao", Key: entry.BookKey,
 			Created: entry.Ended.UTC(), Start: entry.Started.UTC(), End: entry.Ended.UTC(),
 			StartProgress: entry.StartProgress, EndProgress: entry.EndProgress,
 		})

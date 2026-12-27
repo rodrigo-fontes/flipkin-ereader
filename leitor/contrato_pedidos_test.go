@@ -50,6 +50,17 @@ const fixtureContratoLoteSessao = `{
       "fim": "2026-12-23T16:02:00Z",
       "pos_ini_bp": 3980,
       "pos_fim_bp": 4231
+    },
+    {
+      "relogio_incerto": true,
+      "id": "ACDEFGHJK7-000002",
+      "tipo": "sessao",
+      "chave_livro": "k1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "criado_em": "2026-12-23T18:02:00Z",
+      "inicio": "2026-12-23T18:00:00Z",
+      "fim": "2026-12-23T18:02:00Z",
+      "pos_ini_bp": 4231,
+      "pos_fim_bp": 4300
     }
   ]
 }`
@@ -223,10 +234,15 @@ func TestPedidosReaisDoReaderViramFixtures(t *testing.T) {
 		}
 		key := "k1:" + strings.Repeat("a", 32)
 		inicio := time.Date(2026, 12, 23, 16, 0, 0, 0, time.UTC)
+		incerto := time.Date(2026, 12, 23, 18, 0, 0, 0, time.UTC)
 		if err := storePendingReadingSessions(readingSessionsPath(state, device), []pendingReadingSession{{
 			ID: "sessao-contrato", BookKey: key, LinkRef: "vinculo-contrato",
 			Started: inicio, Ended: inicio.Add(2 * time.Minute),
 			StartProgress: 3980, EndProgress: 4231, ReadingActivity: true,
+		}, {
+			ID: "sessao-incerta", BookKey: key, LinkRef: "vinculo-contrato",
+			Started: incerto, Ended: incerto.Add(2 * time.Minute), StartProgress: 4231, EndProgress: 4300,
+			ClockUncertain: true, ReadingActivity: true, BootID: "boot-anterior",
 		}}); err != nil {
 			t.Fatal(err)
 		}
@@ -241,14 +257,18 @@ func TestPedidosReaisDoReaderViramFixtures(t *testing.T) {
 					ID string `json:"id"`
 				} `json:"registros"`
 			}
-			if err := json.Unmarshal(corpo, &lote); err != nil || len(lote.Registros) != 1 {
+			if err := json.Unmarshal(corpo, &lote); err != nil || len(lote.Registros) != 2 {
 				t.Errorf("lote de sessão capturado inválido: %v", err)
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
+			resultados := make([]map[string]string, 0, len(lote.Registros))
+			for _, registro := range lote.Registros {
+				resultados = append(resultados, map[string]string{"id": registro.ID, "situacao": "aplicado"})
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"hora_servidor": "2026-12-23T19:00:00Z",
-				"resultados":    []map[string]string{{"id": lote.Registros[0].ID, "situacao": "aplicado"}},
+				"resultados":    resultados,
 				"cota":          cotaContrato(),
 			})
 		})
