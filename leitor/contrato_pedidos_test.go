@@ -242,7 +242,7 @@ func TestPedidosReaisDoReaderViramFixtures(t *testing.T) {
 		}, {
 			ID: "sessao-incerta", BookKey: key, LinkRef: "vinculo-contrato",
 			Started: incerto, Ended: incerto.Add(2 * time.Minute), StartProgress: 4231, EndProgress: 4300,
-			ClockUncertain: true, ReadingActivity: true, BootID: "boot-anterior",
+			ClockUncertain: true, ReadingActivity: true,
 		}}); err != nil {
 			t.Fatal(err)
 		}

@@ -38,12 +38,22 @@ func (entry *pendingReadingSession) resolveClock(clock deviceClock) bool {
 	return true
 }
 
+func (entry *pendingReadingSession) timesForSend() (time.Time, time.Time, time.Duration) {
+	start, end := entry.Started, entry.Ended
+	if entry.ClockUncertain && entry.FromBoot >= 0 && entry.ToBoot > entry.FromBoot {
+		duration := entry.ToBoot - entry.FromBoot
+		return end.Add(-duration), end, duration
+	}
+	return start, end, end.Sub(start)
+}
+
 func (entry *pendingReadingSession) readyToSend(links editionLinks, device pairedDevice) bool {
 	clockResolvedOrMarked := entry.resolveClock(device.deviceClock) || entry.ClockUncertain
+	_, _, duration := entry.timesForSend()
 	return (entry.ReadingActivity || entry.StartProgress != entry.EndProgress) &&
 		entry.LinkRef != "" && links.books[entry.BookKey] && links.refs[entry.BookKey] == entry.LinkRef &&
 		(entry.WireID == "" || strings.HasPrefix(entry.WireID, device.DeviceID+"-")) &&
-		clockResolvedOrMarked && entry.Ended.Sub(entry.Started) >= time.Minute
+		clockResolvedOrMarked && duration >= time.Minute
 }
 
 // Called after a successful progress consultation in the same sync. Only the
@@ -144,9 +154,10 @@ func (sync *integrationSync) prepareReadingSessionBatch() (batchPayload, error) 
 		if batch.ID == "" {
 			batch.ID = device.DeviceID + "-b-" + strings.TrimPrefix(entry.WireID, prefix)
 		}
+		start, end, _ := entry.timesForSend()
 		record, err := json.Marshal(readingSessionRecord{
 			ClockUncertain: entry.ClockUncertain, ID: entry.WireID, Type: "sessao", Key: entry.BookKey,
-			Created: entry.Ended.UTC(), Start: entry.Started.UTC(), End: entry.Ended.UTC(),
+			Created: end.UTC(), Start: start.UTC(), End: end.UTC(),
 			StartProgress: entry.StartProgress, EndProgress: entry.EndProgress,
 		})
 		if err != nil {

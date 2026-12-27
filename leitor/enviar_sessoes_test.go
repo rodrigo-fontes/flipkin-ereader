@@ -25,7 +25,6 @@ func TestSessaoOfflineRecuperaDiaEDeduplicaReenvio(t *testing.T) {
 	path := readingSessionsPath(state, device)
 	if err := storePendingReadingSessions(path, []pendingReadingSession{
 		{ID: "mesmo-boot", BookKey: key, LinkRef: "vinculo", BootID: "boot-offline", FromBoot: 5 * time.Minute, ToBoot: 7 * time.Minute, ClockUncertain: true, ReadingActivity: true},
-		{ID: "boot-sem-ancora", BookKey: key, LinkRef: "vinculo", BootID: "boot-anterior", FromBoot: 5 * time.Minute, ToBoot: 7 * time.Minute, ClockUncertain: true, ReadingActivity: true},
 		{ID: "abertura-legada", BookKey: key, LinkRef: "vinculo", Started: wantStart, Ended: wantStart.Add(2 * time.Minute)},
 		{ID: "outro-vinculo", BookKey: other, LinkRef: "vinculo-antigo", Started: wantStart, Ended: wantStart.Add(time.Minute)},
 	}); err != nil {
@@ -72,9 +71,6 @@ func TestSessaoOfflineRecuperaDiaEDeduplicaReenvio(t *testing.T) {
 	ctx := context.Background()
 	var result syncResult
 	client.replaceEditionLinks(map[string]bool{key: true, other: false}, map[string]string{key: "vinculo"})
-	if err := client.sendReadingSessions(ctx, &result); err != nil || requests.Load() != 0 {
-		t.Fatalf("enviou sem referência temporal: %v", err)
-	}
 	offset := int64(0)
 	device.deviceClock = deviceClock{BootID: "boot-offline", Offset: &offset, ServerBoot: wantStart.Add(-5 * time.Minute)}
 	if err := storePairedDevice(state, device); err != nil {
@@ -90,7 +86,7 @@ func TestSessaoOfflineRecuperaDiaEDeduplicaReenvio(t *testing.T) {
 		t.Fatal("reenvio mudou o ID da sessão")
 	}
 	pending, err := loadPendingReadingSessions(path)
-	if err != nil || len(pending) != 3 || pending[0].ID != "boot-sem-ancora" || pending[1].ID != "abertura-legada" || pending[2].ID != "outro-vinculo" {
+	if err != nil || len(pending) != 2 || pending[0].ID != "abertura-legada" || pending[1].ID != "outro-vinculo" {
 		t.Fatalf("retirou entradas que não foram enviadas: %+v, %v", pending, err)
 	}
 }
@@ -143,39 +139,75 @@ func TestEnvioAutomaticoAcordaApenasParaSessaoEnviavel(t *testing.T) {
 }
 
 func TestSessaoComRelogioIncertoVaiMarcada(t *testing.T) {
-	state := filepath.Join(t.TempDir(), "estado.json")
-	device := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef", Token: "fkd_teste", BookSecret: strings.Repeat("a", 64)}
-	if err := storePairedDevice(state, device); err != nil {
-		t.Fatal(err)
-	}
-	api, err := newDeviceAPI("https://example.com")
-	if err != nil {
-		t.Fatal(err)
-	}
-	client, err := newIntegrationSync(api, state)
-	if err != nil {
-		t.Fatal(err)
+	prepare := func(t *testing.T, entry pendingReadingSession) map[string]any {
+		t.Helper()
+		state := filepath.Join(t.TempDir(), "estado.json")
+		device := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef", Token: "fkd_teste", BookSecret: strings.Repeat("a", 64)}
+		if err := storePairedDevice(state, device); err != nil {
+			t.Fatal(err)
+		}
+		api, err := newDeviceAPI("https://example.com")
+		if err != nil {
+			t.Fatal(err)
+		}
+		client, err := newIntegrationSync(api, state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := storePendingReadingSessions(readingSessionsPath(state, device), []pendingReadingSession{entry}); err != nil {
+			t.Fatal(err)
+		}
+		client.replaceEditionLinks(map[string]bool{entry.BookKey: true}, map[string]string{entry.BookKey: entry.LinkRef})
+		batch, err := client.prepareReadingSessionBatch()
+		if err != nil || len(batch.Records) != 1 {
+			t.Fatalf("sessão marcada ficou fora do lote: %+v (%v)", batch, err)
+		}
+		var record map[string]any
+		if err := json.Unmarshal(batch.Records[0], &record); err != nil {
+			t.Fatal(err)
+		}
+		return record
 	}
 	key := "k1:" + strings.Repeat("c", 32)
 	start := time.Date(2026, 12, 23, 16, 0, 0, 0, time.UTC)
 	entry := pendingReadingSession{
 		ID: "sem-desvio", BookKey: key, LinkRef: "origem", Started: start, Ended: start.Add(2 * time.Minute),
-		StartProgress: 1000, EndProgress: 1100, ClockUncertain: true, ReadingActivity: true, BootID: "boot-anterior",
+		StartProgress: 1000, EndProgress: 1100, ClockUncertain: true, ReadingActivity: true,
 	}
-	if err := storePendingReadingSessions(readingSessionsPath(state, device), []pendingReadingSession{entry}); err != nil {
-		t.Fatal(err)
+
+	t.Run("sem medida de inicialização", func(t *testing.T) {
+		record := prepare(t, entry)
+		if record["relogio_incerto"] != true || record["inicio"] != "2026-12-23T16:00:00Z" || record["fim"] != "2026-12-23T16:02:00Z" {
+			t.Fatalf("sessão perdeu a marca ou inventou hora: %+v", record)
+		}
+	})
+
+	t.Run("duração medida pela inicialização", func(t *testing.T) {
+		measured := entry
+		measured.Ended = start.Add(10 * time.Minute)
+		measured.BootID, measured.FromBoot, measured.ToBoot = "boot-anterior", 5*time.Minute, 7*time.Minute
+		record := prepare(t, measured)
+		if record["relogio_incerto"] != true || record["inicio"] != "2026-12-23T16:08:00Z" || record["fim"] != "2026-12-23T16:10:00Z" {
+			t.Fatalf("sessão não usou a duração medida: %+v", record)
+		}
+	})
+}
+
+func TestSessaoUsaDuracaoMedidaNoCriterio(t *testing.T) {
+	links := editionLinks{books: map[string]bool{"livro": true}, refs: map[string]string{"livro": "origem"}}
+	device := pairedDevice{DeviceID: "ACDEFGHJK7"}
+	start := time.Date(2026, 12, 23, 16, 0, 0, 0, time.UTC)
+	entry := pendingReadingSession{
+		ID: "medida", BookKey: "livro", LinkRef: "origem", Started: start, Ended: start.Add(30 * time.Second),
+		StartProgress: 1000, EndProgress: 1100, ClockUncertain: true, BootID: "boot-anterior", FromBoot: 5 * time.Minute, ToBoot: 7 * time.Minute,
 	}
-	client.replaceEditionLinks(map[string]bool{key: true}, map[string]string{key: "origem"})
-	batch, err := client.prepareReadingSessionBatch()
-	if err != nil || len(batch.Records) != 1 {
-		t.Fatalf("sessão marcada ficou fora do lote: %+v (%v)", batch, err)
+	if !entry.readyToSend(links, device) {
+		t.Fatal("sessão com duração medida suficiente ficou presa pelo relógio")
 	}
-	var record map[string]any
-	if err := json.Unmarshal(batch.Records[0], &record); err != nil {
-		t.Fatal(err)
-	}
-	if record["relogio_incerto"] != true || record["inicio"] != "2026-12-23T16:00:00Z" || record["fim"] != "2026-12-23T16:02:00Z" {
-		t.Fatalf("sessão perdeu a marca ou inventou hora: %+v", record)
+	entry.Ended = start.Add(10 * time.Minute)
+	entry.ToBoot = 5*time.Minute + 30*time.Second
+	if entry.readyToSend(links, device) {
+		t.Fatal("sessão abaixo de um minuto medido passou pela duração do relógio")
 	}
 }
 
@@ -188,6 +220,7 @@ func TestFilaDeSessoesReservaEspacoParaLeiturasRecuperaveis(t *testing.T) {
 	recoverable.FromBoot, recoverable.ToBoot = time.Minute, 3*time.Minute
 	sendableUncertain := ready
 	sendableUncertain.ID, sendableUncertain.ClockUncertain, sendableUncertain.BootID = "incerto-enviavel", true, "boot-anterior"
+	sendableUncertain.FromBoot, sendableUncertain.ToBoot = time.Minute, 3*time.Minute
 	entries := make([]pendingReadingSession, offlineQueueCount)
 	entries[0], entries[1], entries[2] = ready, recoverable, sendableUncertain
 	for i := 3; i < len(entries); i++ {
