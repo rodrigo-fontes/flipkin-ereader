@@ -59,7 +59,8 @@ func TestSyncPausadoPreservaFilaEPareamento(t *testing.T) {
 			if err := sync.queue.store(volume, 2000, time.Date(2026, 12, 23, 19, 0, 0, 0, time.UTC)); err != nil {
 				t.Fatal(err)
 			}
-			before, err := os.ReadFile(sync.queue.filename)
+			queueFile := sync.queue.filename
+			before, err := os.ReadFile(queueFile)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -95,7 +96,7 @@ func TestSyncPausadoPreservaFilaEPareamento(t *testing.T) {
 			if err != nil || !got.samePairing(device) || got.Revoked {
 				t.Fatalf("a pausa alterou o pareamento: %+v (%v)", got, err)
 			}
-			after, err := os.ReadFile(sync.queue.filename)
+			after, err := os.ReadFile(queueFile)
 			if err != nil || !bytes.Equal(after, wantQueue) {
 				t.Fatalf("a pausa alterou a fila: %v", err)
 			}
@@ -107,7 +108,7 @@ func TestSyncPausadoPreservaFilaEPareamento(t *testing.T) {
 			if disconnected.localErr != nil || disconnected.remoteErr != nil || disconnected.after.Token != "" {
 				t.Fatalf("desparear durante a pausa: %v %v", disconnected.localErr, disconnected.remoteErr)
 			}
-			if after, err := os.ReadFile(sync.queue.filename); err != nil || !bytes.Equal(after, wantQueue) {
+			if after, err := os.ReadFile(queueFile); err != nil || !bytes.Equal(after, wantQueue) {
 				t.Fatalf("a desconexão alterou a fila: %v", err)
 			}
 		})

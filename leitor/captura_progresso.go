@@ -135,18 +135,18 @@ func (r *reader) showQueueUsage(usage queueUsage) {
 	}
 }
 
-func (capture progressCapture) store(key string, progress readingProgress, created time.Time) error {
+func (capture *progressCapture) store(key string, progress readingProgress, created time.Time) error {
 	_, err := capture.storeProgress(key, progress, created)
 	return err
 }
 
-func (capture progressCapture) storeProgress(key string, progress readingProgress, created time.Time) (queueUsage, error) {
+func (capture *progressCapture) storeProgress(key string, progress readingProgress, created time.Time) (queueUsage, error) {
 	return capture.recordPosition(key, progress, created, "")
 }
 
 // Com uma referência explícita só interessa a primeira posição daquele vínculo.
 // Revalidar sob a trava evita registrar uma consulta atrasada em outra edição.
-func (capture progressCapture) recordPosition(key string, progress readingProgress, created time.Time, baseRef string) (queueUsage, error) {
+func (capture *progressCapture) recordPosition(key string, progress readingProgress, created time.Time, baseRef string) (queueUsage, error) {
 	dir := filepath.Dir(capture.filename)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return queueNormal, err
@@ -275,7 +275,7 @@ func (queue *offlineQueue) addPosition(device, wireKey string, links editionLink
 }
 
 // loadDeviceQueue só é chamada com o diretório da fila bloqueado.
-func (capture progressCapture) loadDeviceQueue() (offlineQueue, error) {
+func (capture *progressCapture) loadDeviceQueue() (offlineQueue, error) {
 	device, err := loadPairedDevice(capture.statePath)
 	if err != nil {
 		return offlineQueue{}, err
@@ -283,32 +283,34 @@ func (capture progressCapture) loadDeviceQueue() (offlineQueue, error) {
 	return capture.queueForDevice(device)
 }
 
-func (capture progressCapture) queueForDevice(device pairedDevice) (offlineQueue, error) {
+func (capture *progressCapture) queueForDevice(device pairedDevice) (offlineQueue, error) {
 	if device.DeviceID != capture.device {
 		return offlineQueue{}, fmt.Errorf("a fila offline pertence a outro aparelho")
 	}
-	if err := separateProgressQueue(capture.filename, device.Account, device.DeviceID); err != nil {
+	dir := filepath.Dir(capture.filename)
+	if err := adoptProgressQueue(dir, device.Account, device.DeviceID); err != nil {
 		return offlineQueue{}, err
 	}
+	capture.filename = progressQueuePath(dir, device.Account, device.DeviceID)
+	capture.account = device.Account
 	queue, _, err := readOfflineQueue(capture.filename, "")
 	if err != nil {
 		return queue, err
 	}
-	if queue.Account != "" && device.Account != "" && queue.Account != device.Account {
-		if queueHasPending(queue) {
+	if deviceAccount.MatchString(device.Account) {
+		if _, statErr := os.Stat(capture.filename); statErr == nil && queue.Account != device.Account {
 			return queue, fmt.Errorf("a fila offline pertence a outra conta")
+		} else if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
+			return queue, statErr
 		}
-		queue.LastCapture = nil
-		queue.Rejected = nil
-		queue.ProgressLinks = nil
-		queue.CaptureRefs = nil
-		queue.ProgressBoots = nil
-	}
-	if device.Account != "" {
 		queue.Account = device.Account
+	} else if queue.Account != "" {
+		return queue, fmt.Errorf("a fila offline pertence a outra conta")
 	}
-	if seq := deviceQueueSequence(filepath.Dir(capture.filename), device.DeviceID); seq > queue.LastSequence {
-		queue.LastSequence = seq
+	if sequence, err := highestDeviceSequence(dir, device.DeviceID); err != nil {
+		return queue, err
+	} else if sequence > queue.LastSequence {
+		queue.LastSequence = sequence
 	}
 	return queue, nil
 }
@@ -345,7 +347,7 @@ var (
 
 // A base é sempre a posição do arquivo local, antes de aplicar avanços da
 // conta. Um livro que ainda não foi aberto começa em zero.
-func (capture progressCapture) captureLinkBase(volume *book, data, ref string) (queueUsage, error) {
+func (capture *progressCapture) captureLinkBase(volume *book, data, ref string) (queueUsage, error) {
 	if ref == "" || volume.partialKey == "" {
 		return queueNormal, nil
 	}
@@ -365,7 +367,7 @@ func (capture progressCapture) captureLinkBase(volume *book, data, ref string) (
 
 // A adoção não é leitura. Mude apenas a comparação local, sem reservar um
 // novo ID nem substituir a base que ainda aguarda envio.
-func (capture progressCapture) adoptPosition(key, ref string, progress readingProgress, save func() error) error {
+func (capture *progressCapture) adoptPosition(key, ref string, progress readingProgress, save func() error) error {
 	unlock, err := lockOfflineQueue(filepath.Dir(capture.filename))
 	if err != nil {
 		return err

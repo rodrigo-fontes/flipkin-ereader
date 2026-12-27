@@ -280,11 +280,8 @@ func checkIntegrationSendsCardAndRetriesSameProgress(t *testing.T, clock progres
 }
 
 func TestDeviceQueuePreservesOwnerAfterRevocation(t *testing.T) {
-	state := filepath.Join(t.TempDir(), "estado.json")
-	device := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef"}
-	if err := storePairedDevice(state, device); err != nil {
-		t.Fatal(err)
-	}
+	state := state1926(t, device1926With(accountA26))
+	device := device1926With(accountA26)
 	sync, err := newIntegrationSync(nil, state)
 	if err != nil {
 		t.Fatal(err)
@@ -299,120 +296,17 @@ func TestDeviceQueuePreservesOwnerAfterRevocation(t *testing.T) {
 	if err := sync.queue.store(fingerprint, 43, time.Now()); err != nil {
 		t.Fatal("a revogação não deve impedir a captura local:", err)
 	}
-	other := pairedDevice{DeviceID: device.DeviceID, Account: "c_0000000000000002"}
+	other := device1926With(accountB26)
 	if err := storePairedDevice(state, other); err != nil {
 		t.Fatal(err)
 	}
 	if err := sync.queue.store(fingerprint, 44, time.Now()); err != nil {
 		t.Fatal("a segunda conta deve capturar na própria fila:", err)
 	}
-	queue, _, err := readOfflineQueue(sync.queue.filename, "")
-	if err != nil || queue.Account != other.Account || len(queue.Records) != 1 {
-		t.Fatal("a segunda conta deve gravar só na própria fila")
-	}
-	previous, _, err := readOfflineQueue(filepath.Join(filepath.Dir(state), "fila-"+device.Account+"-"+device.DeviceID+".json"), "")
-	if err != nil || previous.Account != device.Account || len(previous.Records) != 2 {
-		t.Fatal("os registros pendentes devem ficar com a conta anterior")
-	}
-	if _, items, err := loadOfflineQueue(sync.queue.filename, other.Account); err != nil || len(items) != 1 {
-		t.Fatal("a segunda conta deve enviar só a própria fila")
-	}
+	dir := filepath.Dir(state)
+	checkSequences1926(t, accountQueuePath(dir, device.Account, device.DeviceID), []uint64{1}, device.Account)
+	checkSequences1926(t, sync.queue.filename, []uint64{2, 3}, other.Account)
 	if _, _, err := loadOfflineQueue(sync.queue.filename, device.Account); err == nil {
 		t.Fatal("a fila ativa da segunda conta não deve abrir para a conta anterior")
-	}
-	if queue.LastSequence < previous.LastSequence {
-		t.Fatal("a sequência da segunda conta não deve reiniciar")
-	}
-	if err := storePairedDevice(state, device); err != nil {
-		t.Fatal(err)
-	}
-	if err := sync.queue.store(fingerprint, 45, time.Now()); err != nil {
-		t.Fatal("a volta à conta anterior deve capturar:", err)
-	}
-	returned, _, err := readOfflineQueue(sync.queue.filename, "")
-	if err != nil || returned.Account != device.Account || len(returned.Records) != 3 {
-		t.Fatal("a fila guardada deve voltar para a conta anterior")
-	}
-	if returned.LastSequence <= queue.LastSequence {
-		t.Fatal("a sequência da conta anterior não deve reiniciar")
-	}
-	kept, _, err := readOfflineQueue(filepath.Join(filepath.Dir(state), "fila-"+other.Account+"-"+device.DeviceID+".json"), "")
-	if err != nil || kept.Account != other.Account || len(kept.Records) != 1 {
-		t.Fatal("a fila da segunda conta deve continuar guardada")
-	}
-	reopened, err := newIntegrationSync(nil, state)
-	if err != nil {
-		t.Fatal("a volta à conta anterior não deve impedir a abertura:", err)
-	}
-	again, _, err := readOfflineQueue(reopened.queue.filename, "")
-	if err != nil || again.Account != device.Account || len(again.Records) != 3 {
-		t.Fatal("a abertura deve manter a fila da conta anterior")
-	}
-	if err := storePairedDevice(state, other); err != nil {
-		t.Fatal(err)
-	}
-	if err := reopened.queue.store(fingerprint, 46, time.Now()); err != nil {
-		t.Fatal("a segunda volta à outra conta deve capturar:", err)
-	}
-	second, _, err := readOfflineQueue(reopened.queue.filename, "")
-	if err != nil || second.Account != other.Account || len(second.Records) != 2 {
-		t.Fatal("a fila guardada da segunda conta deve voltar")
-	}
-	if second.LastSequence <= returned.LastSequence {
-		t.Fatal("a sequência da segunda volta não deve reiniciar")
-	}
-}
-
-func TestDeviceQueueRestoresStoredAfterOwnerlessCapture(t *testing.T) {
-	state := filepath.Join(t.TempDir(), "estado.json")
-	device := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef"}
-	if err := storePairedDevice(state, device); err != nil {
-		t.Fatal(err)
-	}
-	sync, err := newIntegrationSync(nil, state)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const fingerprint = "md5p:0123456789abcdef0123456789abcdef"
-	if err := sync.queue.store(fingerprint, 42, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	other := pairedDevice{DeviceID: device.DeviceID, Account: "c_0000000000000002"}
-	if err := storePairedDevice(state, other); err != nil {
-		t.Fatal(err)
-	}
-	opened, err := newIntegrationSync(nil, state)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(opened.queue.filename); !os.IsNotExist(err) {
-		t.Fatal("a troca deve guardar a fila da conta anterior e deixar o arquivo ativo livre")
-	}
-	if err := storePairedDevice(state, pairedDevice{DeviceID: device.DeviceID}); err != nil {
-		t.Fatal(err)
-	}
-	if err := opened.queue.store(fingerprint, 43, time.Now()); err != nil {
-		t.Fatal("a leitura sem conta deve gravar:", err)
-	}
-	ownerless, _, err := readOfflineQueue(opened.queue.filename, "")
-	if err != nil || ownerless.Account != "" || len(ownerless.Records) != 1 {
-		t.Fatal("a leitura sem conta deve criar fila ativa sem dono")
-	}
-	if err := storePairedDevice(state, device); err != nil {
-		t.Fatal(err)
-	}
-	if err := opened.queue.store(fingerprint, 44, time.Now()); err != nil {
-		t.Fatal("a volta à conta anterior deve capturar:", err)
-	}
-	returned, _, err := readOfflineQueue(opened.queue.filename, "")
-	if err != nil || returned.Account != device.Account || len(returned.Records) != 3 {
-		t.Fatal("a fila guardada deve voltar e juntar o registro sem dono")
-	}
-	if returned.LastSequence <= ownerless.LastSequence {
-		t.Fatal("a sequência da volta não deve reiniciar")
-	}
-	kept, _, err := readOfflineQueue(filepath.Join(filepath.Dir(state), "fila-"+device.Account+"-"+device.DeviceID+".json"), "")
-	if err == nil && len(kept.Records) > 0 {
-		t.Fatal("a fila guardada não deve ficar para trás depois da volta")
 	}
 }

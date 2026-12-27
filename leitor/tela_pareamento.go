@@ -359,10 +359,15 @@ func (r *reader) installReaderPairing(result pairingExchange) error {
 	clock := current.deviceClock
 	current = result.pairedDevice(current.DeviceID, pairingDeviceName(current))
 	current.deviceClock = clock
+	if err := adoptProgressQueue(filepath.Dir(client.statePath), current.Account, current.DeviceID); err != nil {
+		return err
+	}
 	if err := storePairedDevice(client.statePath, current); err != nil {
 		return err
 	}
 	client.device = current
 	client.quotaUntil = time.Time{}
-	return separateProgressQueue(client.queue.filename, current.Account, current.DeviceID)
+	client.queue.filename = progressQueuePath(filepath.Dir(client.statePath), current.Account, current.DeviceID)
+	client.queue.account = current.Account
+	return nil
 }
