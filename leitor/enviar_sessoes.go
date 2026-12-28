@@ -88,10 +88,10 @@ func (sync *integrationSync) sendReadingSessions(ctx context.Context, result *sy
 	result.quotaNear = result.quotaNear || response.Quota.Warning == "cota_proxima"
 	var full bool
 	for _, item := range review.Records {
-		switch {
-		case item.Action == "confirmar":
+		switch item.Action {
+		case "confirmar":
 			result.confirmed++
-		case item.Status == "rejeitado":
+		case "descartar_rejeitado":
 			result.rejected++
 		default:
 			result.pending++
@@ -202,7 +202,7 @@ func (sync *integrationSync) ackReadingSessions(review batchReview) error {
 	}
 	done := make(map[string]bool)
 	for _, item := range review.Records {
-		if item.Action == "confirmar" || item.Status == "rejeitado" {
+		if item.Action == "confirmar" || item.Action == "descartar_rejeitado" {
 			done[item.ID] = true
 		}
 	}
