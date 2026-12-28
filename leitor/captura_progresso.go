@@ -168,6 +168,13 @@ func (capture *progressCapture) recordPosition(key string, progress readingProgr
 		}
 		clock = device.deviceClock
 		queue, err = capture.queueForDevice(device)
+		if err == nil && device.Account == "" {
+			if _, owned, slotErr := slotOwnedBy(dir, device.DeviceID); slotErr != nil {
+				return queueNormal, slotErr
+			} else if owned {
+				return queueNormal, fmt.Errorf("a vaga offline pertence a outra conta")
+			}
+		}
 	}
 	if err != nil {
 		return queueNormal, err
@@ -291,11 +298,22 @@ func (capture *progressCapture) queueForDevice(device pairedDevice) (offlineQueu
 	if err := adoptProgressQueue(dir, device.Account, device.DeviceID); err != nil {
 		return offlineQueue{}, err
 	}
+	pending := adoptionPending(dir, device.Account, device.DeviceID)
 	capture.filename = progressQueuePath(dir, device.Account, device.DeviceID)
 	capture.account = device.Account
+	if device.Account == "" {
+		if _, owned, err := slotOwnedBy(dir, device.DeviceID); err != nil {
+			return offlineQueue{}, err
+		} else if owned {
+			return offlineQueue{Format: offlineQueueFormat, Records: []json.RawMessage{}}, nil
+		}
+	}
 	queue, _, err := loadOfflineQueue(capture.filename, device.Account)
 	if err != nil {
 		return queue, err
+	}
+	if pending {
+		return queue, nil
 	}
 	queues, counter, err := sequenceState(dir, device.DeviceID)
 	if err != nil {

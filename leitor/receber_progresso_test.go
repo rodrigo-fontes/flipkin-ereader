@@ -288,6 +288,15 @@ func TestAparelhoSalvaPareamentoSemPerderFila(t *testing.T) {
 	if r.needsPairing() || client.device.DeviceID != original {
 		t.Fatal("deve vincular o mesmo aparelho")
 	}
+	unlock, err := lockOfflineQueue(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.queue.queueForDevice(client.device); err != nil {
+		unlock()
+		t.Fatal(err)
+	}
+	unlock()
 	file, err := os.Open(client.queue.filename)
 	if err != nil {
 		t.Fatal(err)

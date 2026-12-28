@@ -154,6 +154,7 @@ func progressQueuePath(dir, account, device string) string {
 
 // adoptProgressQueue é a mão única da vaga legada para a fila permanente da
 // conta. Arquivo ilegível ou sequência antiga fica intacto e não bloqueia.
+// Fila cheia deixa a vaga intacta e a adoção pendente, sem devolver erro.
 func adoptProgressQueue(dir, account, device string) error {
 	slot := legacyProgressQueuePath(dir, device)
 	if _, err := os.Stat(slot); errors.Is(err, os.ErrNotExist) {
@@ -165,38 +166,40 @@ func adoptProgressQueue(dir, account, device string) error {
 	if err != nil {
 		return nil
 	}
-	if pending.Account != "" {
-		if !deviceAccount.MatchString(pending.Account) {
+	targetAccount := pending.Account
+	if targetAccount == "" {
+		if !deviceAccount.MatchString(account) {
 			return nil
 		}
-		target := accountQueuePath(dir, pending.Account, device)
-		if _, err := os.Stat(target); errors.Is(err, os.ErrNotExist) {
-			return os.Rename(slot, target)
-		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
+		targetAccount = account
+	} else if !deviceAccount.MatchString(targetAccount) {
 		return nil
 	}
-	if !deviceAccount.MatchString(account) {
-		return nil
-	}
-	target := accountQueuePath(dir, account, device)
-	current, _, err := loadOfflineQueue(target, account)
-	if err != nil {
-		return err
-	}
+	target := accountQueuePath(dir, targetAccount, device)
 	if _, err := os.Stat(target); errors.Is(err, os.ErrNotExist) {
-		pending.Account = account
-		if err := storeOfflineQueue(slot, pending); err != nil {
-			return err
+		if pending.Account == "" {
+			pending.Account = targetAccount
+			if err := storeOfflineQueue(slot, pending); err != nil {
+				if errors.Is(err, errOfflineFull) {
+					return nil
+				}
+				return err
+			}
 		}
 		return os.Rename(slot, target)
 	} else if err != nil {
 		return err
 	}
+	current, _, err := loadOfflineQueue(target, targetAccount)
+	if err != nil {
+		return err
+	}
 	missing, ok := ownerlessMissingRecords(current, items)
 	if !ok {
 		return nil
+	}
+	if len(missing) == 0 {
+		return os.Remove(slot)
 	}
 	current.Records = append(current.Records, missing...)
 	if pending.LastSequence > current.LastSequence {
@@ -209,9 +212,81 @@ func adoptProgressQueue(dir, account, device string) error {
 	current.ProgressBoots = mergeQueueMap(current.ProgressBoots, pending.ProgressBoots)
 	current.Notes = mergeQueueMap(current.Notes, pending.Notes)
 	if err := storeOfflineQueue(target, current); err != nil {
+		if errors.Is(err, errOfflineFull) {
+			return nil
+		}
 		return err
 	}
 	return os.Remove(slot)
+}
+
+func slotOwnedBy(dir, device string) (string, bool, error) {
+	slot := legacyProgressQueuePath(dir, device)
+	if _, err := os.Stat(slot); errors.Is(err, os.ErrNotExist) {
+		return "", false, nil
+	} else if err != nil {
+		return "", false, err
+	}
+	pending, _, err := readOfflineQueue(slot, "")
+	if err != nil {
+		return "", false, nil
+	}
+	if pending.Account == "" || !deviceAccount.MatchString(pending.Account) {
+		return "", false, nil
+	}
+	return pending.Account, true, nil
+}
+
+func queueFits(queue offlineQueue) bool {
+	queue.compactProgress()
+	data, err := json.Marshal(queue)
+	return err == nil && len(queue.Records) <= offlineQueueCount && len(data)+1 <= offlineQueueBytes
+}
+
+// adoptionPending indica vaga ainda adotável que não coube. Sequência antiga,
+// conteúdo divergente ou arquivo ilegível ficam intactos e não são pendência.
+func adoptionPending(dir, account, device string) bool {
+	slot := legacyProgressQueuePath(dir, device)
+	if _, err := os.Stat(slot); err != nil {
+		return false
+	}
+	pending, items, err := readOfflineQueue(slot, "")
+	if err != nil {
+		return false
+	}
+	targetAccount := pending.Account
+	if targetAccount == "" {
+		if !deviceAccount.MatchString(account) {
+			return false
+		}
+		targetAccount = account
+	} else if !deviceAccount.MatchString(targetAccount) {
+		return false
+	}
+	target := accountQueuePath(dir, targetAccount, device)
+	if _, err := os.Stat(target); errors.Is(err, os.ErrNotExist) {
+		if pending.Account == "" {
+			stamped := pending
+			stamped.Account = targetAccount
+			return !queueFits(stamped)
+		}
+		return false
+	} else if err != nil {
+		return false
+	}
+	current, _, err := loadOfflineQueue(target, targetAccount)
+	if err != nil {
+		return false
+	}
+	missing, ok := ownerlessMissingRecords(current, items)
+	if !ok || len(missing) == 0 {
+		return false
+	}
+	current.Records = append(append([]json.RawMessage{}, current.Records...), missing...)
+	if pending.LastSequence > current.LastSequence {
+		current.LastSequence = pending.LastSequence
+	}
+	return !queueFits(current)
 }
 
 // ownerlessMissingRecords aceita registros novos ou já incorporados. Como a

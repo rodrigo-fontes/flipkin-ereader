@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand"
 	"os"
@@ -290,6 +291,306 @@ func TestDeviceQueueFixedSeedShuffle(t *testing.T) {
 				t.Fatalf("registros preservados %d, capturas %d", total, captures)
 			}
 			counter, exists, err := readDeviceSequence(deviceSequencePath(filepath.Dir(state), device1926), device1926)
+			if err != nil || !exists || counter.Last < highest {
+				t.Fatalf("contador %+v existe=%t maior seq=%d erro=%v", counter, exists, highest, err)
+			}
+		})
+	}
+}
+
+func fillCount1926(account string, n int, start uint64) offlineQueue {
+	seqs := make([]uint64, n)
+	for i := range seqs {
+		seqs[i] = start + uint64(i)
+	}
+	return queue1926(account, seqs...)
+}
+
+func drainQueue1926(t *testing.T, filename, account string) {
+	t.Helper()
+	batch, err := nextOfflineBatch(filename, account)
+	must1926(t, err)
+	if len(batch.Records) == 0 {
+		t.Fatal("lote vazio para esvaziar")
+	}
+	_, items, err := loadOfflineQueue(filename, account)
+	must1926(t, err)
+	results := make([]recordReview, 0, len(batch.Records))
+	for _, raw := range batch.Records {
+		var record struct{ ID string }
+		must1926(t, json.Unmarshal(raw, &record))
+		results = append(results, recordReview{ID: record.ID, Status: "aplicado"})
+	}
+	_ = items
+	review, err := reviewBatchResults(batch, true, results)
+	must1926(t, err)
+	must1926(t, updateOfflineQueue(filename, account, batch, &review))
+}
+
+func TestDeviceQueueCrashEachWriteThenOtherAccount(t *testing.T) {
+	t.Run("carimbo", func(t *testing.T) {
+		state := state1926(t, device1926With(accountA26))
+		dir := filepath.Dir(state)
+		legacy := legacyProgressQueuePath(dir, device1926)
+		stamped := queue1926(accountA26, 1)
+		writeQueue1926(t, legacy, stamped)
+		sync := open1926(t, state)
+		pair1926(t, state, accountB26)
+		capture1926(t, sync, "b")
+		checkSequences1926(t, accountQueuePath(dir, accountA26, device1926), []uint64{1}, accountA26)
+		checkSequences1926(t, accountQueuePath(dir, accountB26, device1926), []uint64{2}, accountB26)
+		missing1926(t, legacy)
+		scanQueues1926(t, dir)
+	})
+	t.Run("juncao sem remover vaga", func(t *testing.T) {
+		state, _ := boot1926(t, accountA26)
+		dir := filepath.Dir(state)
+		target := accountQueuePath(dir, accountA26, device1926)
+		legacy := legacyProgressQueuePath(dir, device1926)
+		writeQueue1926(t, target, queue1926(accountA26, 1, 2))
+		writeQueue1926(t, legacy, queue1926("", 2))
+		sync := open1926(t, state)
+		pair1926(t, state, accountB26)
+		capture1926(t, sync, "b")
+		checkSequences1926(t, target, []uint64{1, 2}, accountA26)
+		missing1926(t, legacy)
+		scanQueues1926(t, dir)
+	})
+	t.Run("vaga com dono antes do rename", func(t *testing.T) {
+		state := state1926(t, pairedDevice{DeviceID: device1926})
+		dir := filepath.Dir(state)
+		legacy := legacyProgressQueuePath(dir, device1926)
+		writeQueue1926(t, legacy, queue1926(accountA26, 4))
+		pair1926(t, state, accountB26)
+		sync := open1926(t, state)
+		capture1926(t, sync, "b")
+		checkSequences1926(t, accountQueuePath(dir, accountA26, device1926), []uint64{4}, accountA26)
+		checkSequences1926(t, accountQueuePath(dir, accountB26, device1926), []uint64{5}, accountB26)
+		missing1926(t, legacy)
+		scanQueues1926(t, dir)
+	})
+}
+
+func TestDeviceQueuePendingWhenCountFull(t *testing.T) {
+	state, sync := boot1926(t, accountA26)
+	dir := filepath.Dir(state)
+	target := accountQueuePath(dir, accountA26, device1926)
+	legacy := legacyProgressQueuePath(dir, device1926)
+	writeQueue1926(t, target, fillCount1926(accountA26, offlineQueueCount, 1))
+	writeQueue1926(t, legacy, queue1926("", offlineQueueCount+1))
+	pair1926(t, state, accountA26)
+	sync = open1926(t, state)
+	must1926(t, sync.bindQueue())
+	must1926(t, sync.bindQueue())
+	if _, err := os.Stat(legacy); err != nil {
+		t.Fatal("a vaga cheia não ficou pendente")
+	}
+	if err := sync.queue.store("cheia", 1, time.Now()); !errors.Is(err, errOfflineFull) {
+		t.Fatalf("captura com fila cheia: %v", err)
+	}
+	drainQueue1926(t, target, accountA26)
+	sync = open1926(t, state)
+	missing1926(t, legacy)
+	got, _ := sequences1926(t, target)
+	if len(got) == 0 || got[len(got)-1] != offlineQueueCount+1 {
+		t.Fatalf("adoção única depois do envio: %v", got)
+	}
+	scanQueues1926(t, dir)
+}
+
+func nearByteCap1926(t *testing.T, account string, stampOverflow bool) offlineQueue {
+	t.Helper()
+	queue := offlineQueue{Format: offlineQueueFormat, Account: account, Device: device1926, Records: []json.RawMessage{}}
+	for seq := uint64(1); seq < uint64(offlineQueueCount); seq++ {
+		raw := mustMarshal1926(t, newProgressRecord(device1926, seq, strings.Repeat("b", 3900), 1, time.Unix(int64(seq), 0)))
+		next := queue
+		next.Records = append(append([]json.RawMessage{}, queue.Records...), raw)
+		next.LastSequence = seq
+		if len(mustMarshal1926(t, next))+1 > offlineQueueBytes-200 {
+			break
+		}
+		queue = next
+	}
+	seq := queue.LastSequence + 1
+	last := newProgressRecord(device1926, seq, "x", 1, time.Unix(int64(seq), 0))
+	best := queue
+	for pad := 1; pad < 3900; pad++ {
+		last.BookKey = strings.Repeat("x", pad)
+		raw := mustMarshal1926(t, last)
+		if len(raw) > offlineRecordBytes {
+			t.Fatal("registro do teto de bytes passou de 4 KB")
+		}
+		next := queue
+		next.Records = append(append([]json.RawMessage{}, queue.Records...), raw)
+		next.LastSequence = seq
+		size := len(mustMarshal1926(t, next)) + 1
+		if stampOverflow {
+			stamped := next
+			stamped.Account = accountA26
+			if size <= offlineQueueBytes && !queueFits(stamped) {
+				return next
+			}
+			if size > offlineQueueBytes {
+				t.Fatal("não montou vaga cujo carimbo estoura bytes")
+			}
+			continue
+		}
+		if size > offlineQueueBytes {
+			if len(best.Records) == 0 {
+				t.Fatal("fila vazia no teto de bytes")
+			}
+			return best
+		}
+		best = next
+	}
+	t.Fatal("não alcançou o teto de bytes")
+	return queue
+}
+
+func TestDeviceQueuePendingWhenBytesFull(t *testing.T) {
+	state, sync := boot1926(t, accountA26)
+	dir := filepath.Dir(state)
+	target := accountQueuePath(dir, accountA26, device1926)
+	legacy := legacyProgressQueuePath(dir, device1926)
+	queue := nearByteCap1926(t, accountA26, false)
+	writeQueue1926(t, target, queue)
+	writeQueue1926(t, legacy, queue1926("", queue.LastSequence+1))
+	pair1926(t, state, accountA26)
+	sync = open1926(t, state)
+	must1926(t, sync.bindQueue())
+	must1926(t, sync.bindQueue())
+	if _, err := os.Stat(legacy); err != nil {
+		t.Fatal("a vaga no teto de bytes não ficou pendente")
+	}
+	if err := sync.queue.store("cheia-bytes", 1, time.Now()); !errors.Is(err, errOfflineFull) {
+		t.Fatalf("captura no teto de bytes: %v", err)
+	}
+	drainQueue1926(t, target, accountA26)
+	sync = open1926(t, state)
+	missing1926(t, legacy)
+	scanQueues1926(t, dir)
+}
+
+func TestDeviceQueueOwnerlessGoesToNextAccountIfFits(t *testing.T) {
+	state, sync := boot1926(t, accountA26)
+	dir := filepath.Dir(state)
+	writeQueue1926(t, accountQueuePath(dir, accountA26, device1926), fillCount1926(accountA26, offlineQueueCount, 1))
+	writeQueue1926(t, legacyProgressQueuePath(dir, device1926), queue1926("", offlineQueueCount+1))
+	pair1926(t, state, accountB26)
+	sync = open1926(t, state)
+	capture1926(t, sync, "b")
+	missing1926(t, legacyProgressQueuePath(dir, device1926))
+	checkSequences1926(t, accountQueuePath(dir, accountB26, device1926), []uint64{offlineQueueCount + 1, offlineQueueCount + 2}, accountB26)
+	scanQueues1926(t, dir)
+}
+
+func TestDeviceQueueUnpairedOwnerlessCapturesUntilCap(t *testing.T) {
+	state := state1926(t, pairedDevice{DeviceID: device1926})
+	dir := filepath.Dir(state)
+	legacy := legacyProgressQueuePath(dir, device1926)
+	writeQueue1926(t, legacy, fillCount1926("", offlineQueueCount-1, 1))
+	sync := open1926(t, state)
+	capture1926(t, sync, "sem-conta")
+	if err := sync.queue.store("teto", 1, time.Now()); !errors.Is(err, errOfflineFull) {
+		t.Fatalf("captura sem conta no teto: %v", err)
+	}
+	checkSequences1926(t, legacy, append(seqRange1926(1, offlineQueueCount-1), offlineQueueCount), "")
+}
+
+func mustMarshal1926(t *testing.T, value any) []byte {
+	t.Helper()
+	data, err := json.Marshal(value)
+	must1926(t, err)
+	return data
+}
+
+func seqRange1926(start, end uint64) []uint64 {
+	out := make([]uint64, 0, end-start+1)
+	for seq := start; seq <= end; seq++ {
+		out = append(out, seq)
+	}
+	return out
+}
+
+func TestDeviceQueueUnpairedOwnedSlotDoesNotBlock(t *testing.T) {
+	state, _ := boot1926(t, accountA26)
+	dir := filepath.Dir(state)
+	target := accountQueuePath(dir, accountA26, device1926)
+	legacy := legacyProgressQueuePath(dir, device1926)
+	writeQueue1926(t, target, fillCount1926(accountA26, offlineQueueCount, 1))
+	writeQueue1926(t, legacy, queue1926(accountA26, offlineQueueCount+1))
+	pair1926(t, state, "")
+	sync := open1926(t, state)
+	must1926(t, sync.bindQueue())
+	before, err := os.ReadFile(legacy)
+	must1926(t, err)
+	if err := sync.queue.store("nao-grava", 1, time.Now()); err == nil {
+		t.Fatal("gravou na vaga pendente de outra conta")
+	}
+	after, err := os.ReadFile(legacy)
+	must1926(t, err)
+	if string(before) != string(after) {
+		t.Fatal("a vaga pendente foi alterada")
+	}
+	r := reader{integrationSync: sync}
+	pair1926(t, state, "")
+	must1926(t, storePairedDevice(state, pairedDevice{DeviceID: device1926}))
+	sync.device = pairedDevice{DeviceID: device1926}
+	if err := r.installReaderPairing(pairingExchange{Status: "pareado", Token: "token", BookSecret: strings.Repeat("ab", 32), Account: accountB26}); err != nil {
+		t.Fatal("pareamento bloqueado pela vaga pendente:", err)
+	}
+}
+
+func TestDeviceQueueStampOverflowLeavesSlot(t *testing.T) {
+	state := state1926(t, device1926With(accountA26))
+	dir := filepath.Dir(state)
+	legacy := legacyProgressQueuePath(dir, device1926)
+	queue := nearByteCap1926(t, "", true)
+	writeQueue1926(t, legacy, queue)
+	sync := open1926(t, state)
+	must1926(t, sync.bindQueue())
+	if _, err := os.Stat(legacy); err != nil {
+		t.Fatal("o carimbo que estoura bytes alterou a vaga")
+	}
+	if _, err := os.Stat(accountQueuePath(dir, accountA26, device1926)); !os.IsNotExist(err) {
+		t.Fatal("criou arquivo da conta apesar do carimbo cheio")
+	}
+}
+
+func TestDeviceQueueFixedSeedShuffleWithCrash(t *testing.T) {
+	for _, seed := range []int64{3, 17} {
+		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+			state, sync := boot1926(t, accountA26)
+			dir := filepath.Dir(state)
+			accounts := []string{accountA26, accountB26, ""}
+			chooser, captures := rand.New(rand.NewSource(seed)), 0
+			for step := 0; step < 30; step++ {
+				switch chooser.Intn(6) {
+				case 0:
+					pair1926(t, state, accounts[chooser.Intn(len(accounts))])
+				case 1:
+					sync = open1926(t, state)
+				case 2:
+					legacy := legacyProgressQueuePath(dir, device1926)
+					if _, err := os.Stat(legacy); err == nil {
+						if pending, _, err := readOfflineQueue(legacy, ""); err == nil && pending.Account == "" && deviceAccount.MatchString(sync.device.Account) {
+							pending.Account = sync.device.Account
+							writeQueue1926(t, legacy, pending)
+						}
+					}
+					sync = open1926(t, state)
+				default:
+					if err := sync.queue.store(fmt.Sprintf("livro-%d", step), 1, time.Now()); err == nil {
+						captures++
+					}
+				}
+			}
+			sync = open1926(t, state)
+			total, highest := scanQueues1926(t, dir)
+			if total != captures {
+				t.Fatalf("registros preservados %d, capturas %d", total, captures)
+			}
+			counter, exists, err := readDeviceSequence(deviceSequencePath(dir, device1926), device1926)
 			if err != nil || !exists || counter.Last < highest {
 				t.Fatalf("contador %+v existe=%t maior seq=%d erro=%v", counter, exists, highest, err)
 			}
