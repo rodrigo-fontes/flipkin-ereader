@@ -280,11 +280,8 @@ func checkIntegrationSendsCardAndRetriesSameProgress(t *testing.T, clock progres
 }
 
 func TestDeviceQueuePreservesOwnerAfterRevocation(t *testing.T) {
-	state := filepath.Join(t.TempDir(), "estado.json")
-	device := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef"}
-	if err := storePairedDevice(state, device); err != nil {
-		t.Fatal(err)
-	}
+	state := state1926(t, device1926With(accountA26))
+	device := device1926With(accountA26)
 	sync, err := newIntegrationSync(nil, state)
 	if err != nil {
 		t.Fatal(err)
@@ -299,15 +296,17 @@ func TestDeviceQueuePreservesOwnerAfterRevocation(t *testing.T) {
 	if err := sync.queue.store(fingerprint, 43, time.Now()); err != nil {
 		t.Fatal("a revogação não deve impedir a captura local:", err)
 	}
-	other := pairedDevice{DeviceID: device.DeviceID, Account: "c_0000000000000002"}
+	other := device1926With(accountB26)
 	if err := storePairedDevice(state, other); err != nil {
 		t.Fatal(err)
 	}
-	if err := sync.queue.store(fingerprint, 44, time.Now()); err == nil {
-		t.Fatal("uma segunda conta não deve anexar registros à fila pendente")
+	if err := sync.queue.store(fingerprint, 44, time.Now()); err != nil {
+		t.Fatal("a segunda conta deve capturar na própria fila:", err)
 	}
-	queue, _, err := readOfflineQueue(sync.queue.filename, "")
-	if err != nil || queue.Account != device.Account || len(queue.Records) != 2 {
-		t.Fatal("os registros pendentes devem ficar com a conta anterior")
+	dir := filepath.Dir(state)
+	checkSequences1926(t, accountQueuePath(dir, device.Account, device.DeviceID), []uint64{1}, device.Account)
+	checkSequences1926(t, sync.queue.filename, []uint64{2, 3}, other.Account)
+	if _, _, err := loadOfflineQueue(sync.queue.filename, device.Account); err == nil {
+		t.Fatal("a fila ativa da segunda conta não deve abrir para a conta anterior")
 	}
 }

@@ -47,24 +47,17 @@ func newIntegrationSync(api *deviceAPI, statePath string) (*integrationSync, err
 	if err := migratePairingEventQueues(statePath, device); err != nil {
 		return nil, err
 	}
-	filename := filepath.Join(dir, "fila-"+device.DeviceID+".json")
-	if deviceAccount.MatchString(device.Account) {
-		if _, err := os.Stat(filename); errors.Is(err, os.ErrNotExist) {
-			legacy := filepath.Join(dir, "fila-"+device.Account+"-"+device.DeviceID+".json")
-			if err := os.Rename(legacy, filename); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return nil, err
-			}
-		} else if err != nil {
-			return nil, err
-		}
+	if err := adoptProgressQueue(dir, device.Account, device.DeviceID); err != nil {
+		return nil, err
 	}
+	filename := progressQueuePath(dir, device.Account, device.DeviceID)
 	if api != nil {
 		local := *api
 		local.clockStatePath = statePath
 		api = &local
 	}
 	return &integrationSync{api: api, device: device, links: loadEditionLinks(statePath, device), poseRetry: &poseRetryState{}, statePath: statePath, workGate: make(chan struct{}, 1), bookCache: make(map[string]cachedSyncBook), queue: progressCapture{
-		filename: filename, device: device.DeviceID, statePath: statePath,
+		filename: filename, account: device.Account, device: device.DeviceID, statePath: statePath,
 	}}, nil
 }
 
@@ -376,6 +369,8 @@ func (sync *integrationSync) clearPairing(revoked bool) error {
 	sync.device = cleared
 	sync.quotaUntil = time.Time{}
 	sync.links = editionLinks{}
+	sync.queue.filename = progressQueuePath(filepath.Dir(sync.statePath), "", current.DeviceID)
+	sync.queue.account = ""
 	sync.readingTotals = nil
 	return errors.Join(
 		removePairingCache(petCachePath(sync.statePath, current)),

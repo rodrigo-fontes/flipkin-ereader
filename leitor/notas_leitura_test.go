@@ -309,7 +309,6 @@ func TestNotasDaContaOriginalPreservadasAoTrocarDeConta(t *testing.T) {
 	}
 	data := t.TempDir()
 	state := filepath.Join(data, "estado.json")
-	queuePath := filepath.Join(data, "fila.json")
 	a := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_conta_a", BookSecret: strings.Repeat("ab", 32), Account: "c_1234567890abcdef"}
 	other := a
 	other.Account, other.Token = "c_234567890abcdef1", "fkd_conta_b"
@@ -327,7 +326,7 @@ func TestNotasDaContaOriginalPreservadasAoTrocarDeConta(t *testing.T) {
 			t.Fatal(err)
 		}
 		client := &integrationSync{statePath: state, device: device, queue: progressCapture{
-			filename: queuePath, statePath: state, device: device.DeviceID,
+			filename: progressQueuePath(data, device.Account, device.DeviceID), statePath: state, device: device.DeviceID,
 		}}
 		r := &reader{data: data, style: style, labels: translations["pt"], reading: true, panel: &testDisplay{},
 			integrationSync: client, progressCapture: &client.queue}
@@ -379,7 +378,7 @@ func TestNotasDaContaOriginalPreservadasAoTrocarDeConta(t *testing.T) {
 	if err := r.integrationSync.stageReadingNotes(data); err != nil {
 		t.Fatal(err)
 	}
-	batch, err := nextOfflineBatch(queuePath, other.Account)
+	batch, err := nextOfflineBatch(accountQueuePath(data, other.Account, a.DeviceID), other.Account)
 	if err != nil || len(batch.Records) != 0 {
 		t.Fatalf("a conta B recebeu registros: %+v (%v)", batch, err)
 	}
@@ -395,7 +394,7 @@ func TestNotasDaContaOriginalPreservadasAoTrocarDeConta(t *testing.T) {
 	if err := r.integrationSync.stageReadingNotes(data); err != nil {
 		t.Fatal(err)
 	}
-	batch, err = nextOfflineBatch(queuePath, a.Account)
+	batch, err = nextOfflineBatch(accountQueuePath(data, a.Account, a.DeviceID), a.Account)
 	if err != nil || len(batch.Records) != 2 {
 		t.Fatalf("a conta A deve receber apenas as duas versões originais: %+v (%v)", batch, err)
 	}

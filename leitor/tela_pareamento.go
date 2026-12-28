@@ -364,5 +364,7 @@ func (r *reader) installReaderPairing(result pairingExchange) error {
 	}
 	client.device = current
 	client.quotaUntil = time.Time{}
+	client.queue.filename = progressQueuePath(filepath.Dir(client.statePath), current.Account, current.DeviceID)
+	client.queue.account = current.Account
 	return nil
 }

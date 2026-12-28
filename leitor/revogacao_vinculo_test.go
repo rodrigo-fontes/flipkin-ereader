@@ -32,7 +32,7 @@ func TestRevogacaoDuranteVinculo(t *testing.T) {
 	if r.bookLink.notice != r.revokedMessage() || r.bookLinkActionAvailable(r.bookLink) || !saved.Revoked || saved.Token != "" || !r.needsPairing() {
 		t.Errorf("aviso %q, novo pareamento disponível = %t, revogação persistida = %t", r.bookLink.notice, r.needsPairing(), saved.Revoked)
 	}
-	q, _, err := readOfflineQueue(client.queue.filename, device.Account)
+	q, _, err := readOfflineQueue(accountQueuePath(filepath.Dir(path), device.Account, device.DeviceID), device.Account)
 	if err != nil || len(q.Records) != 1 {
 		t.Fatal("fila alterada", err)
 	}
