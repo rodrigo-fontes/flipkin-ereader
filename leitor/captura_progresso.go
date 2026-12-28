@@ -293,23 +293,15 @@ func (capture *progressCapture) queueForDevice(device pairedDevice) (offlineQueu
 	}
 	capture.filename = progressQueuePath(dir, device.Account, device.DeviceID)
 	capture.account = device.Account
-	queue, _, err := readOfflineQueue(capture.filename, "")
+	queue, _, err := loadOfflineQueue(capture.filename, device.Account)
 	if err != nil {
 		return queue, err
 	}
-	if deviceAccount.MatchString(device.Account) {
-		if _, statErr := os.Stat(capture.filename); statErr == nil && queue.Account != device.Account {
-			return queue, fmt.Errorf("a fila offline pertence a outra conta")
-		} else if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
-			return queue, statErr
-		}
-		queue.Account = device.Account
-	} else if queue.Account != "" {
-		return queue, fmt.Errorf("a fila offline pertence a outra conta")
-	}
-	if sequence, err := highestDeviceSequence(dir, device.DeviceID); err != nil {
+	queues, counter, err := sequenceState(dir, device.DeviceID)
+	if err != nil {
 		return queue, err
-	} else if sequence > queue.LastSequence {
+	}
+	if sequence := max(queues, counter.Last); sequence > queue.LastSequence {
 		queue.LastSequence = sequence
 	}
 	return queue, nil

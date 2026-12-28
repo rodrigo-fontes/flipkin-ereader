@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -180,7 +181,7 @@ func adoptProgressQueue(dir, account, device string) error {
 		return nil
 	}
 	target := accountQueuePath(dir, account, device)
-	current, _, err := readOfflineQueue(target, account)
+	current, _, err := loadOfflineQueue(target, account)
 	if err != nil {
 		return err
 	}
@@ -192,9 +193,6 @@ func adoptProgressQueue(dir, account, device string) error {
 		return os.Rename(slot, target)
 	} else if err != nil {
 		return err
-	}
-	if current.Account != account {
-		return fmt.Errorf("a fila offline pertence a outra conta")
 	}
 	missing, ok := ownerlessMissingRecords(current, items)
 	if !ok {
@@ -220,20 +218,13 @@ func adoptProgressQueue(dir, account, device string) error {
 // gravação da conta é atômica, uma repetição após queda encontra a cópia exata
 // e remove a vaga; uma sequência antiga sem cópia impede a adoção.
 func ownerlessMissingRecords(current offlineQueue, items []offlineItem) ([]json.RawMessage, bool) {
-	bySequence := make(map[uint64]json.RawMessage, len(current.Records))
-	for _, raw := range current.Records {
-		var record struct {
-			ID string `json:"id"`
-		}
-		if json.Unmarshal(raw, &record) != nil {
-			return nil, false
-		}
-		_, text, _ := strings.Cut(record.ID, "-")
-		sequence, err := strconv.ParseUint(text, 10, 64)
-		if err != nil {
-			return nil, false
-		}
-		bySequence[sequence] = raw
+	currentItems, err := offlineItems(current.Records)
+	if err != nil {
+		return nil, false
+	}
+	bySequence := make(map[uint64]json.RawMessage, len(currentItems))
+	for _, item := range currentItems {
+		bySequence[item.sequence] = item.raw
 	}
 	missing := make([]json.RawMessage, 0, len(items))
 	for _, item := range items {
@@ -258,9 +249,7 @@ func mergeQueueMap[K comparable, V any](dst, src map[K]V) map[K]V {
 	if dst == nil {
 		dst = make(map[K]V, len(src))
 	}
-	for key, value := range src {
-		dst[key] = value
-	}
+	maps.Copy(dst, src)
 	return dst
 }
 
@@ -292,70 +281,48 @@ func readDeviceSequence(filename, device string) (deviceSequence, bool, error) {
 	return sequence, true, nil
 }
 
-func queueSequenceScan(dir, device string) (uint64, error) {
-	entries, err := os.ReadDir(dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return 0, nil
-	}
+func sequenceState(dir, device string) (queues uint64, counter deviceSequence, err error) {
+	counter, _, err = readDeviceSequence(deviceSequencePath(dir, device), device)
 	if err != nil {
-		return 0, err
+		return 0, counter, err
 	}
-	var highest uint64
-	suffix := "-" + device + ".json"
-	legacy := filepath.Base(legacyProgressQueuePath(dir, device))
-	for _, entry := range entries {
-		name := entry.Name()
-		if entry.IsDir() || !strings.HasPrefix(name, "fila-") || !strings.HasSuffix(name, suffix) {
+	files, err := filepath.Glob(filepath.Join(dir, "fila-*-"+device+".json"))
+	if err != nil {
+		return 0, counter, err
+	}
+	legacy := legacyProgressQueuePath(dir, device)
+	files = append(files, legacy)
+	for _, filename := range files {
+		queue, _, readErr := readOfflineQueue(filename, "")
+		if readErr != nil {
+			// A vaga ilegível não bloqueia; uma fila permanente ilegível falha fechado.
+			if filename != legacy {
+				return 0, counter, fmt.Errorf("fila offline ilegível: %s", filepath.Base(filename))
+			}
 			continue
 		}
-		queue, _, err := readOfflineQueue(filepath.Join(dir, name), "")
-		if err != nil {
-			// A vaga ilegível não bloqueia; uma fila permanente ilegível falha fechado.
-			if name == legacy {
-				continue
-			}
-			return 0, fmt.Errorf("fila offline ilegível: %s", name)
-		}
-		if queue.LastSequence > highest {
-			highest = queue.LastSequence
-		}
+		queues = max(queues, queue.LastSequence)
 	}
-	return highest, nil
-}
-
-func highestDeviceSequence(dir, device string) (uint64, error) {
-	queues, err := queueSequenceScan(dir, device)
-	if err != nil {
-		return 0, err
-	}
-	counter, _, err := readDeviceSequence(deviceSequencePath(dir, device), device)
-	if err != nil {
-		return 0, err
-	}
-	return max(queues, counter.Last), nil
+	return queues, counter, nil
 }
 
 func reserveDeviceSequence(dir, device string, wanted uint64) error {
 	if device == "" || wanted == 0 {
 		return nil
 	}
-	queues, err := queueSequenceScan(dir, device)
-	if err != nil {
-		return err
-	}
-	filename := deviceSequencePath(dir, device)
-	counter, exists, err := readDeviceSequence(filename, device)
+	queues, counter, err := sequenceState(dir, device)
 	if err != nil {
 		return err
 	}
 	highest := max(queues, counter.Last, wanted)
-	if exists && counter.Last >= highest {
+	if counter.Last >= highest {
 		return nil
 	}
 	data, err := json.Marshal(deviceSequence{Format: deviceSequenceFormat, Device: device, Last: highest})
 	if err != nil {
 		return err
 	}
+	filename := deviceSequencePath(dir, device)
 	return writeAtomic(dir, filename, func(file *os.File) error {
 		_, err := file.Write(append(data, '\n'))
 		return err
