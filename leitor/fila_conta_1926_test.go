@@ -121,8 +121,8 @@ func scanQueues1926(t *testing.T, dir string) (total int, highest uint64) {
 		}
 		queue, items, err := readOfflineQueue(filepath.Join(dir, name), "")
 		must1926(t, err)
-		if name == "fila-"+device1926+".json" && queue.Account != "" {
-			t.Fatal("a vaga ficou com dono")
+		if name == "fila-"+device1926+".json" && queue.Account != "" && len(items) == 0 {
+			t.Fatal("a vaga vazia ficou com dono")
 		}
 		for i, item := range items {
 			if i > 0 && item.sequence <= items[i-1].sequence {
@@ -306,27 +306,6 @@ func fillCount1926(account string, n int, start uint64) offlineQueue {
 	return queue1926(account, seqs...)
 }
 
-func drainQueue1926(t *testing.T, filename, account string) {
-	t.Helper()
-	batch, err := nextOfflineBatch(filename, account)
-	must1926(t, err)
-	if len(batch.Records) == 0 {
-		t.Fatal("lote vazio para esvaziar")
-	}
-	_, items, err := loadOfflineQueue(filename, account)
-	must1926(t, err)
-	results := make([]recordReview, 0, len(batch.Records))
-	for _, raw := range batch.Records {
-		var record struct{ ID string }
-		must1926(t, json.Unmarshal(raw, &record))
-		results = append(results, recordReview{ID: record.ID, Status: "aplicado"})
-	}
-	_ = items
-	review, err := reviewBatchResults(batch, true, results)
-	must1926(t, err)
-	must1926(t, updateOfflineQueue(filename, account, batch, &review))
-}
-
 func TestDeviceQueueCrashEachWriteThenOtherAccount(t *testing.T) {
 	t.Run("carimbo", func(t *testing.T) {
 		state := state1926(t, device1926With(accountA26))
@@ -372,30 +351,11 @@ func TestDeviceQueueCrashEachWriteThenOtherAccount(t *testing.T) {
 }
 
 func TestDeviceQueuePendingWhenCountFull(t *testing.T) {
-	state, sync := boot1926(t, accountA26)
-	dir := filepath.Dir(state)
-	target := accountQueuePath(dir, accountA26, device1926)
-	legacy := legacyProgressQueuePath(dir, device1926)
-	writeQueue1926(t, target, fillCount1926(accountA26, offlineQueueCount, 1))
-	writeQueue1926(t, legacy, queue1926("", offlineQueueCount+1))
-	pair1926(t, state, accountA26)
-	sync = open1926(t, state)
-	must1926(t, sync.bindQueue())
-	must1926(t, sync.bindQueue())
-	if _, err := os.Stat(legacy); err != nil {
-		t.Fatal("a vaga cheia não ficou pendente")
+	for _, owner := range []string{"", accountA26, accountB26} {
+		t.Run("dono="+owner, func(t *testing.T) {
+			runResidualSlot1926(t, false, owner)
+		})
 	}
-	if err := sync.queue.store("cheia", 1, time.Now()); !errors.Is(err, errOfflineFull) {
-		t.Fatalf("captura com fila cheia: %v", err)
-	}
-	drainQueue1926(t, target, accountA26)
-	sync = open1926(t, state)
-	missing1926(t, legacy)
-	got, _ := sequences1926(t, target)
-	if len(got) == 0 || got[len(got)-1] != offlineQueueCount+1 {
-		t.Fatalf("adoção única depois do envio: %v", got)
-	}
-	scanQueues1926(t, dir)
 }
 
 func nearByteCap1926(t *testing.T, account string, stampOverflow bool) offlineQueue {
@@ -448,27 +408,85 @@ func nearByteCap1926(t *testing.T, account string, stampOverflow bool) offlineQu
 }
 
 func TestDeviceQueuePendingWhenBytesFull(t *testing.T) {
+	for _, owner := range []string{"", accountA26, accountB26} {
+		t.Run("dono="+owner, func(t *testing.T) {
+			runResidualSlot1926(t, true, owner)
+		})
+	}
+}
+
+func runResidualSlot1926(t *testing.T, bytesFull bool, owner string) {
+	t.Helper()
 	state, sync := boot1926(t, accountA26)
 	dir := filepath.Dir(state)
 	target := accountQueuePath(dir, accountA26, device1926)
 	legacy := legacyProgressQueuePath(dir, device1926)
-	queue := nearByteCap1926(t, accountA26, false)
-	writeQueue1926(t, target, queue)
-	writeQueue1926(t, legacy, queue1926("", queue.LastSequence+1))
+	var slotSeqs []uint64
+	if bytesFull {
+		queue := nearByteCap1926(t, accountA26, false)
+		if len(queue.Records) < 4 {
+			t.Fatal("fila curta no teto de bytes")
+		}
+		queue.Records = queue.Records[:len(queue.Records)-1]
+		queue.LastSequence = uint64(len(queue.Records))
+		writeQueue1926(t, target, queue)
+		slotSeqs = []uint64{queue.LastSequence + 1, queue.LastSequence + 2}
+		if owner == accountB26 {
+			other := shiftQueueSeq1926(t, nearByteCap1926(t, accountB26, false), queue.LastSequence)
+			writeQueue1926(t, accountQueuePath(dir, accountB26, device1926), other)
+			slotSeqs = []uint64{other.LastSequence + 1}
+		}
+	} else if owner == accountB26 {
+		writeQueue1926(t, target, fillCount1926(accountA26, offlineQueueCount-2, 1))
+		writeQueue1926(t, accountQueuePath(dir, accountB26, device1926), fillCount1926(accountB26, offlineQueueCount, offlineQueueCount-1))
+		slotSeqs = []uint64{2*offlineQueueCount - 1}
+	} else {
+		writeQueue1926(t, target, fillCount1926(accountA26, offlineQueueCount-2, 1))
+		slotSeqs = []uint64{offlineQueueCount - 1, offlineQueueCount, offlineQueueCount + 1}
+	}
+	slot := queue1926(owner, slotSeqs...)
+	if bytesFull {
+		slot.Records = slot.Records[:0]
+		for _, seq := range slotSeqs {
+			slot.Records = append(slot.Records, mustMarshal1926(t, newProgressRecord(device1926, seq, strings.Repeat("s", 3900), 1, time.Unix(int64(seq), 0))))
+			slot.LastSequence = seq
+		}
+	}
+	writeQueue1926(t, legacy, slot)
+	before, err := os.ReadFile(legacy)
+	must1926(t, err)
 	pair1926(t, state, accountA26)
 	sync = open1926(t, state)
 	must1926(t, sync.bindQueue())
 	must1926(t, sync.bindQueue())
-	if _, err := os.Stat(legacy); err != nil {
-		t.Fatal("a vaga no teto de bytes não ficou pendente")
+	capture1926(t, sync, "depois-da-vaga")
+	sessionKey := "k1:" + strings.Repeat("a", 32)
+	sync.replaceEditionLinks(map[string]bool{sessionKey: true}, map[string]string{sessionKey: "vinculo"})
+	start := time.Now().UTC().Add(-2 * time.Minute)
+	must1926(t, storePendingReadingSessions(readingSessionsPath(state, sync.device), []pendingReadingSession{{
+		ID: "sessao", BookKey: sessionKey, LinkRef: "vinculo", Started: start, Ended: start.Add(2 * time.Minute), ReadingActivity: true,
+	}}))
+	if _, err := sync.prepareReadingSessionBatch(); err != nil {
+		t.Fatal("envio de sessão:", err)
 	}
-	if err := sync.queue.store("cheia-bytes", 1, time.Now()); !errors.Is(err, errOfflineFull) {
-		t.Fatalf("captura no teto de bytes: %v", err)
+	data := t.TempDir()
+	must1926(t, storeReadingNotes(data, &book{key: "livro"}, []readingNote{{
+		ID: "nota", Text: "Nota da conta", Sync: &readingNoteSync{
+			Account: accountA26, BookKey: sessionKey, Position: 1, Version: 1, Changed: time.Now(),
+		},
+	}}))
+	must1926(t, sync.stageReadingNotes(data))
+	after, err := os.ReadFile(legacy)
+	must1926(t, err)
+	if string(before) != string(after) {
+		t.Fatal("a vaga residual mudou")
 	}
-	drainQueue1926(t, target, accountA26)
-	sync = open1926(t, state)
-	missing1926(t, legacy)
 	scanQueues1926(t, dir)
+	_, queue := sequences1926(t, target)
+	highestSlot := slotSeqs[len(slotSeqs)-1]
+	if queue.LastSequence <= highestSlot {
+		t.Fatalf("seq_max %d não passou da vaga %d", queue.LastSequence, highestSlot)
+	}
 }
 
 func TestDeviceQueueOwnerlessGoesToNextAccountIfFits(t *testing.T) {
@@ -495,6 +513,25 @@ func TestDeviceQueueUnpairedOwnerlessCapturesUntilCap(t *testing.T) {
 		t.Fatalf("captura sem conta no teto: %v", err)
 	}
 	checkSequences1926(t, legacy, append(seqRange1926(1, offlineQueueCount-1), offlineQueueCount), "")
+}
+
+func shiftQueueSeq1926(t *testing.T, queue offlineQueue, offset uint64) offlineQueue {
+	t.Helper()
+	out := queue
+	out.Records = make([]json.RawMessage, 0, len(queue.Records))
+	for _, raw := range queue.Records {
+		var record progressRecord
+		must1926(t, json.Unmarshal(raw, &record))
+		_, seqText, _ := strings.Cut(record.ID, "-")
+		var seq uint64
+		_, err := fmt.Sscanf(seqText, "%d", &seq)
+		must1926(t, err)
+		seq += offset
+		record.ID = fmt.Sprintf("%s-%06d", device1926, seq)
+		out.Records = append(out.Records, mustMarshal1926(t, record))
+		out.LastSequence = seq
+	}
+	return out
 }
 
 func mustMarshal1926(t *testing.T, value any) []byte {
@@ -525,19 +562,19 @@ func TestDeviceQueueUnpairedOwnedSlotDoesNotBlock(t *testing.T) {
 	before, err := os.ReadFile(legacy)
 	must1926(t, err)
 	if err := sync.queue.store("nao-grava", 1, time.Now()); err == nil {
-		t.Fatal("gravou na vaga pendente de outra conta")
+		t.Fatal("gravou na vaga de outra conta")
 	}
 	after, err := os.ReadFile(legacy)
 	must1926(t, err)
 	if string(before) != string(after) {
-		t.Fatal("a vaga pendente foi alterada")
+		t.Fatal("a vaga de outra conta foi alterada")
 	}
 	r := reader{integrationSync: sync}
 	pair1926(t, state, "")
 	must1926(t, storePairedDevice(state, pairedDevice{DeviceID: device1926}))
 	sync.device = pairedDevice{DeviceID: device1926}
 	if err := r.installReaderPairing(pairingExchange{Status: "pareado", Token: "token", BookSecret: strings.Repeat("ab", 32), Account: accountB26}); err != nil {
-		t.Fatal("pareamento bloqueado pela vaga pendente:", err)
+		t.Fatal("pareamento bloqueado pela vaga de outra conta:", err)
 	}
 }
 

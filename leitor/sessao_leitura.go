@@ -125,6 +125,14 @@ func (r *reader) trackReadingSession(now time.Time) {
 		session.started, session.book = now, r.book.key
 		session.link, session.first = r.currentSessionLink(), progress
 		if session.link.ref != "" {
+			// O fecho pode ocupar a tela por várias sessões. A nova posição
+			// inicial não deve apagar a passagem pela metade ainda não exibida.
+			if r.current >= 0 && r.current < len(r.pages) {
+				bp := r.restProgress(r.current)
+				if bp >= 0 && bp < fullReadingProgress/2 {
+					r.restBelowHalf(petRestTarget{account: r.integrationSync.device.Account, book: r.book.key}, true)
+				}
+			}
 			// Load before the first sleep frame, not when the session ends.
 			r.dailyReading()
 		}

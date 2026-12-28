@@ -148,6 +148,11 @@ func supplicantName(raw string) string {
 	if !strings.Contains(raw, `\`) {
 		return raw
 	}
+	// O wpa_cli já escapa as aspas. Só proteja aspas literais se o
+	// formato original não for decodificável, sem reprocessar o resultado.
+	if name, err := strconv.Unquote(`"` + raw + `"`); err == nil {
+		return name
+	}
 	if name, err := strconv.Unquote(`"` + strings.ReplaceAll(raw, `"`, `\"`) + `"`); err == nil {
 		return name
 	}

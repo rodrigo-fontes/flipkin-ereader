@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"image"
+	"log"
 	"os"
 	"reflect"
 	"strings"
@@ -472,5 +473,168 @@ func TestVoltarDuranteCadastroWiFiDescartaConexaoTardia(t *testing.T) {
 	tap(footerArea.Min)
 	if r.settings != settingsWiFiNetworks || r.settingsNotice != "" {
 		t.Fatal("Voltar após erro não limpou o aviso")
+	}
+}
+
+func TestEsquecerWiFiConfirmacao(t *testing.T) {
+	var logs bytes.Buffer
+	defer log.SetOutput(log.Writer())
+	log.SetOutput(&logs)
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const name = "Café \"5G\""
+	const escaped = `Caf\xc3\xa9 \"5G\"`
+	for _, lang := range []string{"pt", "en", "es"} {
+		t.Run(lang, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			calls, active := 0, ""
+			store := &wifiProfileStore{dir: t.TempDir(), deleteProfile: func(_ context.Context, ssid string) error {
+				calls++
+				if ssid != name {
+					return errors.New("SSID incorreto")
+				}
+				if calls == 1 {
+					return errors.New("erro do serviço com senha-teste")
+				}
+				return nil
+			}}
+			profile := wifiProfile{Name: name, Security: wifiWPA2, Key: strings.Repeat("a", 64)}
+			if err := rememberWiFiProfile(store.dir, profile); err != nil {
+				t.Fatal(err)
+			}
+			networks, err := parseOasisWiFiNetworks(`{essid="Café \"5G\"",known=no}{essid="Café \"5G\"",known=yes}`)
+			if err != nil || len(networks) != 1 {
+				t.Fatal("rede duplicada ou aspas perdidas")
+			}
+			profiles := supplicantProfiles("network id / ssid / bssid / flags\n1\t" + escaped + "\tany\t[CURRENT]\n")
+			r := reader{style: style, language: lang, labels: translations[lang], panel: &testDisplay{}, settings: settingsWiFiNetworks,
+				wifiNetworks: store.includeSaved(networks, profiles), network: &deviceNetwork{
+					association: func(context.Context) (string, bool, error) { return active, active != "", nil },
+					disconnect:  func(context.Context) error { active = ""; return nil },
+				}}
+			open := func() {
+				t.Helper()
+				if err := r.touchWiFiNetworks(ctx, wifiForgetArea(r.wifiRow(0)).Min); err != nil || r.wifiJoin == nil || r.wifiWork != nil {
+					t.Fatal("não abriu a confirmação")
+				}
+			}
+			touch := func(area image.Rectangle) {
+				t.Helper()
+				if err := r.touchWiFiJoin(ctx, area.Min); err != nil {
+					t.Fatal(err)
+				}
+			}
+			finish := func() {
+				t.Helper()
+				touch(wifiForgetConfirm)
+				touch(wifiForgetConfirm)
+				select {
+				case result := <-r.wifiWork:
+					if result.err != nil && strings.Contains(result.err.Error(), "senha-teste") {
+						t.Fatal("erro bruto exposto")
+					}
+					if err := r.finishWiFiWork(ctx, result, true); err != nil {
+						t.Fatal(err)
+					}
+				case <-ctx.Done():
+					t.Fatal(ctx.Err())
+				}
+			}
+			intact := func() {
+				t.Helper()
+				if got, err := loadWiFiProfile(store.dir, name); err != nil || got != profile || len(r.wifiNetworks) != 1 || !r.wifiNetworks[0].saved {
+					t.Fatal("perfil ou lista alterados")
+				}
+			}
+			for _, cancelArea := range []image.Rectangle{wifiForgetCancel, footerArea} {
+				open()
+				touch(cancelArea)
+				intact()
+				if calls != 0 || r.settings != settingsWiFiNetworks || r.wifiJoin != nil {
+					t.Fatal("cancelamento")
+				}
+			}
+			open()
+			saved := r.wifiJoinCanvas(image.Rectangle{})
+			active, _, _ = supplicantAssociation("wpa_state=COMPLETED\nssid=" + escaped + "\n")
+			if active != name || len(r.wifiNetworks) != 1 {
+				t.Fatal("a associação e a lista devem identificar a mesma rede")
+			}
+			finish()
+			if calls != 0 || !r.wifiJoin.network.connected || bytes.Equal(saved.Pix, r.wifiJoinCanvas(image.Rectangle{}).Pix) {
+				t.Fatal("faltou avisar que a rede passou a ser ativa")
+			}
+			intact()
+			finish()
+			if calls != 1 || active != name || r.settingsNotice == "" || strings.Contains(r.settingsNotice, "senha-teste") || strings.Contains(logs.String(), "senha-teste") {
+				t.Fatal("recusa do Kindle")
+			}
+			intact()
+			finish()
+			if calls != 2 || active != "" || r.network.connected != 0 || len(r.wifiNetworks) != 0 || r.settingsNotice != r.wifiWords().empty || r.wifiJoin != nil {
+				t.Fatal("não concluiu a remoção")
+			}
+			if _, err := os.Stat(wifiProfilePath(store.dir, name)); !os.IsNotExist(err) {
+				t.Fatal("cache preservado após confirmação")
+			}
+		})
+	}
+}
+
+func TestEsquecerWiFiForaDeAlcance(t *testing.T) {
+	ctx := context.Background()
+	var deleted string
+	store := &wifiProfileStore{dir: t.TempDir(), deleteProfile: func(_ context.Context, ssid string) error { deleted = ssid; return nil }}
+	if err := rememberWiFiProfile(store.dir, wifiProfile{Name: "Local", Security: wifiOpen}); err != nil {
+		t.Fatal(err)
+	}
+	stored := supplicantProfiles("network id / ssid / bssid / flags\n1\tCaf\\xc3\\xa9\tany\t\n2\tCasa\tany\t[CURRENT]\n")
+	networks := store.includeSaved([]wifiNetwork{{name: "Casa", connected: true}}, stored)
+	if len(networks) != 3 || networks[1].name != "Café" || networks[2].name != "Local" {
+		t.Fatal("rede ausente ou duplicada")
+	}
+	for _, n := range networks {
+		if !n.saved || n.store == nil {
+			t.Fatal("rede sem opção de esquecer")
+		}
+	}
+	r := reader{wifiNetworks: networks, network: &deviceNetwork{connected: 1, connectedName: "Casa",
+		association: func(context.Context) (string, bool, error) { return "Casa", true, nil },
+		disconnect:  func(context.Context) error { t.Fatal("desconectou outra rede"); return nil },
+	}}
+	r.wifiJoin = &wifiJoinForm{network: networks[1]}
+	result := networks[1].forget(ctx, *r.network)
+	r.finishForget(result)
+	if result.err != nil || deleted != "Café" || len(r.wifiNetworks) != 2 || r.network.connectedName != "Casa" || !r.wifiNetworks[0].connected {
+		t.Fatal("remoção da rede salva")
+	}
+	if _, err := loadWiFiProfile(store.dir, "Local"); err != nil {
+		t.Fatal("apagou outro perfil")
+	}
+}
+
+func TestEsquecerWiFiUltimaPagina(t *testing.T) {
+	r := reader{wifiPage: 1, wifiNetworks: make([]wifiNetwork, wifiRows), network: &deviceNetwork{}}
+	target := wifiNetwork{name: "Última", saved: true, connected: true}
+	r.wifiNetworks = append(r.wifiNetworks, target)
+	r.wifiJoin = &wifiJoinForm{network: target}
+	r.finishForget(wifiResult{forgetting: true, target: target.name})
+	if r.wifiPage != 0 || len(r.wifiNetworks) != wifiRows {
+		t.Fatal("a página vazia não voltou para a anterior")
+	}
+}
+
+func TestSSIDDecodificaUmaVez(t *testing.T) {
+	for raw, want := range map[string]string{
+		`Casa "5G"`: `Casa "5G"`, `Casa \"5G\"`: `Casa "5G"`,
+		`Casa \\\"5G\\\"`: `Casa \"5G\"`, `Casa \\x41`: `Casa \x41`,
+		`Casa \xG1`: `Casa \xG1`,
+	} {
+		if got := supplicantName(raw); got != want {
+			t.Errorf("%q: obtido %q, esperado %q", raw, got, want)
+		}
 	}
 }

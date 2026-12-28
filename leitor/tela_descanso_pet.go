@@ -5,23 +5,25 @@ import (
 	"image"
 	"image/color"
 	"strings"
+	"sync"
 	"time"
+	"weak"
 
 	resize "golang.org/x/image/draw"
 	"golang.org/x/image/font"
 )
 
 type petRestLabels struct {
-	rest, reading, progress, hours, days, health, sync, pending string
-	states                                                      map[string]string
+	rest, reading, progress, hours, days, health, sync, pending, halfway string
+	states                                                               map[string]string
 }
 
 var petRestTranslations = map[string]petRestLabels{
-	"pt": {"Em descanso", "Leitura atual", "Progresso geral", "Horas", "Dias", "Saúde", "Atualizado em %s", "Horas, dias e saúde aparecem depois da próxima sincronização.",
+	"pt": {"Em descanso", "Leitura atual", "Progresso geral", "Horas", "Dias", "Saúde", "Atualizado em %s", "Horas, dias e saúde aparecem depois da próxima sincronização.", "Você chegou à metade!",
 		map[string]string{"bem": "Bem", "ovo": "Ovo", "fome": "Com fome", "doente": "Baixa", "hiberna": "Hibernando"}},
-	"en": {"Resting", "Current reading", "Overall progress", "Hours", "Days", "Health", "Updated %s", "Hours, days and health will appear after the next sync.",
+	"en": {"Resting", "Current reading", "Overall progress", "Hours", "Days", "Health", "Updated %s", "Hours, days and health will appear after the next sync.", "Halfway there!",
 		map[string]string{"bem": "Well", "ovo": "Egg", "fome": "Hungry", "doente": "Low", "hiberna": "Hibernating"}},
-	"es": {"En reposo", "Lectura actual", "Progreso general", "Horas", "Días", "Salud", "Actualizado el %s", "Las horas, los días y la salud aparecerán tras la próxima sincronización.",
+	"es": {"En reposo", "Lectura actual", "Progreso general", "Horas", "Días", "Salud", "Actualizado el %s", "Las horas, los días y la salud aparecerán tras la próxima sincronización.", "¡Llegaste a la mitad!",
 		map[string]string{"bem": "Bien", "ovo": "Huevo", "fome": "Con hambre", "doente": "Baja", "hiberna": "Hibernando"}},
 }
 
@@ -54,6 +56,70 @@ func petRestArt(art *image.Gray) image.Rectangle {
 	return image.Rect(minX, minY, maxX, maxY)
 }
 
+// Livro vazio identifica o progresso geral. O histórico só vive na memória do leitor.
+type petRestTarget struct {
+	account, book string
+}
+
+var petRestBelowHalf = struct {
+	sync.Mutex
+	seen map[weak.Pointer[reader]]map[petRestTarget]bool
+}{seen: make(map[weak.Pointer[reader]]map[petRestTarget]bool)}
+
+// Fora da sessão: ela é recriada na entrada USB e a passagem não pode sumir.
+func (r *reader) restBelowHalf(target petRestTarget, below bool) bool {
+	petRestBelowHalf.Lock()
+	defer petRestBelowHalf.Unlock()
+	owner := weak.Make(r)
+	history := petRestBelowHalf.seen[owner]
+	if history == nil {
+		if !below {
+			return false
+		}
+		for id := range petRestBelowHalf.seen {
+			if id.Value() == nil {
+				delete(petRestBelowHalf.seen, id)
+			}
+		}
+		history = make(map[petRestTarget]bool)
+		petRestBelowHalf.seen[owner] = history
+	}
+	pending := history[target]
+	if below {
+		history[target] = true
+		return false
+	}
+	delete(history, target)
+	if len(history) == 0 {
+		delete(petRestBelowHalf.seen, owner)
+	}
+	return pending
+}
+
+func validRestProgress(bp *int) bool {
+	return bp != nil && *bp >= 0 && *bp <= fullReadingProgress
+}
+
+func (r *reader) crossedRestHalf(bp *int, reading bool, key string) bool {
+	if !validRestProgress(bp) {
+		return false
+	}
+	var target petRestTarget
+	if r.integrationSync != nil {
+		target.account = r.integrationSync.device.Account
+	}
+	if reading {
+		target.book = r.book.key
+		if target.book == "" {
+			target.book = key
+		}
+		if target.book == "" {
+			return false
+		}
+	}
+	return r.restBelowHalf(target, *bp < fullReadingProgress/2)
+}
+
 func (r *reader) paintPetRest(art *image.Gray, data *petPresentation, key string, reading bool) *image.Gray {
 	source := petRestArt(art)
 	if source.Empty() {
@@ -73,9 +139,19 @@ func (r *reader) paintPetRest(art *image.Gray, data *petPresentation, key string
 	petRestPanel(canvas, bubble)
 	rect(canvas, image.Rect(280, 378, 316, 390), ink)
 	rect(canvas, image.Rect(286, 372, 310, 384), white)
-	status := labels.rest
+	status, title, progress := labels.rest, labels.progress, data.Progress
+	var position int
+	var known bool
 	if reading {
-		status = labels.reading
+		position, known = r.sleepBookPosition()
+		status, title, progress = labels.reading, r.book.title, nil
+		if known {
+			current := int(r.restProgress(position))
+			progress = &current
+		}
+	}
+	if r.crossedRestHalf(progress, reading, key) {
+		status = labels.halfway
 	}
 	center(style.shelfHeading, 322, status, ink)
 
@@ -95,11 +171,9 @@ func (r *reader) paintPetRest(art *image.Gray, data *petPresentation, key string
 		}
 	}
 	cards := petRestCards(labels, stats, data.Health, r.language)
+	paintPetProgress(canvas, style, title, progress, reading, art, source)
 	updatedY := 1506
 	if reading {
-		position, _ := r.sleepBookPosition()
-		current := int(r.restProgress(position))
-		paintRestProgress(canvas, style, r.book.title, &current, true)
 		pageY := 1492
 		if len(cards) == 0 {
 			petRestPanel(canvas, image.Rect(64, 1262, 1188, 1412))
@@ -117,10 +191,11 @@ func (r *reader) paintPetRest(art *image.Gray, data *petPresentation, key string
 				write(canvas, face, x+30, 1408, ellipsis(face, card.value, limit), ink)
 			}
 		}
-		center(style.detail, pageY, fmt.Sprintf(r.labels.sleepPosition, position+1, len(r.pages)), ink)
+		if known {
+			center(style.detail, pageY, fmt.Sprintf(r.labels.sleepPosition, position+1, len(r.pages)), ink)
+		}
 		updatedY = pageY + 62
 	} else {
-		paintRestProgress(canvas, style, labels.progress, data.Progress, false)
 		rect(canvas, image.Rect(96, 1244, 1156, 1248), ink)
 		if len(cards) == 0 {
 			paintRestPending(canvas, style, labels.pending)
@@ -149,7 +224,7 @@ func paintRestSprite(canvas, art *image.Gray, source, area image.Rectangle) {
 	}
 	scale := min(float64(area.Dx())/float64(source.Dx()), float64(area.Dy())/float64(source.Dy()))
 	size := image.Pt(max(1, int(float64(source.Dx())*scale)), max(1, int(float64(source.Dy())*scale)))
-	topLeft := image.Pt((width-size.X)/2, area.Min.Y+(area.Dy()-size.Y)/2)
+	topLeft := image.Pt(area.Min.X+(area.Dx()-size.X)/2, area.Min.Y+(area.Dy()-size.Y)/2)
 	resize.NearestNeighbor.Scale(canvas, image.Rectangle{Min: topLeft, Max: topLeft.Add(size)}, art, source, resize.Src, nil)
 }
 
@@ -193,22 +268,31 @@ func paintRestPending(canvas *image.Gray, style *typography, message string) {
 	}
 }
 
-func paintRestProgress(canvas *image.Gray, style *typography, title string, basisPoints *int, reading bool) {
+func paintProgressPanel(canvas *image.Gray, style *typography, title string, basisPoints *int, reading bool) (int, int) {
 	bottom, count, barY := 1412, 26, 1190
 	if reading {
 		bottom, count, barY = 1236, 16, 1184
 	}
 	petRestPanel(canvas, image.Rect(64, 1100, 1188, bottom))
 	label := ""
-	if basisPoints != nil && *basisPoints >= 0 && *basisPoints <= 10000 {
+	if validRestProgress(basisPoints) {
 		label = readingProgress(*basisPoints).percentLabel()
 	}
 	labelWidth := measure(style.shelfHeading, label)
 	write(canvas, style.action, 96, barY-24, ellipsis(style.action, title, 1032-labelWidth), ink)
 	if label == "" {
-		return
+		return 0, 0
 	}
 	write(canvas, style.shelfHeading, 1160-labelWidth, barY-22, label, ink)
+	return barY, count
+}
+
+// O fecho de sessão conserva as células originais, sem marcos.
+func paintRestProgress(canvas *image.Gray, style *typography, title string, basisPoints *int, reading bool) {
+	barY, count := paintProgressPanel(canvas, style, title, basisPoints, reading)
+	if count == 0 {
+		return
+	}
 	filled := (count*(*basisPoints) + 5000) / 10000
 	for i := 0; i < count; i++ {
 		x := 96 + i*38
@@ -218,4 +302,26 @@ func paintRestProgress(canvas *image.Gray, style *typography, title string, basi
 			rect(canvas, cell.Inset(3), white)
 		}
 	}
+}
+
+func paintPetProgress(canvas *image.Gray, style *typography, title string, bp *int, reading bool, art *image.Gray, source image.Rectangle) {
+	y, _ := paintProgressPanel(canvas, style, title, bp, reading)
+	if y == 0 {
+		return
+	}
+	// As extremidades reservam meia miniatura. Os traços ficam abaixo dela,
+	// inclusive quando o pet está exatamente sobre um dos três marcos.
+	const left, span = 120, 1016
+	x := left + (span*(*bp)+5000)/fullReadingProgress
+	track := image.Rect(left, y+5, left+span, y+21)
+	rect(canvas, track, ink)
+	rect(canvas, track.Inset(3), white)
+	rect(canvas, image.Rect(left, y+5, x, y+21), ink)
+	for i := 1; i <= 3; i++ {
+		mark := left + span*i/4
+		rect(canvas, image.Rect(mark-4, y+33, mark+4, y+42), ink)
+	}
+	box := image.Rect(x-18, y-6, x+18, y+30)
+	rect(canvas, box.Inset(-2), white)
+	paintRestSprite(canvas, art, source, box)
 }

@@ -154,7 +154,8 @@ func progressQueuePath(dir, account, device string) string {
 
 // adoptProgressQueue é a mão única da vaga legada para a fila permanente da
 // conta. Arquivo ilegível ou sequência antiga fica intacto e não bloqueia.
-// Fila cheia deixa a vaga intacta e a adoção pendente, sem devolver erro.
+// Fila cheia deixa a vaga intacta, sem devolver erro e sem adoção posterior
+// prometida: o residual permanece no aparelho.
 func adoptProgressQueue(dir, account, device string) error {
 	slot := legacyProgressQueuePath(dir, device)
 	if _, err := os.Stat(slot); errors.Is(err, os.ErrNotExist) {
@@ -241,52 +242,6 @@ func queueFits(queue offlineQueue) bool {
 	queue.compactProgress()
 	data, err := json.Marshal(queue)
 	return err == nil && len(queue.Records) <= offlineQueueCount && len(data)+1 <= offlineQueueBytes
-}
-
-// adoptionPending indica vaga ainda adotável que não coube. Sequência antiga,
-// conteúdo divergente ou arquivo ilegível ficam intactos e não são pendência.
-func adoptionPending(dir, account, device string) bool {
-	slot := legacyProgressQueuePath(dir, device)
-	if _, err := os.Stat(slot); err != nil {
-		return false
-	}
-	pending, items, err := readOfflineQueue(slot, "")
-	if err != nil {
-		return false
-	}
-	targetAccount := pending.Account
-	if targetAccount == "" {
-		if !deviceAccount.MatchString(account) {
-			return false
-		}
-		targetAccount = account
-	} else if !deviceAccount.MatchString(targetAccount) {
-		return false
-	}
-	target := accountQueuePath(dir, targetAccount, device)
-	if _, err := os.Stat(target); errors.Is(err, os.ErrNotExist) {
-		if pending.Account == "" {
-			stamped := pending
-			stamped.Account = targetAccount
-			return !queueFits(stamped)
-		}
-		return false
-	} else if err != nil {
-		return false
-	}
-	current, _, err := loadOfflineQueue(target, targetAccount)
-	if err != nil {
-		return false
-	}
-	missing, ok := ownerlessMissingRecords(current, items)
-	if !ok || len(missing) == 0 {
-		return false
-	}
-	current.Records = append(append([]json.RawMessage{}, current.Records...), missing...)
-	if pending.LastSequence > current.LastSequence {
-		current.LastSequence = pending.LastSequence
-	}
-	return !queueFits(current)
 }
 
 // ownerlessMissingRecords aceita registros novos ou já incorporados. Como a

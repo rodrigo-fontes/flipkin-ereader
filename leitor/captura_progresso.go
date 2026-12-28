@@ -298,7 +298,6 @@ func (capture *progressCapture) queueForDevice(device pairedDevice) (offlineQueu
 	if err := adoptProgressQueue(dir, device.Account, device.DeviceID); err != nil {
 		return offlineQueue{}, err
 	}
-	pending := adoptionPending(dir, device.Account, device.DeviceID)
 	capture.filename = progressQueuePath(dir, device.Account, device.DeviceID)
 	capture.account = device.Account
 	if device.Account == "" {
@@ -311,9 +310,6 @@ func (capture *progressCapture) queueForDevice(device pairedDevice) (offlineQueu
 	queue, _, err := loadOfflineQueue(capture.filename, device.Account)
 	if err != nil {
 		return queue, err
-	}
-	if pending {
-		return queue, nil
 	}
 	queues, counter, err := sequenceState(dir, device.DeviceID)
 	if err != nil {
