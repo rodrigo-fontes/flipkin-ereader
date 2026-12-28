@@ -823,3 +823,55 @@ func TestSincronizarNosAjustesRespeitaPareamentoEVinculo(t *testing.T) {
 		})
 	}
 }
+
+func TestViradaNaBordaDoTextoRecolheAlcaEDica(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frame *image.Gray
+	panel := &testDisplay{inspect: func(canvas *image.Gray) { frame = canvas }}
+	r := reader{
+		reading: true, pages: make([]page, 2), book: &book{}, readingQuickHint: true,
+		style: style, labels: translations["pt"], panel: panel, data: t.TempDir(),
+	}
+	r.position = filepath.Join(r.data, "livro.json")
+	ctx := context.Background()
+	if err := r.show(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	marginPixels := func(canvas *image.Gray) []byte {
+		return canvas.Pix[:canvas.PixOffset(0, bodyArea.Min.Y)]
+	}
+	withHint := bytes.Clone(marginPixels(frame))
+	tap := func(x, y, wantPage int, visible bool) {
+		t.Helper()
+		frame = nil
+		point := image.Pt(x, y)
+		if exit, err := r.touch(ctx, point); exit || err != nil {
+			t.Fatalf("toque em %v: saída %t, erro %v", point, exit, err)
+		}
+		if r.settings != settingsClosed || r.current != wantPage {
+			t.Fatalf("toque em %v: painel %d, página %d, esperava %d", point, r.settings, r.current, wantPage)
+		}
+		timed := !r.quickHandleUntil.IsZero()
+		if frame == nil || r.readingQuickHint != visible || timed != visible {
+			t.Fatalf("toque em %v: esperava quadro atualizado com alça e dica visíveis=%t", point, visible)
+		}
+		if bytes.Equal(marginPixels(frame), withHint) != visible {
+			t.Fatalf("toque em %v: margem renderizada não corresponde à visibilidade esperada", point)
+		}
+	}
+	// O primeiro pixel do texto vira a página mesmo com a dica da primeira leitura.
+	tap(width/3, bodyArea.Min.Y, 1, false)
+	if frame.GrayAt(quickTab.Min.X, quickTab.Min.Y+quickTab.Dy()/2) != white {
+		t.Fatal("a alça permaneceu desenhada após o avanço")
+	}
+	clean := bytes.Clone(marginPixels(frame))
+	// O último pixel da margem revela a alça, sem consumir a próxima virada.
+	tap(width/2, bodyArea.Min.Y-1, 1, true)
+	tap(width/3-1, bodyArea.Min.Y, 0, false)
+	if !bytes.Equal(marginPixels(frame), clean) {
+		t.Fatal("a margem não voltou ao estado limpo após o retorno")
+	}
+}
