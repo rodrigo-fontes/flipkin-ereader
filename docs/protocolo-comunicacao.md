@@ -212,7 +212,7 @@ Tipos de registro `[proposta]` (os cinco tipos de PED-03: progresso, sessão, no
 - Edição por campo: `campos` traz os valores novos; `campos_em` traz, por campo, a hora corrigida da edição. Exemplo: `"campos": {"comentario": "novo"}, "campos_em": {"comentario": "2026-12-12T14:30:00Z"}`.
 - Nada de nome de arquivo, caminho, título ou autor em registro (título e autor vão só na ficha e nos vínculos).
 
-Resposta de sucesso (HTTP 200). Cada registro volta com a sua situação; o aparelho só apaga da fila o que está em `aplicado` ou `ja_aplicado` **ou** `rejeitado` (rejeitado definitivo, que repetir não resolve):
+Resposta de sucesso (HTTP 200). Cada registro volta com a sua situação; o aparelho só apaga da fila o que está em `aplicado` ou `ja_aplicado`, ou `rejeitado` com um motivo que ele conhece como definitivo (lista abaixo). **`rejeitado` com motivo desconhecido fica na fila com o mesmo id** — um servidor mais recente pode devolver um motivo que o aparelho ainda não conhece, e descartar arriscaria perder o registro. O reenvio não duplica nada, pela idempotência por `id`:
 
 ```json
 {
@@ -244,9 +244,9 @@ Resposta de sucesso (HTTP 200). Cada registro volta com a sua situação; o apar
 | `aplicado` | Move o id para `fila_ack.json`, remove da fila |
 | `ja_aplicado` | Igual a `aplicado` |
 | `retido` | Aceito mas à espera de algo (ex.: ficha ainda não existe, ou cota cheia); **mantém na fila**, não é erro |
-| `rejeitado` | Remove da fila e registra o `motivo` no log (só o código do motivo) |
+| `rejeitado` | Motivo conhecido (lista abaixo): remove da fila e registra o `motivo` no log (só o código do motivo). Motivo desconhecido: **mantém na fila** com o mesmo id, como `retido` |
 
-Motivos de rejeição `[proposta]`: `formato_invalido`, `campo_grande_demais`, `tipo_desconhecido`, `alvo_inexistente`. **`livro_sem_ficha` não é motivo de rejeição:** falta de ficha volta sempre `retido`, com `"motivo": "livro_sem_ficha"`. Motivo: `rejeitado` apaga o registro da fila, e uma nota de um livro ainda sem ficha seria perdida (defeito da versão anterior, que listava `livro_sem_ficha` como rejeição e, ao mesmo tempo, como algo que "vira retido").
+Motivos de rejeição que o aparelho trata como definitivos `[proposta]`: `formato_invalido`, `campo_grande_demais`, `tipo_desconhecido`, `alvo_inexistente`, `anterior_ao_vinculo`, `campo_desconhecido`. Qualquer outro motivo de `rejeitado` **mantém o registro na fila** com o mesmo id. **`livro_sem_ficha` não é motivo de rejeição:** falta de ficha volta sempre `retido`, com `"motivo": "livro_sem_ficha"`. Motivo: o `rejeitado` definitivo apaga o registro da fila, e uma nota de um livro ainda sem ficha seria perdida (defeito da versão anterior, que listava `livro_sem_ficha` como rejeição e, ao mesmo tempo, como algo que "vira retido").
 
 - **Registro inválido não derruba o lote** `[decidido: PED-03]`. O lote inteiro só falha por erro de nível de requisição (HTTP 4xx ou 5xx, seção 5).
 - **Retorno parcial por queda de rede:** se a conexão cair, o aparelho não sabe o que foi aplicado. Mantém tudo na fila e reenvia: a idempotência por `id` garante que nada duplica.
