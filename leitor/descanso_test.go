@@ -428,3 +428,111 @@ func TestPercentualExibidoNosLimitesENaFaltaDeAncora(t *testing.T) {
 		}
 	}
 }
+
+func TestPetRestProgressMarkers(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	art := blank()
+	shade := color.Gray{Y: 112}
+	rect(art, image.Rect(300, 400, 480, 580), shade)
+	source := petRestArt(art)
+	for _, reading := range []bool{false, true} {
+		y := 1190
+		if reading {
+			y = 1184
+		}
+		for _, bp := range []int{0, 1, 99, 2500, 4999, 5000, 7500, 10000} {
+			frame := blank()
+			paintPetProgress(frame, style, "Teste", &bp, reading, art, source)
+			x := 120 + (1016*bp+5000)/10000
+			if frame.GrayAt(x, y+12) != shade {
+				t.Fatalf("sem pet na posição %d, livro=%v", bp, reading)
+			}
+			for _, mark := range []int{374, 628, 882} {
+				if frame.GrayAt(mark, y+37) != ink {
+					t.Fatalf("marco %d coberto em %d", mark, bp)
+				}
+			}
+			if bp == 0 && frame.GrayAt(628, y+12) != white || bp == 10000 && frame.GrayAt(628, y+12) != ink {
+				t.Fatal("preenchimento nas extremidades")
+			}
+		}
+		empty := blank()
+		paintPetProgress(empty, style, "Teste", nil, reading, art, source)
+		for _, bp := range []int{-1, 10001} {
+			frame := blank()
+			paintPetProgress(frame, style, "Teste", &bp, reading, art, source)
+			if !bytes.Equal(frame.Pix, empty.Pix) || frame.GrayAt(628, y+37) != white {
+				t.Fatal("marco sem progresso válido")
+			}
+		}
+	}
+}
+
+func TestPetRestHalfway(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	art := blank()
+	rect(art, image.Rect(321, 411, 551, 668), ink)
+	for lang, labels := range petRestTranslations {
+		r := reader{style: style, language: lang, labels: translations[lang], reading: true, book: &book{key: "a", title: strings.Repeat("gênero y página ", 20)}, pages: []page{{progress: 4999}}}
+		bp := 4000
+		data := petPresentation{Progress: &bp}
+		render := func(reading bool) *image.Gray { return r.paintPetRest(art, &data, "", reading) }
+		bubble := func(im *image.Gray) []byte { return im.Pix[240*im.Stride : 367*im.Stride] }
+		general, book := render(false), render(true)
+		bp = 5000
+		r.pages[0].progress = 5100
+		if got := r.paintPetRest(blank(), &data, "", true); !bytes.Equal(got.Pix, blank().Pix) {
+			t.Fatal("arte vazia alterada")
+		}
+		notice := render(true)
+		if labels.halfway == "" || measure(style.shelfHeading, labels.halfway) > width-2*margin ||
+			bytes.Equal(bubble(notice), bubble(book)) || !bytes.Equal(bubble(book), bubble(render(true))) {
+			t.Fatalf("%s: aviso do livro ausente, truncado ou repetido", lang)
+		}
+		if !bytes.Equal(bubble(notice), bubble(render(false))) || !bytes.Equal(bubble(general), bubble(render(false))) {
+			t.Fatalf("%s: aviso geral não é independente", lang)
+		}
+		r.book.key = "outro"
+		if !bytes.Equal(bubble(book), bubble(render(true))) {
+			t.Fatal("livro novo já acima da metade")
+		}
+		// Um título truncado não pode apagar o percentual nem invadir a miniatura.
+		r.pages[0].progress = 10000
+		long := render(true)
+		r.book.title = ""
+		short := render(true)
+		x := 1160 - measure(style.shelfHeading, "100%")
+		for y := 1108; y < 1230; y++ {
+			start := y*long.Stride + x
+			if !bytes.Equal(long.Pix[start:start+1160-x], short.Pix[start:start+1160-x]) {
+				t.Fatalf("%s: título sobre a porcentagem", lang)
+			}
+		}
+	}
+}
+
+func TestPetRestFirstSessionCrossing(t *testing.T) {
+	client := paired2346(t)
+	key, err := integrationBookKey(partial2346, client.device.BookSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.links = editionLinks{path: pairingCachePath(client.statePath, client.device, "vinculos"), books: map[string]bool{key: true}, refs: map[string]string{key: "ref"}}
+	r := reader{integrationSync: client, book: &book{key: "livro", partialKey: partial2346}}
+	r.session.link = r.currentSessionLink()
+	r.session.first = 4900
+	bp := 5000
+	if !r.crossedRestHalf(&bp, true, key) || r.crossedRestHalf(&bp, true, key) {
+		t.Fatal("cruzamento na primeira sessão")
+	}
+	client.device.Account = "c_0123456789abcdee"
+	if r.crossedRestHalf(&bp, true, key) {
+		t.Fatal("outra conta herdou o marco")
+	}
+}
