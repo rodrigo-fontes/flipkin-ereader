@@ -5,9 +5,7 @@ import (
 	"image"
 	"image/color"
 	"strings"
-	"sync"
 	"time"
-	"weak"
 
 	resize "golang.org/x/image/draw"
 	"golang.org/x/image/font"
@@ -56,16 +54,17 @@ func petRestArt(art *image.Gray) image.Rectangle {
 	return image.Rect(minX, minY, maxX, maxY)
 }
 
-// Apenas o descanso Pet observa os marcos. Uma referência fraca evita reter
-// o leitor, o EPUB e as imagens. Nada é gravado nem consultado na rede.
+// Livro vazio identifica o progresso geral. O histórico só vive na memória do leitor.
 type petRestTarget struct {
 	account, book string
 }
 
-var petRestHistory = struct {
-	sync.Mutex
-	seen map[weak.Pointer[reader]]map[petRestTarget]bool
-}{seen: make(map[weak.Pointer[reader]]map[petRestTarget]bool)}
+func (s *localReadingSession) rememberBelowHalf(target petRestTarget) {
+	if s.restBelowHalf == nil {
+		s.restBelowHalf = make(map[petRestTarget]bool)
+	}
+	s.restBelowHalf[target] = true
+}
 
 func validRestProgress(bp *int) bool {
 	return bp != nil && *bp >= 0 && *bp <= fullReadingProgress
@@ -88,27 +87,13 @@ func (r *reader) crossedRestHalf(bp *int, reading bool, key string) bool {
 			return false
 		}
 	}
-	petRestHistory.Lock()
-	defer petRestHistory.Unlock()
-	owner := weak.Make(r)
-	history := petRestHistory.seen[owner]
-	if history == nil {
-		for id := range petRestHistory.seen {
-			if id.Value() == nil {
-				delete(petRestHistory.seen, id)
-			}
-		}
-		history = make(map[petRestTarget]bool)
-		petRestHistory.seen[owner] = history
+	if *bp < fullReadingProgress/2 {
+		r.session.rememberBelowHalf(target)
+		return false
 	}
-	below, known := history[target]
-	history[target] = *bp < 5000
-	// A sessão pode ter começado e passado da metade antes do primeiro
-	// descanso. Só aceite a origem se o vínculo ainda for o mesmo.
-	if !known && reading && r.session.link.ref != "" && r.session.link == r.currentSessionLink() {
-		below = r.session.first >= 0 && r.session.first < 5000
-	}
-	return below && *bp >= 5000
+	pending := r.session.restBelowHalf[target]
+	delete(r.session.restBelowHalf, target)
+	return pending
 }
 
 func (r *reader) paintPetRest(art *image.Gray, data *petPresentation, key string, reading bool) *image.Gray {

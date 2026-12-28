@@ -524,9 +524,8 @@ func TestPetRestFirstSessionCrossing(t *testing.T) {
 		t.Fatal(err)
 	}
 	client.links = editionLinks{path: pairingCachePath(client.statePath, client.device, "vinculos"), books: map[string]bool{key: true}, refs: map[string]string{key: "ref"}}
-	r := reader{integrationSync: client, book: &book{key: "livro", partialKey: partial2346}}
-	r.session.link = r.currentSessionLink()
-	r.session.first = 4900
+	r := reader{integrationSync: client, data: t.TempDir(), reading: true, book: &book{key: "livro", partialKey: partial2346}, pages: []page{{progress: 4900}}}
+	r.trackReadingSession(time.Now())
 	bp := 5000
 	if !r.crossedRestHalf(&bp, true, key) || r.crossedRestHalf(&bp, true, key) {
 		t.Fatal("cruzamento na primeira sessão")
