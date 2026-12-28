@@ -536,3 +536,36 @@ func TestPetRestFirstSessionCrossing(t *testing.T) {
 		t.Fatal("outra conta herdou o marco")
 	}
 }
+
+func TestPetRestHalfAfterSessionSummary(t *testing.T) {
+	client := paired2346(t)
+	key, err := integrationBookKey(partial2346, client.device.BookSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.links = editionLinks{path: pairingCachePath(client.statePath, client.device, "vinculos"), books: map[string]bool{key: true}, refs: map[string]string{key: "ref"}}
+	r := reader{integrationSync: client, data: t.TempDir(), reading: true, book: &book{key: "livro", partialKey: partial2346}, pages: []page{{progress: 4900}, {progress: 5100}}}
+	start := time.Now()
+	r.trackReadingSession(start)
+	r.current = 1
+	end := start.Add(time.Minute)
+	r.trackReadingSession(end)
+	if persist := r.prepareReadingSessionEnd(end); persist == nil {
+		t.Fatal("faltou fechar a primeira sessão vinculada")
+	}
+	if _, show := r.sessionRest(end); !show {
+		t.Fatal("o fecho deveria preceder o descanso Pet")
+	}
+	next := end.Add(sessionRestWindow + time.Second)
+	r.trackReadingSession(next)
+	if _, show := r.sessionRest(next); show || r.session.first != 5100 {
+		t.Fatal("esperava nova sessão em 51% sem fecho visível")
+	}
+	bp := int(r.restProgress(r.current))
+	if !r.crossedRestHalf(&bp, true, key) {
+		t.Fatal("o fecho da sessão perdeu o aviso de metade")
+	}
+	if r.crossedRestHalf(&bp, true, key) {
+		t.Fatal("aviso repetido sem novo cruzamento")
+	}
+}
