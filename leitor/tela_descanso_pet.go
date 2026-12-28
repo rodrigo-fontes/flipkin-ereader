@@ -5,7 +5,9 @@ import (
 	"image"
 	"image/color"
 	"strings"
+	"sync"
 	"time"
+	"weak"
 
 	resize "golang.org/x/image/draw"
 	"golang.org/x/image/font"
@@ -59,11 +61,39 @@ type petRestTarget struct {
 	account, book string
 }
 
-func (s *localReadingSession) rememberBelowHalf(target petRestTarget) {
-	if s.restBelowHalf == nil {
-		s.restBelowHalf = make(map[petRestTarget]bool)
+var petRestBelowHalf = struct {
+	sync.Mutex
+	seen map[weak.Pointer[reader]]map[petRestTarget]bool
+}{seen: make(map[weak.Pointer[reader]]map[petRestTarget]bool)}
+
+// Fora da sessão: ela é recriada na entrada USB e a passagem não pode sumir.
+func (r *reader) restBelowHalf(target petRestTarget, below bool) bool {
+	petRestBelowHalf.Lock()
+	defer petRestBelowHalf.Unlock()
+	owner := weak.Make(r)
+	history := petRestBelowHalf.seen[owner]
+	if history == nil {
+		if !below {
+			return false
+		}
+		for id := range petRestBelowHalf.seen {
+			if id.Value() == nil {
+				delete(petRestBelowHalf.seen, id)
+			}
+		}
+		history = make(map[petRestTarget]bool)
+		petRestBelowHalf.seen[owner] = history
 	}
-	s.restBelowHalf[target] = true
+	pending := history[target]
+	if below {
+		history[target] = true
+		return false
+	}
+	delete(history, target)
+	if len(history) == 0 {
+		delete(petRestBelowHalf.seen, owner)
+	}
+	return pending
 }
 
 func validRestProgress(bp *int) bool {
@@ -87,13 +117,7 @@ func (r *reader) crossedRestHalf(bp *int, reading bool, key string) bool {
 			return false
 		}
 	}
-	if *bp < fullReadingProgress/2 {
-		r.session.rememberBelowHalf(target)
-		return false
-	}
-	pending := r.session.restBelowHalf[target]
-	delete(r.session.restBelowHalf, target)
-	return pending
+	return r.restBelowHalf(target, *bp < fullReadingProgress/2)
 }
 
 func (r *reader) paintPetRest(art *image.Gray, data *petPresentation, key string, reading bool) *image.Gray {

@@ -40,7 +40,6 @@ type localReadingSession struct {
 	timedPages        int
 	last              sessionSummary
 	daily             map[string]readingDay
-	restBelowHalf     map[petRestTarget]bool
 }
 
 type sessionSummary struct {
@@ -131,7 +130,7 @@ func (r *reader) trackReadingSession(now time.Time) {
 			if r.current >= 0 && r.current < len(r.pages) {
 				bp := r.restProgress(r.current)
 				if bp >= 0 && bp < fullReadingProgress/2 {
-					session.rememberBelowHalf(petRestTarget{account: r.integrationSync.device.Account, book: r.book.key})
+					r.restBelowHalf(petRestTarget{account: r.integrationSync.device.Account, book: r.book.key}, true)
 				}
 			}
 			// Load before the first sleep frame, not when the session ends.

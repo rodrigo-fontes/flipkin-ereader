@@ -517,33 +517,32 @@ func TestPetRestHalfway(t *testing.T) {
 	}
 }
 
-func TestPetRestFirstSessionCrossing(t *testing.T) {
+func linkedPetRestReader(t *testing.T) (*reader, string) {
+	t.Helper()
 	client := paired2346(t)
 	key, err := integrationBookKey(partial2346, client.device.BookSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
 	client.links = editionLinks{path: pairingCachePath(client.statePath, client.device, "vinculos"), books: map[string]bool{key: true}, refs: map[string]string{key: "ref"}}
-	r := reader{integrationSync: client, data: t.TempDir(), reading: true, book: &book{key: "livro", partialKey: partial2346}, pages: []page{{progress: 4900}}}
+	return &reader{integrationSync: client, data: t.TempDir(), reading: true, book: &book{key: "livro", partialKey: partial2346}, pages: []page{{progress: 4900}, {progress: 5100}}}, key
+}
+
+func TestPetRestFirstSessionCrossing(t *testing.T) {
+	r, key := linkedPetRestReader(t)
 	r.trackReadingSession(time.Now())
 	bp := 5000
 	if !r.crossedRestHalf(&bp, true, key) || r.crossedRestHalf(&bp, true, key) {
 		t.Fatal("cruzamento na primeira sessão")
 	}
-	client.device.Account = "c_0123456789abcdee"
+	r.integrationSync.device.Account = "c_0123456789abcdee"
 	if r.crossedRestHalf(&bp, true, key) {
 		t.Fatal("outra conta herdou o marco")
 	}
 }
 
 func TestPetRestHalfAfterSessionSummary(t *testing.T) {
-	client := paired2346(t)
-	key, err := integrationBookKey(partial2346, client.device.BookSecret)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client.links = editionLinks{path: pairingCachePath(client.statePath, client.device, "vinculos"), books: map[string]bool{key: true}, refs: map[string]string{key: "ref"}}
-	r := reader{integrationSync: client, data: t.TempDir(), reading: true, book: &book{key: "livro", partialKey: partial2346}, pages: []page{{progress: 4900}, {progress: 5100}}}
+	r, key := linkedPetRestReader(t)
 	start := time.Now()
 	r.trackReadingSession(start)
 	r.current = 1
@@ -566,5 +565,69 @@ func TestPetRestHalfAfterSessionSummary(t *testing.T) {
 	}
 	if r.crossedRestHalf(&bp, true, key) {
 		t.Fatal("aviso repetido sem novo cruzamento")
+	}
+}
+
+// A entrada USB recria a sessão. Nem mesmo a preservação de last deve
+// ser necessária para manter um aviso ainda não exibido.
+func TestPetRestHalfAfterSessionReset(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		initialPage         int
+		summary, wantNotice bool
+	}{
+		{name: "descanso em 49%", wantNotice: true},
+		{name: "cruzamento pendente atrás do fecho", summary: true, wantNotice: true},
+		{name: "livro iniciado em 51%", initialPage: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, key := linkedPetRestReader(t)
+			r.current = tc.initialPage
+			start := time.Now()
+			r.trackReadingSession(start)
+			if tc.summary {
+				r.current = 1
+				end := start.Add(time.Minute)
+				r.trackReadingSession(end)
+				r.prepareReadingSessionEnd(end)
+				if _, show := r.sessionRest(end); !show {
+					t.Fatal("sem fecho de sessão")
+				}
+			} else {
+				bp := int(r.restProgress(r.current))
+				if r.crossedRestHalf(&bp, true, key) {
+					t.Fatal("aviso sem cruzamento")
+				}
+			}
+			r.session = localReadingSession{}
+			r.current = 1
+			r.trackReadingSession(start.Add(time.Minute + sessionRestWindow + time.Second))
+			bp := int(r.restProgress(r.current))
+			if got := r.crossedRestHalf(&bp, true, key); got != tc.wantNotice {
+				t.Fatalf("aviso após recriar a sessão: %t", got)
+			}
+			r.session = localReadingSession{}
+			if r.crossedRestHalf(&bp, true, key) {
+				t.Fatal("aviso repetido")
+			}
+		})
+	}
+}
+
+func TestPetRestHalfIsolatedByReader(t *testing.T) {
+	first, other := new(reader), new(reader)
+	below, above := 4900, 5100
+	first.crossedRestHalf(&below, false, "")
+	if other.crossedRestHalf(&above, false, "") {
+		t.Fatal("outro leitor recebeu o aviso geral")
+	}
+	first.session = localReadingSession{}
+	// Duas consultas simultâneas ao mesmo descanso só podem consumir um aviso.
+	results := make(chan bool, 2)
+	for range 2 {
+		go func() { results <- first.crossedRestHalf(&above, false, "") }()
+	}
+	if a, b := <-results, <-results; a == b {
+		t.Fatalf("esperava um único aviso, recebi %v e %v", a, b)
 	}
 }
