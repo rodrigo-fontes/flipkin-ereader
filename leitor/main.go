@@ -642,7 +642,7 @@ func (r *reader) readingCanvasBelow(pressed bool, y int) *image.Gray {
 }
 
 func (r *reader) readingMarks() readingMarks {
-	marks := readingMarks{highlights: r.highlights, notes: r.notes}
+	marks := readingMarks{highlights: r.highlights, notes: r.notes, account: r.readingNoteDestination()}
 	if r.settings == settingsHighlight || r.settings == settingsDictionary && !r.dictionary.card.Empty() {
 		marks.selection = r.highlightDraft.value
 	}
