@@ -485,6 +485,7 @@ func TestEsquecerWiFiConfirmacao(t *testing.T) {
 		t.Fatal(err)
 	}
 	const name = "Café \"5G\""
+	const escaped = `Caf\xc3\xa9 \"5G\"`
 	for _, lang := range []string{"pt", "en", "es"} {
 		t.Run(lang, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -508,8 +509,9 @@ func TestEsquecerWiFiConfirmacao(t *testing.T) {
 			if err != nil || len(networks) != 1 {
 				t.Fatal("rede duplicada ou aspas perdidas")
 			}
+			profiles := supplicantProfiles("network id / ssid / bssid / flags\n1\t" + escaped + "\tany\t[CURRENT]\n")
 			r := reader{style: style, language: lang, labels: translations[lang], panel: &testDisplay{}, settings: settingsWiFiNetworks,
-				wifiNetworks: store.includeSaved(networks, map[string]wifiNetwork{}), network: &deviceNetwork{
+				wifiNetworks: store.includeSaved(networks, profiles), network: &deviceNetwork{
 					association: func(context.Context) (string, bool, error) { return active, active != "", nil },
 					disconnect:  func(context.Context) error { active = ""; return nil },
 				}}
@@ -557,7 +559,10 @@ func TestEsquecerWiFiConfirmacao(t *testing.T) {
 			}
 			open()
 			saved := r.wifiJoinCanvas(image.Rectangle{})
-			active = name
+			active, _, _ = supplicantAssociation("wpa_state=COMPLETED\nssid=" + escaped + "\n")
+			if active != name || len(r.wifiNetworks) != 1 {
+				t.Fatal("a associação e a lista devem identificar a mesma rede")
+			}
 			finish()
 			if calls != 0 || !r.wifiJoin.network.connected || bytes.Equal(saved.Pix, r.wifiJoinCanvas(image.Rectangle{}).Pix) {
 				t.Fatal("faltou avisar que a rede passou a ser ativa")
@@ -619,5 +624,17 @@ func TestEsquecerWiFiUltimaPagina(t *testing.T) {
 	r.finishForget(wifiResult{forgetting: true, target: target.name})
 	if r.wifiPage != 0 || len(r.wifiNetworks) != wifiRows {
 		t.Fatal("a página vazia não voltou para a anterior")
+	}
+}
+
+func TestSSIDDecodificaUmaVez(t *testing.T) {
+	for raw, want := range map[string]string{
+		`Casa "5G"`: `Casa "5G"`, `Casa \"5G\"`: `Casa "5G"`,
+		`Casa \\\"5G\\\"`: `Casa \"5G\"`, `Casa \\x41`: `Casa \x41`,
+		`Casa \xG1`: `Casa \xG1`,
+	} {
+		if got := supplicantName(raw); got != want {
+			t.Errorf("%q: obtido %q, esperado %q", raw, got, want)
+		}
 	}
 }
