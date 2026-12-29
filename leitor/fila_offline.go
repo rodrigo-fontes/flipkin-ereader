@@ -165,8 +165,15 @@ func adoptProgressQueue(dir, account, device string) error {
 	if err != nil {
 		return nil
 	}
+	deferred, err := slotDeferredAccount(dir, device)
+	if err != nil {
+		return err
+	}
 	targetAccount := pending.Account
 	if targetAccount == "" {
+		if deferred != "" && deferred != account {
+			return nil
+		}
 		if !deviceAccount.MatchString(account) {
 			return nil
 		}
@@ -196,7 +203,7 @@ func adoptProgressQueue(dir, account, device string) error {
 	if err != nil {
 		return err
 	}
-	missing, ok := ownerlessMissingRecords(current, items)
+	missing, ok := ownerlessMissingRecords(current, items, deferred == targetAccount)
 	if !ok {
 		return nil
 	}
@@ -206,7 +213,10 @@ func adoptProgressQueue(dir, account, device string) error {
 		}
 		return clearSlotDeferred(dir, device)
 	}
-	current.Records = append(current.Records, missing...)
+	current.Records, err = mergeOrderedRecords(current.Records, missing)
+	if err != nil {
+		return err
+	}
 	if pending.LastSequence > current.LastSequence {
 		current.LastSequence = pending.LastSequence
 	}
@@ -229,6 +239,14 @@ func adoptProgressQueue(dir, account, device string) error {
 }
 
 func deferredSlotPath(dir, device string) string { return filepath.Join(dir, "adiado-"+device) }
+
+func slotDeferredAccount(dir, device string) (string, error) {
+	data, err := os.ReadFile(deferredSlotPath(dir, device))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	return strings.TrimSpace(string(data)), err
+}
 
 func markSlotDeferred(dir, device, account string) error {
 	return os.WriteFile(deferredSlotPath(dir, device), []byte(account+"\n"), 0600)
@@ -273,14 +291,18 @@ func queueFits(queue offlineQueue) bool {
 // ownerlessMissingRecords aceita registros novos ou já incorporados. Como a
 // gravação da conta é atômica, uma repetição após queda encontra a cópia exata
 // e remove a vaga; uma sequência antiga sem cópia impede a adoção.
-func ownerlessMissingRecords(current offlineQueue, items []offlineItem) ([]json.RawMessage, bool) {
+func ownerlessMissingRecords(current offlineQueue, items []offlineItem, stamped bool) ([]json.RawMessage, bool) {
 	currentItems, err := offlineItems(current.Records)
 	if err != nil {
 		return nil, false
 	}
 	bySequence := make(map[uint64]json.RawMessage, len(currentItems))
+	var maxSeq uint64
 	for _, item := range currentItems {
 		bySequence[item.sequence] = item.raw
+		if item.sequence > maxSeq {
+			maxSeq = item.sequence
+		}
 	}
 	missing := make([]json.RawMessage, 0, len(items))
 	for _, item := range items {
@@ -290,12 +312,32 @@ func ownerlessMissingRecords(current offlineQueue, items []offlineItem) ([]json.
 			}
 			continue
 		}
-		if item.sequence <= current.LastSequence {
+		if item.sequence <= current.LastSequence && !stamped && !(len(current.Records) > 0 && item.sequence > maxSeq) {
 			return nil, false
 		}
 		missing = append(missing, item.raw)
 	}
 	return missing, true
+}
+
+func mergeOrderedRecords(current, extra []json.RawMessage) ([]json.RawMessage, error) {
+	left, err := offlineItems(current)
+	if err != nil {
+		return nil, err
+	}
+	right, err := offlineItems(extra)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]json.RawMessage, 0, len(left)+len(right))
+	for i, j := 0, 0; i < len(left) || j < len(right); {
+		if j == len(right) || i < len(left) && left[i].sequence < right[j].sequence {
+			out, i = append(out, left[i].raw), i+1
+			continue
+		}
+		out, j = append(out, right[j].raw), j+1
+	}
+	return out, nil
 }
 
 func mergeQueueMap[K comparable, V any](dst, src map[K]V) map[K]V {
@@ -676,6 +718,13 @@ func storeOfflineQueueFile(filename string, queue offlineQueue) error {
 }
 
 func writeOfflineQueue(filename string, queue offlineQueue) (queueUsage, error) {
+	if account, _, ok := splitAccountQueue(filename); ok {
+		kept, err := keepAdoptedRecords(filename, account, queue)
+		if err != nil {
+			return queueNormal, err
+		}
+		queue = kept
+	}
 	usage, err := writeOfflineQueueFile(filename, queue)
 	if err != nil {
 		return usage, err
@@ -684,6 +733,47 @@ func writeOfflineQueue(filename string, queue offlineQueue) (queueUsage, error) 
 		err = adoptProgressQueue(filepath.Dir(filename), account, device)
 	}
 	return usage, err
+}
+
+func keepAdoptedRecords(filename, account string, queue offlineQueue) (offlineQueue, error) {
+	if len(queue.Records) == 0 {
+		return queue, nil
+	}
+	if _, device, ok := splitAccountQueue(filename); ok {
+		if _, err := os.Stat(legacyProgressQueuePath(filepath.Dir(filename), device)); err == nil {
+			return queue, nil
+		}
+	}
+	disk, items, err := loadOfflineQueue(filename, account)
+	if err != nil {
+		return queue, nil
+	}
+	have, err := offlineItems(queue.Records)
+	if err != nil {
+		return queue, err
+	}
+	seen := make(map[uint64]bool, len(have))
+	var maxSeq uint64
+	for _, item := range have {
+		seen[item.sequence] = true
+		if item.sequence > maxSeq {
+			maxSeq = item.sequence
+		}
+	}
+	var extra []json.RawMessage
+	for _, item := range items {
+		if !seen[item.sequence] && item.sequence > maxSeq {
+			extra = append(extra, item.raw)
+		}
+	}
+	if len(extra) == 0 {
+		return queue, nil
+	}
+	queue.Records, err = mergeOrderedRecords(queue.Records, extra)
+	if err == nil && disk.LastSequence > queue.LastSequence {
+		queue.LastSequence = disk.LastSequence
+	}
+	return queue, err
 }
 
 func writeOfflineQueueFile(filename string, queue offlineQueue) (queueUsage, error) {
