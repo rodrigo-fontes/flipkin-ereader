@@ -14,6 +14,12 @@ import (
 )
 
 func TestSessaoOfflineRecuperaDiaEDeduplicaReenvio(t *testing.T) {
+	for _, motivo := range []string{"motivo_novo", "formato_invalido", "livro_sem_ficha"} {
+		t.Run(motivo, func(t *testing.T) { verificarReenvioSessao(t, motivo) })
+	}
+}
+
+func verificarReenvioSessao(t *testing.T, motivo string) {
 	state := filepath.Join(t.TempDir(), "estado.json")
 	device := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef", Token: "fkd_teste", BookSecret: strings.Repeat("a", 64)}
 	if err := storePairedDevice(state, device); err != nil {
@@ -31,7 +37,7 @@ func TestSessaoOfflineRecuperaDiaEDeduplicaReenvio(t *testing.T) {
 		t.Fatal(err)
 	}
 	var requests atomic.Int32
-	ids := make(chan string, 2)
+	ids := make(chan string, 3)
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		var body struct {
 			ID      string                 `json:"lote_id"`
@@ -52,8 +58,12 @@ func TestSessaoOfflineRecuperaDiaEDeduplicaReenvio(t *testing.T) {
 		default:
 			t.Error("envio excedente")
 		}
-		if requests.Add(1) == 1 {
+		switch requests.Add(1) {
+		case 1:
 			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		case 2:
+			fmt.Fprintf(w, `{"hora_servidor":"2026-12-23T19:00:00Z","resultados":[{"id":%q,"situacao":"rejeitado","motivo":%q}]}`, record.ID, motivo)
 			return
 		}
 		fmt.Fprintf(w, `{"hora_servidor":"2026-12-23T19:00:00Z","resultados":[{"id":%q,"situacao":"ja_aplicado"}]}`, record.ID)
@@ -79,11 +89,26 @@ func TestSessaoOfflineRecuperaDiaEDeduplicaReenvio(t *testing.T) {
 	if err := client.sendReadingSessions(ctx, &result); err == nil {
 		t.Fatal("falha simulada deveria ser retornada")
 	}
-	if err := client.sendReadingSessions(ctx, &result); err != nil || len(ids) != 2 || result.confirmed != 1 {
-		t.Fatalf("reenvio: %v", err)
+	if err := client.sendReadingSessions(ctx, &result); err != nil || len(ids) != 2 {
+		t.Fatalf("reenvio após 503: %v, envios=%d", err, len(ids))
 	}
-	if first, second := <-ids, <-ids; first == "" || first != second {
+	first, second := <-ids, <-ids
+	if first == "" || first != second {
 		t.Fatal("reenvio mudou o ID da sessão")
+	}
+	if motivo == "formato_invalido" {
+		if result.rejected != 1 || result.pending != 0 {
+			t.Fatalf("rejeição definitiva: %+v", result)
+		}
+	} else {
+		fila, err := loadPendingReadingSessions(path)
+		if err != nil || len(fila) != 3 || fila[0].WireID != first || result.pending != 1 || result.rejected != 0 {
+			t.Fatalf("sessão não ficou pendente: fila=%+v, resultado=%+v, erro=%v", fila, result, err)
+		}
+		result = syncResult{}
+		if err := client.sendReadingSessions(ctx, &result); err != nil || len(ids) != 1 || <-ids != first || result.confirmed != 1 {
+			t.Fatalf("confirmação com o mesmo ID: %+v, erro=%v", result, err)
+		}
 	}
 	pending, err := loadPendingReadingSessions(path)
 	if err != nil || len(pending) != 2 || pending[0].ID != "abertura-legada" || pending[1].ID != "outro-vinculo" {
