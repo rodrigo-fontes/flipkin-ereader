@@ -148,28 +148,28 @@ func TestEventQueuesReconcileAfterRollback(t *testing.T) {
 	}
 }
 
-func TestDeferredOwnerlessSlotAdoptsWhenRoomOpens(t *testing.T) {
-	dir := t.TempDir()
-	target, slot := accountQueuePath(dir, accountA26, device1926), legacyProgressQueuePath(dir, device1926)
+// deferred1926 deixa a fila de A cheia e a vaga sem conta carimbada.
+func deferred1926(t *testing.T) (dir, target, slot string) {
+	dir = t.TempDir()
+	target, slot = accountQueuePath(dir, accountA26, device1926), legacyProgressQueuePath(dir, device1926)
 	writeQueue1926(t, target, fillCount1926(accountA26, offlineQueueCount, 1))
 	writeQueue1926(t, slot, queue1926("", offlineQueueCount+1))
-	before, _ := os.ReadFile(slot)
 	must1926(t, adoptProgressQueue(dir, accountA26, device1926))
-	if after, err := os.ReadFile(slot); err != nil || string(before) != string(after) {
-		t.Fatal("vaga acima do teto mudou ou sumiu")
-	}
-	if _, err := os.Stat(deferredSlotPath(dir, device1926)); err != nil {
-		t.Fatal("faltou o carimbo de adiamento")
-	}
+	return dir, target, slot
+}
+
+func TestDeferredOwnerlessSlotAdoptsWhenRoomOpens(t *testing.T) {
+	dir, target, slot := deferred1926(t)
+	checkSequences1926(t, slot, []uint64{offlineQueueCount + 1}, "")
 	queue, _, _ := loadOfflineQueue(target, accountA26)
 	queue.Records = queue.Records[:offlineQueueCount-2]
-	if _, err := writeOfflineQueue(target, queue); err != nil {
-		t.Fatal(err)
+	must1926(t, storeOfflineQueue(target, queue))
+	must1926(t, adoptProgressQueue(dir, accountA26, device1926))
+	got, adopted := sequences1926(t, target)
+	if len(got) != offlineQueueCount-1 || got[len(got)-1] != offlineQueueCount+1 || adopted.Account != accountA26 {
+		t.Fatalf("adoção depois da folga: %d", len(got))
 	}
-	got, items, err := loadOfflineQueue(target, accountA26)
-	if _, slotErr := os.Stat(slot); !os.IsNotExist(slotErr) || err != nil || len(items) != offlineQueueCount-1 || items[len(items)-1].sequence != offlineQueueCount+1 || got.Account != accountA26 {
-		t.Fatalf("adoção depois da folga: %v %d", err, len(items))
-	}
+	missing1926(t, slot)
 }
 
 func TestOwnerlessSlotExactCapAdoptsWithoutStamp(t *testing.T) {
@@ -177,71 +177,82 @@ func TestOwnerlessSlotExactCapAdoptsWithoutStamp(t *testing.T) {
 	writeQueue1926(t, accountQueuePath(dir, accountA26, device1926), fillCount1926(accountA26, offlineQueueCount-1, 1))
 	writeQueue1926(t, legacyProgressQueuePath(dir, device1926), queue1926("", offlineQueueCount))
 	must1926(t, adoptProgressQueue(dir, accountA26, device1926))
-	if _, err := os.Stat(legacyProgressQueuePath(dir, device1926)); !os.IsNotExist(err) {
-		t.Fatal("soma no teto deveria adotar")
-	}
-	if _, err := os.Stat(deferredSlotPath(dir, device1926)); !os.IsNotExist(err) {
-		t.Fatal("soma no teto não deve carimbar")
-	}
+	missing1926(t, legacyProgressQueuePath(dir, device1926))
+	missing1926(t, deferredSlotPath(dir, device1926))
 }
 
 func TestDeferredSlotKeepsAccountIsolation(t *testing.T) {
-	dir := t.TempDir()
-	writeQueue1926(t, accountQueuePath(dir, accountA26, device1926), fillCount1926(accountA26, offlineQueueCount, 1))
-	writeQueue1926(t, legacyProgressQueuePath(dir, device1926), queue1926("", offlineQueueCount+1))
-	must1926(t, adoptProgressQueue(dir, accountA26, device1926))
-	must1926(t, adoptProgressQueue(dir, accountB26, device1926))
-	must1926(t, adoptProgressQueue(dir, "", device1926))
-	if _, err := os.Stat(accountQueuePath(dir, accountB26, device1926)); !os.IsNotExist(err) {
-		t.Fatal("vaga carimbada cruzou de conta")
-	}
-	if _, err := os.Stat(legacyProgressQueuePath(dir, device1926)); err != nil {
-		t.Fatal("vaga sem conta carimbada sumiu na troca")
-	}
-}
-
-func TestStaleRewriteKeepsAdoptedSlotRecord(t *testing.T) {
-	dir := t.TempDir()
-	target, slot := accountQueuePath(dir, accountA26, device1926), legacyProgressQueuePath(dir, device1926)
-	writeQueue1926(t, target, fillCount1926(accountA26, offlineQueueCount, 1))
-	writeQueue1926(t, slot, queue1926("", offlineQueueCount+1))
-	must1926(t, adoptProgressQueue(dir, accountA26, device1926))
+	dir, target, slot := deferred1926(t)
 	queue, _, _ := loadOfflineQueue(target, accountA26)
 	queue.Records = queue.Records[:10]
 	must1926(t, storeOfflineQueue(target, queue))
-	must1926(t, storeOfflineQueue(target, queue))
-	got, items, err := loadOfflineQueue(target, accountA26)
-	if err != nil || len(items) != 11 || items[len(items)-1].sequence != offlineQueueCount+1 || got.Account != accountA26 {
-		t.Fatalf("regravação antiga perdeu o adotado: %v %d", err, len(items))
+	must1926(t, adoptProgressQueue(dir, accountB26, device1926))
+	must1926(t, adoptProgressQueue(dir, "", device1926))
+	missing1926(t, accountQueuePath(dir, accountB26, device1926))
+	checkSequences1926(t, slot, []uint64{offlineQueueCount + 1}, "")
+}
+
+// A escrita não adota: fila velha (ou esvaziada) gravada duas vezes e repetição
+// após queda deixam a adoção para a rodada seguinte, sem perda nem cópia.
+func TestDeferredSlotAdoptsOnlyOnNextRound(t *testing.T) {
+	for _, kept := range []int{10, 0} {
+		dir, target, slot := deferred1926(t)
+		saved, err := os.ReadFile(slot)
+		must1926(t, err)
+		queue, _, _ := loadOfflineQueue(target, accountA26)
+		queue.Records = queue.Records[:kept]
+		must1926(t, storeOfflineQueue(target, queue))
+		must1926(t, storeOfflineQueue(target, queue))
+		checkSequences1926(t, slot, []uint64{offlineQueueCount + 1}, "")
+		for range 2 {
+			must1926(t, adoptProgressQueue(dir, accountA26, device1926))
+			got, _ := sequences1926(t, target)
+			if len(got) != kept+1 || got[kept] != offlineQueueCount+1 {
+				t.Fatalf("rodada seguinte com %d: %v", kept, got)
+			}
+			missing1926(t, slot)
+			missing1926(t, deferredSlotPath(dir, device1926))
+			// queda antes de remover a vaga e o carimbo
+			must1926(t, os.WriteFile(slot, saved, 0600))
+			must1926(t, markSlotDeferred(dir, device1926, accountA26))
+		}
 	}
 }
 
+// Fluxo real: o lote confirmado abre folga e queueForDevice adota.
+func TestConfirmedBatchThenNextRoundAdopts(t *testing.T) {
+	_, target, slot := deferred1926(t)
+	queue := fillCount1926(accountA26, 3, 1)
+	items, err := offlineItems(queue.Records)
+	must1926(t, err)
+	batch := batchPayload{ID: device1926 + "-b-" + items[1].sequenceText, Records: queue.Records[1:]}
+	writeQueue1926(t, target, queue)
+	done := recordReview{Action: "confirmar"}
+	must1926(t, updateOfflineQueue(target, accountA26, batch, &batchReview{Records: []recordReview{done, done}}))
+	checkSequences1926(t, target, []uint64{1}, accountA26)
+	capture := &progressCapture{filename: target, device: device1926}
+	_, err = capture.queueForDevice(device1926With(accountA26))
+	must1926(t, err)
+	checkSequences1926(t, target, []uint64{1, offlineQueueCount + 1}, accountA26)
+	missing1926(t, slot)
+}
+
 func TestRaisedSequenceStillAdoptsDeferredSlot(t *testing.T) {
-	dir := t.TempDir()
-	target, slot := accountQueuePath(dir, accountA26, device1926), legacyProgressQueuePath(dir, device1926)
-	writeQueue1926(t, target, fillCount1926(accountA26, offlineQueueCount, 1))
-	writeQueue1926(t, slot, queue1926("", offlineQueueCount+1))
-	must1926(t, adoptProgressQueue(dir, accountA26, device1926))
+	dir, target, slot := deferred1926(t)
 	queue, _, _ := loadOfflineQueue(target, accountA26)
 	queue.Records = queue.Records[:10]
 	queue.LastSequence = offlineQueueCount + 1
 	raw, err := json.Marshal(newProgressRecord(device1926, offlineQueueCount+2, "livro", 1, time.Unix(int64(offlineQueueCount+2), 0)))
 	must1926(t, err)
 	queue.Records, queue.LastSequence = append(queue.Records, raw), offlineQueueCount+2
-	if _, err := writeOfflineQueue(target, queue); err != nil {
-		t.Fatal(err)
+	must1926(t, storeOfflineQueue(target, queue))
+	must1926(t, adoptProgressQueue(dir, accountA26, device1926))
+	got, adopted := sequences1926(t, target)
+	if len(got) != 12 || got[10] != offlineQueueCount+1 || adopted.LastSequence != offlineQueueCount+2 {
+		t.Fatalf("vaga com seq_max alto não adotou: %v", got)
 	}
-	got, items, err := loadOfflineQueue(target, accountA26)
-	adopted := false
-	for _, item := range items {
-		adopted = adopted || item.sequence == offlineQueueCount+1
-	}
-	if _, slotErr := os.Stat(slot); !os.IsNotExist(slotErr) || err != nil || !adopted || got.LastSequence != offlineQueueCount+2 {
-		t.Fatalf("vaga com seq_max alto não adotou: %v %d", err, len(items))
-	}
-	if _, err := os.Stat(deferredSlotPath(dir, device1926)); !os.IsNotExist(err) {
-		t.Fatal("carimbo ficou depois da adoção")
-	}
+	missing1926(t, slot)
+	missing1926(t, deferredSlotPath(dir, device1926))
 }
 
 func TestWriteOfflineQueueFailureKeepsPreviousFile(t *testing.T) {

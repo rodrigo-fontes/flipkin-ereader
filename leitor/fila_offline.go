@@ -153,7 +153,8 @@ func progressQueuePath(dir, account, device string) string {
 }
 
 // adoptProgressQueue leva a vaga legada à fila da conta. Ilegível ou sequência
-// antiga fica intacta. Cheia: carimba o adiamento e tenta de novo em writeOfflineQueue.
+// antiga fica intacta. Cheia: carimba o adiamento e tenta de novo na próxima
+// rodada (queueForDevice ou newIntegrationSync), nunca durante uma escrita.
 func adoptProgressQueue(dir, account, device string) error {
 	slot := legacyProgressQueuePath(dir, device)
 	if _, err := os.Stat(slot); errors.Is(err, os.ErrNotExist) {
@@ -185,7 +186,7 @@ func adoptProgressQueue(dir, account, device string) error {
 	if _, err := os.Stat(target); errors.Is(err, os.ErrNotExist) {
 		if pending.Account == "" {
 			pending.Account = targetAccount
-			if err := storeOfflineQueueFile(slot, pending); err != nil {
+			if err := storeOfflineQueue(slot, pending); err != nil {
 				if errors.Is(err, errOfflineFull) {
 					return markSlotDeferred(dir, device, targetAccount)
 				}
@@ -226,7 +227,7 @@ func adoptProgressQueue(dir, account, device string) error {
 	current.ProgressLinks = mergeQueueMap(current.ProgressLinks, pending.ProgressLinks)
 	current.ProgressBoots = mergeQueueMap(current.ProgressBoots, pending.ProgressBoots)
 	current.Notes = mergeQueueMap(current.Notes, pending.Notes)
-	if err := storeOfflineQueueFile(target, current); err != nil {
+	if err := storeOfflineQueue(target, current); err != nil {
 		if errors.Is(err, errOfflineFull) {
 			return markSlotDeferred(dir, device, targetAccount)
 		}
@@ -257,12 +258,6 @@ func clearSlotDeferred(dir, device string) error {
 		return err
 	}
 	return nil
-}
-
-func splitAccountQueue(filename string) (string, string, bool) {
-	rest, ok := strings.CutPrefix(strings.TrimSuffix(filepath.Base(filename), ".json"), "fila-")
-	account, device, cut := strings.Cut(rest, "-")
-	return account, device, ok && cut && deviceAccount.MatchString(account) && device != ""
 }
 
 func slotOwnedBy(dir, device string) (string, bool, error) {
@@ -297,12 +292,8 @@ func ownerlessMissingRecords(current offlineQueue, items []offlineItem, stamped 
 		return nil, false
 	}
 	bySequence := make(map[uint64]json.RawMessage, len(currentItems))
-	var maxSeq uint64
 	for _, item := range currentItems {
 		bySequence[item.sequence] = item.raw
-		if item.sequence > maxSeq {
-			maxSeq = item.sequence
-		}
 	}
 	missing := make([]json.RawMessage, 0, len(items))
 	for _, item := range items {
@@ -312,7 +303,7 @@ func ownerlessMissingRecords(current offlineQueue, items []offlineItem, stamped 
 			}
 			continue
 		}
-		if item.sequence <= current.LastSequence && !stamped && !(len(current.Records) > 0 && item.sequence > maxSeq) {
+		if item.sequence <= current.LastSequence && !stamped {
 			return nil, false
 		}
 		missing = append(missing, item.raw)
@@ -712,71 +703,7 @@ func storeOfflineQueue(filename string, queue offlineQueue) error {
 	return err
 }
 
-func storeOfflineQueueFile(filename string, queue offlineQueue) error {
-	_, err := writeOfflineQueueFile(filename, queue)
-	return err
-}
-
 func writeOfflineQueue(filename string, queue offlineQueue) (queueUsage, error) {
-	if account, _, ok := splitAccountQueue(filename); ok {
-		kept, err := keepAdoptedRecords(filename, account, queue)
-		if err != nil {
-			return queueNormal, err
-		}
-		queue = kept
-	}
-	usage, err := writeOfflineQueueFile(filename, queue)
-	if err != nil {
-		return usage, err
-	}
-	if account, device, ok := splitAccountQueue(filename); ok {
-		err = adoptProgressQueue(filepath.Dir(filename), account, device)
-	}
-	return usage, err
-}
-
-func keepAdoptedRecords(filename, account string, queue offlineQueue) (offlineQueue, error) {
-	if len(queue.Records) == 0 {
-		return queue, nil
-	}
-	if _, device, ok := splitAccountQueue(filename); ok {
-		if _, err := os.Stat(legacyProgressQueuePath(filepath.Dir(filename), device)); err == nil {
-			return queue, nil
-		}
-	}
-	disk, items, err := loadOfflineQueue(filename, account)
-	if err != nil {
-		return queue, nil
-	}
-	have, err := offlineItems(queue.Records)
-	if err != nil {
-		return queue, err
-	}
-	seen := make(map[uint64]bool, len(have))
-	var maxSeq uint64
-	for _, item := range have {
-		seen[item.sequence] = true
-		if item.sequence > maxSeq {
-			maxSeq = item.sequence
-		}
-	}
-	var extra []json.RawMessage
-	for _, item := range items {
-		if !seen[item.sequence] && item.sequence > maxSeq {
-			extra = append(extra, item.raw)
-		}
-	}
-	if len(extra) == 0 {
-		return queue, nil
-	}
-	queue.Records, err = mergeOrderedRecords(queue.Records, extra)
-	if err == nil && disk.LastSequence > queue.LastSequence {
-		queue.LastSequence = disk.LastSequence
-	}
-	return queue, err
-}
-
-func writeOfflineQueueFile(filename string, queue offlineQueue) (queueUsage, error) {
 	queue.compactProgress()
 	data, err := json.Marshal(queue)
 	if err != nil {
