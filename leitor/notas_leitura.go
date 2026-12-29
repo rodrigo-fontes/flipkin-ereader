@@ -43,7 +43,8 @@ func (note readingNote) visibleFor(account string) bool {
 // no meio do formulário), o texto não pode continuar na tela: o formulário
 // fecha sem gravar nada e a nota original fica intacta.
 func (r *reader) closeExposedReadingNote() bool {
-	if r.noteForm.note.Sync == nil || r.noteForm.note.Sync.Account == r.readingNoteDestination() {
+	account, failed := r.readingNotePairing()
+	if r.noteForm.note.Sync == nil || failed || r.noteForm.note.Sync.Account == account {
 		return false
 	}
 	r.closeReadingNote()
@@ -152,7 +153,14 @@ func (r *reader) readingNoteCanvas(pressed image.Rectangle) *image.Gray {
 		footer(canvas, style, r.pairingText("Continuar editando", "Keep editing", "Seguir editando"), false)
 		return canvas
 	}
-	account := r.readingNoteDestination()
+	account, failed := r.readingNotePairing()
+	if failed && form.note.Sync != nil {
+		paintSettingsText(canvas, style, r.pairingText(
+			"Não foi possível ler o pareamento. O texto da nota fica guardado no aparelho, sem alterações, até a leitura voltar.",
+			"Could not read pairing. The note text stays stored on the device, unchanged, until it can be read again.",
+			"No se pudo leer el emparejamiento. El texto de la nota queda guardado en el dispositivo, sin cambios, hasta que la lectura vuelva."), margin, 460, right-margin)
+		return canvas
+	}
 	if form.confirm {
 		question := r.pairingText("Apagar esta nota do Reader?", "Delete this note from the Reader?", "¿Borrar esta nota del Reader?")
 		if form.deleteAccount != "" && form.deleteAccount == account {
@@ -351,6 +359,17 @@ func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error 
 		}
 		return r.show(ctx, false)
 	}
+	if _, failed := r.readingNotePairing(); failed && form.note.Sync != nil {
+		if !point.In(footerArea) {
+			return nil
+		}
+		if form.note.Text != form.originalText {
+			form.discard = true
+		} else {
+			r.closeReadingNote()
+		}
+		return r.show(ctx, false)
+	}
 	switch {
 	case point.In(footerArea):
 		if form.note.Text != form.originalText {
@@ -490,14 +509,29 @@ func (r *reader) canSyncReadingNote() bool {
 }
 
 func (r *reader) readingNoteDestination() string {
+	account, _ := r.readingNotePairing()
+	return account
+}
+
+// failed é verdade só quando o estado de pareamento existe mas não pôde ser
+// lido: uma falha de leitura não é troca nem revogação de conta. O despareamento
+// regrava o arquivo com o token vazio, então o arquivo ilegível nunca é o
+// desfecho legítimo de uma revogação.
+func (r *reader) readingNotePairing() (account string, failed bool) {
 	if r.integrationSync == nil || r.progressCapture == nil {
-		return ""
+		return "", false
 	}
 	device, err := loadPairedDevice(r.integrationSync.statePath)
-	if err != nil || device.Token == "" || !deviceAccount.MatchString(device.Account) || !deviceSecret.MatchString(device.BookSecret) {
-		return ""
+	if errors.Is(err, os.ErrNotExist) {
+		return "", false
 	}
-	return device.Account
+	if err != nil {
+		return "", true
+	}
+	if device.Token == "" || !deviceAccount.MatchString(device.Account) || !deviceSecret.MatchString(device.BookSecret) {
+		return "", false
+	}
+	return device.Account, false
 }
 
 func (r *reader) saveReadingNote(ctx context.Context, remove, send bool) error {
