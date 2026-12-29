@@ -43,7 +43,8 @@ func (note readingNote) visibleFor(account string) bool {
 // no meio do formulário), o texto não pode continuar na tela: o formulário
 // fecha sem gravar nada e a nota original fica intacta.
 func (r *reader) closeExposedReadingNote() bool {
-	if r.noteForm.note.Sync == nil || r.noteForm.note.Sync.Account == r.readingNoteDestination() {
+	account, failed := r.readingNotePairing()
+	if r.noteForm.note.Sync == nil || failed || r.noteForm.note.Sync.Account == account {
 		return false
 	}
 	r.closeReadingNote()
@@ -490,14 +491,26 @@ func (r *reader) canSyncReadingNote() bool {
 }
 
 func (r *reader) readingNoteDestination() string {
+	account, _ := r.readingNotePairing()
+	return account
+}
+
+// failed é verdade só quando o estado de pareamento existe mas não pôde ser
+// lido: uma falha de leitura não é troca nem revogação de conta. O despareamento
+// regrava o arquivo com o token vazio, então o arquivo ilegível nunca é o
+// desfecho legítimo de uma revogação.
+func (r *reader) readingNotePairing() (account string, failed bool) {
 	if r.integrationSync == nil || r.progressCapture == nil {
-		return ""
+		return "", false
 	}
 	device, err := loadPairedDevice(r.integrationSync.statePath)
-	if err != nil || device.Token == "" || !deviceAccount.MatchString(device.Account) || !deviceSecret.MatchString(device.BookSecret) {
-		return ""
+	if err != nil {
+		return "", true
 	}
-	return device.Account
+	if device.Token == "" || !deviceAccount.MatchString(device.Account) || !deviceSecret.MatchString(device.BookSecret) {
+		return "", false
+	}
+	return device.Account, false
 }
 
 func (r *reader) saveReadingNote(ctx context.Context, remove, send bool) error {
