@@ -8,7 +8,7 @@ Este repositório reúne a arquitetura, os protótipos e o código do eReader. N
 
 O leitor independente em Go é o cliente do protótipo. No Oasis com firmware 5.16.2.1.1, ele oferece Biblioteca local, leitura offline, pareamento por código e sincronização de progresso. O plugin Lua serve de referência e tem cobertura própria.
 
-Para parear, use **Ajustes → Parear FlipKin Reader (eReader)** no app FlipKin e informe o código de oito caracteres exibido no Reader. Para vincular livros, associe o arquivo que já está no aparelho à edição da Biblioteca do app. A importação de EPUBs é feita exclusivamente por USB.
+Para parear, abra **Ajustes** no app FlipKin e, no cartão **Dispositivos FlipKin**, toque em **Parear dispositivos** (ou em **Gerenciar dispositivos → Parear outro dispositivo**, se já houver aparelho pareado) e informe o código de oito caracteres exibido no Reader. Para vincular livros, associe o arquivo que já está no aparelho à edição da Biblioteca do app. A importação de EPUBs é feita exclusivamente por USB.
 
 [Escopo do protótipo](docs/escopo.md) · [Telas e cobertura do leitor](docs/telas-e-features.md)
 
@@ -128,9 +128,9 @@ Para repetir as provas de consulta e lote pela linha de comando, execute `python
 
 ### Botão Sincronizar em teste local
 
-Inicie `python3 leitor/teste/servidor_progresso.py` no Mac e acrescente `-servidor-teste http://127.0.0.1:8765`, `-library /caminho/livros` e as opções de captura ao iniciar o FlipKin Reader. Em **Biblioteca → Configurações → Sincronizar**, o FlipKin Reader envia um lote de progresso, confere a resposta e atualiza a fila de teste. Se a resposta falhar, o registro fica disponível para outra tentativa com o mesmo ID.
+Inicie `python3 leitor/teste/servidor_progresso.py` no Mac e acrescente `-servidor-teste http://127.0.0.1:8765`, `-library /caminho/livros` e as opções de captura ao iniciar o FlipKin Reader. Em **Biblioteca → Ajustes → Sincronizar biblioteca**, o FlipKin Reader envia um lote de progresso, confere a resposta e atualiza a fila de teste. Se a resposta falhar, o registro fica disponível para outra tentativa com o mesmo ID.
 
-No simulador, `settings` abre Configurações e `sync` aciona o botão. Para repetir a prova completa, passe `--http` ao script `leitor/teste/validar_consulta.py`. Esse teste derruba a primeira resposta depois de aceitar o lote e verifica se o FlipKin Reader usa o mesmo ID na tentativa seguinte.
+No simulador, `settings` abre os Ajustes e `sync` aciona o botão. Para repetir a prova completa, passe `--http` ao script `leitor/teste/validar_consulta.py`. Esse teste derruba a primeira resposta depois de aceitar o lote e verifica se o FlipKin Reader usa o mesmo ID na tentativa seguinte.
 
 ### Integração HTTPS em ambiente de teste
 
@@ -146,7 +146,7 @@ Digite o código no app de teste e pressione Enter no terminal para solicitar a 
 leitor -api-aparelho "$FLIPKIN_READER_API_TESTE" -estado-pareamento /caminho/privado/estado.json -library /caminho/dos/epubs
 ```
 
-O FlipKin Reader guarda a posição e a impressão parcial na fila do aparelho, inclusive antes de parear. Na Biblioteca, a fila padrão fica em `<data>/integracao/`. Use a mesma opção `-data` ao parear para aproveitar essa fila, ou configure `-estado-pareamento` nas duas chamadas para usar outra pasta. Em **Biblioteca → Configurações → Sincronizar**, o FlipKin Reader verifica a credencial, associa a fila à conta, deriva cada `chave_livro`, solicita as fichas dos EPUBs encontrados na Biblioteca e envia o lote. Falhas preservam os itens sem confirmação e a próxima tentativa usa os mesmos IDs. Se o aparelho for pareado a outra conta, os registros pendentes continuam associados à conta anterior.
+O FlipKin Reader guarda a posição e a impressão parcial na fila do aparelho, inclusive antes de parear. Na Biblioteca, a fila padrão fica em `<data>/integracao/`. Use a mesma opção `-data` ao parear para aproveitar essa fila, ou configure `-estado-pareamento` nas duas chamadas para usar outra pasta. Em **Biblioteca → Ajustes → Sincronizar biblioteca**, o FlipKin Reader verifica a credencial, associa a fila à conta, deriva cada `chave_livro`, solicita as fichas dos EPUBs encontrados na Biblioteca e envia o lote. Falhas preservam os itens sem confirmação e a próxima tentativa usa os mesmos IDs. Se o aparelho for pareado a outra conta, os registros pendentes continuam associados à conta anterior.
 
 Ao abrir pelo KUAL ou pela entrada automática, o FlipKin Reader usa o endereço HTTPS definido na compilação. O pareamento, a fila e o cache do vínculo ficam em `/var/local/flipkin-wing/integracao/`. Na primeira abertura após atualizar, o FlipKin Reader compara a cópia interna com os arquivos anteriores antes de remover os originais do USB. Se a migração falhar, a leitura continua disponível, com a integração pausada até a próxima tentativa. A remoção do arquivo antigo não revoga credenciais que já tenham sido copiadas.
 
