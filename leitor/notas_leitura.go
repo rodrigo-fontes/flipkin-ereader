@@ -33,6 +33,12 @@ func (note readingNote) visible() bool {
 	return !note.Deleted && !note.Hidden
 }
 
+// A nota vinculada a uma conta só aparece com ela pareada; a nota só do
+// Reader (sem vínculo) continua visível a todos.
+func (note readingNote) visibleFor(account string) bool {
+	return note.visible() && (note.Sync == nil || note.Sync.Account == account)
+}
+
 type readingNoteForm struct {
 	note           readingNote
 	keys           keyboard
@@ -98,7 +104,7 @@ func (r *reader) openReadingNote(ctx context.Context) error {
 	draft := readingNote{Range: selected}
 	account := r.readingNoteDestination()
 	for _, note := range notes {
-		if !note.visible() || note.Citation || note.Range != selected {
+		if !note.visibleFor(account) || note.Citation || note.Range != selected {
 			continue
 		}
 		if note.Sync != nil && note.Sync.Account == account {
@@ -526,8 +532,7 @@ func changeReadingNoteForAccount(notes []readingNote, b *book, note readingNote,
 		original := notes[index]
 		if original.Sync != nil && original.Sync.Account != account {
 			if remove {
-				notes[index].Hidden = true
-				return notes, readingNote{}, nil
+				return nil, readingNote{}, errors.New("nota de outra conta")
 			}
 			note.ID, note.Sync = "", nil
 		}

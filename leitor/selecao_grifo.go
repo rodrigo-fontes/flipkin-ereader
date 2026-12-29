@@ -110,7 +110,7 @@ func (g *highlightGesture) open(r *reader) bool {
 		}
 	}
 	for _, note := range r.notes {
-		if note.visible() && highlightContains(note.Range, at) && note.Range.validFor(r.book) {
+		if note.visibleFor(r.readingNoteDestination()) && highlightContains(note.Range, at) && note.Range.validFor(r.book) {
 			selected.value = note.Range
 			selected.existing = slices.Contains(r.highlights, note.Range)
 			break

@@ -315,7 +315,7 @@ func TestNotasDaContaOriginalPreservadasAoTrocarDeConta(t *testing.T) {
 	dest := &readingNoteSync{Account: a.Account, BookKey: "k1:" + strings.Repeat("a", 32), Version: 1, Changed: time.Now().UTC()}
 	if err := storeReadingNotes(data, b, []readingNote{
 		{ID: "original-editada", Range: first, Text: "Original A", Sync: dest},
-		{ID: "original-oculta", Range: second, Text: "Outra nota A", Sync: dest},
+		{ID: "outra-de-a", Range: second, Text: "Outra nota A", Sync: dest},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -337,10 +337,45 @@ func TestNotasDaContaOriginalPreservadasAoTrocarDeConta(t *testing.T) {
 		}
 		return r
 	}
-	r := open(a, first)
-	if r.noteForm.note.ID != "original-editada" {
-		t.Fatal("nota original não abriu na conta A")
+
+	// A conta B e o Reader sem conta veem o trecho da conta A vazio.
+	r := open(other, first)
+	if r.noteForm.note.ID != "" || r.noteForm.note.Text != "" {
+		t.Fatalf("a conta B viu a nota da conta A: %+v", r.noteForm.note)
 	}
+	r = open(pairedDevice{DeviceID: a.DeviceID}, first)
+	if r.noteForm.note.ID != "" || r.noteForm.note.Text != "" {
+		t.Fatalf("o Reader sem conta viu a nota da conta A: %+v", r.noteForm.note)
+	}
+
+	// B cria nota própria no mesmo trecho sem tocar a de A.
+	r = open(other, first)
+	r.noteForm.note.Text = "Nota da conta B"
+	if err := r.touchReadingNote(ctx, noteSave.Min); err != nil {
+		t.Fatal(err)
+	}
+	notes, err := loadReadingNotes(data, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := slices.IndexFunc(notes, func(n readingNote) bool { return n.ID == "original-editada" })
+	if original < 0 || notes[original].Text != "Original A" || notes[original].Sync == nil || notes[original].Sync.Version != 1 {
+		t.Fatalf("a nota da conta A foi alterada pela conta B: %+v", notes)
+	}
+	own := slices.IndexFunc(notes, func(n readingNote) bool { return n.Text == "Nota da conta B" })
+	if own < 0 {
+		t.Fatalf("a nota da conta B não foi gravada: %+v", notes)
+	}
+
+	// A volta e vê a original, não a cópia de B.
+	r = open(a, first)
+	if r.noteForm.note.ID != "original-editada" || r.noteForm.note.Text != "Original A" {
+		t.Fatalf("a conta A não encontrou a nota original: %+v", r.noteForm.note)
+	}
+
+	// A guarda de troca de pareamento com o formulário aberto continua: sem a
+	// conta no meio da edição, salvar vira cópia local e a original não muda.
+	r = open(a, first)
 	if err := storePairedDevice(state, pairedDevice{DeviceID: a.DeviceID}); err != nil {
 		t.Fatal(err)
 	}
@@ -348,61 +383,45 @@ func TestNotasDaContaOriginalPreservadasAoTrocarDeConta(t *testing.T) {
 	if err := r.touchReadingNote(ctx, noteSave.Min); err != nil {
 		t.Fatal(err)
 	}
-
-	r = open(other, first)
-	if r.noteForm.note.ID == "original-editada" || r.noteForm.note.Sync != nil ||
-		r.noteForm.note.Text != "Cópia local após sair da conta" {
-		t.Fatalf("a reabertura na conta B não encontrou a cópia local: %+v", r.noteForm.note)
-	}
-	r.noteForm.note.Text = "Cópia editada na conta B"
-	if err := r.touchReadingNote(ctx, noteSave.Min); err != nil {
+	notes, err = loadReadingNotes(data, b)
+	if err != nil {
 		t.Fatal(err)
 	}
-	r = open(other, second)
-	if r.noteForm.note.ID != "original-oculta" {
-		t.Fatal("a nota original precisa estar disponível para ocultar")
+	original = slices.IndexFunc(notes, func(n readingNote) bool { return n.ID == "original-editada" })
+	copyLocal := slices.IndexFunc(notes, func(n readingNote) bool { return n.Text == "Cópia local após sair da conta" })
+	if original < 0 || notes[original].Text != "Original A" || copyLocal < 0 || notes[copyLocal].Sync != nil {
+		t.Fatalf("a cópia local não preservou a original: %+v", notes)
+	}
+
+	// Com a troca de conta no meio da remoção, apagar é recusado e nenhuma
+	// nota é escondida: o campo oculta_no_reader nunca é gravado.
+	r = open(a, second)
+	if r.noteForm.note.ID != "outra-de-a" {
+		t.Fatalf("a conta A não abriu a segunda nota: %+v", r.noteForm.note)
 	}
 	if err := r.touchReadingNote(ctx, noteDelete.Min); err != nil {
-		t.Fatal(err)
-	}
-	// A confirmação aberta em B continua local se A voltar antes do toque final.
-	if err := storePairedDevice(state, a); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.touchReadingNote(ctx, noteConfirm.Min); err != nil {
 		t.Fatal(err)
 	}
 	if err := storePairedDevice(state, other); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.integrationSync.stageReadingNotes(data); err != nil {
+	if err := r.touchReadingNote(ctx, noteConfirm.Min); err != nil {
 		t.Fatal(err)
 	}
-	batch, err := nextOfflineBatch(accountQueuePath(data, other.Account, a.DeviceID), other.Account)
-	if err != nil || len(batch.Records) != 0 {
-		t.Fatalf("a conta B recebeu registros: %+v (%v)", batch, err)
-	}
-
-	r = open(a, first)
-	if r.noteForm.note.ID != "original-editada" || r.noteForm.note.Text != "Original A" {
-		t.Fatalf("a conta A perdeu a nota original: %+v", r.noteForm.note)
-	}
-	r = open(a, second)
-	if r.noteForm.note.ID != "" {
-		t.Fatalf("a nota oculta reapareceu após reinício: %+v", r.noteForm.note)
-	}
-	if err := r.integrationSync.stageReadingNotes(data); err != nil {
+	notes, err = loadReadingNotes(data, b)
+	if err != nil {
 		t.Fatal(err)
 	}
-	batch, err = nextOfflineBatch(accountQueuePath(data, a.Account, a.DeviceID), a.Account)
-	if err != nil || len(batch.Records) != 2 {
-		t.Fatalf("a conta A deve receber apenas as duas versões originais: %+v (%v)", batch, err)
-	}
-	for i, comment := range []string{"Original A", "Outra nota A"} {
-		var record noteRecord
-		if err := json.Unmarshal(batch.Records[i], &record); err != nil || record.Type != "nota" || record.Comment != comment {
-			t.Fatalf("registro inesperado no lote da conta A: %+v (%v)", record, err)
+	for _, note := range notes {
+		if note.Hidden {
+			t.Fatalf("oculta_no_reader foi gravada: %+v", note)
 		}
+		if note.ID == "outra-de-a" && (note.Deleted || note.Text != "Outra nota A") {
+			t.Fatalf("a troca de conta no meio da remoção apagou a nota: %+v", note)
+		}
+	}
+	if slices.IndexFunc(notes, func(n readingNote) bool { return n.ID == "outra-de-a" }) < 0 {
+		t.Fatalf("a nota da conta A sumiu: %+v", notes)
 	}
 }
 
