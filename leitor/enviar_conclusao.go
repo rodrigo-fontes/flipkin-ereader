@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -170,6 +171,15 @@ func validateCompletionResponse(records []pendingCompletion, results []completio
 	return nil
 }
 
+// O recibo fica no volume do livro. Não grave a conta em claro nem
+// dependa do token renovado ao parear de novo.
+func completionReceiptOwner(statePath string, device pairedDevice) string {
+	if !deviceAccount.MatchString(device.Account) {
+		return filepath.Base(pairingCachePath(statePath, device, "conclusoes"))
+	}
+	return fmt.Sprintf("conta-%x", sha256.Sum256([]byte("conclusoes\x00"+device.Account)))
+}
+
 func (sync *integrationSync) applyCompletionResponse(path, data string, keys []string, records []pendingCompletion, results []completionResponse) error {
 	unlock, err := lockOfflineQueue(filepath.Dir(path))
 	if err != nil {
@@ -184,8 +194,7 @@ func (sync *integrationSync) applyCompletionResponse(path, data string, keys []s
 	if err != nil {
 		return err
 	}
-	// The receipt on the book volume remains bound to the pairing.
-	pairing := filepath.Base(pairingCachePath(sync.statePath, current, "conclusoes"))
+	pairing := completionReceiptOwner(sync.statePath, current)
 	modified := false
 	var localErr error
 	for i, result := range results {

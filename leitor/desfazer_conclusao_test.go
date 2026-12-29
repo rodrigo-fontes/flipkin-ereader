@@ -126,4 +126,44 @@ func TestRemoteCompletionUndoRequiresReceiptAndCurrentLink(t *testing.T) {
 	if moves := read(); len(moves) != 0 || r.bookCompletionSaved() {
 		t.Fatal("o recibo legado deve reabrir somente após a consulta comprovar o vínculo vigente")
 	}
+
+	t.Run("desfeito após novo pareamento", func(t *testing.T) {
+		remoteID = "conclusao-nova"
+		path := completionQueuePath(statePath, device)
+		if err := storeCompletions(path, map[string]pendingCompletion{volume.key: intent}); err != nil {
+			t.Fatal(err)
+		}
+		result := completionResponse{Status: "aplicado", CompletionID: remoteID, State: "concluido"}
+		if err := client.applyCompletionResponse(path, dir, []string{volume.key}, []pendingCompletion{intent}, []completionResponse{result}); err != nil {
+			t.Fatal(err)
+		}
+		if got := readCompletionReceipt(marker); got.CompletionID != remoteID || strings.Contains(got.Pairing, device.Account) {
+			t.Fatal("recibo ausente ou com identificador da conta em claro")
+		}
+		reparear := func(conta, token string) {
+			t.Helper()
+			if err := client.clearPairing(true); err != nil {
+				t.Fatal(err)
+			}
+			next := device
+			next.Account, next.Token = conta, token
+			if err := storePairedDevice(statePath, next); err != nil {
+				t.Fatal(err)
+			}
+			client, err = newIntegrationSync(api, statePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		reparear("c_abcdef1234567890", "fkd_outra")
+		read()
+		if !r.bookCompletionSaved() {
+			t.Fatal("outra conta removeu o recibo")
+		}
+		reparear(device.Account, "fkd_novo")
+		read()
+		if r.bookCompletionSaved() {
+			t.Fatal("Desfazer da mesma conta não reabriu o livro após reparear")
+		}
+	})
 }
