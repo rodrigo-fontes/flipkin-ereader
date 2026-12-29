@@ -78,6 +78,66 @@ func TestToqueLongoAmpliaSalvaERemoveGrifoLocal(t *testing.T) {
 	}
 }
 
+func TestNotaDeOutraContaNaoAmpliaSelecao(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const paragraph = "Café na mesa, livro aberto e tempo para ler."
+	section := chapter{href: "cap.xhtml", paragraphs: []string{paragraph}}
+	volume := &book{key: "amostra", length: len(paragraph), chapters: []chapter{section}}
+	start, end := strings.Index(paragraph, "Café"), strings.Index(paragraph, "mesa")+len("mesa")
+	noteRange := readingHighlight{Start: anchor{section.href, 0, start}, End: anchor{section.href, 0, end}}
+	owner := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_conta_a", BookSecret: strings.Repeat("ab", 32), Account: "c_1234567890abcdef"}
+	ctx := context.Background()
+	build := func(device pairedDevice) *reader {
+		t.Helper()
+		data := t.TempDir()
+		state := filepath.Join(data, "estado.json")
+		if err := storePairedDevice(state, device); err != nil {
+			t.Fatal(err)
+		}
+		client := &integrationSync{statePath: state, device: device, queue: progressCapture{
+			filename: progressQueuePath(data, device.Account, device.DeviceID), statePath: state, device: device.DeviceID,
+		}}
+		r := &reader{data: data, style: style, labels: translations["pt"], reading: true, panel: &testDisplay{},
+			integrationSync: client, progressCapture: &client.queue}
+		r.useBookPages(filepath.Join(data, "amostra.epub"), volume, paginate(volume, style))
+		r.notes = []readingNote{{ID: "da-conta-a", Range: noteRange, Text: "só dela",
+			Sync: &readingNoteSync{Account: owner.Account}}}
+		return r
+	}
+	press := func(r *reader) {
+		t.Helper()
+		row := r.pages[0].lines[0]
+		left, spacing, stretch, gaps := readingLineLayout(style.book, row, defaultReadingOptions, 0)
+		x := highlightLineX(style.book, row.text, strings.Index(row.text, "Café"), left, spacing, stretch, gaps)
+		point := image.Pt(x+4, row.y-5)
+		if handled, err := releaseReading(ctx, r, point, point, time.Second); !handled || err != nil || r.settings != settingsHighlight {
+			t.Fatalf("toque longo não abriu a seleção: consumido=%t erro=%v", handled, err)
+		}
+	}
+
+	r := build(owner)
+	press(r)
+	if r.highlightDraft.value != noteRange {
+		t.Fatalf("a conta dona não herdou o trecho da própria nota: %+v", r.highlightDraft.value)
+	}
+
+	stranger := owner
+	stranger.Account, stranger.Token = "c_234567890abcdef1", "fkd_conta_b"
+	for name, device := range map[string]pairedDevice{"outra conta": stranger, "sem conta": {DeviceID: owner.DeviceID}} {
+		r := build(device)
+		press(r)
+		if got := r.highlightDraft.value; got == noteRange {
+			t.Fatalf("%s herdou o trecho da nota alheia: %+v", name, got)
+		}
+		if got := selectionText(volume, r.highlightDraft.value); got != "Café" {
+			t.Fatalf("%s: seleção = %q", name, got)
+		}
+	}
+}
+
 func TestSelecaoApareceAntesDaSolturaEArrasteCapturadoNaoGrifaNemViraPagina(t *testing.T) {
 	style, err := newTypography()
 	if err != nil {

@@ -133,6 +133,7 @@ Segure um trecho e solte para selecionar a frase. Use **+ Frase** para incluir a
 - **Grifar** guarda a seleção por livro no Reader. O grifo acompanha o texto quando a tipografia muda. Segure o grifo para removê-lo.
 - **Nota** abre o teclado. Com a conta disponível, escolha **Salvar só no Reader** ou **Salvar para sincronizar**. Sem pareamento, use **Salvar no Reader**. Segure o trecho marcado para editar ou apagar a nota.
 - A estrela permite enviar uma citação separadamente. Grifar um trecho não o envia ao app.
+- A nota vinculada a uma conta só aparece com ela pareada no Reader: nada de sublinhado no texto, seleção do trecho ou conteúdo no editor para as outras contas. A nota salva só no Reader, sem vínculo, continua visível a todos.
 
 ### 7. Avisos de estado
 
