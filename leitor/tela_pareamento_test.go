@@ -124,9 +124,9 @@ func TestPareamentoOrientaCaminhoAtualNosTresIdiomasSemSobreporPasso2(t *testing
 		t.Fatal(err)
 	}
 	expected := map[string][]string{
-		"pt": {"Dispositivos FlipKin", "Parear Dispositivo FlipKin", "Gerenciar dispositivos", "Parear outro dispositivo"},
-		"en": {"FlipKin Devices", "Pair FlipKin Device", "Manage devices", "Pair another device"},
-		"es": {"Dispositivos FlipKin", "Emparejar Dispositivo FlipKin", "Gestionar dispositivos", "Emparejar otro dispositivo"},
+		"pt": {"Dispositivos FlipKin", "Parear dispositivos", "Gerenciar dispositivos", "Parear outro dispositivo"},
+		"en": {"FlipKin Devices", "Pair devices", "Manage devices", "Pair another device"},
+		"es": {"Dispositivos FlipKin", "Emparejar dispositivos", "Gestionar dispositivos", "Emparejar otro dispositivo"},
 	}
 	var glyphBuf sfnt.Buffer
 	if missingIdx, err := style.bookFont.GlyphIndex(&glyphBuf, '→'); err != nil || missingIdx != 0 {
