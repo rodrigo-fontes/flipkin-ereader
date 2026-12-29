@@ -153,7 +153,14 @@ func (r *reader) readingNoteCanvas(pressed image.Rectangle) *image.Gray {
 		footer(canvas, style, r.pairingText("Continuar editando", "Keep editing", "Seguir editando"), false)
 		return canvas
 	}
-	account := r.readingNoteDestination()
+	account, failed := r.readingNotePairing()
+	if failed && form.note.Sync != nil {
+		paintSettingsText(canvas, style, r.pairingText(
+			"Não foi possível ler o pareamento. O texto da nota fica guardado no aparelho, sem alterações, até a leitura voltar.",
+			"Could not read pairing. The note text stays stored on the device, unchanged, until it can be read again.",
+			"No se pudo leer el emparejamiento. El texto de la nota queda guardado en el dispositivo, sin cambios, hasta que la lectura vuelva."), margin, 460, right-margin)
+		return canvas
+	}
 	if form.confirm {
 		question := r.pairingText("Apagar esta nota do Reader?", "Delete this note from the Reader?", "¿Borrar esta nota del Reader?")
 		if form.deleteAccount != "" && form.deleteAccount == account {
@@ -352,6 +359,17 @@ func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error 
 		}
 		return r.show(ctx, false)
 	}
+	if _, failed := r.readingNotePairing(); failed && form.note.Sync != nil {
+		if !point.In(footerArea) {
+			return nil
+		}
+		if form.note.Text != form.originalText {
+			form.discard = true
+		} else {
+			r.closeReadingNote()
+		}
+		return r.show(ctx, false)
+	}
 	switch {
 	case point.In(footerArea):
 		if form.note.Text != form.originalText {
@@ -504,6 +522,9 @@ func (r *reader) readingNotePairing() (account string, failed bool) {
 		return "", false
 	}
 	device, err := loadPairedDevice(r.integrationSync.statePath)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", false
+	}
 	if err != nil {
 		return "", true
 	}

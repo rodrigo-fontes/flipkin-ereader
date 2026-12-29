@@ -14,6 +14,19 @@ import (
 	"time"
 )
 
+// darkPixels conta pixels de tinta na região, para provar que nada foi pintado.
+func darkPixels(canvas *image.Gray, area image.Rectangle) int {
+	total := 0
+	for y := area.Min.Y; y < area.Max.Y; y++ {
+		for x := area.Min.X; x < area.Max.X; x++ {
+			if canvas.GrayAt(x, y).Y < 128 {
+				total++
+			}
+		}
+	}
+	return total
+}
+
 func TestNotaLocalPodeSerEditadaERemovida(t *testing.T) {
 	b := &book{key: "teste", chapters: []chapter{{href: "c.xhtml", paragraphs: []string{"O café chegou quente."}}}}
 	notedRange := readingHighlight{Start: anchor{"c.xhtml", 0, 0}, End: anchor{"c.xhtml", 0, len("O café")}}
@@ -537,24 +550,62 @@ func TestNotaSobreviveAFalhaDeLeituraDoPareamento(t *testing.T) {
 	}
 
 	// A leitura do pareamento falha (arquivo corrompido): não é troca nem
-	// revogação, então o formulário e o texto digitado ficam intactos.
+	// revogação, então o formulário e o texto digitado ficam guardados —
+	// mas o texto não aparece na tela enquanto a conta não puder ser confirmada.
+	normal := r.readingNoteCanvas(image.Rectangle{})
+	if normal == nil || r.settings != settingsReadingNote {
+		t.Fatal("o formulário fechou ainda pareado com a conta dona")
+	}
+	areaTexto := image.Rect(margin, 220, right, 380)
+	if darkPixels(normal, areaTexto) == 0 {
+		t.Fatal("o trecho e o texto não pintaram no formulário normal")
+	}
 	if err := os.WriteFile(state, []byte("{corrompido"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if canvas := r.readingNoteCanvas(image.Rectangle{}); canvas == nil || r.settings != settingsReadingNote {
+	oculto := r.readingNoteCanvas(image.Rectangle{})
+	if oculto == nil || r.settings != settingsReadingNote {
 		t.Fatal("a falha de leitura fechou o formulário")
 	}
-	if err := r.touchReadingNote(ctx, image.Point{}); err != nil {
+	if darkPixels(oculto, areaTexto) != 0 {
+		t.Fatal("o texto pintou durante a falha de leitura")
+	}
+	if r.noteForm.note.Text != "segredo de A" {
+		t.Fatalf("o texto guardado mudou na falha: %q", r.noteForm.note.Text)
+	}
+
+	// Tocar em Salvar durante a falha não grava nada: nenhuma cópia sem
+	// vínculo da nota de A pode parar no disco, visível a outra conta.
+	if err := r.touchReadingNote(ctx, noteSave.Min); err != nil {
 		t.Fatal(err)
 	}
 	if r.settings != settingsReadingNote || r.noteForm.note.ID != "secreta" {
-		t.Fatalf("o toque na falha de leitura perdeu o texto: %+v", r.noteForm.note)
+		t.Fatalf("o toque em Salvar na falha mexeu no formulário: %+v", r.noteForm.note)
+	}
+	notes, err := loadReadingNotes(data, b)
+	if err != nil || len(notes) != 1 || notes[0].ID != "secreta" || notes[0].Text != "segredo de A" || notes[0].Sync == nil {
+		t.Fatalf("o toque em Salvar na falha gravou no disco: %+v (%v)", notes, err)
 	}
 
-	// Recuperada a leitura com a mesma conta, o formulário segue aberto.
+	// Arquivo ausente não é falha: é sem pareamento, e o formulário fecha.
+	if err := os.Remove(state); err != nil {
+		t.Fatal(err)
+	}
+	r.readingNoteCanvas(image.Rectangle{})
+	if r.settings == settingsReadingNote || r.noteForm.note.Text != "" {
+		t.Fatalf("o arquivo ausente manteve o formulário aberto: %+v", r.noteForm.note)
+	}
+
+	// Reaberta na conta dona, a nota fecha ao aparecer outra conta legível.
 	if err := storePairedDevice(state, a); err != nil {
 		t.Fatal(err)
 	}
+	r.highlightDraft.value = excerpt
+	if err := r.openReadingNote(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	// Recuperada a leitura com a mesma conta, o formulário segue aberto.
 	if canvas := r.readingNoteCanvas(image.Rectangle{}); canvas == nil || r.settings != settingsReadingNote {
 		t.Fatal("o formulário fechou com a conta dona de volta")
 	}
@@ -585,7 +636,7 @@ func TestNotaSobreviveAFalhaDeLeituraDoPareamento(t *testing.T) {
 	if r.settings == settingsReadingNote {
 		t.Fatal("o despareamento legítimo não fechou o formulário")
 	}
-	notes, err := loadReadingNotes(data, b)
+	notes, err = loadReadingNotes(data, b)
 	if err != nil || len(notes) != 1 || notes[0].Text != "segredo de A" {
 		t.Fatalf("a nota original mudou: %+v (%v)", notes, err)
 	}
