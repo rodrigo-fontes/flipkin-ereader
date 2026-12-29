@@ -152,14 +152,12 @@ func progressQueuePath(dir, account, device string) string {
 	return legacyProgressQueuePath(dir, device)
 }
 
-// adoptProgressQueue é a mão única da vaga legada para a fila permanente da
-// conta. Arquivo ilegível ou sequência antiga fica intacto e não bloqueia.
-// Fila cheia deixa a vaga intacta, sem devolver erro e sem adoção posterior
-// prometida: o residual permanece no aparelho.
+// adoptProgressQueue leva a vaga legada à fila da conta. Ilegível ou sequência
+// antiga fica intacta. Cheia: carimba o adiamento e tenta de novo em writeOfflineQueue.
 func adoptProgressQueue(dir, account, device string) error {
 	slot := legacyProgressQueuePath(dir, device)
 	if _, err := os.Stat(slot); errors.Is(err, os.ErrNotExist) {
-		return nil
+		return clearSlotDeferred(dir, device)
 	} else if err != nil {
 		return err
 	}
@@ -180,14 +178,17 @@ func adoptProgressQueue(dir, account, device string) error {
 	if _, err := os.Stat(target); errors.Is(err, os.ErrNotExist) {
 		if pending.Account == "" {
 			pending.Account = targetAccount
-			if err := storeOfflineQueue(slot, pending); err != nil {
+			if err := storeOfflineQueueFile(slot, pending); err != nil {
 				if errors.Is(err, errOfflineFull) {
-					return nil
+					return markSlotDeferred(dir, device, targetAccount)
 				}
 				return err
 			}
 		}
-		return os.Rename(slot, target)
+		if err := os.Rename(slot, target); err != nil {
+			return err
+		}
+		return clearSlotDeferred(dir, device)
 	} else if err != nil {
 		return err
 	}
@@ -200,7 +201,10 @@ func adoptProgressQueue(dir, account, device string) error {
 		return nil
 	}
 	if len(missing) == 0 {
-		return os.Remove(slot)
+		if err := os.Remove(slot); err != nil {
+			return err
+		}
+		return clearSlotDeferred(dir, device)
 	}
 	current.Records = append(current.Records, missing...)
 	if pending.LastSequence > current.LastSequence {
@@ -212,13 +216,35 @@ func adoptProgressQueue(dir, account, device string) error {
 	current.ProgressLinks = mergeQueueMap(current.ProgressLinks, pending.ProgressLinks)
 	current.ProgressBoots = mergeQueueMap(current.ProgressBoots, pending.ProgressBoots)
 	current.Notes = mergeQueueMap(current.Notes, pending.Notes)
-	if err := storeOfflineQueue(target, current); err != nil {
+	if err := storeOfflineQueueFile(target, current); err != nil {
 		if errors.Is(err, errOfflineFull) {
-			return nil
+			return markSlotDeferred(dir, device, targetAccount)
 		}
 		return err
 	}
-	return os.Remove(slot)
+	if err := os.Remove(slot); err != nil {
+		return err
+	}
+	return clearSlotDeferred(dir, device)
+}
+
+func deferredSlotPath(dir, device string) string { return filepath.Join(dir, "adiado-"+device) }
+
+func markSlotDeferred(dir, device, account string) error {
+	return os.WriteFile(deferredSlotPath(dir, device), []byte(account+"\n"), 0600)
+}
+
+func clearSlotDeferred(dir, device string) error {
+	if err := os.Remove(deferredSlotPath(dir, device)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+func splitAccountQueue(filename string) (string, string, bool) {
+	rest, ok := strings.CutPrefix(strings.TrimSuffix(filepath.Base(filename), ".json"), "fila-")
+	account, device, cut := strings.Cut(rest, "-")
+	return account, device, ok && cut && deviceAccount.MatchString(account) && device != ""
 }
 
 func slotOwnedBy(dir, device string) (string, bool, error) {
@@ -644,7 +670,23 @@ func storeOfflineQueue(filename string, queue offlineQueue) error {
 	return err
 }
 
+func storeOfflineQueueFile(filename string, queue offlineQueue) error {
+	_, err := writeOfflineQueueFile(filename, queue)
+	return err
+}
+
 func writeOfflineQueue(filename string, queue offlineQueue) (queueUsage, error) {
+	usage, err := writeOfflineQueueFile(filename, queue)
+	if err != nil {
+		return usage, err
+	}
+	if account, device, ok := splitAccountQueue(filename); ok {
+		err = adoptProgressQueue(filepath.Dir(filename), account, device)
+	}
+	return usage, err
+}
+
+func writeOfflineQueueFile(filename string, queue offlineQueue) (queueUsage, error) {
 	queue.compactProgress()
 	data, err := json.Marshal(queue)
 	if err != nil {

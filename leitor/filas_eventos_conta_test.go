@@ -147,3 +147,73 @@ func TestEventQueuesReconcileAfterRollback(t *testing.T) {
 		t.Fatalf("o registro conflitante não foi preservado: %v (%v)", backup, err)
 	}
 }
+
+func TestDeferredOwnerlessSlotAdoptsWhenRoomOpens(t *testing.T) {
+	dir := t.TempDir()
+	target, slot := accountQueuePath(dir, accountA26, device1926), legacyProgressQueuePath(dir, device1926)
+	writeQueue1926(t, target, fillCount1926(accountA26, offlineQueueCount, 1))
+	writeQueue1926(t, slot, queue1926("", offlineQueueCount+1))
+	before, _ := os.ReadFile(slot)
+	must1926(t, adoptProgressQueue(dir, accountA26, device1926))
+	if after, err := os.ReadFile(slot); err != nil || string(before) != string(after) {
+		t.Fatal("vaga acima do teto mudou ou sumiu")
+	}
+	if _, err := os.Stat(deferredSlotPath(dir, device1926)); err != nil {
+		t.Fatal("faltou o carimbo de adiamento")
+	}
+	queue, _, _ := loadOfflineQueue(target, accountA26)
+	queue.Records = queue.Records[:offlineQueueCount-2]
+	if _, err := writeOfflineQueue(target, queue); err != nil {
+		t.Fatal(err)
+	}
+	got, items, err := loadOfflineQueue(target, accountA26)
+	if _, slotErr := os.Stat(slot); !os.IsNotExist(slotErr) || err != nil || len(items) != offlineQueueCount-1 || items[len(items)-1].sequence != offlineQueueCount+1 || got.Account != accountA26 {
+		t.Fatalf("adoção depois da folga: %v %d", err, len(items))
+	}
+}
+
+func TestOwnerlessSlotExactCapAdoptsWithoutStamp(t *testing.T) {
+	dir := t.TempDir()
+	writeQueue1926(t, accountQueuePath(dir, accountA26, device1926), fillCount1926(accountA26, offlineQueueCount-1, 1))
+	writeQueue1926(t, legacyProgressQueuePath(dir, device1926), queue1926("", offlineQueueCount))
+	must1926(t, adoptProgressQueue(dir, accountA26, device1926))
+	if _, err := os.Stat(legacyProgressQueuePath(dir, device1926)); !os.IsNotExist(err) {
+		t.Fatal("soma no teto deveria adotar")
+	}
+	if _, err := os.Stat(deferredSlotPath(dir, device1926)); !os.IsNotExist(err) {
+		t.Fatal("soma no teto não deve carimbar")
+	}
+}
+
+func TestDeferredSlotKeepsAccountIsolation(t *testing.T) {
+	dir := t.TempDir()
+	writeQueue1926(t, legacyProgressQueuePath(dir, device1926), queue1926(accountA26, 1))
+	must1926(t, markSlotDeferred(dir, device1926, accountA26))
+	must1926(t, adoptProgressQueue(dir, accountB26, device1926))
+	must1926(t, adoptProgressQueue(dir, "", device1926))
+	if _, err := os.Stat(accountQueuePath(dir, accountB26, device1926)); !os.IsNotExist(err) {
+		t.Fatal("vaga carimbada cruzou de conta")
+	}
+	got, _, err := loadOfflineQueue(accountQueuePath(dir, accountA26, device1926), accountA26)
+	if err != nil || got.Account != accountA26 || len(got.Records) != 1 {
+		t.Fatalf("vaga do dono não ficou com a conta dona: %v", err)
+	}
+}
+
+func TestWriteOfflineQueueFailureKeepsPreviousFile(t *testing.T) {
+	dir := t.TempDir()
+	target := accountQueuePath(dir, accountA26, device1926)
+	writeQueue1926(t, target, queue1926(accountA26, 1))
+	before, _ := os.ReadFile(target)
+	must1926(t, os.Chmod(dir, 0500))
+	t.Cleanup(func() { _ = os.Chmod(dir, 0700) })
+	queue, _, _ := loadOfflineQueue(target, accountA26)
+	queue.LastSequence = 2
+	if _, err := writeOfflineQueue(target, queue); err == nil {
+		t.Fatal("gravação em pasta só leitura deveria falhar")
+	}
+	_ = os.Chmod(dir, 0700)
+	if after, err := os.ReadFile(target); err != nil || string(before) != string(after) {
+		t.Fatal("falha de gravação alterou o arquivo anterior")
+	}
+}
