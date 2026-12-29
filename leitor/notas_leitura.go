@@ -39,6 +39,18 @@ func (note readingNote) visibleFor(account string) bool {
 	return note.visible() && (note.Sync == nil || note.Sync.Account == account)
 }
 
+// Se a conta da nota em edição deixou de ser a pareada (revogação ou troca
+// no meio do formulário), o texto não pode continuar na tela: o formulário
+// fecha sem gravar nada e a nota original fica intacta.
+func (r *reader) closeExposedReadingNote() bool {
+	if r.noteForm.note.Sync == nil || r.noteForm.note.Sync.Account == r.readingNoteDestination() {
+		return false
+	}
+	r.closeReadingNote()
+	r.settingsNotice = r.pairingText("A conta mudou. A nota fechou sem alterações.", "The account changed. The note closed without changes.", "La cuenta cambió. La nota se cerró sin cambios.")
+	return true
+}
+
 type readingNoteForm struct {
 	note           readingNote
 	keys           keyboard
@@ -123,6 +135,9 @@ func (r *reader) openReadingNote(ctx context.Context) error {
 }
 
 func (r *reader) readingNoteCanvas(pressed image.Rectangle) *image.Gray {
+	if r.closeExposedReadingNote() {
+		return r.screenCanvas()
+	}
 	canvas, style := blank(), r.style
 	form := r.noteForm
 	title := r.pairingText("Anotar", "Add a note", "Añadir nota")
@@ -308,6 +323,9 @@ func noteAccentArea(i int) image.Rectangle {
 }
 
 func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error {
+	if r.closeExposedReadingNote() {
+		return r.show(ctx, false)
+	}
 	form := &r.noteForm
 	hadNotice := r.settingsNotice != ""
 	r.settingsNotice = ""
