@@ -374,23 +374,28 @@ func TestNotasDaContaOriginalPreservadasAoTrocarDeConta(t *testing.T) {
 	}
 
 	// A guarda de troca de pareamento com o formulário aberto continua: sem a
-	// conta no meio da edição, salvar vira cópia local e a original não muda.
+	// conta no meio da edição, o formulário fecha sem gravar nada e a nota
+	// original não muda (#2790 — o texto não pode ficar exposto nem virar
+	// cópia visível a outra conta).
 	r = open(a, first)
 	if err := storePairedDevice(state, pairedDevice{DeviceID: a.DeviceID}); err != nil {
 		t.Fatal(err)
 	}
-	r.noteForm.note.Text = "Cópia local após sair da conta"
+	r.noteForm.note.Text = "Tentativa de cópia após sair da conta"
 	if err := r.touchReadingNote(ctx, noteSave.Min); err != nil {
 		t.Fatal(err)
+	}
+	if r.settings == settingsReadingNote || r.noteForm.note.ID != "" {
+		t.Fatalf("o formulário não fechou ao perder a conta: %+v", r.noteForm.note)
 	}
 	notes, err = loadReadingNotes(data, b)
 	if err != nil {
 		t.Fatal(err)
 	}
 	original = slices.IndexFunc(notes, func(n readingNote) bool { return n.ID == "original-editada" })
-	copyLocal := slices.IndexFunc(notes, func(n readingNote) bool { return n.Text == "Cópia local após sair da conta" })
-	if original < 0 || notes[original].Text != "Original A" || copyLocal < 0 || notes[copyLocal].Sync != nil {
-		t.Fatalf("a cópia local não preservou a original: %+v", notes)
+	copyLocal := slices.IndexFunc(notes, func(n readingNote) bool { return n.Text == "Tentativa de cópia após sair da conta" })
+	if original < 0 || notes[original].Text != "Original A" || copyLocal >= 0 {
+		t.Fatalf("a tentativa de cópia gravou ou alterou a original: %+v", notes)
 	}
 
 	// Com a troca de conta no meio da remoção, apagar é recusado e nenhuma
@@ -422,6 +427,78 @@ func TestNotasDaContaOriginalPreservadasAoTrocarDeConta(t *testing.T) {
 	}
 	if slices.IndexFunc(notes, func(n readingNote) bool { return n.ID == "outra-de-a" }) < 0 {
 		t.Fatalf("a nota da conta A sumiu: %+v", notes)
+	}
+}
+
+func TestNotaFechaSemExporQuandoPareamentoCaiComFormularioAberto(t *testing.T) {
+	const text = "Trecho com segredo da conta."
+	b := &book{key: "revoga", length: len(text), chapters: []chapter{{href: "c.xhtml", paragraphs: []string{text}}}}
+	excerpt := readingHighlight{Start: anchor{"c.xhtml", 0, 0}, End: anchor{"c.xhtml", 0, 16}}
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := t.TempDir()
+	state := filepath.Join(data, "estado.json")
+	a := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_conta_a", BookSecret: strings.Repeat("ab", 32), Account: "c_1234567890abcdef"}
+	dest := &readingNoteSync{Account: a.Account, BookKey: "k1:" + strings.Repeat("a", 32), Version: 1, Changed: time.Now().UTC()}
+	if err := storeReadingNotes(data, b, []readingNote{{ID: "secreta", Range: excerpt, Text: "segredo de A", Sync: dest}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := storePairedDevice(state, a); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	client := &integrationSync{statePath: state, device: a, queue: progressCapture{
+		filename: progressQueuePath(data, a.Account, a.DeviceID), statePath: state, device: a.DeviceID,
+	}}
+	r := &reader{data: data, style: style, labels: translations["pt"], reading: true, panel: &testDisplay{},
+		integrationSync: client, progressCapture: &client.queue}
+	r.useBookPages(filepath.Join(data, "livro.epub"), b, paginate(b, style))
+	r.highlightDraft.value = excerpt
+	if err := r.openReadingNote(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if r.noteForm.note.ID != "secreta" {
+		t.Fatalf("a nota não abriu na conta dona: %+v", r.noteForm.note)
+	}
+
+	// Pareada com a conta dona, a repintura mantém o formulário aberto.
+	if canvas := r.readingNoteCanvas(image.Rectangle{}); canvas == nil || r.settings != settingsReadingNote {
+		t.Fatal("o formulário fechou ainda pareado com a conta dona")
+	}
+
+	// A sincronização no repouso reconhece a revogação e limpa o pareamento.
+	if err := storePairedDevice(state, pairedDevice{DeviceID: a.DeviceID}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Ao acordar, a primeira repintura fecha o formulário em vez de pintar o texto.
+	r.readingNoteCanvas(image.Rectangle{})
+	if r.settings == settingsReadingNote || r.noteForm.note.ID != "" || r.noteForm.note.Text != "" {
+		t.Fatalf("o texto seguiu exposto após a revogação: %+v", r.noteForm.note)
+	}
+
+	// Mesmo desfecho pelo toque: nada é gravado e a original fica intacta.
+	if err := storePairedDevice(state, a); err != nil {
+		t.Fatal(err)
+	}
+	r.highlightDraft.value = excerpt
+	if err := r.openReadingNote(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := storePairedDevice(state, pairedDevice{DeviceID: a.DeviceID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.touchReadingNote(ctx, noteSave.Min); err != nil {
+		t.Fatal(err)
+	}
+	if r.settings == settingsReadingNote {
+		t.Fatal("o toque não fechou o formulário exposto")
+	}
+	notes, err := loadReadingNotes(data, b)
+	if err != nil || len(notes) != 1 || notes[0].ID != "secreta" || notes[0].Text != "segredo de A" || notes[0].Sync == nil {
+		t.Fatalf("a nota original mudou: %+v (%v)", notes, err)
 	}
 }
 
