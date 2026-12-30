@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
 	"log"
+	"os"
+	"path/filepath"
 	"slices"
 )
 
@@ -14,6 +17,7 @@ type wifiNetwork struct {
 	saved, connected bool
 	security         wifiSecurity
 	signalDBm        int
+	store            *wifiProfileStore
 }
 
 type wifiResult struct {
@@ -21,10 +25,102 @@ type wifiResult struct {
 	networks            []wifiNetwork
 	connecting          bool
 	disconnecting       bool
+	forgetting          bool
+	afterForget         string
 	observingConnection bool
 	target              string
 	err                 error
 }
+
+type wifiProfileStore struct {
+	dir           string
+	deleteProfile func(context.Context, string) error
+}
+
+// Inclua também redes fora de alcance. A lista nunca precisa da chave local.
+func (store *wifiProfileStore) includeSaved(networks []wifiNetwork, profiles map[string]wifiNetwork) []wifiNetwork {
+	entries, _ := os.ReadDir(store.dir)
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() || filepath.Ext(entry.Name()) != ".json" {
+			continue
+		}
+		path := filepath.Join(store.dir, entry.Name())
+		var info struct {
+			Name     string       `json:"ssid"`
+			Security wifiSecurity `json:"security"`
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil || json.Unmarshal(raw, &info) != nil || !validWiFiName(info.Name) || path != wifiProfilePath(store.dir, info.Name) {
+			continue
+		}
+		if _, ok := profiles[info.Name]; !ok {
+			profiles[info.Name] = wifiNetwork{name: info.Name, security: info.Security}
+		}
+	}
+	var missing []string
+	for i, n := range networks {
+		if _, found := profiles[n.name]; found || n.saved {
+			networks[i].saved, networks[i].store = true, store
+			delete(profiles, n.name)
+		}
+	}
+	for name := range profiles {
+		if validWiFiName(name) {
+			missing = append(missing, name)
+		}
+	}
+	slices.Sort(missing)
+	for _, name := range missing {
+		n := profiles[name]
+		n.name, n.saved, n.store = name, true, store
+		networks = append(networks, n)
+	}
+	return networks
+}
+
+var errWiFiDisconnectUnknown = errors.New("desconexão não confirmada")
+var errWiFiNowActive = errors.New("a rede passou a ser a ativa")
+
+func (n wifiNetwork) forget(ctx context.Context, d deviceNetwork) wifiResult {
+	result := wifiResult{forgetting: true, target: n.name, err: errors.New("perfil não removido")}
+	if !n.saved || !validWiFiName(n.name) || n.store == nil || n.store.deleteProfile == nil || d.association == nil {
+		return result
+	}
+	current, connected, err := d.association(ctx)
+	if err != nil || connected && !validWiFiName(current) {
+		return result
+	}
+	if connected && current == n.name && !n.connected {
+		result.err = errWiFiNowActive
+		return result
+	}
+	// A recusa do Kindle preserva o cache. Não repasse erros brutos ao log.
+	if ctx.Err() != nil || n.store.deleteProfile(ctx, n.name) != nil {
+		return result
+	}
+	if err := os.Remove(wifiProfilePath(n.store.dir, n.name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return result
+	}
+	// O rádio pode ter mudado de rede enquanto o perfil era removido.
+	current, connected, err = d.association(ctx)
+	if n.connected && err == nil && connected && current == n.name && d.disconnect != nil {
+		_ = d.disconnect(ctx)
+		current, connected, err = d.association(ctx)
+	}
+	result.err = nil
+	if err != nil || connected && !validWiFiName(current) {
+		result.err = errWiFiDisconnectUnknown
+	} else if connected {
+		result.afterForget = current
+	}
+	return result
+}
+
+func wifiForgetArea(row image.Rectangle) image.Rectangle {
+	return image.Rect(right-254, row.Min.Y+14, right, row.Max.Y-14)
+}
+
+func (r *reader) wifiForgetLabel() string { return r.pairingText("Esquecer", "Forget", "Olvidar") }
 
 type wifiWords struct {
 	title, enable, scan, scanning, connecting, connected, saved, newNetwork, setup, empty, scanFailed, connectFailed string
@@ -160,24 +256,42 @@ func (r *reader) paintNetworkRow(canvas *image.Gray, area image.Rectangle, n wif
 	} else {
 		paintControlIcon(canvas, image.Rect(76, y+32, 140, y+96), iconWiFi, shade)
 	}
-	write(canvas, style.ui, 172, y+52, ellipsis(style.ui, n.name, 780), shade)
+	edge, lockX := right, 1030
+	if n.saved {
+		button := wifiForgetArea(area)
+		centeredButton(canvas, style.ui, button, r.wifiForgetLabel(), false)
+		edge = button.Min.X - 24
+		lockX = edge - 130
+	}
+	limit := min(780, lockX-172-16)
+	write(canvas, style.ui, 172, y+52, ellipsis(style.ui, n.name, limit), shade)
 	write(canvas, style.settingsDetail, 172, y+97, detail, sub)
 	if protected {
-		paintControlIcon(canvas, image.Rect(1030, y+42, 1074, y+86), iconLock, shade)
+		paintControlIcon(canvas, image.Rect(lockX, y+42, lockX+44, y+86), iconLock, shade)
 	}
 	if n.connected {
-		paintControlIcon(canvas, image.Rect(right-48, y+40, right, y+88), iconCheck, shade)
+		paintControlIcon(canvas, image.Rect(edge-48, y+40, edge, y+88), iconCheck, shade)
 	} else if supported {
-		arrow(canvas, right-44, y+52, false, shade, 3)
+		arrow(canvas, edge-44, y+52, false, shade, 3)
 	}
 	paintSettingsRowRule(canvas, area)
 }
 
 func (r *reader) runWiFiWork(ctx context.Context, notice string, work func(context.Context) wifiResult) error {
+	return r.runWiFiWorkState(ctx, notice, work, false, wirelessRadio)
+}
+
+func (r *reader) runWiFiRadioWork(ctx context.Context, notice string, radio networkRadio, work func(context.Context) wifiResult) error {
+	return r.runWiFiWorkState(ctx, notice, work, true, radio)
+}
+
+func (r *reader) runWiFiWorkState(ctx context.Context, notice string, work func(context.Context) wifiResult, radioBusy bool, radioAdjusting networkRadio) error {
 	r.cancelWiFiWork()
 	background, cancel := context.WithCancel(ctx)
 	results := make(chan wifiResult, 1)
 	r.wifiWork, r.wifiCancel = results, cancel
+	r.wifiRadioBusy = radioBusy
+	r.wifiRadioAdjusting = radioAdjusting
 	r.settingsNotice = notice
 	if err := r.show(ctx, false); err != nil {
 		r.cancelWiFiWork()
@@ -193,9 +307,13 @@ func (r *reader) cancelWiFiWork() {
 	}
 	r.wifiCancel, r.wifiWork = nil, nil
 	r.wifiDisconnecting, r.wifiRadioBusy = false, false
+	r.wifiRadioAdjusting = wirelessRadio
 }
 
 func (r *reader) startWiFiScan(ctx context.Context) error {
+	if r.wifiRadioBusy {
+		return nil
+	}
 	r.cancelQuickProbe()
 	r.settings, r.wifiPage, r.wifiNetworks = settingsWiFiNetworks, 0, nil
 	scan := r.network.scan
@@ -249,6 +367,8 @@ func (r *reader) finishWiFiWork(ctx context.Context, result wifiResult, redraw b
 	labels := r.wifiWords()
 	notSaved := result.connecting && errors.Is(result.err, errWiFiNotSaved)
 	switch {
+	case result.forgetting:
+		r.finishForget(result)
 	case result.err != nil && !notSaved:
 		// Log only the operation and its error, never the network or the raw response.
 		log.Printf("operação Wi-Fi não confirmada: %v", result.err)
@@ -273,7 +393,7 @@ func (r *reader) finishWiFiWork(ctx context.Context, result wifiResult, redraw b
 		r.wifiNetworks, r.settingsNotice = result.networks, ""
 		for _, network := range result.networks {
 			if network.connected {
-				r.network.connected = 1
+				r.network.connected, r.network.connectedName = 1, network.name
 				break
 			}
 		}
@@ -285,6 +405,43 @@ func (r *reader) finishWiFiWork(ctx context.Context, result wifiResult, redraw b
 		return r.show(ctx, false)
 	}
 	return nil
+}
+
+func (r *reader) finishForget(result wifiResult) {
+	if r.wifiJoin == nil || r.wifiJoin.network.name != result.target {
+		return
+	}
+	if errors.Is(result.err, errWiFiNowActive) {
+		r.wifiJoin.network.connected = true
+		r.settingsNotice = ""
+		return
+	}
+	unknown := errors.Is(result.err, errWiFiDisconnectUnknown)
+	if result.err != nil && !unknown {
+		r.settingsNotice = r.pairingText("Não foi possível esquecer a rede. Tente novamente.", "Could not forget the network. Try again.", "No se pudo olvidar la red. Inténtalo de nuevo.")
+		return
+	}
+	r.clearWiFiJoin()
+	r.settings, r.settingsNotice = settingsWiFiNetworks, ""
+	r.network.connected, r.network.connectedName = 0, result.afterForget
+	if unknown {
+		r.network.connected = -1
+		r.settingsNotice = r.wifiWords().disconnectFailed
+	} else if result.afterForget != "" {
+		r.network.connected = 1
+		if result.afterForget == result.target {
+			r.settingsNotice = r.wifiWords().disconnectFailed
+		}
+	}
+	r.wifiNetworks = slices.DeleteFunc(r.wifiNetworks, func(n wifiNetwork) bool { return n.name == result.target })
+	for i, n := range r.wifiNetworks {
+		r.wifiNetworks[i].connected = n.name == result.afterForget
+	}
+	slices.SortStableFunc(r.wifiNetworks, func(a, b wifiNetwork) int { return a.group() - b.group() })
+	r.wifiPage = min(r.wifiPage, max(0, (len(r.wifiNetworks)-1)/wifiRows))
+	if len(r.wifiNetworks) == 0 && r.settingsNotice == "" {
+		r.settingsNotice = r.wifiWords().empty
+	}
 }
 
 func (r *reader) touchWiFiNetworks(ctx context.Context, point image.Point) error {
@@ -316,6 +473,12 @@ func (r *reader) touchWiFiNetworks(ctx context.Context, point image.Point) error
 	for i, network := range r.wifiNetworks[first:min(first+wifiRows, len(r.wifiNetworks))] {
 		if !point.In(r.wifiRow(i)) {
 			continue
+		}
+		if network.saved && point.In(wifiForgetArea(r.wifiRow(i))) {
+			network.connected = network.connected || r.network != nil && r.network.connected == 1 && r.network.connectedName == network.name
+			r.wifiJoin = &wifiJoinForm{network: network}
+			r.settings, r.settingsNotice = settingsWiFiJoin, ""
+			return r.show(ctx, false)
 		}
 		if network.connected {
 			r.settings, r.settingsNotice = settingsNetwork, r.wifiConnectedNotice(network.name)

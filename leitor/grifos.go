@@ -99,6 +99,7 @@ type readingMarks struct {
 	highlights []readingHighlight
 	notes      []readingNote
 	selection  readingHighlight
+	account    string
 }
 
 func paintLineHighlights(canvas *image.Gray, face font.Face, options readingOptions, stroke int, row line, section chapter, marks readingMarks) {
@@ -136,7 +137,7 @@ func paintLineHighlights(canvas *image.Gray, face font.Face, options readingOpti
 		paint(marks.selection, false, color.Gray{Y: 168})
 	}
 	for _, note := range marks.notes {
-		if !note.Deleted && !note.Citation {
+		if note.visibleFor(marks.account) && !note.Citation {
 			paint(note.Range, true, muted)
 		}
 	}

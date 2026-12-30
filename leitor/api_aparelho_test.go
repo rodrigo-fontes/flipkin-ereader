@@ -24,6 +24,21 @@ func TestBookKeyCTOVector(t *testing.T) {
 }
 
 func TestPairDeviceContract(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{"Reader teste", "Reader teste"},
+		{"Wing da família", "Wing da família"},
+		{"Wing", "FlipKin Reader"},
+		{" FlipKin Wing ", "FlipKin Reader"},
+		{"", "FlipKin Reader"},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			checkPairDeviceContract(t, tc.input, tc.want)
+		})
+	}
+}
+
+func checkPairDeviceContract(t *testing.T, name, want string) {
+	t.Helper()
 	const code = "ACDEFGHJ"
 	waitSecret, bookSecret := strings.Repeat("ab", 32), strings.Repeat("cd", 32)
 	const token, account = "fkd_teste", "c_1234567890abcdef"
@@ -48,7 +63,7 @@ func TestPairDeviceContract(t *testing.T) {
 		switch r.URL.Path {
 		case "/functions/v1/aparelho/v1/pareamento/iniciar":
 			id = body["aparelho_id"]
-			if len(body) != 2 || !validDeviceID(id) || body["nome_aparelho"] != "Reader teste" {
+			if len(body) != 2 || !validDeviceID(id) || body["nome_aparelho"] != want {
 				t.Error("pedido de início inválido")
 			}
 			data["codigo"], data["segredo_espera"], data["expira_em"] = code, waitSecret, now.Add(10*time.Minute)
@@ -78,7 +93,7 @@ func TestPairDeviceContract(t *testing.T) {
 	api.client.Transport = server.Client().Transport
 	state := filepath.Join(t.TempDir(), "estado.json")
 	var output bytes.Buffer
-	if err := pairDevice(context.Background(), api, state, "Reader teste", strings.NewReader("\n\n"), &output); err != nil {
+	if err := pairDevice(context.Background(), api, state, name, strings.NewReader("\n\n"), &output); err != nil {
 		t.Fatal(err)
 	}
 	saved, err := loadPairedDevice(state)
@@ -86,7 +101,7 @@ func TestPairDeviceContract(t *testing.T) {
 		t.Fatal("o pareamento não registrou a medição deste boot")
 	}
 	saved.deviceClock = deviceClock{}
-	if err != nil || saved != (pairedDevice{DeviceID: id, Token: token, BookSecret: bookSecret, Account: account, Name: "Reader teste", PairedAt: pairedAt}) || pairedAt == "" || exchanges != 2 {
+	if err != nil || saved != (pairedDevice{DeviceID: id, Token: token, BookSecret: bookSecret, Account: account, Name: want, PairedAt: pairedAt}) || pairedAt == "" || exchanges != 2 {
 		t.Fatal("pareamento não persistido")
 	}
 	info, err := os.Stat(state)
@@ -131,6 +146,10 @@ func writeIntegrationEPUB(t *testing.T, epub, title string) {
 }
 
 func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
+	testProgressClocks(t, "", checkIntegrationSendsCardAndRetriesSameProgress)
+}
+
+func checkIntegrationSendsCardAndRetriesSameProgress(t *testing.T, clock progressClockCase) {
 	dir := t.TempDir()
 	epub := filepath.Join(dir, "local.epub")
 	writeIntegrationEPUB(t, epub, "Livro teste")
@@ -138,6 +157,11 @@ func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
 	device := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_teste", BookSecret: strings.Repeat("cd", 32), Account: "c_1234567890abcdef"}
 	if err := storePairedDevice(state, pairedDevice{DeviceID: device.DeviceID}); err != nil {
 		t.Fatal(err)
+	}
+	created := time.Date(2026, 12, 14, 16, 0, 0, 987654321, time.UTC)
+	wantCreated := created.Truncate(time.Millisecond)
+	if clock.resolves() {
+		wantCreated = time.Date(2026, 12, 14, 15, 57, 0, 0, time.UTC)
 	}
 	sent := 0
 	var firstID, expectedKey string
@@ -162,7 +186,7 @@ func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
 				body["total_paginas_estimado"] != float64(1) || body["total_estimado"] != true {
 				t.Error("ficha inválida")
 			}
-			data["ficha_id"], data["na_estante"] = "f_teste", true
+			data["ficha_id"], data["na_estante"] = "f_teste", false
 		case "/lote":
 			if got := r.Header.Get("X-FK-Cliente"); got != "wing" {
 				t.Errorf("origem do lote autenticado = %q; esperada wing", got)
@@ -176,7 +200,7 @@ func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
 				return
 			}
 			record := batch.Records[0]
-			if record.BookKey != expectedKey || record.Progress != 4231 || record.Created.Nanosecond() != 987000000 || !record.ClockUncertain {
+			if record.BookKey != expectedKey || record.Progress != 4231 || !record.Created.Equal(wantCreated) || record.ClockUncertain == clock.resolves() {
 				t.Error("progresso inválido")
 			}
 			sent++
@@ -224,7 +248,6 @@ func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	created := time.Date(2026, 12, 14, 16, 0, 0, 987654321, time.UTC)
 	if err := sync.queue.store(partial, 4231, created); err != nil {
 		t.Fatal(err)
 	}
@@ -233,9 +256,10 @@ func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
 		t.Fatal("captura anterior ao pareamento não foi gravada")
 	}
 	var local progressRecord
-	if err := json.Unmarshal(beforePairing.Records[0], &local); err != nil || local.BookKey != partial {
+	if err := json.Unmarshal(beforePairing.Records[0], &local); err != nil || local.BookKey != partial || !local.ClockUncertain || !local.Created.Equal(created.Truncate(time.Millisecond)) {
 		t.Fatal("a fila precisa guardar a impressão parcial antes do pareamento")
 	}
+	clock.startSend()
 	if _, err := sync.send(context.Background(), shelf); err == nil || sent != 0 {
 		t.Fatal("envio sem pareamento deveria ficar na fila")
 	}
@@ -256,11 +280,8 @@ func TestIntegrationSendsCardAndRetriesSameProgress(t *testing.T) {
 }
 
 func TestDeviceQueuePreservesOwnerAfterRevocation(t *testing.T) {
-	state := filepath.Join(t.TempDir(), "estado.json")
-	device := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef"}
-	if err := storePairedDevice(state, device); err != nil {
-		t.Fatal(err)
-	}
+	state := state1926(t, device1926With(accountA26))
+	device := device1926With(accountA26)
 	sync, err := newIntegrationSync(nil, state)
 	if err != nil {
 		t.Fatal(err)
@@ -275,15 +296,17 @@ func TestDeviceQueuePreservesOwnerAfterRevocation(t *testing.T) {
 	if err := sync.queue.store(fingerprint, 43, time.Now()); err != nil {
 		t.Fatal("a revogação não deve impedir a captura local:", err)
 	}
-	other := pairedDevice{DeviceID: device.DeviceID, Account: "c_0000000000000002"}
+	other := device1926With(accountB26)
 	if err := storePairedDevice(state, other); err != nil {
 		t.Fatal(err)
 	}
-	if err := sync.queue.store(fingerprint, 44, time.Now()); err == nil {
-		t.Fatal("uma segunda conta não deve anexar registros à fila pendente")
+	if err := sync.queue.store(fingerprint, 44, time.Now()); err != nil {
+		t.Fatal("a segunda conta deve capturar na própria fila:", err)
 	}
-	queue, _, err := readOfflineQueue(sync.queue.filename, "")
-	if err != nil || queue.Account != device.Account || len(queue.Records) != 2 {
-		t.Fatal("os registros pendentes devem ficar com a conta anterior")
+	dir := filepath.Dir(state)
+	checkSequences1926(t, accountQueuePath(dir, device.Account, device.DeviceID), []uint64{1}, device.Account)
+	checkSequences1926(t, sync.queue.filename, []uint64{2, 3}, other.Account)
+	if _, _, err := loadOfflineQueue(sync.queue.filename, device.Account); err == nil {
+		t.Fatal("a fila ativa da segunda conta não deve abrir para a conta anterior")
 	}
 }

@@ -67,11 +67,21 @@ func (r *reader) wifiJoinWords() wifiJoinWords {
 }
 
 var (
-	wifiPasswordEye = image.Rect(1080, 336, right, 456)
-	wifiJoinNotice  = image.Rect(margin, 460, right, 576)
+	wifiForgetCancel  = image.Rect(margin, 1180, 596, 1308)
+	wifiForgetConfirm = image.Rect(668, 1180, right, 1308)
+	wifiPasswordEye   = image.Rect(1080, 336, right, 456)
+	wifiJoinNotice    = image.Rect(margin, 460, right, 576)
 )
 
 func (f *wifiJoinForm) keyAt(point image.Point) (image.Rectangle, byte) {
+	if f.network.saved {
+		for _, area := range []image.Rectangle{wifiForgetCancel, wifiForgetConfirm} {
+			if point.In(area) {
+				return area, 0
+			}
+		}
+		return image.Rectangle{}, 0
+	}
 	if point.In(keyboardSubmit) {
 		return keyboardSubmit, 0
 	}
@@ -115,6 +125,13 @@ func paintWiFiEye(canvas *image.Gray, area image.Rectangle, visible bool, shade,
 
 func (r *reader) paintWiFiJoinControls(canvas *image.Gray, pressed image.Rectangle) {
 	form, style, labels := r.wifiJoin, r.style, r.wifiJoinWords()
+	if form.network.saved {
+		if r.wifiWork == nil {
+			centeredButton(canvas, style.action, wifiForgetCancel, r.pairingText("Cancelar", "Cancel", "Cancelar"), pressed == wifiForgetCancel)
+			primaryButton(canvas, style.action, wifiForgetConfirm, r.wifiForgetLabel(), pressed == wifiForgetConfirm)
+		}
+		return
+	}
 	if form.network.security != wifiOpen && keyboardInput.Overlaps(canvas.Bounds()) {
 		border := 3
 		if r.settingsNotice != "" && r.wifiWork == nil {
@@ -174,8 +191,25 @@ func (r *reader) paintJoinNotice(canvas *image.Gray) {
 
 func (r *reader) wifiJoinCanvas(pressed image.Rectangle) *image.Gray {
 	canvas, style, labels := blank(), r.style, r.wifiJoinWords()
-	paintSettingsHeader(canvas, style, labels.title)
 	form := r.wifiJoin
+	if form.network.saved {
+		paintSettingsHeader(canvas, style, r.pairingText("Esquecer rede Wi-Fi?", "Forget Wi-Fi network?", "¿Olvidar la red Wi-Fi?"))
+		for i, line := range wrap(style.shelfHeading, form.network.name, right-margin) {
+			write(canvas, style.shelfHeading, margin, 252+i*66, line.text, ink)
+		}
+		text := r.pairingText("O Kindle vai apagar esta rede salva.", "Your Kindle will remove this saved network.", "El Kindle eliminará esta red guardada.")
+		if form.network.connected {
+			text = r.pairingText("O Kindle vai se desconectar desta rede e apagar o perfil salvo.", "Your Kindle will disconnect from this network and remove its saved profile.", "El Kindle se desconectará de esta red y eliminará el perfil guardado.")
+		}
+		paintSettingsText(canvas, style, text, margin, 444, right-margin)
+		paintSettingsText(canvas, style, r.settingsNotice, margin, 590, right-margin)
+		r.paintWiFiJoinControls(canvas, pressed)
+		if r.wifiWork == nil {
+			footer(canvas, style, r.wifiWords().title, pressed == footerArea)
+		}
+		return canvas
+	}
+	paintSettingsHeader(canvas, style, labels.title)
 	x := margin
 	if form.network.security != wifiOpen {
 		paintControlIcon(canvas, image.Rect(64, 214, 112, 262), iconLock, ink)
@@ -234,22 +268,36 @@ func (r *reader) clearWiFiJoin() {
 }
 
 func (r *reader) touchWiFiJoin(ctx context.Context, point image.Point) error {
+	forgetting := r.wifiJoin.network.saved
+	if forgetting && r.wifiWork != nil {
+		return nil
+	}
+	if point.In(footerArea) || forgetting && point.In(wifiForgetCancel) {
+		r.cancelWiFiWork()
+		r.clearWiFiJoin()
+		r.settings, r.settingsNotice = settingsWiFiNetworks, ""
+		return r.show(ctx, false)
+	}
 	if r.wifiWork != nil {
 		return nil
 	}
 	form := r.wifiJoin
 	key, char := form.keyAt(point)
-	if key.Empty() && !point.In(footerArea) {
+	if key.Empty() {
 		return nil
 	}
 	hadNotice := r.settingsNotice != ""
 	r.settingsNotice = ""
 	areas := []image.Rectangle{key, keyboardInput}
 	switch {
-	case point.In(footerArea):
-		r.clearWiFiJoin()
-		r.settings = settingsWiFiNetworks
-		return r.show(ctx, false)
+	case forgetting && key == wifiForgetConfirm:
+		if r.network == nil {
+			return nil
+		}
+		n, device := form.network, *r.network
+		return r.runWiFiWork(ctx, r.pairingText("Esquecendo rede…", "Forgetting network…", "Olvidando la red…"), func(ctx context.Context) wifiResult {
+			return n.forget(ctx, device)
+		})
 	case key == keyboardSubmit:
 		password := string(form.password)
 		if form.network.security != wifiOpen && !validWiFiPassword(password) {

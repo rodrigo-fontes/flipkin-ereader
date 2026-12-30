@@ -142,6 +142,10 @@ func (s *restSync) finish(app *reader, completed manualSyncResult) {
 	if current.Token == "" {
 		return
 	}
+	if errors.Is(completed.err, errDevicePaused) {
+		app.manualSyncNotice = app.pausedSyncNotice()
+		return
+	}
 	advanced, pending, applyErr := app.applyRemoteMoves(completed.moves)
 	if applyErr != nil {
 		log.Print("sincronização em repouso: falha ao salvar posições recebidas")

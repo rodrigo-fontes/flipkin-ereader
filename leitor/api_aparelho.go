@@ -21,7 +21,10 @@ import (
 // Sem versão de distribuição, a API pode exigir atualização deste build local.
 var readerVersion = "0.0.0"
 
-var errUpdateReader = errors.New("atualize o FlipKin Reader")
+var (
+	errUpdateReader = errors.New("atualize o FlipKin Reader")
+	errDevicePaused = errors.New("sincronização pausada")
+)
 
 type deviceAPI struct {
 	clockStatePath string
@@ -189,12 +192,21 @@ func (api *deviceAPI) readResponse(ctx context.Context, method, route, token str
 	if err != nil || len(raw) > limit {
 		return 0, nil, nil, errors.New("resposta da API do aparelho indisponível")
 	}
-	if response.StatusCode == http.StatusUnauthorized {
+	if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
 		var envelope struct {
 			Error string `json:"erro"`
 		}
-		if json.Unmarshal(raw, &envelope) == nil && envelope.Error == "token_invalido" {
-			return 0, nil, nil, errDeviceToken
+		if json.Unmarshal(raw, &envelope) == nil {
+			switch {
+			case response.StatusCode == http.StatusUnauthorized && envelope.Error == "token_invalido":
+				return 0, nil, nil, errDeviceToken
+				// Verificar e desparear continuam disponíveis mesmo durante a
+			// pausa. Um 403 nessas rotas é uma recusa, nunca uma confirmação.
+			case response.StatusCode == http.StatusForbidden &&
+				route != "aparelho/verificar" && route != "aparelho/desparear" &&
+				(envelope.Error == "pausado_pelo_plano" || envelope.Error == "conta_pausada"):
+				return 0, nil, nil, errDevicePaused
+			}
 		}
 	}
 	return response.StatusCode, response.Header, raw, nil

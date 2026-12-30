@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io/fs"
 	"log"
+	"math"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,24 +44,20 @@ func newIntegrationSync(api *deviceAPI, statePath string) (*integrationSync, err
 	if err != nil {
 		return nil, err
 	}
-	filename := filepath.Join(dir, "fila-"+device.DeviceID+".json")
-	if deviceAccount.MatchString(device.Account) {
-		if _, err := os.Stat(filename); errors.Is(err, os.ErrNotExist) {
-			legacy := filepath.Join(dir, "fila-"+device.Account+"-"+device.DeviceID+".json")
-			if err := os.Rename(legacy, filename); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return nil, err
-			}
-		} else if err != nil {
-			return nil, err
-		}
+	if err := migratePairingEventQueues(statePath, device); err != nil {
+		return nil, err
 	}
+	if err := adoptProgressQueue(dir, device.Account, device.DeviceID); err != nil {
+		return nil, err
+	}
+	filename := progressQueuePath(dir, device.Account, device.DeviceID)
 	if api != nil {
 		local := *api
 		local.clockStatePath = statePath
 		api = &local
 	}
 	return &integrationSync{api: api, device: device, links: loadEditionLinks(statePath, device), poseRetry: &poseRetryState{}, statePath: statePath, workGate: make(chan struct{}, 1), bookCache: make(map[string]cachedSyncBook), queue: progressCapture{
-		filename: filename, device: device.DeviceID, statePath: statePath,
+		filename: filename, account: device.Account, device: device.DeviceID, statePath: statePath,
 	}}, nil
 }
 
@@ -76,8 +74,11 @@ func (sync *integrationSync) bindQueue() error {
 	if !device.samePairing(sync.device) {
 		return errDeviceStateChanged
 	}
-	queue, err := sync.queue.loadDeviceQueue()
+	queue, err := sync.queue.queueForDevice(device)
 	if err != nil || queue.Device == "" {
+		return err
+	}
+	if err := queue.resolveProgressClock(device.deviceClock); err != nil {
 		return err
 	}
 	return storeOfflineQueue(sync.queue.filename, queue)
@@ -125,25 +126,25 @@ func (sync *integrationSync) sendLocked(ctx context.Context, shelf *shelf) (resu
 		return result, noteErr
 	}
 	result, err = sync.sendProgress(ctx, shelf, status.Quota.Warning == "cota_proxima")
-	if errors.Is(err, errUpdateReader) {
+	if errors.Is(err, errUpdateReader) || errors.Is(err, errDevicePaused) {
 		return result, err
 	}
 	if linksErr == nil && !errors.Is(err, errDeviceToken) {
 		linksErr = sync.sendLinks(ctx, shelf, status.ServerTime)
 	}
-	if errors.Is(linksErr, errUpdateReader) {
+	if errors.Is(linksErr, errUpdateReader) || errors.Is(linksErr, errDevicePaused) {
 		return result, errors.Join(err, linksErr)
 	}
 	result.serverTime = status.ServerTime
 	if !errors.Is(err, errDeviceToken) && !errors.Is(linksErr, errDeviceToken) {
 		completionErr := sync.sendCompletions(ctx, shelf.data)
-		if errors.Is(completionErr, errDeviceToken) || errors.Is(completionErr, errUpdateReader) {
+		if errors.Is(completionErr, errDeviceToken) || errors.Is(completionErr, errUpdateReader) || errors.Is(completionErr, errDevicePaused) {
 			return result, errors.Join(err, linksErr, completionErr)
 		}
 		if completionErr != nil {
 			log.Print("envio de conclusões pendente")
 		}
-		if petErr := sync.refreshPet(ctx, shelf); errors.Is(petErr, errDeviceToken) || errors.Is(petErr, errUpdateReader) {
+		if petErr := sync.refreshPet(ctx, shelf); errors.Is(petErr, errDeviceToken) || errors.Is(petErr, errUpdateReader) || errors.Is(petErr, errDevicePaused) {
 			return result, errors.Join(err, linksErr, noteErr, petErr)
 		} else if petErr != nil {
 			// A arte é opcional e não altera o resultado do envio de leitura.
@@ -193,58 +194,107 @@ func (sync *integrationSync) pendingAutoProgress() bool {
 		!deviceAccount.MatchString(device.Account) || !deviceSecret.MatchString(device.BookSecret) {
 		return false
 	}
-	queue, err := sync.queue.loadDeviceQueue()
-	if err == nil && len(queue.Records) != 0 {
+	queue, queueErr := sync.queue.loadDeviceQueue()
+	if queueErr == nil && len(queue.Records) != 0 {
 		return true
 	}
 	completions, err := loadPendingCompletions(completionQueuePath(sync.statePath, device))
-	return err == nil && len(completions) != 0
+	if err == nil && len(completions) != 0 {
+		return true
+	}
+	sessions, err := loadPendingReadingSessions(readingSessionsPath(sync.statePath, device))
+	if err != nil || queueErr != nil {
+		return false
+	}
+	links := loadEditionLinks(sync.statePath, device)
+	for _, entry := range sessions {
+		if (entry.WireID != "" || queue.LastSequence < math.MaxUint64) && entry.readyToSend(links, device) {
+			return true
+		}
+	}
+	return false
 }
 
 func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quotaNear bool) (result syncResult, err error) {
 	result.quotaNear = quotaNear
-	batch, err := nextOfflineBatch(sync.queue.filename, sync.device.Account)
-	if err != nil || len(batch.Records) == 0 {
+	_, items, err := loadOfflineQueue(sync.queue.filename, sync.device.Account)
+	if err != nil || len(items) == 0 {
 		return result, err
 	}
 	if delay := time.Until(sync.quotaUntil); delay > 0 {
 		return result, &deviceQuotaError{Delay: delay}
 	}
+
+	// Work from a snapshot. Records added while sending wait for the next
+	// session. Only acknowledged records are removed from the live queue.
+	blocked := make(map[string]string)
+	for len(items) > 0 {
+		if err := ctx.Err(); err != nil {
+			return result, err
+		}
+		batch, consumed := selectOfflineBatch(items, func(item offlineItem) bool {
+			key, _ := sync.progressBookKey(item.bookKey)
+			reason, held := blocked[key]
+			if held {
+				result.pending++
+				if reason == "livro_sem_ficha" {
+					result.waitingForCard++
+				}
+			}
+			return held
+		})
+		if len(batch.Records) == 0 {
+			break
+		}
+		if err := sync.sendProgressBatch(ctx, shelf, batch, &result, blocked); err != nil {
+			return result, err
+		}
+		items = items[consumed:]
+	}
+	return result, nil
+}
+
+func (sync *integrationSync) progressBookKey(key string) (string, error) {
+	if strings.HasPrefix(key, "k1:") {
+		return key, nil
+	}
+	return integrationBookKey(key, sync.device.BookSecret)
+}
+
+func (sync *integrationSync) sendProgressBatch(ctx context.Context, shelf *shelf, batch batchPayload, result *syncResult, blocked map[string]string) error {
 	wire := batchPayload{ID: batch.ID, Records: make([]json.RawMessage, 0, len(batch.Records))}
 	needed := make(map[string]bool)
+	keys := make(map[string]string, len(batch.Records))
 	for _, raw := range batch.Records {
 		var record progressRecord
 		if err := json.Unmarshal(raw, &record); err != nil {
-			return result, err
+			return err
 		}
-		// Fila anterior à decisão já podia ter k1 calculada. A fila só é
-		// adotada pela conta original, então a chave do reenvio permanece.
-		if !strings.HasPrefix(record.BookKey, "k1:") {
-			key, err := integrationBookKey(record.BookKey, sync.device.BookSecret)
-			if err != nil {
-				return result, err
-			}
-			record.BookKey = key
+		key, err := sync.progressBookKey(record.BookKey)
+		if err != nil {
+			return err
 		}
+		record.BookKey = key
+		keys[record.ID] = key
 		var encoded json.RawMessage
 		if record.Type == "progresso" {
 			encoded, err = json.Marshal(record)
 		} else {
 			var note noteRecord
 			if err := json.Unmarshal(raw, &note); err != nil {
-				return result, err
+				return err
 			}
 			note.BookKey = record.BookKey
 			encoded, err = json.Marshal(note)
 		}
 		if err != nil {
-			return result, err
+			return err
 		}
 		wire.Records = append(wire.Records, encoded)
 		needed[record.BookKey] = true
 	}
 	if err := sync.ensureBookCards(ctx, shelf, needed); err != nil {
-		return result, err
+		return err
 	}
 
 	var response struct {
@@ -257,17 +307,17 @@ func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quo
 		if errors.As(err, &quota) && quota.Delay > 0 {
 			sync.quotaUntil = time.Now().Add(quota.Delay)
 		}
-		return result, err
+		return err
 	}
 	if response.Results == nil {
-		return result, errors.New("resposta da API sem resultados do lote")
+		return errors.New("resposta da API sem resultados do lote")
 	}
 	review, err := reviewBatchResults(batch, true, response.Results)
 	if err != nil {
-		return result, err
+		return err
 	}
 	if err := updateOfflineQueue(sync.queue.filename, sync.device.Account, batch, &review); err != nil {
-		return result, err
+		return err
 	}
 	result.quotaNear = result.quotaNear || response.Quota.Warning == "cota_proxima"
 	quotaFull := false
@@ -278,6 +328,7 @@ func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quo
 		case "descartar_rejeitado":
 			result.rejected++
 		default:
+			blocked[keys[item.ID]] = item.Reason
 			result.pending++
 			if item.Reason == "livro_sem_ficha" {
 				result.waitingForCard++
@@ -290,9 +341,9 @@ func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quo
 		if delay > 0 {
 			sync.quotaUntil = time.Now().Add(delay)
 		}
-		return result, &deviceQuotaError{Delay: delay}
+		return &deviceQuotaError{Delay: delay}
 	}
-	return result, nil
+	return nil
 }
 
 func (sync *integrationSync) clearPairing(revoked bool) error {
@@ -308,6 +359,9 @@ func (sync *integrationSync) clearPairing(revoked bool) error {
 	if !current.samePairing(sync.device) {
 		return errDeviceStateChanged
 	}
+	if err := migratePairingEventQueues(sync.statePath, current); err != nil {
+		return err
+	}
 	cleared := pairedDevice{DeviceID: current.DeviceID, Name: current.Name, Revoked: revoked, deviceClock: current.deviceClock}
 	if err := storePairedDevice(sync.statePath, cleared); err != nil {
 		return err
@@ -315,13 +369,14 @@ func (sync *integrationSync) clearPairing(revoked bool) error {
 	sync.device = cleared
 	sync.quotaUntil = time.Time{}
 	sync.links = editionLinks{}
+	sync.queue.filename = progressQueuePath(filepath.Dir(sync.statePath), "", current.DeviceID)
+	sync.queue.account = ""
 	sync.readingTotals = nil
 	return errors.Join(
 		removePairingCache(petCachePath(sync.statePath, current)),
 		removePairingCache(poseCachePath(sync.statePath, current)),
-		removePairingCache(completionQueuePath(sync.statePath, current)),
-		removePairingCache(readingSessionsPath(sync.statePath, current)),
 		removePairingCache(pairingCachePath(sync.statePath, current, "vinculos")),
+		removePairingCache(pairingCachePath(sync.statePath, current, "estimativas")),
 	)
 }
 
@@ -337,49 +392,68 @@ func (sync *integrationSync) ensureBookCards(ctx context.Context, shelf *shelf, 
 		if err != nil || key == "" {
 			continue
 		}
-		title := epubTitle(metadata)
-		if title == "" {
-			continue
-		}
-		body := map[string]any{"chave_livro": key, "titulo": title, "formato": "epub"}
-		if author := epubAuthor(metadata); author != "" {
-			body["autor"] = author
-		}
-		if isbn := epubISBN(metadata); isbn != "" {
-			body["isbn"] = isbn
-		}
-		cached := sync.bookCache[entry.path]
-		if !cached.counted {
-			volume, err := openBookContext(ctx, entry.path)
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if err == nil {
-				if !sameEPUBFile(cached.source, volume.source) {
-					continue
-				}
-				cached.estimatedPages = estimatedEPUBPages(volume)
-			}
-			cached.counted = true
-			sync.cacheBook(entry.path, cached)
-		}
-		if cached.estimatedPages > 0 {
-			body["total_paginas_estimado"] = cached.estimatedPages
-			body["total_estimado"] = true
-		}
-		var result struct {
-			ID      string `json:"ficha_id"`
-			OnShelf bool   `json:"na_estante"`
-		}
-		if err := sync.api.post(ctx, "livros/ficha", sync.device.Token, body, &result); err != nil {
+		sent, err := sync.sendBookCard(ctx, entry, key, metadata, "")
+		if err != nil {
 			return err
 		}
-		if result.ID == "" || !result.OnShelf {
-			return errors.New("a API não confirmou a ficha na estante")
+		if sent {
+			delete(needed, key)
 		}
-		delete(needed, key)
 	}
 	return nil
+}
+
+func (sync *integrationSync) sendBookCard(ctx context.Context, entry shelfBook, key string, metadata packageXML, expectedCard string) (bool, error) {
+	title := cleanLinkText(epubTitle(metadata), 280)
+	if title == "" {
+		return false, nil
+	}
+	body := map[string]any{"chave_livro": key, "titulo": title, "formato": "epub"}
+	if author := cleanLinkText(epubAuthor(metadata), 200); author != "" {
+		body["autor"] = author
+	}
+	if isbn := epubISBN(metadata); isbn != "" {
+		body["isbn"] = isbn
+	}
+	cached := sync.bookCache[entry.path]
+	if !cached.counted {
+		volume, err := openBookContext(ctx, entry.path)
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		if err == nil {
+			if !sameEPUBFile(cached.source, volume.source) {
+				return false, nil
+			}
+			cached.estimatedPages = estimatedEPUBPages(volume)
+		}
+		cached.counted = true
+		sync.cacheBook(entry.path, cached)
+	}
+	if cached.estimatedPages > 0 {
+		body["total_paginas_estimado"] = cached.estimatedPages
+		body["total_estimado"] = true
+	}
+	if cached.estimatedPages == 0 && expectedCard != "" {
+		return false, nil
+	}
+	var result struct {
+		ID      string `json:"ficha_id"`
+		OnShelf *bool  `json:"na_estante"`
+	}
+	if err := sync.api.post(ctx, "livros/ficha", sync.device.Token, body, &result); err != nil {
+		if errors.Is(err, deviceHTTPError(http.StatusUnprocessableEntity)) {
+			return false, errors.Join(&bookMetadataError{title: title}, err)
+		}
+		return false, err
+	}
+	if result.ID == "" || result.OnShelf == nil || expectedCard != "" && result.ID != expectedCard {
+		return false, errors.New("a API não confirmou a ficha do livro")
+	}
+	if expectedCard != "" && !*result.OnShelf {
+		return false, nil
+	}
+	return true, nil
 }
 
 func estimatedEPUBPages(volume *book) int {

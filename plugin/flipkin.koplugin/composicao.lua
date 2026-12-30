@@ -193,7 +193,7 @@ function Controle:confirmar_fichas(lote, envio, confirmadas, bloqueados, prazo)
                     return nil, limpo and "conexao_perdida" or erro
                 end
                 if ok and status == 200 and type(resposta) == "table" and resposta.erro == nil
-                    and type(resposta.ficha_id) == "string" and resposta.ficha_id ~= "" and resposta.na_estante == true then
+                    and type(resposta.ficha_id) == "string" and resposta.ficha_id ~= "" and type(resposta.na_estante) == "boolean" then
                     confirmadas[parcial] = true
                 end
             end

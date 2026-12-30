@@ -155,12 +155,68 @@ func TestAberturaNaoInventaNumeroDeCapitulo(t *testing.T) {
 	pages := paginate(volume, style)
 	labels := translations["pt"]
 	for i, page := range pages {
-		frame := paintPage(style, labels, volume, pages, i, false, style.book, defaultReadingOptions, 0, page.start, 0, false, "", readingMarks{})
+		frame := paintPage(style, labels, volume, pages, i, false, style.book, defaultReadingOptions, 0, page.start, 0, false, "", false, readingMarks{})
 		if !whiteMarkBackground(frame, image.Rect(margin, 98, right, 160)) {
 			t.Fatalf("a seção %d ganhou um rótulo que não veio do EPUB", i)
 		}
 		if page.chapter == 2 && whiteMarkBackground(frame, image.Rect(margin, 165, right, 257)) {
 			t.Fatal("o título editorial da seção precisa continuar visível")
 		}
+	}
+}
+
+func TestEntrelinhaAmplaNaViradaDentroDoParagrafo(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	options := defaultReaderProfile
+	options.Spacing = 2
+	face, stroke, closeFace, err := options.openFace(style)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFace()
+
+	// Charis 48 ampla. Cabem 16 linhas na abertura e 18 na página seguinte.
+	// Uma linha volta para acompanhar a última na página final.
+	const row = "Página de leitura."
+	const stride = len(row) + 1
+	text := strings.TrimSpace(strings.Repeat(row+" ", 16+17+2))
+	var breaks paragraphBreaks
+	for i := len(row); i < len(text); i += stride {
+		breaks.forced = append(breaks.forced, i)
+	}
+	section := chapter{href: "cap.xhtml", paragraphs: []string{text}, layout: map[int]paragraphBreaks{0: breaks}}
+	volume := &book{length: len(text) + 1, chapters: []chapter{section}}
+	full := buildPageMap(volume, style, face, options, true)
+	light := buildPageMap(volume, style, face, options, false)
+	if len(full) != 3 || len(light) != 3 {
+		t.Fatalf("esperadas três páginas, mapa completo %d e leve %d", len(full), len(light))
+	}
+	offset := 0
+	for i, count := range []int{16, 17, 2} {
+		want := anchor{Chapter: section.href, Byte: offset}
+		if full[i].start != want || light[i].start != want || full[i].progress != light[i].progress || len(full[i].lines) != count {
+			t.Fatalf("página %d, esperava %d linhas em %+v, obtive %d em %+v e mapa leve em %+v", i+1, count, want, len(full[i].lines), full[i].start, light[i].start)
+		}
+		offset += count * stride
+	}
+	lines := full[1].lines
+	if lines[0].y != full[2].lines[0].y {
+		t.Fatal("a distribuição deslocou o início da página")
+	}
+	for i := 1; i < len(lines); i++ {
+		if delta := lines[i].y - lines[i-1].y; delta < options.lineSpacing() || delta > options.lineSpacing()+5 {
+			t.Fatalf("entrelinha irregular de %d px na linha %d", delta, i+1)
+		}
+	}
+	gap := readingFooterTop - lines[len(lines)-1].y - face.Metrics().Descent.Ceil() - stroke
+	if gap < 28 || gap > options.lineSpacing() {
+		t.Fatalf("vão antes do rodapé na página intermediária de %d px", gap)
+	}
+	last := full[2].lines
+	if last[1].y-last[0].y != options.lineSpacing() {
+		t.Fatal("a última página do capítulo foi esticada")
 	}
 }
