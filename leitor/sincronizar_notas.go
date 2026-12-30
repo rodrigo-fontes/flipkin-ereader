@@ -12,6 +12,8 @@ import (
 	"unicode/utf8"
 )
 
+type pendingNoteNotice struct{ error }
+
 type readingNoteSync struct {
 	Account  string          `json:"conta"`
 	BookKey  string          `json:"livro"`
@@ -148,6 +150,9 @@ func (sync *integrationSync) stageReadingNotes(data string) error {
 			changed = changed || staged
 		}
 	}
+	if notice != nil {
+		notice = pendingNoteNotice{notice}
+	}
 	if changed {
 		return errors.Join(notice, storeOfflineQueue(sync.queue.filename, queue))
 	}
@@ -200,7 +205,7 @@ func stageReadingNote(queue *offlineQueue, device pairedDevice, note readingNote
 	if err != nil {
 		return false, err
 	}
-	if len(raw) > offlineRecordBytes {
+	if len(raw) > offlineRecordLimit(record.Type) {
 		return false, errors.New("trecho excede o limite de envio")
 	}
 	queue.Device, queue.LastSequence = device.DeviceID, sequence

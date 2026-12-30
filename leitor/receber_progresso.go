@@ -57,6 +57,19 @@ func (r *reader) applyDeferredRemoteMove() {
 	}
 }
 
+// sendLocked reúne os erros com errors.Join. Só um aviso isolado de nota
+// permite continuar. Uma falha de gravação ou de API junto dele ainda bloqueia.
+func onlyPendingNote(err error) bool {
+	switch e := err.(type) {
+	case pendingNoteNotice:
+		return true
+	case interface{ Unwrap() []error }:
+		parts := e.Unwrap()
+		return len(parts) == 1 && onlyPendingNote(parts[0])
+	}
+	return false
+}
+
 func (sync *integrationSync) sendManual(ctx context.Context, library *shelf) (syncResult, []remoteMove, error) {
 	release, err := sync.acquireSend(ctx)
 	if err != nil {
@@ -64,18 +77,19 @@ func (sync *integrationSync) sendManual(ctx context.Context, library *shelf) (sy
 	}
 	defer release()
 	result, sendErr := sync.sendLocked(ctx, library)
+	notePending := onlyPendingNote(sendErr)
 	var quota *deviceQuotaError
 	if errors.Is(sendErr, errDeviceToken) || errors.Is(sendErr, errUpdateReader) ||
-		(sendErr != nil && !errors.As(sendErr, &quota)) {
+		(sendErr != nil && !notePending && !errors.As(sendErr, &quota)) {
 		return result, nil, sendErr
 	}
 	var resumed []json.RawMessage
 	moves, count, err := sync.consultProgress(ctx, library, &resumed)
 	result.bookCount = count
-	if err == nil && sendErr == nil && len(resumed) > 0 {
+	if err == nil && (sendErr == nil || notePending) && len(resumed) > 0 {
 		err = sync.sendResumed(ctx, library, resumed, &result)
 	}
-	if err == nil && sendErr == nil {
+	if err == nil && (sendErr == nil || notePending) {
 		err = sync.sendReadingSessions(ctx, &result)
 	}
 	if errors.Is(err, errDeviceToken) {

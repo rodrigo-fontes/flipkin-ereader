@@ -84,6 +84,15 @@ func runOfflineQueue(output io.Writer, filename, account, add, sent, response st
 	return writeOfflineBatch(output, filename, account)
 }
 
+func offlineRecordLimit(kind string) int {
+	// JSON pode usar seis bytes por caractere (por exemplo, & vira \u0026).
+	// Reserve também espaço para os metadados e o alvo de uma edição.
+	if kind == "nota" || kind == "nota_editar" {
+		return 6*readingNoteLimit + 1024
+	}
+	return offlineRecordBytes
+}
+
 func offlineItems(records []json.RawMessage) ([]offlineItem, error) {
 	items := make([]offlineItem, 0, len(records))
 	var previous uint64
@@ -120,8 +129,8 @@ func offlineItems(records []json.RawMessage) ([]offlineItem, error) {
 		if err != nil {
 			return nil, err
 		}
-		if len(normalized) > offlineRecordBytes {
-			return nil, fmt.Errorf("registro da fila offline excede %d bytes", offlineRecordBytes)
+		if limit := offlineRecordLimit(record.Type); len(normalized) > limit {
+			return nil, fmt.Errorf("registro da fila offline excede %d bytes", limit)
 		}
 		items = append(items, offlineItem{device: device, sequenceText: seqText, sequence: sequence, bookKey: record.BookKey, isProgress: record.Type == "progresso", raw: normalized})
 		previous = sequence
