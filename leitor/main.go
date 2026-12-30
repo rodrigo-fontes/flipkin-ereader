@@ -882,10 +882,7 @@ func (r *reader) activate(ctx context.Context, flash bool) error {
 		}
 	}
 	r.reading = true
-	if reminder, err := r.loadReminder(); err == nil && reminder != "" {
-		r.readingReminder = readingReminder{text: reminder, prompt: true}
-		r.settings = settingsReadingReminder
-	}
+	r.promptReadingReminder()
 	return r.showAndSave(ctx, flash)
 }
 

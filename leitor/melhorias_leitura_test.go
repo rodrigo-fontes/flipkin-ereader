@@ -98,3 +98,76 @@ func TestMeuAnoGravaDiasSomenteQuandoAtivado(t *testing.T) {
 		t.Fatalf("registro inesperado: %+v", reopened)
 	}
 }
+
+func TestEPUBNotaComIdEmAncoraSupEVazia(t *testing.T) {
+	cases := []struct {
+		name, html, id, want string
+	}{
+		{"id no link de retorno", "<p><a id='footnote1' href='c.xhtml#r1'>1</a> Texto da nota.</p>", "footnote1", "Texto da nota."},
+		{"id em sup", "<p><sup><a id='fn2'>2</a></sup> Outra nota.</p>", "fn2", "Outra nota."},
+		{"âncora vazia", "<p><a id='fn3' href='c.xhtml#r3'></a> Nota de âncora vazia.</p>", "fn3", "Nota de âncora vazia."},
+		{"id em aside segue valendo", "<aside id='n1'><p>Uma nota.</p><p>Outra linha.</p><a role='doc-backlink'>Voltar</a></aside>", "n1", "Uma nota. Outra linha."},
+		{"id em li de lista", "<ul><li><a id='fn4'>4</a> Nota em lista.</li></ul>", "fn4", "Nota em lista."},
+	}
+	for _, tc := range cases {
+		note, err := epubNote([]byte(tc.html), tc.id)
+		if err != nil || note != tc.want {
+			t.Errorf("%s: epubNote = %q, %v; esperado %q", tc.name, note, err, tc.want)
+		}
+	}
+}
+
+func lembreteReaderSalvo(t *testing.T) (*reader, *book) {
+	t.Helper()
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	section := chapter{href: "cap.xhtml", paragraphs: []string{strings.Repeat("Algumas palavras sobre o mar. ", 800)}}
+	volume := &book{title: "Leitura", key: "lembrete", chapters: []chapter{section}, length: len(section.paragraphs[0]) + 1}
+	r := &reader{style: style, labels: translations["pt"], language: "pt", data: t.TempDir(), panel: &testDisplay{}, reading: true}
+	r.loadBook("book.epub", volume)
+	ctx := context.Background()
+	if err := r.openReminder(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r.readingReminder.text = "Rever a viagem"
+	if err := r.touchReminder(ctx, keyboardSubmit.Min); err != nil {
+		t.Fatal(err)
+	}
+	return r, volume
+}
+
+func TestLembreteApareceAoAbrirPelaBusca(t *testing.T) {
+	r, volume := lembreteReaderSalvo(t)
+	ctx := context.Background()
+	r.useBookPages("book.epub", volume, r.pages)
+	r.settings, r.readingReminder = settingsClosed, readingReminder{}
+	if len(r.pages) < 2 {
+		t.Fatal("o livro do teste precisa de ao menos duas páginas")
+	}
+	hit := &libraryContentHit{path: "book.epub", key: "lembrete", at: r.pages[1].start}
+	if err := r.activateShelfBookAt(ctx, hit); err != nil {
+		t.Fatal(err)
+	}
+	if !r.readingReminder.prompt || r.readingReminder.text != "Rever a viagem" {
+		t.Fatalf("abrir pela busca deve mostrar o lembrete: %+v", r.readingReminder)
+	}
+}
+
+func TestLembreteApareceNaRetomadaAoIniciar(t *testing.T) {
+	r, volume := lembreteReaderSalvo(t)
+	ctx := context.Background()
+	pages := r.pages
+	r.settings, r.readingReminder = settingsClosed, readingReminder{}
+	r.reading = false
+	r.shelf = &shelf{data: r.data, dir: r.data, books: []shelfBook{{path: "book.epub", key: "lembrete", pages: len(pages), savedPage: 0}}}
+	hit := &libraryContentHit{path: "book.epub", key: "lembrete", at: pages[0].start}
+	result := bookOpenResult{index: 0, match: hit, volume: volume, pages: pages}
+	if err := r.finishBookOpen(ctx, result, false); err != nil {
+		t.Fatal(err)
+	}
+	if !r.readingReminder.prompt || r.readingReminder.text != "Rever a viagem" {
+		t.Fatalf("a retomada ao iniciar deve mostrar o lembrete: %+v", r.readingReminder)
+	}
+}

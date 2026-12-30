@@ -137,6 +137,7 @@ func (r *reader) finishBookOpen(ctx context.Context, result bookOpenResult, redr
 	}
 	r.current, r.reading = max(r.saved, 0), true
 	r.positionAtShelfMatch(result.match)
+	r.promptReadingReminder()
 	r.readingPending = true
 	return r.saveReading()
 }

@@ -50,6 +50,14 @@ func (r *reader) loadReminder() (string, error) {
 	return value, err
 }
 
+// Toda abertura do livro passa pelo aviso, inclusive pela busca e na retomada.
+func (r *reader) promptReadingReminder() {
+	if reminder, err := r.loadReminder(); err == nil && reminder != "" {
+		r.readingReminder = readingReminder{text: reminder, prompt: true}
+		r.settings = settingsReadingReminder
+	}
+}
+
 func (r *reader) openReminder(ctx context.Context) error {
 	text, err := r.loadReminder()
 	r.readingReminder = readingReminder{text: text, failed: err != nil}
