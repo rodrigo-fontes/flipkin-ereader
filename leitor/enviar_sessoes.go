@@ -59,7 +59,7 @@ func (entry *pendingReadingSession) readyToSend(links editionLinks, device paire
 // Called after a successful progress consultation in the same sync. Only the
 // original confirmed link is eligible. A later link never inherits the session.
 func (sync *integrationSync) sendReadingSessions(ctx context.Context, result *syncResult) error {
-	if delay := time.Until(sync.quotaUntil); delay > 0 {
+	if delay := sync.quotaWaitAt(time.Now()); delay > 0 {
 		return &deviceQuotaError{Delay: delay}
 	}
 	batch, err := sync.prepareReadingSessionBatch()
@@ -74,7 +74,7 @@ func (sync *integrationSync) sendReadingSessions(ctx context.Context, result *sy
 	if err := sync.api.post(ctx, "lote", sync.device.Token, batch, &response); err != nil {
 		var quota *deviceQuotaError
 		if errors.As(err, &quota) && quota.Delay > 0 {
-			sync.quotaUntil = time.Now().Add(quota.Delay)
+			sync.setQuotaDelay(quota.Delay)
 		}
 		return err
 	}
@@ -105,9 +105,7 @@ func (sync *integrationSync) sendReadingSessions(ctx context.Context, result *sy
 	}
 	if full {
 		delay := quotaDelay(0, response.Quota, response.ServerTime)
-		if delay > 0 {
-			sync.quotaUntil = time.Now().Add(delay)
-		}
+		sync.setQuotaDelay(delay)
 		return &deviceQuotaError{Delay: delay}
 	}
 	return nil

@@ -127,3 +127,35 @@ func TestQuotaPreservesProgressAndKeepsLinksAvailable(t *testing.T) {
 		t.Fatalf("reenvio após a cota: %+v, %v", result, err)
 	}
 }
+
+func TestQuotaUntilUsesWallClockAfterSuspend(t *testing.T) {
+	var sync integrationSync
+	sync.setQuotaDelay(10 * time.Minute)
+	if sync.quotaUntil.IsZero() {
+		t.Fatal("quotaUntil deveria ser preenchido")
+	}
+	if strings.Contains(sync.quotaUntil.String(), "m=") {
+		t.Fatalf("quotaUntil manteve leitura monotônica: %s", sync.quotaUntil.String())
+	}
+
+	// Simula relógios divergentes após suspensão no Linux:
+	// quotaUntil carrega leitura monotônica (+1h), mas o relógio de parede já passou do prazo.
+	base := time.Now()
+	sync.quotaUntil = base.Add(time.Hour)
+	if !strings.Contains(sync.quotaUntil.String(), "m=") {
+		t.Fatal("pré-condição: base.Add deve carregar leitura monotônica")
+	}
+	afterSuspendWall := base.Round(0).Add(time.Hour + time.Second)
+	if wait := sync.quotaWaitAt(afterSuspendWall); wait != 0 {
+		t.Fatalf("após suspensão além do prazo de parede, espera deveria ser 0; veio %v", wait)
+	}
+	beforeDeadlineWall := base.Round(0).Add(30 * time.Minute)
+	if wait := sync.quotaWaitAt(beforeDeadlineWall); wait != 30*time.Minute {
+		t.Fatalf("antes do prazo de parede, espera esperada 30m; veio %v", wait)
+	}
+	// Mesmo se 'now' carregar leitura monotônica atrás da de quotaUntil, compara pelo relógio de parede.
+	wallPast := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
+	if wait := sync.quotaWaitAt(wallPast); wait != 0 {
+		t.Fatalf("com relógio de parede no futuro, espera deveria ser 0; veio %v", wait)
+	}
+}
