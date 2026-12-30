@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"log"
 	"path/filepath"
 	"strings"
 	"time"
@@ -318,6 +319,7 @@ func (r *reader) completeReaderPairing(ctx context.Context, result readerPairRes
 		} else {
 			r.cancelReaderPairing()
 			r.settings = r.pairingBack
+			r.refreshAccountQueue()
 			r.startAccountProfile(ctx)
 			r.settingsNotice = words("Aparelho pareado. Toque em Sincronizar.", "Device paired. Tap Sync.", "Dispositivo emparejado. Toca Sincronizar.")
 		}
@@ -362,9 +364,13 @@ func (r *reader) installReaderPairing(result pairingExchange) error {
 	if err := storePairedDevice(client.statePath, current); err != nil {
 		return err
 	}
+	dir := filepath.Dir(client.statePath)
+	if err := adoptProgressQueue(dir, current.Account, current.DeviceID); err != nil {
+		log.Printf("adotar fila após pareamento do FlipKin Reader: %v", err)
+	}
 	client.device = current
 	client.quotaUntil = time.Time{}
-	client.queue.filename = progressQueuePath(filepath.Dir(client.statePath), current.Account, current.DeviceID)
+	client.queue.filename = progressQueuePath(dir, current.Account, current.DeviceID)
 	client.queue.account = current.Account
 	return nil
 }
