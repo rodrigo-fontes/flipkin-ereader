@@ -4,7 +4,7 @@ O FlipKin Reader é um eReader com interface própria e leitor em Go. O Oasis co
 
 ## O que o Reader faz
 
-- Importa EPUBs sem DRM por USB. Copie os arquivos para `extensions/flipkin-reader/livros/` e ejete o volume antes de retirar o cabo.
+- Importa EPUBs sem DRM por USB. Copie os arquivos para `FlipKin/livros/` e ejete o volume antes de retirar o cabo.
 - Abre livros da Biblioteca local, guarda a posição offline e retoma a leitura no trecho salvo. A paginação exibida segue os ajustes de texto do Reader.
 - Pareia com o app FlipKin por código de oito caracteres. Com Wi-Fi, envia progresso e a lista de arquivos para o app e pode receber progresso de uma leitura vinculada.
 - Consulta o estado do pet quando o aparelho está pareado. A arte de descanso depende das informações disponíveis.
