@@ -7,6 +7,7 @@ import (
 	"image"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -157,5 +158,151 @@ func TestPareamentoOrientaCaminhoAtualNosTresIdiomasSemSobreporPasso2(t *testing
 		if canvas := r.pairCanvas(image.Rectangle{}); canvas == nil {
 			t.Fatalf("%s: tela de pareamento vazia", lang)
 		}
+	}
+}
+
+func TestPareamentoAdotaFilaPrePareamentoEAtualizaContagemNaConta(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	state := filepath.Join(dir, "estado.json")
+	const deviceID = "K7MQ3TW4XA"
+	const account = "c_0123456789abcdef"
+	device := pairedDevice{DeviceID: deviceID}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	legacyPath := legacyProgressQueuePath(dir, deviceID)
+	rec := func(seq uint64, page readingProgress) json.RawMessage {
+		raw, err := json.Marshal(newProgressRecord(deviceID, seq, "livro-pre", page, time.Date(2026, 12, 30, 10, int(seq), 0, 0, time.UTC)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	preQueue := offlineQueue{
+		Format:       offlineQueueFormat,
+		Device:       deviceID,
+		LastSequence: 2,
+		Records:      []json.RawMessage{rec(1, 10), rec(2, 25)},
+	}
+	if err := storeOfflineQueue(legacyPath, preQueue); err != nil {
+		t.Fatal(err)
+	}
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &integrationSync{
+		device:    device,
+		statePath: state,
+		queue:     progressCapture{filename: legacyPath, device: deviceID, statePath: state},
+	}
+	r := reader{
+		panel:           &testDisplay{},
+		style:           style,
+		labels:          translations["pt"],
+		settings:        settingsPairing,
+		pairingBack:     settingsAutoSync,
+		network:         &deviceNetwork{state: [2]int{1, 1}, connected: 1},
+		integrationSync: client,
+	}
+	result := readerPairResult{
+		exchange: pairingExchange{
+			Status:     "pareado",
+			Token:      "fkd_teste",
+			BookSecret: strings.Repeat("b", 64),
+			Account:    account,
+		},
+	}
+	if err := r.completeReaderPairing(ctx, result, false); err != nil {
+		t.Fatal(err)
+	}
+	if !r.accountPendingKnown || r.accountPending != 2 {
+		t.Fatalf("esperava 2 registros pendentes após parear, veio known=%v count=%d", r.accountPendingKnown, r.accountPending)
+	}
+	wantPath := accountQueuePath(dir, account, deviceID)
+	if client.queue.filename != wantPath || client.queue.account != account {
+		t.Fatalf("fila da integração não apontou para a conta: file=%q account=%q", client.queue.filename, client.queue.account)
+	}
+	if _, err := os.Stat(legacyPath); !os.IsNotExist(err) {
+		t.Fatalf("fila pré-pareamento deveria ter sido adotada e removida, stat err=%v", err)
+	}
+	adopted, items, err := loadOfflineQueue(wantPath, account)
+	if err != nil || adopted.Account != account || len(items) != 2 {
+		t.Fatalf("fila adotada inválida: err=%v account=%q len=%d", err, adopted.Account, len(items))
+	}
+	// Reabrir Conta FlipKin continua mostrando os 2 registros.
+	r.refreshAccountQueue()
+	if !r.accountPendingKnown || r.accountPending != 2 {
+		t.Fatalf("ao reabrir a conta esperava 2 registros, veio known=%v count=%d", r.accountPendingKnown, r.accountPending)
+	}
+}
+
+func TestPareamentoMesclaFilaPrePareamentoComFilaExistenteDaConta(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	state := filepath.Join(dir, "estado.json")
+	const deviceID = "K7MQ3TW4XA"
+	const account = "c_0123456789abcdef"
+	device := pairedDevice{DeviceID: deviceID}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	rec := func(seq uint64, page readingProgress) json.RawMessage {
+		raw, err := json.Marshal(newProgressRecord(deviceID, seq, "livro-pre", page, time.Date(2026, 12, 30, 10, int(seq), 0, 0, time.UTC)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	accountPath := accountQueuePath(dir, account, deviceID)
+	if err := storeOfflineQueue(accountPath, offlineQueue{
+		Format:       offlineQueueFormat,
+		Account:      account,
+		Device:       deviceID,
+		LastSequence: 1,
+		Records:      []json.RawMessage{rec(1, 10)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	legacyPath := legacyProgressQueuePath(dir, deviceID)
+	if err := storeOfflineQueue(legacyPath, offlineQueue{
+		Format:       offlineQueueFormat,
+		Device:       deviceID,
+		LastSequence: 2,
+		Records:      []json.RawMessage{rec(2, 25)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{
+		panel:       &testDisplay{},
+		style:       style,
+		labels:      translations["pt"],
+		settings:    settingsPairing,
+		pairingBack: settingsAutoSync,
+		network:     &deviceNetwork{state: [2]int{1, 1}, connected: 1},
+		integrationSync: &integrationSync{
+			device:    device,
+			statePath: state,
+			queue:     progressCapture{filename: legacyPath, device: deviceID, statePath: state},
+		},
+	}
+	result := readerPairResult{
+		exchange: pairingExchange{
+			Status:     "pareado",
+			Token:      "fkd_teste",
+			BookSecret: strings.Repeat("b", 64),
+			Account:    account,
+		},
+	}
+	if err := r.completeReaderPairing(ctx, result, false); err != nil {
+		t.Fatal(err)
+	}
+	if !r.accountPendingKnown || r.accountPending != 2 {
+		t.Fatalf("esperava 2 registros após mesclar fila pré-pareamento com fila da conta, veio known=%v count=%d", r.accountPendingKnown, r.accountPending)
 	}
 }
