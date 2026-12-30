@@ -89,3 +89,38 @@ func TestMultitouchRelease(t *testing.T) {
 		t.Fatalf("toque repetido=%v", point)
 	}
 }
+
+func TestNativeEntryOnProtectedKindle(t *testing.T) {
+	dir := t.TempDir()
+	flag := filepath.Join(dir, "protecao")
+	t.Setenv("FLIPKIN_AUTOMATICO_COM_SENHA", "")
+	if nativeEntryRequired(kindleProtected(flag)) {
+		t.Fatal("sem senha, a entrada automática continua disponível")
+	}
+	if err := os.WriteFile(flag, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"", "0", "sim"} {
+		t.Setenv("FLIPKIN_AUTOMATICO_COM_SENHA", value)
+		if !nativeEntryRequired(kindleProtected(flag)) {
+			t.Fatalf("retomada sem autorização com opção %q", value)
+		}
+	}
+	if !nativeEntryRequired(kindleProtected(filepath.Join(dir, "indisponivel", "protecao"))) {
+		t.Fatal("estado desconhecido deve preservar a tela nativa")
+	}
+	t.Setenv("FLIPKIN_AUTOMATICO_COM_SENHA", "1")
+	if nativeEntryRequired(kindleProtected(flag)) || !kindleProtected(flag) {
+		t.Fatal("a preferência de entrada não pode mudar a detecção da senha")
+	}
+}
+
+func TestAutomaticEntryStopsBeforeDisplayOnProtectedKindle(t *testing.T) {
+	t.Setenv("FLIPKIN_AUTOMATICO_COM_SENHA", "0")
+	if !kindleProtected(kindlePasswordMarker) {
+		t.Skip("o teste exige marcador ou diretório de sistema indisponível")
+	}
+	if err := runOasis(t.Context(), &reader{automatic: true}, t.TempDir(), "automatico", "", ""); err != nil {
+		t.Fatal(err)
+	}
+}

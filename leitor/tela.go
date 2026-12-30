@@ -468,6 +468,39 @@ func paintMark(canvas *image.Gray, style *typography) {
 	paintMarkAt(canvas, style, image.Pt(margin+markWidth/2, deviceHeaderCenterY), markWidth)
 }
 
+// A posição de um salto pode estar no meio da página. Só a leitura ativa
+// usa essa âncora, pois a Biblioteca mostra a última posição confirmada.
+func (r *reader) restProgress(position int) readingProgress {
+	if r.reading && position == r.current {
+		return r.pages[position].displayProgress(r.book, r.activeAnchor())
+	}
+	if r.shelf != nil {
+		if i := r.shelf.activeBook(); i >= 0 {
+			item := &r.shelf.books[i]
+			if item.positionKnown && item.savedPage == position && item.path == r.bookPath && r.book != nil && item.key == r.book.key {
+				return item.progress
+			}
+		}
+	}
+	return r.pages[position].progress
+}
+
+func (p page) displayProgress(b *book, at anchor) readingProgress {
+	if at != p.start && at.Chapter != "" && b != nil && b.length > 0 {
+		if exact, ok := b.progressForAnchor(at); ok {
+			return exact
+		}
+	}
+	return p.progress
+}
+
+func (p readingProgress) percentLabel() string {
+	if p > 0 && p < 100 {
+		return "<1%"
+	}
+	return fmt.Sprintf("%d%%", p.percent())
+}
+
 func (r *reader) sleepBookPosition() (int, bool) {
 	if r.book == nil {
 		return 0, false
@@ -535,17 +568,23 @@ func (r *reader) paintSleepCanvas(loadCover func() *image.Gray) *image.Gray {
 					}
 					return r.paintSessionRest(canvas, cache.Presentation, summary)
 				}
+				data := *cache.Presentation
 				poses := []string{"dormindo", "parado"}
 				switch {
-				case cache.Presentation.Health == "doente" || cache.Presentation.Health == "fome":
-					poses = []string{"triste", "parado", "dormindo"}
+				case data.Health == "doente" || data.Health == "fome":
+					poses = []string{"parado", "dormindo"}
+					// A leitura offline pode ter mudado o estado desde a última
+					// sincronização. Preserve os totais, sem repetir alertas antigos.
+					if data.Date != now.Format(time.DateOnly) {
+						data.Health = ""
+					}
 				case showBook && now.Hour() >= 6 && now.Hour() < 21:
 					poses = []string{"ler", "parado", "dormindo"}
 				}
-				if art := r.integrationSync.cachedPetArt(cache.Presentation, poses...); art != nil {
+				if art := r.integrationSync.cachedPetArt(&data, poses...); art != nil {
 					canvas = art
 				}
-				return r.paintPetRest(canvas, cache.Presentation, key, showBook)
+				return r.paintPetRest(canvas, &data, key, showBook)
 			}
 			return canvas
 		}
@@ -649,7 +688,7 @@ func paintHome(style *typography, labels words, book *book, progress *page, noti
 	return canvas
 }
 
-func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool, face font.Face, options readingOptions, stroke int, at anchor, minY int, locked bool, status string, marks readingMarks) *image.Gray {
+func paintPage(style *typography, labels words, book *book, pages []page, index int, pressed bool, face font.Face, options readingOptions, stroke int, at anchor, minY int, locked bool, status string, warning bool, marks readingMarks) *image.Gray {
 	g := options.geometry()
 	canvas := image.NewGray(g.bounds())
 	rect(canvas, canvas.Bounds(), white)
@@ -665,16 +704,10 @@ func paintPage(style *typography, labels words, book *book, pages []page, index 
 	}
 	paintReadingLines(canvas, current, section, face, options, stroke, at, minY, marks)
 
-	if status == "" || locked {
-		progress := current.progress
-		if at != current.start && at.Chapter != "" {
-			if exact, ok := book.progressForAnchor(at); ok {
-				progress = exact
-			}
-		}
-		status = fmt.Sprintf("%d / %d · %d%%", index+1, len(pages), progress.percent())
+	if status == "" || (locked && !warning) {
+		status = fmt.Sprintf("%d / %d · %s", index+1, len(pages), current.displayProgress(book, at).percentLabel())
 	}
-	paintReadingFooter(canvas, style, labels, status, pressed, locked)
+	paintReadingFooter(canvas, style, labels, status, pressed, locked, warning)
 
 	return canvas
 }
@@ -940,13 +973,20 @@ func paintSettingsGear(canvas *image.Gray, origin image.Point, shade color.Gray)
 }
 
 func clippedLines(face font.Face, text string, width int) []string {
+	return clippedLinesMax(face, text, width, 2)
+}
+
+func clippedLinesMax(face font.Face, text string, width, maxRows int) []string {
+	if maxRows < 1 {
+		return nil
+	}
 	lines := wrap(face, text, width)
-	rows := make([]string, 0, min(len(lines), 2))
-	for i := 0; i < len(lines) && i < 2; i++ {
+	rows := make([]string, 0, min(len(lines), maxRows))
+	for i := 0; i < len(lines) && i < maxRows; i++ {
 		rows = append(rows, lines[i].text)
 	}
-	if len(lines) > 2 {
-		rows[1] = ellipsis(face, rows[1]+"…", width)
+	if len(lines) > maxRows {
+		rows[maxRows-1] = ellipsis(face, rows[maxRows-1]+"…", width)
 	}
 	return rows
 }

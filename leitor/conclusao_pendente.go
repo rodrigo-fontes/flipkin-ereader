@@ -18,7 +18,7 @@ type pendingCompletion struct {
 }
 
 func completionQueuePath(statePath string, device pairedDevice) string {
-	return pairingCachePath(statePath, device, "conclusoes")
+	return accountEventQueuePath(statePath, device, "conclusoes")
 }
 
 func loadPendingCompletions(path string) (map[string]pendingCompletion, error) {

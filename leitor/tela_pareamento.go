@@ -5,13 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"log"
 	"path/filepath"
 	"strings"
 	"time"
 )
 
 const (
-	readerProductName    = "FlipKin Reader"
 	pairingCheckInterval = 8 * time.Second
 	pairingRetryInterval = 30 * time.Second
 )
@@ -39,15 +39,20 @@ type readerPairResult struct {
 
 func (r *reader) pairingText(pt, en, es string) string { return shelfText(r.labels, pt, en, es) }
 
+func pairingStepOneText(words func(pt, en, es string) string) string {
+	return words(
+		"No app FlipKin, em Ajustes > Dispositivos FlipKin, toque em Parear dispositivos (ou em Gerenciar dispositivos > Parear outro dispositivo).",
+		"In the FlipKin app, go to Settings > FlipKin Devices and tap Pair devices (or Manage devices > Pair another device).",
+		"En la app FlipKin, ve a Ajustes > Dispositivos FlipKin y toca Emparejar dispositivos (o Gestionar dispositivos > Emparejar otro dispositivo).",
+	)
+}
+
 func (r *reader) pairCanvas(pressed image.Rectangle) *image.Gray {
 	canvas := blank()
 	words := r.pairingText
 	style := r.style
 	paintSettingsHeader(canvas, style, words("Parear com o app", "Pair with app", "Emparejar con la app"))
-	paintPairStep(canvas, style, 1, 232, words(
-		"No app FlipKin, abra Ajustes e escolha Parear FlipKin Reader.",
-		"On your phone, open the FlipKin app and go to Settings, Pair FlipKin Reader.",
-		"En el móvil, abre la app FlipKin y ve a Ajustes, Emparejar FlipKin Reader."), false)
+	paintPairStep(canvas, style, 1, 224, pairingStepOneText(words), false)
 	form := r.pairing
 	hasCode := len(form.request.Code) == 8 && !form.expired
 	paintPairStep(canvas, style, 2, 388, words("Digite este código no app:", "Enter this code in the app:", "Introduce este código en la app:"), !hasCode)
@@ -165,11 +170,7 @@ func (r *reader) expirePairing(ctx context.Context, now time.Time, redraw bool) 
 }
 
 func pairingDeviceName(device pairedDevice) string {
-	name := strings.TrimSpace(device.Name)
-	if name == "" || name == "FlipKin Wing" {
-		return readerProductName
-	}
-	return name
+	return readerDeviceName(strings.TrimSpace(device.Name))
 }
 
 func (r *reader) needsPairing() bool {
@@ -318,6 +319,7 @@ func (r *reader) completeReaderPairing(ctx context.Context, result readerPairRes
 		} else {
 			r.cancelReaderPairing()
 			r.settings = r.pairingBack
+			r.refreshAccountQueue()
 			r.startAccountProfile(ctx)
 			r.settingsNotice = words("Aparelho pareado. Toque em Sincronizar.", "Device paired. Tap Sync.", "Dispositivo emparejado. Toca Sincronizar.")
 		}
@@ -362,7 +364,13 @@ func (r *reader) installReaderPairing(result pairingExchange) error {
 	if err := storePairedDevice(client.statePath, current); err != nil {
 		return err
 	}
+	dir := filepath.Dir(client.statePath)
+	if err := adoptProgressQueue(dir, current.Account, current.DeviceID); err != nil {
+		log.Printf("adotar fila após pareamento do FlipKin Reader: %v", err)
+	}
 	client.device = current
 	client.quotaUntil = time.Time{}
+	client.queue.filename = progressQueuePath(dir, current.Account, current.DeviceID)
+	client.queue.account = current.Account
 	return nil
 }

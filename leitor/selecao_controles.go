@@ -47,13 +47,13 @@ func (r *reader) paintHighlightTools(canvas *image.Gray) {
 	}
 	dictionary := words("Dicionário", "Dictionary", "Diccionario")
 	canLookUp := r.canOpenDictionary()
-	if r.highlightDraft.word != "" && !canLookUp {
+	if canLookUp && !r.hasInstalledDictionary() {
 		dictionary = words("Sem dicionário", "No dictionary", "Sin diccionario")
 	}
 	tool(g.bottomCenter(highlightDictionary), iconReading, dictionary, canLookUp)
 	note := words("Anotar", "Add note", "Anotar")
 	if slices.ContainsFunc(r.notes, func(n readingNote) bool {
-		return !n.Deleted && !n.Citation && n.Range == r.highlightDraft.value
+		return n.visibleFor(r.readingNoteDestination()) && !n.Citation && n.Range == r.highlightDraft.value
 	}) {
 		note = words("Ver nota", "View note", "Ver nota")
 	}

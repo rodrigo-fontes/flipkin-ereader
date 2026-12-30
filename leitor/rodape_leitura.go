@@ -26,6 +26,18 @@ var (
 	readingJumpButton = image.Rect(right-actionHeight, readingFooterTop, right, height)
 )
 
+func (r *reader) readingFooterWarning() bool {
+	return (r.notice == r.labels.saveFailed && r.notice != "") || r.readingWarning != ""
+}
+
+func (r *reader) redrawReadingFooter(ctx context.Context) error {
+	g := r.screenGeometry()
+	if r.touchLocked {
+		return r.redrawArea(ctx, image.Rect(margin, g.footerTop(), g.w-margin, g.h))
+	}
+	return r.redrawArea(ctx, g.status())
+}
+
 func (r *reader) cycleReadingFooter(ctx context.Context) error {
 	if r.focus.active() {
 		r.settings = settingsFocus
@@ -85,17 +97,23 @@ func (r *reader) readingFooter() string {
 	return fmt.Sprintf(r.pairingText("~%d min no capítulo", "~%d min in chapter", "~%d min del capítulo"), minutes)
 }
 
-func paintReadingFooter(canvas *image.Gray, style *typography, labels words, status string, pressed, locked bool) {
+func paintReadingFooter(canvas *image.Gray, style *typography, labels words, status string, pressed, locked, warning bool) {
 	g := pageGeometry{canvas.Bounds().Dx(), canvas.Bounds().Dy()}
 	y := g.footerTop()
 	if locked {
 		paintSettingsIcon(canvas, image.Rect(margin, y+24, margin+72, y+96), iconTouchLock, ink)
-		write(canvas, style.settingsDetail, margin+88, y+46, shelfText(labels, "Toque bloqueado", "Touch locked", "Toque bloqueado"), ink)
+		headline := shelfText(labels, "Toque bloqueado", "Touch locked", "Toque bloqueado")
+		if warning {
+			headline = status
+		}
+		write(canvas, style.settingsDetail, margin+88, y+46, headline, ink)
 		write(canvas, style.settingsDetail, margin+88, y+90, shelfText(labels,
 			"Bloqueie e acorde o aparelho para liberar.",
 			"Sleep and wake the device to unlock.",
 			"Bloquea y despierta el dispositivo para liberarlo."), muted)
-		write(canvas, style.settingsDetail, g.w-margin-measure(style.settingsDetail, status), y+46, status, ink)
+		if !warning {
+			write(canvas, style.settingsDetail, g.w-margin-measure(style.settingsDetail, status), y+46, status, ink)
+		}
 		return
 	}
 

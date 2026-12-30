@@ -204,6 +204,8 @@ Cada item diz o que muda e por quê. As mudanças de código estão na tabela da
 
 ### USB, abertura e reinício
 
+Os desenhos abaixo são referência de UX. O [estado atual do Go no Oasis](telas-e-features.md#limites-da-versão-go-no-oasis) e as verificações físicas 9 e 10 registram separadamente a entrega de USB e modo escuro.
+
 - [22 · USB conectado](desenho/22-usb.html) e [23 · em espanhol](desenho/23-usb-es.html). Texto do documento base: "USB conectado" e "Ejete no computador para voltar à leitura". Ilustração em pixel art feita de retângulos, para o código desenhar a tela nos três idiomas (N14).
 - [24 · Primeiro quadro](desenho/24-primeiro-quadro.html), [25 · Carregamento](desenho/25-carregamento.html), [26 · Reiniciando](desenho/26-reiniciando.html). A assinatura fica sempre no mesmo lugar: 642 × 80, centrada, topo em y 420, em tinta (N22). O carregamento acrescenta a página em voo na versão pixelada. A arte não traz barra desenhada (N21). O reinício acrescenta uma frase só, abaixo da assinatura.
 
@@ -258,7 +260,7 @@ Tipo: **D** só desenho (coordenadas, tamanhos, textos), **C** comportamento, **
 | Redes Wi-Fi | Força do sinal. `wifiNetwork` não guarda esse dado. Se a varredura não o fornecer, manter o ícone de Wi-Fi atual. | N | `redes_wifi.go:11-15`; `redes_wifi_lipc.go` |
 | Texto da leitura | Abas, botões e rótulos novos. | D | `tela_texto_leitura.go:48-59`, `:74` `typographyCanvas`, `:80` |
 | USB | Tela desenhada pelo código nos três idiomas, no lugar do PNG. | C | `oasis_linux.go:174-202`, `:540-570` |
-| Abertura e reinício | Artes regeradas com a assinatura na posição única e sem barra. | D | `kindle/extensions/flipkin-tela/arte-boot-wing.sh`, `abertura.png`, `wing/*.png`, `*.raw.gz` |
+| Abertura e reinício | Artes regeradas com a assinatura na posição única e sem barra. | D | `kindle/extensions/flipkin-tela/arte-boot-reader.sh`, `abertura.png`, `reader/*.png`, `*.raw.gz` |
 | Reinício | Frase única abaixo da assinatura, sem o cabeçalho de Ajustes. | D | `configuracoes.go:204-206` |
 | Descanso com pet | Painel único nos casos sem dado. Cartões só com valor. | D | `tela_descanso_pet.go:57` `paintPetRest`, `:147-174` |
 | Modo escuro | Guardar os retângulos de imagem e devolvê-los ao positivo depois de inverter. Não inverter descanso, abertura e USB. | C | `tela_controles_leitura.go:60` `displayFrame`; `oasis_linux.go:616` |

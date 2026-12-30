@@ -90,14 +90,10 @@ func scanOasisWiFi(ctx context.Context) ([]wifiNetwork, error) {
 		return nil, ctx.Err()
 	}
 	profiles, _ := oasisStoredWiFiProfiles(ctx)
-	for i := range networks {
-		name := networks[i].name
-		if !networks[i].saved {
-			_, remembered := profiles[name]
-			_, localErr := loadWiFiProfile(oasisWiFiProfiles, name)
-			networks[i].saved = remembered || localErr == nil
-		}
-	}
+	store := &wifiProfileStore{dir: oasisWiFiProfiles, deleteProfile: func(ctx context.Context, name string) error {
+		return writeOasisProperty(ctx, oasisWiFiService, "deleteProfile", name)
+	}}
+	networks = store.includeSaved(networks, profiles)
 	name, connected, err := oasisWiFiAssociation(ctx)
 	if err != nil || connected && !validWiFiName(name) {
 		return networks, nil
@@ -108,9 +104,7 @@ func scanOasisWiFi(ctx context.Context) ([]wifiNetwork, error) {
 		listed = listed || networks[i].connected
 	}
 	if connected && !listed {
-		_, remembered := profiles[name]
-		_, localErr := loadWiFiProfile(oasisWiFiProfiles, name)
-		networks = append([]wifiNetwork{{name: name, saved: remembered || localErr == nil, connected: true}}, networks...)
+		networks = append([]wifiNetwork{{name: name, connected: true}}, networks...)
 	}
 	return networks, nil
 }

@@ -8,18 +8,18 @@ A interface é renderizada pelo leitor em Go para a tela e-ink do Oasis. Os esta
 | Biblioteca vazia | Orienta a copiar EPUBs por USB para `extensions/flipkin-reader/livros/`. |
 | Leitura | Mostra o texto, a posição no livro e a paginação local. Aceita toque e botões físicos de página e permite ir a uma página ou porcentagem. |
 | Controles rápidos e Ajustes | Reúnem controles de tela, texto, rede e sincronização disponíveis no dispositivo. |
-| Pareamento | Exibe um código de oito caracteres para usar em **Parear FlipKin Reader (eReader)**, nos Ajustes do FlipKin. |
+| Pareamento | Solicita ao servidor um código de oito caracteres para usar em **Parear FlipKin Reader**, nos Ajustes do app. |
 | Conta FlipKin | Mostra os dados de conta e sincronização disponíveis e oferece a opção de desparear. |
 | Descanso | Mostra a arte de descanso. As informações disponíveis do pet e da leitura determinam a variante. |
 | USB e abertura | Fazem parte do fluxo de inicialização e transferência do aparelho. A aparência depende da etapa instalada e da orientação. |
 
 ## Biblioteca e progresso
 
-O app permite vincular individualmente ou em lote os arquivos que já estão no Reader. O arquivo entra no aparelho exclusivamente por USB. O Reader conserva sua posição offline e sincroniza o progresso pela rede quando está pareado.
+O app permite vincular individualmente ou em lote os arquivos que já estão no Reader. Na Biblioteca do Reader, ao abrir um EPUB sem vínculo, você pode começar a ler ou vincular esse livro. O arquivo entra no aparelho exclusivamente por USB. O Reader conserva sua posição offline e sincroniza o progresso pela rede quando está pareado.
 
 ## Cobertura
 
-O Reader guarda a posição, os grifos e as sessões no aparelho. A posição de um livro vinculado pode ser sincronizada com o app. Grifos e sessões ficam no aparelho. Notas podem ficar locais ou entrar na fila de sincronização conforme a escolha feita ao salvar. Os testes de hardware estão registrados na [revisão de UX](ux-revisao-reader.md).
+O Reader guarda a posição e os grifos no aparelho. Para livros vinculados, sincroniza o progresso e envia as sessões elegíveis. Os grifos ficam no Reader. Notas podem ficar locais ou entrar na fila de sincronização conforme a escolha feita ao salvar. Os testes de hardware estão registrados na [revisão de UX](ux-revisao-reader.md).
 
 ## Regras de E-Ink (valem para todas as telas)
 
@@ -34,6 +34,20 @@ O Reader guarda a posição, os grifos e as sessões no aparelho. A posição de
 
 A indicação **No roteiro** vem do arquivo local `livros.json` guardado com as posições. O Reader procura a chave do livro e usa os nomes em `roteiros` ou, para registros antigos, em `roteiro_nome`. Sem esses dados, a indicação fica ausente. A tela não consulta o roteiro online.
 
+## Limites da versão Go no Oasis
+
+| Recurso | Comportamento no código |
+| --- | --- |
+| Relógio | Com a opção ligada, a leitura mostra a hora local quando o cabeçalho é redesenhado. O texto do relógio não tem atualização contínua a cada minuto. [Renderização da leitura](../leitor/main.go) |
+| Wi-Fi | O Reader cadastra redes abertas e redes WPA ou WPA2 pessoais com chave pré-compartilhada. Redes apenas WPA3, empresariais ou de segurança desconhecida ficam indisponíveis no seletor do Reader. [Cadastro de redes](../leitor/redes_wifi_cadastro.go) |
+| Bluetooth e volume | Os controles ficam ocultos no Oasis enquanto a integração de áudio aguarda nova validação. [Integração com o Oasis](../leitor/oasis_linux.go) |
+| Descanso com senha ou anúncios | O Reader deixa o descanso com o firmware quando a senha do Kindle está ativa, o módulo de anúncios está carregado ou a consulta aos módulos falha. [Integração com o Oasis](../leitor/oasis_linux.go) |
+| USB | O firmware monta a unidade que recebe os EPUBs. O Reader exibe seu quadro de USB, com arte embutida e textos localizados, quando mantém o controle da tela. Caso contrário, o firmware assume a tela. Ao ejetar, o Reader retoma o acesso à biblioteca local. [Quadro USB](../leitor/tela_usb.go) |
+| Modo escuro | O Reader inverte a interface ativa, inclusive as imagens nela desenhadas. O reinício e os quadros próprios de descanso e USB ficam fora da inversão. Preservar as capas em positivo na Biblioteca é critério da revisão em e-ink. [Renderização do modo escuro](../leitor/tela_controles_leitura.go) |
+| Bateria | O indicador aparece no Início, na Biblioteca e na leitura quando o firmware fornece um nível válido. Com 15% ou menos, mostra **Bateria fraca** no cabeçalho. [Indicador de bateria](../leitor/bateria_leitura.go) |
+
+A [revisão de UX](ux-revisao-reader.md) registra os critérios de USB e modo escuro e o roteiro de prova física em e-ink nas verificações 9 e 10.
+
 ## Referência de estados e fluxos
 
 A tabela abaixo registra os estados da especificação original. A cobertura do cliente em Go está na seção anterior.
@@ -41,7 +55,7 @@ A tabela abaixo registra os estados da especificação original. A cobertura do 
 | Tela | Vazio | Carregando | Sem conexão | Erro |
 |---|---|---|---|---|
 | Tela de descanso | Sem pet sincronizado: tela padrão do Reader | Não há | Mantém o último estado válido e a data dele | Sem imagem válida no cache: tela padrão do Reader |
-| Pareamento | Código novo aguardando digitação | "Conectando..." depois da digitação no app | "Sem Wi-Fi. Ligue o Wi-Fi para parear" e botão "Ler sem conectar" | Código inválido, expirado ou bloqueado, com a instrução do que fazer |
+| Pareamento | Gerar código | Gerando código ou aguardando confirmação no app | Consulte o aviso de conexão. Use Cancelar para voltar e ler offline. | Código expirado oferece Gerar novo código. O app indica código inválido ou bloqueado. |
 | Ajustes | Fila 0, "Apagados recentemente: 0", sem "Avisos ignorados" | "Sincronizando..." no botão | Botão "Sincronizar" avisa "Sem Wi-Fi"; o resto funciona | "Falha ao sincronizar. Tentar de novo"; aviso "Conexão perdida" |
 | Estante | Nenhum livro: "Nenhum livro no aparelho" | Rótulos de estado aparecem quando chegam | Rótulos mostram o último estado conhecido; livro sem ficha e sem Wi-Fi: "aguardando ficha" | Rótulo "erro", com detalhe na caixa |
 | Progresso do livro | Livro nunca aberto: 0% | Não há | Mostra a posição local | Posição sincronizada ilegível: abre na última local |
@@ -75,111 +89,72 @@ As artes com o sapo são referências de layout. A espécie e a fase vêm do app
 - Nome da fase no centro, com o pet.
 - Nome do pet e data da última sincronização em letra de no mínimo 28 px.
 - Sem sincronização por muito tempo: mantém o último estado e mostra a data dele. Sem pose de espera inventada.
-- Sem arte para a espécie ou a fase: mostra o fallback "?" com o nome "Mistério" (`assets/tela-descanso/pets/interrogacao.png`). Isso acontece nas 12 espécies pendentes do beta aberto (faixa R1 do eReader). Só 8 espécies têm arte aprovada (faixa R0 do eReader, beta fechado). Ver `assets/README.md`.
+- Sem arte para a espécie ou a fase: mostra o fallback "?" com o nome "Mistério" (`assets/tela-descanso/pets/interrogacao.png`). As 20 espécies das faixas R0 e R1 do eReader têm arte de descanso aprovada em todas as fases. Ver `assets/README.md`.
 - A espécie vem sempre do app. O aparelho não troca de espécie.
 - Formato da imagem: PNG de 8 bits em escala de cinza, no tamanho exato da tela.
 
 ### 2. Pareamento
 
-Igual ao pareamento de TV e apps de streaming, sem digitar um código longo no aparelho:
+A leitura local está disponível desde a primeira abertura e o pareamento é opcional.
 
-1. O aparelho gera o código de 8 caracteres e o mostra, com a instrução para digitá-lo no FlipKin.
-2. A pessoa digita o código no app do FlipKin, na tela "Conectar aparelho".
-3. O servidor passa a conhecer o código no momento em que o app o envia; então associa o código ao aparelho e entrega um token, guardado no aparelho.
-4. O código expira depois de 10 minutos e não pode ser reutilizado.
+1. Conecte o Reader a uma rede Wi-Fi com acesso ao FlipKin e abra **Ajustes → Conta FlipKin → Parear com o app**. Ao abrir essa tela, o Reader solicita o código de oito caracteres e a hora de expiração ao servidor. Se a tela mostrar **Gerar código**, toque para tentar novamente.
+2. No app FlipKin, abra **Ajustes → Parear FlipKin Reader**, digite o código e confirme o aparelho mostrado.
+3. Deixe a tela de pareamento aberta no Reader. Ele verifica a confirmação automaticamente e guarda o token recebido. **Cancelar** sai do fluxo.
 
-Valores decididos pelo Rodrigo (12/12/2026):
+O código vale 10 minutos desde a emissão e só pode ser usado uma vez. A tela mostra **Válido até HH:MM**. Se vencer, toque em **Gerar novo código**. O token fica fora da tela e dos logs. As seções 3 e 4.1 a 4.4 do [contrato da API do aparelho](https://github.com/rodrigo-fontes/flipkin/blob/main/docs/especificacoes/api_aparelho.md) descrevem emissão, bloqueio e revogação.
 
-- Código de 8 caracteres, em maiúsculas e números. Alfabeto: A C D E F G H J K M N P Q R T U W X Y e 2 3 4 5 6 7 8 9 (sem 0, O, 1, I, L, S, Z, B, V). Quem gera o código é o aparelho; o app só recebe o que foi digitado.
-- Validade de 10 minutos.
-- Digitação no app do FlipKin, e não em página web, para não criar uma segunda superfície de produto.
+Quando o servidor revoga o acesso, o Reader mostra **Pareamento revogado**, inclusive ao consultar ou confirmar o vínculo de um livro. A leitura e a fila local ficam salvas. Pareie de novo em Ajustes com a mesma conta para retomar o envio.
 
-Exibição em E-Ink:
+Em **Ajustes → Conta FlipKin → Desparear**, confirme a desconexão. Com Wi-Fi, o Reader remove a credencial após a confirmação do servidor ou a resposta de credencial inválida. Se o pedido falhar, mantém o pareamento. Sem Wi-Fi, remove apenas a credencial local. Revogue também o acesso do aparelho no app. Seus livros, sua posição e os envios pendentes ficam no Reader.
 
-- Código em tamanho grande, fonte monoespaçada, em dois blocos de 4 com espaço entre eles.
-- "Válido até HH:MM" em vez de contagem regressiva, para não atualizar a tela por tempo.
-- O alfabeto evita letras que se confundem em fonte pixel (pares 5/S, 2/Z, 8/B e U/V: ficam 5, 2, 8 e U).
+### 3. Biblioteca e vínculo
 
-Decidido em 12/12/2026:
+A Biblioteca do Reader mostra os EPUBs copiados por USB. É possível ler sem uma conta. Com o Reader pareado, abra um livro sem vínculo para ler ou escolher **Vincular este livro**. Confira o título e o autor antes de confirmar a edição. A retomada pelo Início abre a leitura diretamente.
 
-- Código expirado: novo código por toque, nunca automático.
-- Limite de 5 tentativas erradas, depois bloqueio de 10 minutos.
-- Token revogado: o aparelho mostra "Conexão perdida" e volta ao pareamento. A fila local é preservada, e o que não foi enviado é enviado depois do novo pareamento.
-
-Estados da tela: aguardando código, pareado, código expirado, código inválido, bloqueado.
-
-Desparear apaga o token do aparelho. O token não aparece na tela nem em log.
-
-Esta mudança mexe na API. Entra como Issue no `flipkin`, com referência aqui (ver `docs/decisoes-api.md`).
-
-### 3. Estante
-
-- Cada livro tem um rótulo de estado, com texto. Tocar no rótulo abre uma caixa de detalhe.
-- Com arquivo: nome do aparelho, formato, título, autor, ISBN, estado e última sincronização.
-- Sem vínculo: instrução de como vincular.
-- Sem arquivo: botão "Ignorar aviso".
-- "Ignorar aviso" não apaga nada. O aviso fica escondido até o estado mudar. Se o livro for vinculado de novo, ou se o arquivo voltar e sair de novo, o aviso reaparece.
-- Livro sem ficha: o app cria uma ficha privada com os dados do EPUB e adiciona o livro à estante da pessoa automaticamente.
-- Sem ficha e sem Wi-Fi: o rótulo mostra "aguardando ficha" e o livro fica na fila até a ficha existir (regras em `docs/regras-de-sincronizacao.md`).
-- O nome do arquivo não vai ao app. Vão só título, autor, ISBN e formato do EPUB, nome do aparelho, estado e data da última sincronização.
+O app recebe o inventário e os metadados do EPUB. Uma ficha reconhecida pelo servidor não adiciona o livro à estante por conta própria. Se o app indicar que um livro conhecido saiu da estante, o Reader guarda a última posição local sem acumular novos envios desse livro. Quando a consulta confirma a volta, o Reader pode enviar essa posição.
 
 ### 4. Ajustes
 
-- Sincronizar: botão que envia agora, mesmo sem dado novo, e também puxa o progresso do app. O envio automático continua só com dado novo. Fica nos Ajustes do aparelho, sempre disponível. É a única forma de puxar o progresso do app.
-- Sincronização automática: liga ou desliga o envio depois de 30 minutos na tela de descanso (um envio por período de descanso, intervalo mínimo de 15 minutos entre envios).
-- Fila offline: quantidade de registros pendentes e data do último envio. Apagar entra na fila como marca de apagado, enviada como qualquer mudança.
-- Apagados recentemente: mostra só a contagem. A lista e o restaurar ficam no app, que é a fonte da verdade.
-- Avisos ignorados: lista dos avisos escondidos na Estante, com opção de reativar.
-- Exportar log: envia o arquivo de log para conferência.
-- Desparear.
+- Em **Conta FlipKin**, use **Sincronizar biblioteca** com Wi-Fi para enviar registros e consultar o progresso do app. A tela mostra o resultado da sincronização.
+- **Envio automático** permite uma tentativa após 30 minutos de descanso, com registros pendentes, conexão disponível e intervalo mínimo de 15 minutos entre tentativas.
+- **Exportar log** grava o diagnóstico local em `flipkin-reader/diagnostico-reader.txt`.
+- Para desconectar o aparelho, siga [Pareamento](#2-pareamento).
 
 ### 5. Progresso do livro
 
-- Porcentagem lida, mostrada dentro do KOReader. A página é só exibição, com o total de páginas de cada pessoa.
-- Sincronizado pela porcentagem. Vale sempre a posição mais avançada (porcentagem).
-- Se uma sincronização levar para trás, o app pede confirmação e mostra os dois valores. A pessoa escolhe qual fica.
-- O aparelho abre sempre na posição sincronizada. Com a confirmação pendente (por exemplo, aparelho desligado), abre na última posição local.
+A paginação depende da fonte, das margens e da tela. O Reader salva a posição no texto para retomar a leitura após uma mudança de layout. O app e o Reader sincronizam o percentual do texto. O número de páginas pode variar entre os dois.
 
-### 6. Destaques e notas
+Quando o app pede confirmação de recuo, a pessoa escolhe a posição no app. Enquanto a decisão estiver pendente, o Reader conserva a posição local.
 
-- Criar destaque ou nota no KOReader. Vai para a fila de envio.
-- Citação acima de 280 caracteres fica só no aparelho.
-- Apagar marca o registro como apagado, sem remover de imediato (regra em `docs/regras-de-sincronizacao.md`).
-- No FlipKin Reader, o grifo local é guardado por livro. A marcação usa a posição do trecho no EPUB e reaparece após reabrir o livro ou alterar a tipografia. Durante a leitura, segure um trecho e solte para selecionar a frase. **+ Frase** acrescenta a próxima, quando a seleção total cabe em 280 caracteres. Use **Grifar** para guardar a seleção ou segure um grifo para removê-lo. Na seleção, **Nota** abre o teclado. **Só no Reader** mantém a nota local; **Salvar para sincronizar** envia o comentário e a posição na próxima sincronização com a conta escolhida. Segure o trecho marcado para editar ou apagar a nota. A estrela para enviar uma citação segue separadamente.
+### 6. Grifos, notas e citações
+
+Segure um trecho e solte para selecionar a frase. Use **+ Frase** para incluir a seguinte se a seleção couber em 280 caracteres.
+
+- **Grifar** guarda a seleção por livro no Reader. O grifo acompanha o texto quando a tipografia muda. Segure o grifo para removê-lo.
+- **Nota** abre o teclado. Com a conta disponível, escolha **Salvar só no Reader** ou **Salvar para sincronizar**. Sem pareamento, use **Salvar no Reader**. Segure o trecho marcado para editar ou apagar a nota.
+- A estrela permite enviar uma citação separadamente. Grifar um trecho não o envia ao app.
+- A nota vinculada a uma conta só aparece com ela pareada no Reader: nada de sublinhado no texto, seleção do trecho ou conteúdo no editor para as outras contas. A nota salva só no Reader, sem vínculo, continua visível a todos.
 
 ### 7. Avisos de estado
 
-- Sem Wi-Fi, sincronização pendente, limite diário atingido, "Conexão perdida" (token revogado), "aguardando ficha".
+- Sem Wi-Fi, sincronização pendente, limite diário atingido, "Pareamento revogado", "aguardando ficha".
 - Texto curto, sem bloquear a leitura.
 
-## Features
+## Sessões e envio
 
-- **Sessão de leitura:** começa ao abrir um livro e termina ao sair dele ou pausar. O aparelho mede o tempo, mas não mostra cronômetro nem atualiza a tela por tempo.
-- **Pet:** alimentado pelas sessões de leitura, do mesmo jeito que o app.
-- **Fila local:** tudo o que muda fica guardado no aparelho e é enviado em lotes, pelo gatilho da tela de descanso (30 minutos, um envio por período, intervalo mínimo de 15 minutos) ou pelo botão "Sincronizar".
-- **Envio em lote:** só o que mudou. Sem capas nem imagens. Limite diário de 2 MB e 1000 registros, a revisar com o `comercial`. O envio dos vínculos fica fora desse limite.
-- **Medição:** bateria com a sincronização ligada e desligada, e log local sem dados pessoais (título, nota ou citação). Ver `docs/medicao-e-logs.md`.
+O Reader mede a leitura no aparelho. Para enviar uma sessão, o vínculo da edição precisa permanecer confirmado durante a leitura. A fila mantém os registros que precisam de nova tentativa. O servidor informa a cota dos lotes. Consulte [Medição e logs](medicao-e-logs.md) para acompanhar a bateria e o diagnóstico.
 
 ## Espaço de leitura
 
 Nas páginas que continuam na próxima tela, o Reader distribui uma pequena parte do espaço livre entre as linhas. A última página do capítulo mantém a entrelinha escolhida.
 
-## Depois (fora da fase 1)
+## Decisões pendentes
 
-- Polvo companheiro: depois.
-- Capas e imagens de livros.
-- UI própria do FlipKin, com os dados do app (fase 2).
-- Multi-aparelho (mais de um aparelho por pessoa): R2 em diante.
-- Venda ou distribuição do aparelho.
-
-## Pendências
-
-- Elementos do layout do app que entram na tela de descanso: somente os do layout aprovado do sapo, por enquanto.
-- Parecer do `advogado` e do `comercial`, conforme `docs/projeto.md`.
+A distribuição do aparelho e o suporte a vários aparelhos por conta ficam fora da cobertura deste protótipo. A validação de orientação, transições e uso em e-ink está no [roteiro de UX](ux-revisao-reader.md).
 
 ## Rodapé da leitura
 
-Por padrão, o canto inferior direito mostra a página atual, o total de páginas e a porcentagem do livro, como em **24 / 180 · 13%**. Toque no indicador para alternar entre o progresso do livro, as páginas do capítulo e o tempo restante estimado no capítulo.
+Por padrão, o canto inferior direito mostra a página atual, o total de páginas e a porcentagem do livro, como em **24 / 180 · 13%**. Toque no indicador para alternar entre o progresso do livro, as páginas do capítulo e o tempo restante estimado no capítulo. O indicador mostra **Medindo ritmo…** até a sessão ter pelo menos duas páginas cronometradas. Na última página, mostra **Fim do capítulo**.
 
 ## Leitura em paisagem no Oasis 9
 
