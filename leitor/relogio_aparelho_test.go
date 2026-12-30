@@ -42,6 +42,37 @@ func TestRelogioPorInicializacao(t *testing.T) {
 	}
 }
 
+func TestRelogioCorrigidoComRtcAntesDe2026(t *testing.T) {
+	// flipkin#2845: RTC em 1970, desvio de ~56 anos medido no mesmo boot — o carimbo sai corrigido.
+	rtc := time.Date(1970, 1, 1, 0, 5, 0, 0, time.UTC)
+	server := time.Date(2026, 12, 29, 14, 0, 0, 0, time.UTC)
+	var clock deviceClock
+	if !clock.observe(server, rtc, "boot") {
+		t.Fatal("medição perdida")
+	}
+	got, uncertain := clock.stamp(rtc, "boot")
+	if uncertain {
+		t.Fatal("com Offset medido no mesmo boot, o carimbo não devia sair incerto")
+	}
+	if got.UTC().Year() != 2026 || !got.Equal(server) {
+		t.Fatalf("carimbo corrigido incorreto: %v", got)
+	}
+	// Sem medição no mesmo boot, o RTC em 1970 continua incerto e sem correção.
+	var empty deviceClock
+	if got, uncertain := empty.stamp(rtc, "boot"); !uncertain || !got.Equal(rtc) {
+		t.Fatal("sem desvio medido, devia seguir incerto com a hora local")
+	}
+	// Correção que ainda cai antes de 2026 segue incerta (RTC quebrado além do desvio medido).
+	var small deviceClock
+	near := time.Date(1970, 1, 1, 0, 5, 0, 0, time.UTC)
+	if !small.observe(near.Add(2*time.Hour), near, "boot") {
+		t.Fatal("medição perdida")
+	}
+	if got, uncertain := small.stamp(near, "boot"); !uncertain || !got.Equal(near) {
+		t.Fatal("correção que não alcança 2026 devia seguir incerta")
+	}
+}
+
 func TestRelogioCapturadoUmaVez(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "estado.json")
 	client, err := newIntegrationSync(nil, path)
