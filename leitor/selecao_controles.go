@@ -38,25 +38,35 @@ func (r *reader) paintHighlightTools(canvas *image.Gray) {
 		if !enabled {
 			shade = rule
 		}
+		if readerFeatureContext {
+			x, y := area.Min.X+area.Dx()/2, area.Min.Y+35
+			paintControlIcon(canvas, image.Rect(x-23, y-23, x+23, y+23), icon, shade)
+			centeredText(canvas, style.settingsDetail, area, ellipsis(style.settingsDetail, label, area.Dx()-12), area.Min.Y+98, shade)
+			return
+		}
 		const size = 48
 		x := area.Min.X + (area.Dx()-measure(style.ui, label)-size-buttonIconGap)/2
 		y := area.Min.Y + (area.Dy()-size)/2
 		paintControlIcon(canvas, image.Rect(x, y, x+size, y+size), icon, shade)
 		write(canvas, style.ui, x+size+buttonIconGap, centeredBaseline(style.ui, area), label, shade)
 	}
+	dictionaryArea, contextArea, noteArea := highlightToolAreas()
 	dictionary := words("Dicionário", "Dictionary", "Diccionario")
 	canLookUp := r.canOpenDictionary()
 	if canLookUp && !r.hasInstalledDictionary() {
 		dictionary = words("Sem dicionário", "No dictionary", "Sin diccionario")
 	}
-	tool(highlightDictionary, iconReading, dictionary, canLookUp)
+	tool(dictionaryArea, iconReading, dictionary, canLookUp)
+	if readerFeatureContext {
+		tool(contextArea, iconSearch, r.guideLabel(), r.highlightDraft.word != "")
+	}
 	note := words("Anotar", "Add note", "Anotar")
 	if slices.ContainsFunc(r.notes, func(n readingNote) bool {
 		return n.visibleFor(r.readingNoteDestination()) && !n.Citation && n.Range == r.highlightDraft.value
 	}) {
 		note = words("Ver nota", "View note", "Ver nota")
 	}
-	tool(highlightNote, iconVersion, note, true)
+	tool(noteArea, iconVersion, note, true)
 	save := highlightSave.Inset(12)
 	if r.highlightDraft.existing && r.hasReadingCitation() {
 		centeredButton(canvas, style.ui, save, words("Remover…", "Remove…", "Quitar…"), false)
