@@ -18,7 +18,7 @@ import (
 const maxPlainTextBytes = 8 << 20
 
 func isPlainTextBook(filename string) bool {
-	return strings.EqualFold(filepath.Ext(filename), ".txt")
+	return readerFeatureTXT && strings.EqualFold(filepath.Ext(filename), ".txt")
 }
 
 func readerBookFile(filename string) bool {

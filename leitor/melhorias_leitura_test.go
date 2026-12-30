@@ -186,3 +186,38 @@ func TestBotoesDoIrParaNaAlturaPadrao(t *testing.T) {
 		t.Error("o campo de página não pode invadir as teclas")
 	}
 }
+
+func TestFlagsDeRecursoTXTDesligadoEPostaisOcultos(t *testing.T) {
+	defer func() { readerFeatureTXT, readerFeaturePostcards = true, false }()
+	if !isPlainTextBook("livro.txt") || !readerBookFile("livro.txt") {
+		t.Fatal("TXT ligado por padrão na R1")
+	}
+	readerFeatureTXT = false
+	if isPlainTextBook("livro.txt") || readerBookFile("livro.txt") {
+		t.Fatal("com a flag desligada o TXT deixa de ser livro")
+	}
+	readerFeatureTXT = true
+
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &reader{style: style, labels: translations["pt"], language: "pt", shelf: &shelf{}, panel: &testDisplay{}, data: t.TempDir()}
+	if canvas := r.readingSuggestionsCanvas(image.Rectangle{}); canvas == nil {
+		t.Fatal("a tela de sugestões deve pintar sem os postais")
+	}
+	ctx := context.Background()
+	if err := r.touchReadingSuggestions(ctx, suggestionsPostcards.Min); err != nil {
+		t.Fatal(err)
+	}
+	if r.settings == settingsReadingJournal {
+		t.Fatal("com a flag desligada o toque na área dos postais não abre o diário")
+	}
+	readerFeaturePostcards = true
+	if err := r.touchReadingSuggestions(ctx, suggestionsPostcards.Min); err != nil {
+		t.Fatal(err)
+	}
+	if r.settings != settingsReadingJournal {
+		t.Fatal("com a flag ligada o toque nos postais abre o diário")
+	}
+}
