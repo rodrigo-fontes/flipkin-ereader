@@ -279,7 +279,7 @@ A versão mais longa de cada um aparece em pelo menos uma tela desenhada.
 | Paginação da grade | Tela 1 de 2 | Screen 1 of 2 | Pantalla 1 de 2 |
 | Biblioteca vazia | Nenhum livro ainda | No books yet | Aún no hay libros |
 | Passo 1 | Conecte o aparelho ao computador pelo cabo USB. | Connect the device to a computer with the USB cable. | Conecta el dispositivo al ordenador con el cable USB. |
-| Passo 2 | Copie arquivos EPUB para a pasta livros. | Copy EPUB files to the livros folder. | Copia archivos EPUB en la carpeta livros. |
+| Passo 2 | Copie arquivos EPUB para FlipKin/livros. | Copy EPUB files to FlipKin/livros. | Copia archivos EPUB en FlipKin/livros. |
 | Passo 3 | Ejete o aparelho no computador. Os livros aparecem aqui. | Eject the device on the computer. Your books show up here. | Expulsa el dispositivo en el ordenador. Los libros aparecen aquí. |
 | Busca | Limpar busca · 2 resultados | Clear search · 2 results | Borrar búsqueda · 2 resultados |
 | Busca sem resultado | Nenhum livro com esse termo | No books match this search | Ningún libro con ese término |

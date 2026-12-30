@@ -120,3 +120,83 @@ func TestPastaLivrosBordasRepetidoInterrompidoPermissoesEErro(t *testing.T) {
 		t.Fatalf("nova ilegível com legada ausente devia retornar erro e manter lista: err=%v n=%d", err, len(errShelf.books))
 	}
 }
+
+func TestPastaLivrosMesmoEPUBNasDuasApagadoNaoVolta(t *testing.T) {
+	for caso, nomeNovo := range map[string]string{"mesmo nome": "livro.epub", "outro nome": "renomeado.epub"} {
+		t.Run(caso, func(t *testing.T) {
+			pri, leg, data := novoVolumeTeste(t, true, true)
+			writeIntegrationEPUB(t, filepath.Join(leg, "livro.epub"), "Nas Duas")
+			raw, _ := os.ReadFile(filepath.Join(leg, "livro.epub"))
+			nova := filepath.Join(pri, nomeNovo)
+			_ = os.WriteFile(nova, raw, 0644)
+			s := &shelf{dir: leg, data: data}
+			if err := s.refresh(); err != nil || len(s.books) != 1 || s.books[0].path != nova {
+				t.Fatalf("união: err=%v books=%+v", err, s.books)
+			}
+			_ = os.Remove(nova)
+			if err := s.refresh(); err != nil || len(s.books) != 0 {
+				t.Fatalf("apagado voltou: err=%v books=%+v", err, s.books)
+			}
+			if _, err := os.Stat(filepath.Join(leg, "livro.epub")); err != nil {
+				t.Fatalf("cópia antiga sumiu: %v", err)
+			}
+		})
+	}
+}
+
+func TestPastaLivrosQuedaAntesDoMarcadorConcluiNoRefresh(t *testing.T) {
+	pri, leg, data := novoVolumeTeste(t, true, true)
+	writeIntegrationEPUB(t, filepath.Join(leg, "um.epub"), "Um")
+	writeIntegrationEPUB(t, filepath.Join(leg, "dois.epub"), "Dois")
+	// Queda no meio: um livro copiado, o outro só no temporário, sem marcador.
+	raw, _ := os.ReadFile(filepath.Join(leg, "um.epub"))
+	_ = os.WriteFile(filepath.Join(pri, "um.epub"), raw, 0644)
+	_ = os.WriteFile(filepath.Join(pri, booksMigrationTempPrefix+"dois.epub"+booksMigrationTempSuffix), []byte("truncado"), 0644)
+
+	s := &shelf{dir: leg, data: data}
+	if err := s.refresh(); err != nil || len(s.books) != 2 {
+		t.Fatalf("conclusão: err=%v books=%+v", err, s.books)
+	}
+	if info, err := os.Stat(filepath.Join(data, booksMigratedMarker)); err != nil || info.Size() != 0 {
+		t.Fatalf("marcador vazio não gravado: %v", err)
+	}
+	_ = os.Remove(filepath.Join(pri, "um.epub"))
+	_ = os.Remove(filepath.Join(pri, "dois.epub"))
+	if err := s.refresh(); err != nil || len(s.books) != 0 {
+		t.Fatalf("apagado voltou: err=%v books=%+v", err, s.books)
+	}
+}
+
+func TestPastaLivrosNomeRepetidoComOutroConteudoNaoSobrescreve(t *testing.T) {
+	pri, leg, data := novoVolumeTeste(t, true, true)
+	writeIntegrationEPUB(t, filepath.Join(pri, "livro.epub"), "Novo")
+	writeIntegrationEPUB(t, filepath.Join(leg, "livro.epub"), "Antigo")
+	antes, _ := fileSHA256(filepath.Join(pri, "livro.epub"))
+	s := &shelf{dir: leg, data: data}
+	if err := s.refresh(); err != nil || len(s.books) != 2 {
+		t.Fatalf("err=%v books=%+v", err, s.books)
+	}
+	depois, _ := fileSHA256(filepath.Join(pri, "livro.epub"))
+	copia, _ := fileSHA256(filepath.Join(pri, "livro (2).epub"))
+	antiga, _ := fileSHA256(filepath.Join(leg, "livro.epub"))
+	if antes != depois || copia != antiga {
+		t.Fatal("o livro novo foi alterado ou o antigo não foi copiado")
+	}
+}
+
+func TestPastaLivrosNovaSomenteLeituraListaAntigaSemMarcador(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("permissões não se aplicam")
+	}
+	pri, leg, data := novoVolumeTeste(t, true, true)
+	writeIntegrationEPUB(t, filepath.Join(leg, "antigo.epub"), "So Na Antiga")
+	_ = os.Chmod(pri, 0500)
+	t.Cleanup(func() { _ = os.Chmod(pri, 0755) })
+	s := &shelf{dir: leg, data: data}
+	if err := s.refresh(); err != nil || len(s.books) != 1 || s.books[0].path != filepath.Join(leg, "antigo.epub") {
+		t.Fatalf("err=%v books=%+v", err, s.books)
+	}
+	if _, err := os.Stat(filepath.Join(data, booksMigratedMarker)); !os.IsNotExist(err) {
+		t.Fatalf("marcador não devia existir: %v", err)
+	}
+}

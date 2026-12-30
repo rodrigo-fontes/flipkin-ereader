@@ -86,14 +86,10 @@ func (s *shelf) refresh() error {
 	}
 	recent := s.readRecentShelf()
 	s.loadCollections()
-	primaryKeys := make(map[string]bool)
 	var books []shelfBook
-	add := func(filename string, info fs.FileInfo, fromLegacy bool) {
+	add := func(filename string, info fs.FileInfo) {
 		if previous, ok := old[filename]; ok && previous.info.Size() == info.Size() &&
 			previous.info.ModTime().Equal(info.ModTime()) {
-			if trackPrimaryOrSkipLegacy(previous, fromLegacy, primaryKeys) {
-				return
-			}
 			previous.completed = s.completionOnDisk(previous.key)
 			books = append(books, previous)
 			return
@@ -114,9 +110,6 @@ func (s *shelf) refresh() error {
 			}
 			archive.Close()
 		}
-		if trackPrimaryOrSkipLegacy(book, fromLegacy, primaryKeys) {
-			return
-		}
 		if entry, ok, moved := lookupRecentShelfEntry(recent, filename, legacyDir, info); ok {
 			book.readAt, book.progress, book.key = entry.ReadAt, entry.Progress, entry.Key
 			book.completed = s.completionOnDisk(book.key)
@@ -127,10 +120,10 @@ func (s *shelf) refresh() error {
 		books = append(books, book)
 	}
 	if info, err := os.Stat(s.sample); err == nil && info.Mode().IsRegular() {
-		add(s.sample, info, false)
+		add(s.sample, info)
 	}
 	for _, item := range listed {
-		add(item.path, item.info, item.fromLegacy)
+		add(item.path, item.info)
 	}
 	slices.SortStableFunc(books, func(a, b shelfBook) int {
 		if !a.readAt.Equal(b.readAt) {

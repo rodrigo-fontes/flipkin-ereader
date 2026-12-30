@@ -1,11 +1,10 @@
 package main
 
 import (
-	"archive/zip"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log"
@@ -18,13 +17,13 @@ import (
 const (
 	booksMigrationTempPrefix = ".migrar-"
 	booksMigrationTempSuffix = ".tmp"
-	migratedBooksFile        = "pasta-livros-migrados.json"
+	// Marcador vazio: a pasta antiga já foi toda conferida na nova e não é mais lida.
+	booksMigratedMarker = "pasta-livros-migrada"
 )
 
 type libraryFileEntry struct {
-	path       string
-	info       fs.FileInfo
-	fromLegacy bool
+	path string
+	info fs.FileInfo
 }
 
 func resolveLibraryDirs(configured string) (string, string) {
@@ -63,32 +62,16 @@ func fileSHA256(filename string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), err
 }
 
-func epubContentKey(filename string) string {
-	if archive, err := zip.OpenReader(filename); err == nil {
-		_, _, _, err = epubPackage(&archive.Reader)
-		key := "epub:" + collectionBookKey(archive.File)
-		archive.Close()
-		if err == nil {
-			return key
-		}
-	}
-	if sum, err := fileSHA256(filename); err == nil {
-		return "sha256:" + sum
-	}
-	return ""
-}
-
 func isRegularEPUB(e fs.DirEntry) bool {
 	return !strings.HasPrefix(e.Name(), "._") && e.Type().IsRegular() && strings.EqualFold(filepath.Ext(e.Name()), ".epub")
 }
 
-func copyEPUBVerified(src, dst string) error {
+// copyEPUBVerified copia src para dst (que não pode existir) e só publica o nome
+// final depois de reler a cópia e conferir o SHA-256 da origem.
+func copyEPUBVerified(src, dst, sum string) error {
 	srcInfo, err := os.Lstat(src)
 	if err != nil || !srcInfo.Mode().IsRegular() {
 		return errors.New("origem inválida")
-	}
-	if _, err := os.Lstat(dst); err == nil || !errors.Is(err, os.ErrNotExist) {
-		return err
 	}
 	tmpPath := filepath.Join(filepath.Dir(dst), booksMigrationTempPrefix+filepath.Base(dst)+booksMigrationTempSuffix)
 	_ = os.Remove(tmpPath)
@@ -101,77 +84,130 @@ func copyEPUBVerified(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	digest := sha256.New()
-	_, cErr := io.Copy(io.MultiWriter(out, digest), in)
+	defer os.Remove(tmpPath)
+	_, cErr := io.Copy(out, in)
 	if err := errors.Join(cErr, out.Sync(), out.Close()); err != nil {
-		_ = os.Remove(tmpPath)
 		return err
 	}
-	if actual, err := fileSHA256(tmpPath); err != nil || actual != hex.EncodeToString(digest.Sum(nil)) {
-		_ = os.Remove(tmpPath)
+	if actual, err := fileSHA256(tmpPath); err != nil || actual != sum {
 		return errors.New("cópia do EPUB não conferiu após gravação")
 	}
 	_ = os.Chtimes(tmpPath, srcInfo.ModTime(), srcInfo.ModTime())
-	if err := os.Rename(tmpPath, dst); err != nil {
-		_ = os.Remove(tmpPath)
-		return err
-	}
-	return nil
+	return os.Rename(tmpPath, dst)
 }
 
-func migrateLegacyBooks(primary, legacy, dataDir string, migrated map[string]string) {
-	if primary == "" || legacy == "" || primary == legacy {
-		return
+// freeBookPath não sobrescreve outro livro que tenha o mesmo nome na pasta nova.
+func freeBookPath(dir, name string) (string, error) {
+	ext := filepath.Ext(name)
+	candidate := filepath.Join(dir, name)
+	for n := 2; ; n++ {
+		if _, err := os.Lstat(candidate); errors.Is(err, os.ErrNotExist) {
+			return candidate, nil
+		} else if err != nil {
+			return "", err
+		}
+		candidate = filepath.Join(dir, fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(name, ext), n, ext))
 	}
+}
+
+func epubHashes(dir string, entries []fs.DirEntry) map[string]bool {
+	sums := make(map[string]bool)
+	for _, e := range entries {
+		if !isRegularEPUB(e) {
+			continue
+		}
+		if sum, err := fileSHA256(filepath.Join(dir, e.Name())); err == nil {
+			sums[sum] = true
+		}
+	}
+	return sums
+}
+
+// migrateLegacyBooks copia para a pasta nova o que falta, comparando por SHA-256,
+// e só devolve true quando todo EPUB da antiga está conferido na nova. Nunca apaga
+// a cópia antiga; repetir depois de uma queda é seguro.
+func migrateLegacyBooks(primary, legacy, sample string) bool {
 	root := filepath.Dir(filepath.Dir(primary))
 	if !noSymlinkPath(root, primary) || !noSymlinkPath(root, legacy) || os.MkdirAll(primary, 0755) != nil {
-		return
+		return false
 	}
-	cur, _ := os.ReadDir(primary)
-	for _, e := range cur {
+	current, err := os.ReadDir(primary)
+	if err != nil {
+		return false
+	}
+	for _, e := range current {
 		if n := e.Name(); strings.HasPrefix(n, booksMigrationTempPrefix) && strings.HasSuffix(n, booksMigrationTempSuffix) && e.Type().IsRegular() {
 			_ = os.Remove(filepath.Join(primary, n))
 		}
 	}
 	entries, err := os.ReadDir(legacy)
 	if err != nil {
-		return
+		return errors.Is(err, os.ErrNotExist)
 	}
-	var pending []fs.DirEntry
+	existing := epubHashes(primary, current)
+	complete := true
 	for _, e := range entries {
-		if _, err := os.Lstat(filepath.Join(primary, e.Name())); isRegularEPUB(e) && errors.Is(err, os.ErrNotExist) {
-			pending = append(pending, e)
-		}
-	}
-	if len(pending) == 0 {
-		return
-	}
-	existing := make(map[string]bool)
-	for _, e := range cur {
-		if k := epubContentKey(filepath.Join(primary, e.Name())); isRegularEPUB(e) && k != "" {
-			existing[k] = true
-		}
-	}
-	dirty := false
-	for _, e := range pending {
-		name := e.Name()
-		src, dst := filepath.Join(legacy, name), filepath.Join(primary, name)
-		if k := epubContentKey(src); k != "" && (existing[k] || migrated[name] == k) {
+		src := filepath.Join(legacy, e.Name())
+		if !isRegularEPUB(e) || src == sample {
 			continue
-		} else if err := copyEPUBVerified(src, dst); err != nil {
-			log.Printf("migração de livro (%s): %v", name, err)
-		} else if k != "" {
-			existing[k], migrated[name], dirty = true, k, true
 		}
+		sum, err := fileSHA256(src)
+		if err == nil && existing[sum] {
+			continue
+		}
+		var dst string
+		if err == nil {
+			dst, err = freeBookPath(primary, e.Name())
+		}
+		if err == nil {
+			err = copyEPUBVerified(src, dst, sum)
+		}
+		if err != nil {
+			log.Printf("migração de livro (%s): %v", e.Name(), err)
+			complete = false
+			continue
+		}
+		existing[sum] = true
 	}
-	if dirty && dataDir != "" {
-		_ = writeAtomic(dataDir, filepath.Join(dataDir, migratedBooksFile), func(f *os.File) error {
-			return json.NewEncoder(f).Encode(migrated)
-		})
+	if !complete {
+		return false
 	}
+	// Os nomes novos precisam estar no disco antes do marcador.
+	directory, err := os.Open(primary)
+	if err != nil {
+		return false
+	}
+	defer directory.Close()
+	return directory.Sync() == nil
 }
 
-func readEPUBDir(dir, sample string, fromLegacy bool, migrated map[string]string) ([]libraryFileEntry, error) {
+// legacyBooksPending diz se a pasta antiga ainda entra na Biblioteca. Sem marcador,
+// tenta concluir a migração; com marcador, a antiga não é lida nem listada.
+func legacyBooksPending(primary, legacy, sample, dataDir string) (bool, error) {
+	if legacy == "" || legacy == primary {
+		return false, nil
+	}
+	if dataDir == "" {
+		return true, nil
+	}
+	marker := filepath.Join(dataDir, booksMigratedMarker)
+	if _, err := os.Lstat(marker); err == nil {
+		return false, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	if !migrateLegacyBooks(primary, legacy, sample) {
+		return true, nil
+	}
+	if err := writeAtomic(dataDir, marker, func(*os.File) error { return nil }); err != nil {
+		log.Printf("marcador da migração de livros: %v", err)
+		return true, nil
+	}
+	return false, nil
+}
+
+// readEPUBDir lista os EPUBs de dir, sem os que já têm o mesmo SHA-256 em skip.
+func readEPUBDir(dir, sample string, skip map[string]bool) ([]libraryFileEntry, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -182,53 +218,47 @@ func readEPUBDir(dir, sample string, fromLegacy bool, migrated map[string]string
 	var out []libraryFileEntry
 	for _, e := range entries {
 		fn := filepath.Join(dir, e.Name())
-		if !isRegularEPUB(e) || fn == sample || (fromLegacy && migrated[e.Name()] != "" && migrated[e.Name()] == epubContentKey(fn)) {
+		if !isRegularEPUB(e) || fn == sample {
 			continue
 		}
+		if len(skip) > 0 {
+			if sum, err := fileSHA256(fn); err == nil && skip[sum] {
+				continue
+			}
+		}
 		if info, err := e.Info(); err == nil {
-			out = append(out, libraryFileEntry{fn, info, fromLegacy})
+			out = append(out, libraryFileEntry{fn, info})
 		}
 	}
 	return out, nil
 }
 
+// listLibraryFiles devolve os livros e o caminho da pasta antiga, usado apenas
+// para reconhecer os Recentes gravados antes da migração.
 func listLibraryFiles(configured, sample, dataDir string) ([]libraryFileEntry, string, error) {
 	primary, legacy := resolveLibraryDirs(configured)
 	if primary == "" {
 		return nil, "", nil
 	}
-	migrated := make(map[string]string)
-	if dataDir != "" {
-		if raw, err := os.ReadFile(filepath.Join(dataDir, migratedBooksFile)); err == nil {
-			_ = json.Unmarshal(raw, &migrated)
-		}
-	}
-	migrateLegacyBooks(primary, legacy, dataDir, migrated)
-	pf, err := readEPUBDir(primary, sample, false, nil)
-	if err != nil || legacy == "" || legacy == primary {
-		return pf, "", err
-	}
-	lf, err := readEPUBDir(legacy, sample, true, migrated)
+	pending, err := legacyBooksPending(primary, legacy, sample, dataDir)
 	if err != nil {
 		return nil, legacy, err
 	}
-	return append(pf, lf...), legacy, nil
-}
-
-func trackPrimaryOrSkipLegacy(book shelfBook, fromLegacy bool, keys map[string]bool) bool {
-	key := "epub:" + book.collectionKey
-	if strings.HasPrefix(book.collectionKey, "arquivo:") {
-		if sum, err := fileSHA256(book.path); err == nil {
-			key = "sha256:" + sum
-		} else {
-			return false
+	files, err := readEPUBDir(primary, sample, nil)
+	if err != nil || !pending {
+		return files, legacy, err
+	}
+	existing := make(map[string]bool)
+	for _, f := range files {
+		if sum, err := fileSHA256(f.path); err == nil {
+			existing[sum] = true
 		}
 	}
-	if fromLegacy {
-		return keys[key]
+	old, err := readEPUBDir(legacy, sample, existing)
+	if err != nil {
+		return nil, legacy, err
 	}
-	keys[key] = true
-	return false
+	return append(files, old...), legacy, nil
 }
 
 func lookupRecentShelfEntry(recent map[string]recentShelfBook, filename, legacyDir string, info fs.FileInfo) (recentShelfBook, bool, bool) {
