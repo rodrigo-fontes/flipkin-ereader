@@ -204,6 +204,24 @@ func readBook(archive *zip.Reader) (*book, error) {
 	return readBookContext(context.Background(), archive)
 }
 
+// mediaTypeBase remove o parâmetro de charset (e espaços) e normaliza caixa, para comparar o tipo do item do manifest.
+func mediaTypeBase(mediaType string) string {
+	if i := strings.Index(mediaType, ";"); i >= 0 {
+		mediaType = mediaType[:i]
+	}
+	return strings.ToLower(strings.TrimSpace(mediaType))
+}
+
+// isSpineText diz se o item do manifest é texto legível pelo leitor. Itens de outro tipo no spine (capa SVG, imagem,
+// fonte, CSS etc.) são pulados em vez de derrubar o livro inteiro.
+func isSpineText(mediaType string) bool {
+	switch mediaTypeBase(mediaType) {
+	case "application/xhtml+xml", "text/html":
+		return true
+	}
+	return false
+}
+
 func readBookContext(ctx context.Context, archive *zip.Reader) (*book, error) {
 	files, packagePath, opf, err := epubPackage(archive)
 	if err != nil {
@@ -216,7 +234,7 @@ func readBookContext(ctx context.Context, archive *zip.Reader) (*book, error) {
 
 	manifest := make(map[string]string)
 	for _, ref := range opf.Manifest {
-		if ref.Type == "application/xhtml+xml" {
+		if isSpineText(ref.Type) {
 			manifest[ref.ID] = ref.Href
 		}
 	}
@@ -248,7 +266,11 @@ func readBookText(ctx context.Context, result *book, files map[string]*zip.File,
 		if entry.Linear == "no" {
 			continue
 		}
-		ref, err := url.Parse(manifest[entry.ID])
+		itemHref, ok := manifest[entry.ID]
+		if !ok {
+			continue // item de spine que não é texto (capa SVG, imagem etc.): pula sem derrubar o livro
+		}
+		ref, err := url.Parse(itemHref)
 		if err != nil || ref.Path == "" || ref.Host != "" || ref.Scheme != "" || path.IsAbs(ref.Path) {
 			return fmt.Errorf("entrada XHTML inválida: %s", entry.ID)
 		}
