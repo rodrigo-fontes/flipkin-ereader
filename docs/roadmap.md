@@ -16,6 +16,10 @@ Na Biblioteca do Reader, a pessoa pode vincular um EPUB por vez. O Reader guarda
 
 A prova no Oasis ainda precisa confirmar o despareamento sem Wi-Fi e o aviso de atualização obrigatória durante a sincronização. O [roteiro de UX](ux-revisao-reader.md) orienta as provas de transição, orientação e repouso.
 
+## R2
+
+- **Leitura em Companhia**. Convites privados pelo app para ler a mesma obra. Cada pessoa recebe apenas os marcos que ambas já alcançaram. A leitura individual continua disponível offline.
+
 ## Importação e validação
 
 USB é o único caminho de importação. O app recebe identificadores e metadados para o vínculo de livros e a sincronização de progresso.

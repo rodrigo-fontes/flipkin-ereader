@@ -82,6 +82,12 @@ func TestIrParaPelaTelaSalvaAPaginaEAAncora(t *testing.T) {
 	if r.current != len(r.pages)-1 || r.settings != settingsClosed {
 		t.Fatal("cancelar deve preservar a página")
 	}
+	tap(readingJumpButton.Min)
+	tap(jumpReturn.Min)
+	saved, err = loadAnchor(filepath.Join(r.data, "teste.json"))
+	if err != nil || saved != expected || r.activeAnchor() != expected || r.jumpOrigin != nil {
+		t.Fatalf("o retorno deve gravar a âncora anterior dentro da página: %+v, %v", saved, err)
+	}
 }
 
 func TestComposicaoRespeitaHifenDiscricionarioEAcumulaRecuoUmaVez(t *testing.T) {

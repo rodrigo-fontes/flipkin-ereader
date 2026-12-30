@@ -187,12 +187,16 @@ func (r *reader) prepareReadingSessionEnd(end time.Time) func() {
 		if r.book != nil && book == r.book.key {
 			session.lastLocalSource = r.book.source
 		}
+		if r.readingJournal.recording() {
+			return func() { r.recordReadingDay(end) }
+		}
 		return nil
 	}
 	client, data := r.integrationSync, r.data
 	link, first, latest := session.link, session.first, session.latest
 	history := sessionHistory{sessionSummary: result, Daily: maps.Clone(session.daily)}
 	return func() {
+		r.recordReadingDay(end)
 		if pages > 0 || first != latest {
 			if err := client.queueReadingSession(link, start, end, first, latest); err != nil {
 				log.Print("não foi possível preparar uma sessão local")

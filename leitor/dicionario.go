@@ -27,6 +27,7 @@ type dictionaryView struct {
 	notice                string
 	page                  int
 	card                  image.Rectangle
+	vocabularyStatus      string
 }
 
 type dictionaryResult struct {
@@ -323,6 +324,9 @@ func (r *reader) dictionaryCanvas() *image.Gray {
 	if start+dictionaryLinesPerPage < len(view.lines) {
 		centeredButton(canvas, style.ui, chaptersNext, r.labels.nextPage, false)
 	}
+	if r.canSaveVocabulary() {
+		centeredButton(canvas, style.ui, dictionarySaveWord, r.saveVocabularyLabel(), false)
+	}
 	return canvas
 }
 
@@ -346,6 +350,9 @@ func (r *reader) moveDictionary(ctx context.Context, direction int) error {
 func (r *reader) touchDictionary(ctx context.Context, point image.Point) error {
 	if r.dictionary.confirmInterpretation && point.In(confirmInterpretation) {
 		return r.sendInterpretation(ctx)
+	}
+	if r.canSaveVocabulary() && point.In(r.dictionarySaveArea()) {
+		return r.saveVocabularyWord(ctx)
 	}
 	if card := r.dictionary.card; !card.Empty() {
 		switch {

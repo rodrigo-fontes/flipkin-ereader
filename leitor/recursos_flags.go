@@ -1,0 +1,12 @@
+package main
+
+// Flags de recursos da pilha do Reader (flipkin#2896). Variáveis para os
+// testes ligarem e desligarem; em produção valem os padrões abaixo.
+// TXT e PDF entram ligados na R1 (confirmação do Rodrigo, 30/12/2026:
+// "TXT e PDF ligados na R1"). Postais segue desligado até a retrospectiva
+// por escolha (ereader#101); voz saiu do protótipo e não tem flag.
+var (
+	readerFeatureTXT       = true
+	readerFeaturePDF       = true
+	readerFeaturePostcards = false
+)

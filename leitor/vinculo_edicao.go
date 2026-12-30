@@ -175,6 +175,12 @@ func (sync *integrationSync) resumePositions(current pairedDevice, links *editio
 }
 
 func (r *reader) editionLinkLines() []string {
+	if isPlainTextBook(r.bookPath) {
+		return []string{
+			r.pairingText("Livro TXT local", "Local TXT book", "Libro TXT local"),
+			r.pairingText("O progresso deste TXT fica no Reader.", "Reading progress for this TXT stays on the Reader.", "El progreso de este TXT queda en el Reader."),
+		}
+	}
 	client := r.integrationSync
 	if client == nil || r.book == nil {
 		return nil
