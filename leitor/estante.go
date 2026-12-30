@@ -76,7 +76,7 @@ type lastBook struct {
 }
 
 func (s *shelf) refresh() error {
-	listed, legacyDir, err := listLibraryFiles(s.dir, s.sample)
+	listed, legacyDir, err := listLibraryFiles(s.dir, s.sample, s.data)
 	if err != nil {
 		return err
 	}

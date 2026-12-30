@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -14,7 +15,11 @@ import (
 	"time"
 )
 
-const booksMigrationTempPrefix, booksMigrationTempSuffix = ".migrar-", ".tmp"
+const (
+	booksMigrationTempPrefix = ".migrar-"
+	booksMigrationTempSuffix = ".tmp"
+	migratedBooksFile        = "pasta-livros-migrados.json"
+)
 
 type libraryFileEntry struct {
 	path       string
@@ -114,7 +119,7 @@ func copyEPUBVerified(src, dst string) error {
 	return nil
 }
 
-func migrateLegacyBooks(primary, legacy string) {
+func migrateLegacyBooks(primary, legacy, dataDir string, migrated map[string]string) {
 	if primary == "" || legacy == "" || primary == legacy {
 		return
 	}
@@ -147,19 +152,26 @@ func migrateLegacyBooks(primary, legacy string) {
 			existing[k] = true
 		}
 	}
+	dirty := false
 	for _, e := range pending {
-		src, dst := filepath.Join(legacy, e.Name()), filepath.Join(primary, e.Name())
-		if k := epubContentKey(src); k != "" && existing[k] {
+		name := e.Name()
+		src, dst := filepath.Join(legacy, name), filepath.Join(primary, name)
+		if k := epubContentKey(src); k != "" && (existing[k] || migrated[name] == k) {
 			continue
 		} else if err := copyEPUBVerified(src, dst); err != nil {
-			log.Printf("migração de livro (%s): %v", e.Name(), err)
+			log.Printf("migração de livro (%s): %v", name, err)
 		} else if k != "" {
-			existing[k] = true
+			existing[k], migrated[name], dirty = true, k, true
 		}
+	}
+	if dirty && dataDir != "" {
+		_ = writeAtomic(dataDir, filepath.Join(dataDir, migratedBooksFile), func(f *os.File) error {
+			return json.NewEncoder(f).Encode(migrated)
+		})
 	}
 }
 
-func readEPUBDir(dir, sample string, fromLegacy bool) ([]libraryFileEntry, error) {
+func readEPUBDir(dir, sample string, fromLegacy bool, migrated map[string]string) ([]libraryFileEntry, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -169,28 +181,36 @@ func readEPUBDir(dir, sample string, fromLegacy bool) ([]libraryFileEntry, error
 	}
 	var out []libraryFileEntry
 	for _, e := range entries {
-		if fn := filepath.Join(dir, e.Name()); isRegularEPUB(e) && fn != sample {
-			if info, err := e.Info(); err == nil {
-				out = append(out, libraryFileEntry{fn, info, fromLegacy})
-			}
+		fn := filepath.Join(dir, e.Name())
+		if !isRegularEPUB(e) || fn == sample || (fromLegacy && migrated[e.Name()] != "" && migrated[e.Name()] == epubContentKey(fn)) {
+			continue
+		}
+		if info, err := e.Info(); err == nil {
+			out = append(out, libraryFileEntry{fn, info, fromLegacy})
 		}
 	}
 	return out, nil
 }
 
-func listLibraryFiles(configured, sample string) ([]libraryFileEntry, string, error) {
+func listLibraryFiles(configured, sample, dataDir string) ([]libraryFileEntry, string, error) {
 	primary, legacy := resolveLibraryDirs(configured)
 	if primary == "" {
 		return nil, "", nil
 	}
-	migrateLegacyBooks(primary, legacy)
-	pf, errP := readEPUBDir(primary, sample, false)
-	if legacy == "" || legacy == primary {
-		return pf, "", errP
+	migrated := make(map[string]string)
+	if dataDir != "" {
+		if raw, err := os.ReadFile(filepath.Join(dataDir, migratedBooksFile)); err == nil {
+			_ = json.Unmarshal(raw, &migrated)
+		}
 	}
-	lf, errL := readEPUBDir(legacy, sample, true)
-	if errP != nil && errL != nil {
-		return nil, legacy, errP
+	migrateLegacyBooks(primary, legacy, dataDir, migrated)
+	pf, err := readEPUBDir(primary, sample, false, nil)
+	if err != nil || legacy == "" || legacy == primary {
+		return pf, "", err
+	}
+	lf, err := readEPUBDir(legacy, sample, true, migrated)
+	if err != nil {
+		return nil, legacy, err
 	}
 	return append(pf, lf...), legacy, nil
 }
