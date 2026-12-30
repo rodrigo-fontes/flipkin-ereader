@@ -69,11 +69,24 @@ func textSizeArea(row, col int) image.Rectangle {
 	return image.Rect(x, y, x+280, y+120)
 }
 
-func textCompositionArea(row, col, count int) image.Rectangle {
+func textOptionArea(row, col, count int) image.Rectangle {
 	start := margin + 277
 	w := (right - start - (count-1)*12) / count
-	x, y := start+col*(w+12), 1010+row*118
-	return image.Rect(x, y, x+w, y+104)
+	x, y := start+col*(w+12), 1010+row*153
+	return image.Rect(x, y, x+w, y+110)
+}
+
+func textCompositionArea(row, col, count int) image.Rectangle {
+	area := textOptionArea(0, col, count).Add(image.Pt(0, row*118))
+	area.Max.Y -= 6
+	return area
+}
+
+func textPageOptionArea(row, col, count int) image.Rectangle {
+	if readerFeatureLandscape {
+		return textCompositionArea(row, col, count)
+	}
+	return textOptionArea(row, col, count)
 }
 
 func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
@@ -130,9 +143,9 @@ func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
 			{words.margins, [3]string{words.narrow, words.normal, words.large}, p.Margins},
 		}
 		for i, row := range rows {
-			write(canvas, style.ui, margin, textCompositionArea(i, 0, 3).Min.Y+67, row.label, ink)
+			write(canvas, style.ui, margin, textPageOptionArea(i, 0, 3).Min.Y+67, row.label, ink)
 			for j, label := range row.options {
-				paintTextChoice(canvas, style, textCompositionArea(i, j, 3), label, j == row.selected, pressed)
+				paintTextChoice(canvas, style, textPageOptionArea(i, j, 3), label, j == row.selected, pressed)
 			}
 		}
 		if readerFeatureLandscape {
@@ -275,7 +288,7 @@ func (r *reader) touchTypography(ctx context.Context, point image.Point) error {
 		}
 		for row := range 3 {
 			for index := range 3 {
-				if !point.In(textCompositionArea(row, index, 3)) {
+				if !point.In(textPageOptionArea(row, index, 3)) {
 					continue
 				}
 				switch row {
@@ -292,7 +305,7 @@ func (r *reader) touchTypography(ctx context.Context, point image.Point) error {
 	case textComposition:
 		for row := range 3 {
 			for index := range 3 {
-				if !point.In(textCompositionArea(row, index, 3)) {
+				if !point.In(textPageOptionArea(row, index, 3)) {
 					continue
 				}
 				switch row {

@@ -363,10 +363,10 @@ func (r *reader) typographyOptions() readingOptions {
 
 func (r *reader) typographyPreview() *image.Gray {
 	draft := r.typographyDraft
-	if draft == nil && r.readingOptions.Landscape {
+	if draft == nil && readerFeatureLandscape && r.readingOptions.Landscape {
 		draft = &typographyDraft{options: r.readingOptions, face: r.layoutFace(), stroke: r.bookStroke}
 	}
-	if draft == nil || !draft.options.Landscape && draft.options.pageLayout() == r.readingOptions.normalized().pageLayout() {
+	if draft == nil || !(readerFeatureLandscape && draft.options.Landscape) && draft.options.pageLayout() == r.readingOptions.normalized().pageLayout() {
 		// A prévia só mostra linhas inteiras, com a mesma folga da composição nova.
 		current := r.pages[r.current]
 		face := r.layoutFace()

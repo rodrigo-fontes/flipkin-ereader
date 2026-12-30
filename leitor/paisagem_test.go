@@ -267,3 +267,60 @@ func TestPaisagemEntraDesligadoPorPadrao(t *testing.T) {
 		t.Fatal("toque na área de paisagem não pode ativar o recurso com a flag desligada")
 	}
 }
+
+func TestPaisagemDesligadaPreservaAbaPaginaEPrevia(t *testing.T) {
+	if readerFeatureLandscape {
+		t.Fatal("readerFeatureLandscape deve estar desligado neste teste")
+	}
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Repeat("Uma leitura em curso, com tempo para pensar e virar a página. ", 340)
+	volume := &book{key: "livro", length: len(text), chapters: []chapter{{href: "cap.xhtml", paragraphs: []string{text}}}}
+	r := &reader{data: t.TempDir(), style: style, labels: translations["pt"], panel: &testDisplay{}, reading: true, readingOptions: defaultReadingOptions}
+	r.readingOptions.Landscape = true
+	r.loadBook("livro.epub", volume)
+	r.current = len(r.pages) / 2
+	r.viewAnchor = r.pages[r.current].lines[2].at
+	t.Cleanup(func() {
+		for _, release := range r.closeSamples {
+			release()
+		}
+		if r.closeBookFace != nil {
+			r.closeBookFace()
+		}
+	})
+	if err := r.startTypography(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r.textTab = textPage
+
+	// Com a flag desligada, os alvos da aba Página mantêm textOptionArea (y=1010/1163/1316, altura 110).
+	if err := r.touchTypography(context.Background(), image.Pt(1180, 1371)); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.typographyOptions().Margins; got != 2 {
+		t.Fatalf("toque em (1180,1371) com flag desligada deve selecionar Margens=Ampla (2); veio %d", got)
+	}
+	if err := r.touchTypography(context.Background(), image.Pt(1180, 1253)); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.typographyOptions().Spacing; got != 2 {
+		t.Fatalf("toque em (1180,1253) com flag desligada deve selecionar Espaçamento=Amplo (2); veio %d", got)
+	}
+
+	// Mesmo com paisagem:true gravado nas preferências, quickCanvas e typographyPreview mantêm o comportamento em retrato.
+	r.typographyDraft = nil
+	r.settings = settingsQuick
+	quick := r.quickCanvas(image.Rectangle{})
+	panel, _, _, _ := r.quickActions()
+	if got := darkPixels(quick, image.Rect(margin, panel.Max.Y+60, right, height-margin)); got == 0 {
+		t.Fatal("quickCanvas não pode apagar a página de fundo com paisagem:true quando a flag está desligada")
+	}
+	r.settings = settingsTypography
+	prev := r.typographyPreview()
+	if got := darkPixels(prev, image.Rect(margin, bodyArea.Min.Y, right, textPanel.Min.Y-40)); got == 0 {
+		t.Fatal("typographyPreview deve desenhar o texto em retrato quando a flag está desligada")
+	}
+}

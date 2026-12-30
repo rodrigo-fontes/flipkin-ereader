@@ -687,7 +687,7 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 	panel, syncArea, settingsArea, textArea := r.quickActions()
 	grip := quickGripArea(panel)
 	var canvas *image.Gray
-	if r.reading && r.readingOptions.Landscape {
+	if readerFeatureLandscape && r.reading && r.readingOptions.Landscape {
 		canvas = blank()
 	} else if r.reading {
 		canvas = r.readingCanvasBelow(false, panel.Max.Y+44)
