@@ -76,8 +76,8 @@ type lastBook struct {
 }
 
 func (s *shelf) refresh() error {
-	entries, err := os.ReadDir(s.dir)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	listed, legacyDir, err := listLibraryFiles(s.dir, s.sample, s.data)
+	if err != nil {
 		return err
 	}
 	old := make(map[string]shelfBook, len(s.books))
@@ -110,23 +110,20 @@ func (s *shelf) refresh() error {
 			}
 			archive.Close()
 		}
-		if entry := recent[filename]; entry.matches(info) {
+		if entry, ok, moved := lookupRecentShelfEntry(recent, filename, legacyDir, info); ok {
 			book.readAt, book.progress, book.key = entry.ReadAt, entry.Progress, entry.Key
 			book.completed = s.completionOnDisk(book.key)
+			if moved {
+				s.recentDirty = true
+			}
 		}
 		books = append(books, book)
 	}
 	if info, err := os.Stat(s.sample); err == nil && info.Mode().IsRegular() {
 		add(s.sample, info)
 	}
-	for _, entry := range entries {
-		filename := filepath.Join(s.dir, entry.Name())
-		if strings.HasPrefix(entry.Name(), "._") || !entry.Type().IsRegular() || !strings.EqualFold(filepath.Ext(filename), ".epub") || filename == s.sample {
-			continue
-		}
-		if info, err := entry.Info(); err == nil {
-			add(filename, info)
-		}
+	for _, item := range listed {
+		add(item.path, item.info)
 	}
 	slices.SortStableFunc(books, func(a, b shelfBook) int {
 		if !a.readAt.Equal(b.readAt) {
@@ -138,8 +135,9 @@ func (s *shelf) refresh() error {
 	if s.selected >= 0 && s.selected < len(s.books) {
 		selected = s.books[s.selected].path
 	}
+	movedSelected := movedBookCandidatePath(s.dir, selected)
 	s.books, s.selected = books, max(0, slices.IndexFunc(books, func(book shelfBook) bool {
-		return book.path == selected
+		return book.path == selected || (movedSelected != "" && book.path == movedSelected)
 	}))
 	s.metadata = nil
 	s.matched = nil
@@ -299,8 +297,13 @@ func (s *shelf) resumeBook(target, key string) (int, *book) {
 
 func (s *shelf) resumeBookContext(ctx context.Context, target, key string) (int, *book) {
 	index := slices.IndexFunc(s.books, func(book shelfBook) bool { return book.path == target })
+	if index < 0 {
+		if moved := movedBookCandidatePath(s.dir, target); moved != "" {
+			index = slices.IndexFunc(s.books, func(book shelfBook) bool { return book.path == moved })
+		}
+	}
 	if index >= 0 {
-		volume, err := openBookContext(ctx, target)
+		volume, err := openBookContext(ctx, s.books[index].path)
 		if err != nil {
 			log.Printf("retomada: %v", err)
 		} else if key == "" || volume.key == key {
