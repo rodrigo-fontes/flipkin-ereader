@@ -63,13 +63,21 @@ func TestReadingTotalsRequireSamePairingAndBookLink(t *testing.T) {
 	if r.accountReadingTotals() != nil {
 		t.Fatal("a tela de livro sem vínculo deve manter o convite a vincular")
 	}
+	r.shelf.continueView = true
+	client.api = &deviceAPI{}
+	if !r.canLinkHomeBook() || r.shelfReadingTotals() != client.readingTotals {
+		t.Fatal("Início deve manter os totais da conta ao oferecer o vínculo")
+	}
 	client.links.books[key] = true
+	if r.canLinkHomeBook() || r.shelfReadingTotals() != client.readingTotals {
+		t.Fatal("Início deve ocultar o convite ao vincular")
+	}
 	replacement := device
 	replacement.Token = "fkd_outro_pareamento"
 	if err := storePairedDevice(path, replacement); err != nil {
 		t.Fatal(err)
 	}
-	if r.accountReadingTotals() != nil {
+	if r.accountReadingTotals() != nil || r.shelfReadingTotals() != nil {
 		t.Fatal("os totais devem sumir assim que o pareamento local mudar")
 	}
 	client.device = replacement

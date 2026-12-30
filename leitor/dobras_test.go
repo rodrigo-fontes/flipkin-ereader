@@ -81,3 +81,19 @@ func TestDobraPreservaArquivoCorrompido(t *testing.T) {
 		t.Fatal("o arquivo de dobras não pode ser sobrescrito")
 	}
 }
+
+func TestAlvoDaDobraCumpreMinimoSemSobreporControles(t *testing.T) {
+	if foldTouchArea.Dx() < 106 || foldTouchArea.Dy() < 106 {
+		t.Fatalf("alvo da dobra abaixo de 106 px: %v", foldTouchArea)
+	}
+	for name, other := range map[string]image.Rectangle{
+		"texto":            bodyArea,
+		"bateria":          readerBatteryArea,
+		"aba dos rápidos":  readingQuickTab,
+		"pendência rápida": quickPendingArea,
+	} {
+		if foldTouchArea.Overlaps(other) {
+			t.Fatalf("alvo da dobra sobrepõe %s: %v / %v", name, foldTouchArea, other)
+		}
+	}
+}

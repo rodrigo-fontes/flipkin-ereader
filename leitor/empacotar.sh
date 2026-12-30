@@ -48,9 +48,9 @@ done
 # O instalador de boot continua separado do menu do leitor, mas viaja
 # no mesmo pacote. Cópias de segurança e marcadores do aparelho ficam fora.
 telas=../kindle/extensions/flipkin-tela
-mkdir -p "$destino/flipkin-tela/wing"
+mkdir -p "$destino/flipkin-tela/reader"
 cp "$telas"/*.sh "$telas"/*.conf "$telas"/*.png "$telas"/*.svg "$telas"/*.raw.gz "$destino/flipkin-tela/"
-cp "$telas"/wing/*.sh "$telas"/wing/*.png "$telas"/wing/*.svg "$telas"/wing/*.raw.gz "$destino/flipkin-tela/wing/"
+cp "$telas"/reader/*.sh "$telas"/reader/*.png "$telas"/reader/*.svg "$telas"/reader/*.raw.gz "$destino/flipkin-tela/reader/"
 mkdir -p "$destino/licencas-fontes"
 cp recursos/fontes/*.txt "$destino/licencas-fontes/"
 mkdir -p "$destino/licencas-hifenizacao"
