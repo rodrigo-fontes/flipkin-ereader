@@ -768,3 +768,39 @@ func TestFechoSemCapaNaoQuebra(t *testing.T) {
 		t.Fatal("sem capa o fecho deve pintar a tela normalmente")
 	}
 }
+
+func tintaNaFaixa(canvas *image.Gray, y0, y1 int) int {
+	count := 0
+	for y := y0; y < y1; y++ {
+		for x := 96; x < width-96; x++ {
+			if canvas.GrayAt(x, y).Y != white.Y {
+				count++
+			}
+		}
+	}
+	return count
+}
+
+func TestFechoConvitePintadoNaTela(t *testing.T) {
+	now := time.Now()
+	semVinculo := fechoReader(t, t.TempDir(), false)
+	semVinculo.session.last = sessionSummary{Book: "livro", Ended: now.Add(-time.Minute), Minutes: 12}
+	frame := semVinculo.paintBookRest(0, now, nil)
+	if tintaNaFaixa(frame, 1515, 1600) == 0 {
+		t.Fatal("sem vínculo o convite deve aparecer pintado abaixo dos cartões")
+	}
+
+	vinculado := fechoReader(t, t.TempDir(), true)
+	vinculado.session.last = sessionSummary{Book: "livro", Account: "c_0123456789abcdef", Ended: now.Add(-time.Minute), Minutes: 12}
+	linked := vinculado.paintBookRest(0, now, nil)
+	if tintaNaFaixa(linked, 1515, 1600) != 0 {
+		t.Fatal("com vínculo não há convite na tela")
+	}
+
+	fora := fechoReader(t, t.TempDir(), false)
+	fora.session.last = sessionSummary{Book: "livro", Ended: now.Add(-sessionRestWindow - time.Minute), Minutes: 12}
+	expired := fora.paintBookRest(0, now, nil)
+	if tintaNaFaixa(expired, 1515, 1600) != 0 {
+		t.Fatal("fora da janela não há convite na tela")
+	}
+}
