@@ -135,10 +135,12 @@ func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
 				paintTextChoice(canvas, style, textCompositionArea(i, j, 3), label, j == row.selected, pressed)
 			}
 		}
-		orientation := textCompositionArea(3, 0, 2)
-		write(canvas, style.settingsDetail, margin, orientation.Min.Y+63, r.pairingText("Orientação", "Orientation", "Orientación"), ink)
-		paintTextChoice(canvas, style, orientation, r.pairingText("Retrato", "Portrait", "Vertical"), !p.Landscape, pressed)
-		paintTextChoice(canvas, style, textCompositionArea(3, 1, 2), r.pairingText("Paisagem", "Landscape", "Horizontal"), p.Landscape, pressed)
+		if readerFeatureLandscape {
+			orientation := textCompositionArea(3, 0, 2)
+			write(canvas, style.settingsDetail, margin, orientation.Min.Y+63, r.pairingText("Orientação", "Orientation", "Orientación"), ink)
+			paintTextChoice(canvas, style, orientation, r.pairingText("Retrato", "Portrait", "Vertical"), !p.Landscape, pressed)
+			paintTextChoice(canvas, style, textCompositionArea(3, 1, 2), r.pairingText("Paisagem", "Landscape", "Horizontal"), p.Landscape, pressed)
+		}
 	case textComposition:
 		label := func(pt, en, es string) string { return shelfText(r.labels, pt, en, es) }
 		spacing := [3]string{label("Compacto", "Compact", "Compacto"), words.normal, label("Amplo", "Wide", "Amplio")}
@@ -184,7 +186,7 @@ func (r *reader) typographyCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	centeredButton(canvas, style.action, textCancel, words.cancel, pressed == textCancel)
 	notice := r.settingsNotice
-	if notice == "" && p.Landscape && r.textTab == textPage {
+	if notice == "" && readerFeatureLandscape && p.Landscape && r.textTab == textPage {
 		notice = r.pairingText("Ao concluir, gire o aparelho para a direita. Os menus ficam em retrato.", "Turn the device clockwise when done. Menus stay in portrait.", "Al terminar, gira el dispositivo a la derecha. Los menús siguen en vertical.")
 	}
 	write(canvas, style.settingsDetail, margin, 1662, ellipsis(style.settingsDetail, notice, right-margin), ink)
@@ -264,10 +266,12 @@ func (r *reader) touchTypography(ctx context.Context, point image.Point) error {
 		}
 		return r.changeReadingOptions(ctx, p)
 	case textPage:
-		portrait := point.In(textCompositionArea(3, 0, 2))
-		if portrait || point.In(textCompositionArea(3, 1, 2)) {
-			p.Landscape = !portrait
-			return r.changeReadingOptions(ctx, p)
+		if readerFeatureLandscape {
+			portrait := point.In(textCompositionArea(3, 0, 2))
+			if portrait || point.In(textCompositionArea(3, 1, 2)) {
+				p.Landscape = !portrait
+				return r.changeReadingOptions(ctx, p)
+			}
 		}
 		for row := range 3 {
 			for index := range 3 {

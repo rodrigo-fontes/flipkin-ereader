@@ -9,8 +9,16 @@ import (
 	"time"
 )
 
+func enableLandscapeForTest(t *testing.T) {
+	t.Helper()
+	prev := readerFeatureLandscape
+	readerFeatureLandscape = true
+	t.Cleanup(func() { readerFeatureLandscape = prev })
+}
+
 func landscapeReader(t *testing.T, enabled bool) *reader {
 	t.Helper()
+	enableLandscapeForTest(t)
 	style, err := newTypography()
 	if err != nil {
 		t.Fatal(err)
@@ -210,6 +218,7 @@ func TestPaisagemToquesMenusSelecaoETransicoes(t *testing.T) {
 }
 
 func TestPaisagemOrientacaoDoOasisEBotoes(t *testing.T) {
+	enableLandscapeForTest(t)
 	r := reader{reading: true, readingOptions: readingOptions{Size: 44, Landscape: true}}
 	for _, c := range []struct {
 		orientation   string
@@ -233,5 +242,28 @@ func TestPaisagemOrientacaoDoOasisEBotoes(t *testing.T) {
 				t.Fatalf("orientação %s, eixos trocados %t: %v", c.orientation, swap, got)
 			}
 		}
+	}
+}
+
+func TestPaisagemEntraDesligadoPorPadrao(t *testing.T) {
+	if readerFeatureLandscape {
+		t.Fatal("readerFeatureLandscape deve entrar desligado por padrão até validação no Oasis")
+	}
+	r := &reader{reading: true, readingOptions: readingOptions{Size: 44, Landscape: true}, settings: settingsClosed}
+	if r.onLandscapePage() {
+		t.Fatal("com a flag desligada, onLandscapePage não pode ativar paisagem")
+	}
+	if got := r.readingOptions.geometry(); got != (pageGeometry{width, height}) {
+		t.Fatalf("com a flag desligada, geometria deve ficar em retrato; veio %+v", got)
+	}
+	r.settings = settingsTypography
+	r.textTab = textPage
+	r.readingOptions.Landscape = false
+	area := textCompositionArea(3, 1, 2)
+	if err := r.touchTypography(context.Background(), image.Pt((area.Min.X+area.Max.X)/2, (area.Min.Y+area.Max.Y)/2)); err != nil {
+		t.Fatal(err)
+	}
+	if r.typographyOptions().Landscape {
+		t.Fatal("toque na área de paisagem não pode ativar o recurso com a flag desligada")
 	}
 }

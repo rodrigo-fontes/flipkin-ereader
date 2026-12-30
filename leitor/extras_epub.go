@@ -101,11 +101,22 @@ func epubExtraItems(data []byte, base string) ([]epubExtra, error) {
 	return items, nil
 }
 
+// Id em elemento de linha (o link de retorno da nota) sobe para o bloco que o
+// contém; o rótulo do próprio link não entra no texto.
+func epubNoteBlockElement(name string) bool {
+	switch name {
+	case "p", "li", "aside", "div", "section", "blockquote", "td", "th", "dd", "dt", "caption", "figcaption", "pre",
+		"h1", "h2", "h3", "h4", "h5", "h6":
+		return true
+	}
+	return false
+}
+
 func epubNote(data []byte, id string) (string, error) {
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	decoder.Entity = xml.HTMLEntity
-	var note strings.Builder
-	depth, start, hidden := 0, 0, 0
+	var note, before strings.Builder
+	depth, capture, hidden, skip, blockDepth := 0, 0, 0, 0, 0
 	for note.Len() < 12000 {
 		token, err := decoder.Token()
 		if err != nil {
@@ -114,28 +125,55 @@ func epubNote(data []byte, id string) (string, error) {
 		switch el := token.(type) {
 		case xml.StartElement:
 			depth++
-			if start == 0 && epubAttribute(el, "id") == id {
-				start = depth
+			if capture == 0 && epubAttribute(el, "id") == id {
+				if epubNoteBlockElement(el.Name.Local) || blockDepth == 0 {
+					capture = depth
+				} else {
+					capture = blockDepth
+					note.WriteString(before.String())
+					skip = depth
+				}
 			}
-			if start > 0 && hidden == 0 {
+			if capture > 0 && hidden == 0 {
 				role := epubAttribute(el, "role")
 				kind := strings.Fields(epubAttribute(el, "type"))
 				if el.Name.Local == "script" || el.Name.Local == "style" || role == "doc-backlink" || slices.Contains(kind, "backlink") {
 					hidden = depth
 				}
 			}
+			if epubNoteBlockElement(el.Name.Local) {
+				if capture == 0 {
+					before.Reset()
+				}
+				blockDepth = depth
+			}
 		case xml.CharData:
-			if start != 0 && hidden == 0 {
+			if hidden != 0 || (skip != 0 && depth >= skip) {
+				continue
+			}
+			if capture != 0 {
 				note.Write(el[:min(len(el), 12000-note.Len())])
+			} else if blockDepth != 0 {
+				before.Write(el)
 			}
 		case xml.EndElement:
-			if depth == start {
+			if depth == capture {
 				return strings.Join(strings.Fields(note.String()), " "), nil
 			}
 			if hidden == depth {
 				hidden = 0
 			}
-			if start > 0 && hidden == 0 {
+			if skip == depth {
+				skip = 0
+			}
+			if blockDepth == depth {
+				blockDepth = 0
+			}
+			// A quebra de linha antes da âncora também separa as palavras.
+			if capture == 0 && el.Name.Local == "br" {
+				before.WriteByte(' ')
+			}
+			if capture > 0 && hidden == 0 {
 				switch el.Name.Local {
 				case "p", "li", "br", "div":
 					note.WriteByte(' ')
@@ -234,14 +272,7 @@ const epubNoteRows = 12
 var epubNoteCard = image.Rect(margin, 500, right, 1480)
 
 func (r *reader) epubNoteCanvas(state epubExtras) *image.Gray {
-	style := r.listTypography()
-	var canvas *image.Gray
-	if r.readingOptions.Landscape {
-		canvas = blank()
-		paintSettingsHeader(canvas, style, r.epubExtrasLabel())
-	} else {
-		canvas = r.readingCanvas(false)
-	}
+	canvas, style := r.readingCanvas(false), r.listTypography()
 	petRestPanel(canvas, epubNoteCard)
 	x := epubNoteCard.Min.X + 38
 	item := state.items[state.selected]

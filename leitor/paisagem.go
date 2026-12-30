@@ -9,14 +9,14 @@ type pageGeometry struct {
 }
 
 func (p readingOptions) geometry() pageGeometry {
-	if p.Landscape {
+	if readerFeatureLandscape && p.Landscape {
 		return pageGeometry{height, width}
 	}
 	return pageGeometry{width, height}
 }
 
 func (r *reader) onLandscapePage() bool {
-	if !r.reading || !r.readingOptions.Landscape {
+	if !readerFeatureLandscape || !r.reading || !r.readingOptions.Landscape || r.retomada.ativa || r.bookLink != nil {
 		return false
 	}
 	switch r.settings {
