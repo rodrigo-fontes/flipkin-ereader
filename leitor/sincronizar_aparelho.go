@@ -218,11 +218,14 @@ func (sync *integrationSync) pendingAutoProgress() bool {
 func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quotaNear bool) (result syncResult, err error) {
 	result.quotaNear = quotaNear
 	_, items, err := loadOfflineQueue(sync.queue.filename, sync.device.Account)
-	if err != nil || len(items) == 0 {
+	if err != nil {
 		return result, err
 	}
 	if delay := time.Until(sync.quotaUntil); delay > 0 {
 		return result, &deviceQuotaError{Delay: delay}
+	}
+	if len(items) == 0 {
+		return result, nil
 	}
 
 	// Work from a snapshot. Records added while sending wait for the next

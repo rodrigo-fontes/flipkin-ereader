@@ -1,11 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -114,6 +117,104 @@ func verificarReenvioSessao(t *testing.T, motivo string) {
 	if err != nil || len(pending) != 2 || pending[0].ID != "abertura-legada" || pending[1].ID != "outro-vinculo" {
 		t.Fatalf("retirou entradas que não foram enviadas: %+v, %v", pending, err)
 	}
+}
+
+func TestSessaoNaoChamaLoteDuranteJanelaDeCota(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "estado.json")
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef", Token: "fkd_teste", BookSecret: strings.Repeat("a", 64)}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	const key = "livro-cota"
+	start := time.Date(2026, 12, 23, 16, 0, 0, 0, time.UTC)
+	sessionPath := readingSessionsPath(state, device)
+	if err := storePendingReadingSessions(sessionPath, []pendingReadingSession{{
+		ID: "sessao-cota", BookKey: key, LinkRef: "vinculo", Started: start, Ended: start.Add(2 * time.Minute), ReadingActivity: true,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(sessionPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lots atomic.Int32
+	now := time.Date(2026, 12, 23, 19, 5, 0, 0, time.UTC)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		reply := map[string]any{"hora_servidor": now}
+		switch req.URL.Path {
+		case "/aparelho/verificar":
+			reply["aparelho_id"] = device.DeviceID
+		case "/vinculos/resumo":
+			reply["lista"] = "igual"
+		case "/pet":
+			reply["versao"], reply["sem_pet"], reply["png_bytes"] = "sem_pet", true, 0
+		case "/lote":
+			lots.Add(1)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		default:
+			t.Errorf("rota inesperada durante a cota: %s", req.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		json.NewEncoder(w).Encode(reply)
+	}))
+	defer server.Close()
+	api, err := newDeviceAPI(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api.client.Transport = server.Client().Transport
+	client, err := newIntegrationSync(api, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.replaceEditionLinks(map[string]bool{key: true}, map[string]string{key: "vinculo"})
+	expectQuota := func(t *testing.T, err error) {
+		t.Helper()
+		var quota *deviceQuotaError
+		if !errors.As(err, &quota) || quota.Delay <= 0 {
+			t.Fatalf("esperava a espera da cota, veio %v", err)
+		}
+	}
+	setQuota := func() { client.quotaUntil = time.Now().Add(10 * time.Minute) }
+	ctx := context.Background()
+	t.Run("sessoes_diretas", func(t *testing.T) {
+		setQuota()
+		var result syncResult
+		expectQuota(t, client.sendReadingSessions(ctx, &result))
+		if lots.Load() != 0 {
+			t.Fatalf("sessões chamaram /lote durante a cota: %d", lots.Load())
+		}
+		after, err := os.ReadFile(sessionPath)
+		if err != nil || !bytes.Equal(before, after) {
+			t.Fatalf("a cota alterou a fila de sessões: %v", err)
+		}
+	})
+	t.Run("progresso_vazio", func(t *testing.T) {
+		setQuota()
+		_, err := client.sendProgress(ctx, &shelf{}, false)
+		expectQuota(t, err)
+		if lots.Load() != 0 {
+			t.Fatalf("progresso vazio chamou /lote durante a cota: %d", lots.Load())
+		}
+	})
+	t.Run("sendManual_fila_vazia_e_sessao", func(t *testing.T) {
+		setQuota()
+		_, _, err := client.sendManual(ctx, &shelf{})
+		expectQuota(t, err)
+		if lots.Load() != 0 {
+			t.Fatalf("sendManual chamou /lote durante a cota: %d", lots.Load())
+		}
+		pending, err := loadPendingReadingSessions(sessionPath)
+		if err != nil || len(pending) != 1 || pending[0].WireID != "" {
+			t.Fatalf("a cota consumiu a sessão pendente: %+v, %v", pending, err)
+		}
+		after, err := os.ReadFile(sessionPath)
+		if err != nil || !bytes.Equal(before, after) {
+			t.Fatalf("a cota alterou a fila de sessões: %v", err)
+		}
+	})
 }
 
 func TestEnvioAutomaticoAcordaApenasParaSessaoEnviavel(t *testing.T) {
