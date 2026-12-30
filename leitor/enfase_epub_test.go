@@ -11,11 +11,11 @@ import (
 )
 
 func TestEPUBInlineEmphasisPreservesReadingCoordinates(t *testing.T) {
-	emphasized, err := readChapter("um.xhtml", []byte("<html><body><p> O <em>livro <strong>é</strong></em> excelente.</p></body></html>"), false)
+	emphasized, err := readChapter("um.xhtml", []byte("<html><body><p> O <em>livro <strong>é</strong></em> excelente.</p></body></html>"), false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain, err := readChapter("um.xhtml", []byte("<html><body><p> O livro é excelente.</p></body></html>"), false)
+	plain, err := readChapter("um.xhtml", []byte("<html><body><p> O livro é excelente.</p></body></html>"), false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestEPUBInlineEmphasisPreservesReadingCoordinates(t *testing.T) {
 }
 
 func TestPreviaDeComposicaoPreservaEnfaseAposAncora(t *testing.T) {
-	styled, err := readChapter("um.xhtml", []byte("<html><body><p>Antes. Um título em <em>itálico e <strong>negrito</strong></em> continua no mesmo trecho.</p></body></html>"), false)
+	styled, err := readChapter("um.xhtml", []byte("<html><body><p>Antes. Um título em <em>itálico e <strong>negrito</strong></em> continua no mesmo trecho.</p></body></html>"), false, false)
 	if err != nil {
 		t.Fatal(err)
 	}

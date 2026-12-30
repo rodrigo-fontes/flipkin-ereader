@@ -120,6 +120,46 @@ func TestContagemDaEstanteSegueOTamanhoDoTexto(t *testing.T) {
 	}
 }
 
+func TestEPUBComXHTMLEHTML5NoMesmoSpineAbre(t *testing.T) {
+	var data bytes.Buffer
+	pack := zip.NewWriter(&data)
+	add := func(name, payload string) {
+		t.Helper()
+		file, err := pack.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Write([]byte(payload)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("c0.xhtml", "<html><body><p>Capítulo XHTML.</p></body></html>")
+	add("h.html", `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><p>um<br>dois</p></body></html>`)
+	add("META-INF/container.xml", `<container><rootfiles><rootfile full-path="livro.opf"/></rootfiles></container>`)
+	add("livro.opf", `<package><metadata><title>Prova</title></metadata><manifest>`+
+		`<item id="c0" href="c0.xhtml" media-type="application/xhtml+xml"/>`+
+		`<item id="h" href="h.html" media-type="text/html"/></manifest>`+
+		`<spine><itemref idref="c0"/><itemref idref="h"/></spine></package>`)
+	if err := pack.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archive, err := zip.NewReader(bytes.NewReader(data.Bytes()), int64(data.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	volume, err := readBook(archive)
+	if err != nil {
+		t.Fatalf("readBook: %v", err)
+	}
+	if len(volume.chapters) != 2 {
+		t.Fatalf("capítulos=%d, esperado 2 (%+v)", len(volume.chapters), volume.chapters)
+	}
+	if !slices.Equal(volume.chapters[0].paragraphs, []string{"Capítulo XHTML."}) ||
+		!slices.Equal(volume.chapters[1].paragraphs, []string{"um dois"}) {
+		t.Fatalf("parágrafos=%q e %q", volume.chapters[0].paragraphs, volume.chapters[1].paragraphs)
+	}
+}
+
 func TestEPUBSpineComTiposNaoTextuaisEParametrosNoMediaTypeAbre(t *testing.T) {
 	build := func(t *testing.T, manifest, spine string, files map[string]string) *zip.Reader {
 		t.Helper()
@@ -187,6 +227,15 @@ func TestEPUBSpineComTiposNaoTextuaisEParametrosNoMediaTypeAbre(t *testing.T) {
 			spine:    `<itemref idref="c0"/>`,
 			files:    map[string]string{"c0.html": "<html><body><p>HTML.</p></body></html>"},
 			want:     []string{"HTML."},
+		},
+		{
+			name:     "text/html com HTML5 comum não derruba o livro",
+			manifest: `<item id="c0" href="c0.html" media-type="text/html"/>`,
+			spine:    `<itemref idref="c0"/>`,
+			files: map[string]string{
+				"c0.html": `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><p>um<br>dois</p></body></html>`,
+			},
+			want: []string{"um dois"},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
