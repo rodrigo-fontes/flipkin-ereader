@@ -59,6 +59,9 @@ func (entry *pendingReadingSession) readyToSend(links editionLinks, device paire
 // Called after a successful progress consultation in the same sync. Only the
 // original confirmed link is eligible. A later link never inherits the session.
 func (sync *integrationSync) sendReadingSessions(ctx context.Context, result *syncResult) error {
+	if delay := time.Until(sync.quotaUntil); delay > 0 {
+		return &deviceQuotaError{Delay: delay}
+	}
 	batch, err := sync.prepareReadingSessionBatch()
 	if err != nil || len(batch.Records) == 0 {
 		return err
