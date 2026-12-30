@@ -221,11 +221,13 @@ func applyCompletionReceipt(marker, pairing string, sent pendingCompletion, resu
 	if result.Status == "rejeitado" {
 		return ensureLocalCompletion(marker)
 	}
-	receipt := readCompletionReceipt(marker)
-	if receipt.IntentID != "" && receipt.IntentID != sent.ID {
-		return nil
-	}
+	// A fila já confirmou a intenção vigente. Uma reconclusão substitui
+	// o recibo antigo, mas Desfazer nunca apaga outra intenção.
 	if result.State == "desfeito" {
+		receipt := readCompletionReceipt(marker)
+		if receipt.IntentID != "" && receipt.IntentID != sent.ID {
+			return nil
+		}
 		err := os.Remove(marker)
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
