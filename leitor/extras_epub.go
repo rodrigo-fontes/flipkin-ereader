@@ -169,6 +169,10 @@ func epubNote(data []byte, id string) (string, error) {
 			if blockDepth == depth {
 				blockDepth = 0
 			}
+			// A quebra de linha antes da âncora também separa as palavras.
+			if capture == 0 && el.Name.Local == "br" {
+				before.WriteByte(' ')
+			}
 			if capture > 0 && hidden == 0 {
 				switch el.Name.Local {
 				case "p", "li", "br", "div":

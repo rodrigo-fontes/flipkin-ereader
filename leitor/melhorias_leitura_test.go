@@ -1,8 +1,10 @@
 package main
 
 import (
-	"image"
 	"context"
+	"fmt"
+	"image"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -108,6 +110,7 @@ func TestEPUBNotaComIdEmAncoraSupEVazia(t *testing.T) {
 		{"id em sup", "<p><sup><a id='fn2'>2</a></sup> Outra nota.</p>", "fn2", "Outra nota."},
 		{"âncora vazia", "<p><a id='fn3' href='c.xhtml#r3'></a> Nota de âncora vazia.</p>", "fn3", "Nota de âncora vazia."},
 		{"id em aside segue valendo", "<aside id='n1'><p>Uma nota.</p><p>Outra linha.</p><a role='doc-backlink'>Voltar</a></aside>", "n1", "Uma nota. Outra linha."},
+		{"quebra de linha depois da âncora", "<p>Primeira<br/>segunda. <a id='fn5'>5</a></p>", "fn5", "Primeira segunda."},
 		{"id em li de lista", "<ul><li><a id='fn4'>4</a> Nota em lista.</li></ul>", "fn4", "Nota em lista."},
 	}
 	for _, tc := range cases {
@@ -157,19 +160,50 @@ func TestLembreteApareceAoAbrirPelaBusca(t *testing.T) {
 }
 
 func TestLembreteApareceNaRetomadaAoIniciar(t *testing.T) {
-	r, volume := lembreteReaderSalvo(t)
-	ctx := context.Background()
-	pages := r.pages
-	r.settings, r.readingReminder = settingsClosed, readingReminder{}
-	r.reading = false
-	r.shelf = &shelf{data: r.data, dir: r.data, books: []shelfBook{{path: "book.epub", key: "lembrete", pages: len(pages), savedPage: 0}}}
-	hit := &libraryContentHit{path: "book.epub", key: "lembrete", at: pages[0].start}
-	result := bookOpenResult{index: 0, match: hit, volume: volume, pages: pages}
-	if err := r.finishBookOpen(ctx, result, false); err != nil {
+	style, err := newTypography()
+	if err != nil {
 		t.Fatal(err)
 	}
-	if !r.readingReminder.prompt || r.readingReminder.text != "Rever a viagem" {
-		t.Fatalf("a retomada ao iniciar deve mostrar o lembrete: %+v", r.readingReminder)
+	for _, automatic := range []bool{false, true} {
+		t.Run(fmt.Sprintf("automatic=%v", automatic), func(t *testing.T) {
+			dir := t.TempDir()
+			filename := filepath.Join(dir, "livro.txt")
+			if err := os.WriteFile(filename, []byte(strings.Repeat("Algumas palavras sobre o mar. ", 800)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			start := func() *reader {
+				return &reader{shelf: &shelf{dir: dir, data: dir}, style: style, labels: translations["pt"], language: "pt",
+					data: dir, panel: &testDisplay{}, automatic: automatic}
+			}
+			ctx := context.Background()
+			first := start()
+			if err := first.shelf.refresh(); err != nil {
+				t.Fatal(err)
+			}
+			if err := first.openShelfBook(ctx, 0); err != nil {
+				t.Fatal(err)
+			}
+			if err := first.openReminder(ctx); err != nil {
+				t.Fatal(err)
+			}
+			first.readingReminder.text = "Rever a viagem"
+			if err := first.touchReminder(ctx, keyboardSubmit.Min); err != nil {
+				t.Fatal(err)
+			}
+
+			r := start()
+			r.deferManualResume = true
+			r.restoreLibrary()
+			if err := r.resumePendingBook(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if !r.reading || r.bookPath != filename {
+				t.Fatalf("o livro salvo deve ser retomado: %v, %q", r.reading, r.bookPath)
+			}
+			if r.settings != settingsReadingReminder || !r.readingReminder.prompt || r.readingReminder.text != "Rever a viagem" {
+				t.Fatalf("a retomada ao iniciar deve mostrar o lembrete: %+v", r.readingReminder)
+			}
+		})
 	}
 }
 

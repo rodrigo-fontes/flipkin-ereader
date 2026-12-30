@@ -58,6 +58,13 @@ func (r *reader) promptReadingReminder() {
 	}
 }
 
+// Só avisa quando a retomada vai direto à página, sem passar pela estante.
+func (r *reader) promptResumedReminder() {
+	if r.reading && !r.positionRecovery {
+		r.promptReadingReminder()
+	}
+}
+
 func (r *reader) openReminder(ctx context.Context) error {
 	text, err := r.loadReminder()
 	r.readingReminder = readingReminder{text: text, failed: err != nil}

@@ -38,6 +38,7 @@ func (r *reader) resumePendingBook(ctx context.Context) error {
 			return err
 		}
 		r.reading = r.book != nil && r.saved >= 0
+		r.promptResumedReminder()
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()

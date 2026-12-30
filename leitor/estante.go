@@ -279,6 +279,7 @@ func (r *reader) restoreLibrary() {
 	}
 	r.loadBook(s.books[index].path, volume)
 	r.finishLibraryResume(index, target)
+	r.promptResumedReminder()
 }
 
 func (r *reader) finishLibraryResume(index int, target string) {
