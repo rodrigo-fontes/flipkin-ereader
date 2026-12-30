@@ -59,10 +59,16 @@ func (clock *deviceClock) observe(server, received time.Time, boot string) bool 
 }
 
 func (clock deviceClock) stamp(local time.Time, boot string) (time.Time, bool) {
-	if boot == "" || clock.BootID != boot || clock.Offset == nil || local.UTC().Year() < 2026 {
+	if boot == "" || clock.BootID != boot || clock.Offset == nil {
 		return local, true
 	}
-	return local.Add(time.Duration(*clock.Offset) * time.Second), false
+	// flipkin#2845: o ano é conferido depois de aplicar o Offset. Com o desvio medido no mesmo boot,
+	// um RTC antes de 2026 (bateria zerada) sai corrigido; sem correção válida o carimbo segue incerto.
+	corrected := local.Add(time.Duration(*clock.Offset) * time.Second)
+	if corrected.UTC().Year() < 2026 {
+		return local, true
+	}
+	return corrected, false
 }
 
 // Uma falha ao salvar o desvio não deve transformar um lote aceito em erro.
