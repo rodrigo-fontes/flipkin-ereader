@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 func TestQuotaPreservesProgressAndKeepsLinksAvailable(t *testing.T) {
@@ -163,5 +164,25 @@ func TestQuotaUntilUsesMinOfMonotonicAndWallClock(t *testing.T) {
 	}
 	if wait := quotaWaitFrom(-time.Second, 24*time.Hour); wait != 0 {
 		t.Fatalf("com monotônico vencido e parede atrasada, espera deveria ser 0; veio %v", wait)
+	}
+
+	// Prova direta em quotaWaitAt deslocando só a parede de um time.Now() que mantém o monotônico.
+	passo := func(t time.Time, sec int64) time.Time {
+		(*struct {
+			wall uint64
+			ext  int64
+			loc  *time.Location
+		})(unsafe.Pointer(&t)).wall += uint64(sec) << 30
+		return t
+	}
+	sync.setQuotaDelay(10 * time.Minute)
+	if wait := sync.quotaWaitAt(passo(time.Now(), 660)); wait != 0 {
+		t.Fatalf("quotaWaitAt com parede +11m e monotônico parado deveria ser 0; veio %v", wait)
+	}
+	if wait := sync.quotaWaitAt(passo(time.Now(), 300)); wait < 4*time.Minute || wait > 5*time.Minute+time.Second {
+		t.Fatalf("quotaWaitAt com parede +5m e monotônico parado deveria ficar perto de 5m; veio %v", wait)
+	}
+	if wait := sync.quotaWaitAt(passo(time.Now(), -86400)); wait <= 0 || wait > 10*time.Minute {
+		t.Fatalf("quotaWaitAt com parede -24h não pode passar de 10m; veio %v", wait)
 	}
 }
