@@ -217,18 +217,22 @@ func (sync *integrationSync) pendingAutoProgress() bool {
 
 func (sync *integrationSync) setQuotaDelay(delay time.Duration) {
 	if delay > 0 {
-		sync.quotaUntil = time.Now().Round(0).Add(delay)
+		sync.quotaUntil = time.Now().Add(delay)
 	}
+}
+
+func quotaWaitFrom(mono, wall time.Duration) time.Duration {
+	if delay := min(mono, wall); delay > 0 {
+		return delay
+	}
+	return 0
 }
 
 func (sync *integrationSync) quotaWaitAt(now time.Time) time.Duration {
 	if sync.quotaUntil.IsZero() {
 		return 0
 	}
-	if delay := sync.quotaUntil.Round(0).Sub(now.Round(0)); delay > 0 {
-		return delay
-	}
-	return 0
+	return quotaWaitFrom(sync.quotaUntil.Sub(now), sync.quotaUntil.Round(0).Sub(now.Round(0)))
 }
 
 func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quotaNear bool) (result syncResult, err error) {
