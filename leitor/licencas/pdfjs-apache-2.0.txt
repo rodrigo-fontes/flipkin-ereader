@@ -1,16 +1,48 @@
-PDF.js / CCITTFaxDecoder — Attribution and Apache License, Version 2.0
+Partes derivadas do Mozilla pdf.js (https://github.com/mozilla/pdf.js)
+em github.com/tucats/pdf-viewer v0.3.2 (licença MIT em pdf-viewer.txt):
 
-Original credits:
-- Mozilla Foundation — PDF.js (src/core/ccitt.js, "CCITTFaxDecoder")
-  Copyright 2012 Mozilla Foundation
-- Glyph & Cog, LLC — Xpdf CCITT decoder tables and row-decoding algorithm
-  Copyright 1996-2003 Glyph & Cog, LLC
+1) internal/filter/ccitt.go, traduzido para Go e modificado a partir de
+   src/core/ccitt.js (conferido na tag v4.4.168):
 
-Port notice:
-- Ported to Go in github.com/tucats/pdf-viewer v0.3.2 (internal/filter/ccitt.go)
-  from Mozilla PDF.js src/core/ccitt.js.
-- Upstream provenance confirmation of src/core/ccitt.js (link and exact pdf.js
-  version): pending manager confirmation before distribution (flipkin#2900).
+/* Copyright 2012 Mozilla Foundation
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+/* Copyright 1996-2003 Glyph & Cog, LLC
+ *
+ * The CCITT stream implementation contained in this file is a JavaScript port
+ * of XPDF's implementation, made available under the Apache 2.0 open source
+ * license.
+ */
+
+2) internal/jpx (JPEG 2000), traduzido para Go e modificado a partir de
+   src/core/jpx.js (v3.11.174) e src/core/arithmetic_decoder.js;
+   internal/filter/jbig2mq.go cita conferência com src/core/jbig2.js:
+
+/* Copyright 2012 Mozilla Foundation
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 
 ================================================================================
 

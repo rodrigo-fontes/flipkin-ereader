@@ -36,9 +36,11 @@ func TestLicencasDoPacoteCompletasENoEmpacotar(t *testing.T) {
 		"Apache License",
 		"Version 2.0, January 2004",
 		"END OF TERMS AND CONDITIONS",
-		"Mozilla",
-		"Glyph & Cog",
+		"Mozilla Foundation",
+		"Glyph & Cog, LLC",
 		"tucats/pdf-viewer",
+		"src/core/ccitt.js",
+		"internal/jpx",
 	} {
 		if !strings.Contains(textoPDFJS, trecho) {
 			t.Errorf("licencas/pdfjs-apache-2.0.txt deve conter %q", trecho)

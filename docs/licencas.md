@@ -10,7 +10,7 @@ Todos os avisos abaixo acompanham o pacote gerado por `leitor/empacotar.sh` (ver
 | `golang.org/x/image` | `v0.25.0` | BSD-3-Clause | `leitor/licencas/golang-x-image-bsd-3-clause.txt` | `licencas/golang-x-image-bsd-3-clause.txt` |
 | `golang.org/x/text` | `v0.23.0` | BSD-3-Clause | `leitor/licencas/golang-x-text-bsd-3-clause.txt` | `licencas/golang-x-text-bsd-3-clause.txt` |
 | `github.com/tucats/pdf-viewer` | `v0.3.2` | MIT | `leitor/licencas/pdf-viewer.txt` | `licencas/pdf-viewer.txt` |
-| Mozilla `pdf.js` (`src/core/ccitt.js`) / Glyph & Cog (Xpdf) — porte em `tucats/pdf-viewer` (`internal/filter/ccitt.go`) | — (confirmação de versão e link pendente em `flipkin#2900`) | Apache-2.0 | `leitor/licencas/pdfjs-apache-2.0.txt` | `licencas/pdfjs-apache-2.0.txt` |
+| Mozilla `pdf.js` (`src/core/ccitt.js` v4.4.168, `src/core/jpx.js` v3.11.174, `src/core/arithmetic_decoder.js`, `src/core/jbig2.js`) / Glyph & Cog (Xpdf) — porte em `tucats/pdf-viewer` (`internal/filter/ccitt.go`, `internal/jpx`, `internal/filter/jbig2mq.go`) | `https://github.com/mozilla/pdf.js` (`v4.4.168` / `v3.11.174`) | Apache-2.0 | `leitor/licencas/pdfjs-apache-2.0.txt` | `licencas/pdfjs-apache-2.0.txt` |
 
 ## Fontes de interface
 
