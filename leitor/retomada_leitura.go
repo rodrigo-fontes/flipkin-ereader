@@ -73,7 +73,7 @@ func (r *reader) touchRetomadaLeitura(ctx context.Context, point image.Point) er
 	switch {
 	case point.In(retomadaLeituraContinuar):
 		r.encerrarRetomadaLeitura()
-		return r.show(ctx, true)
+		return r.concluirRetomadaLeitura(ctx)
 	case point.In(retomadaLeituraVoltar):
 		return r.voltarDuasPaginasRetomada(ctx)
 	default:
@@ -81,15 +81,28 @@ func (r *reader) touchRetomadaLeitura(ctx context.Context, point image.Point) er
 	}
 }
 
+// O rodapé da Biblioteca tem feedback e ação próprios no laço do Oasis.
+func (r *reader) libraryFooterPress(point image.Point) bool {
+	return r.reading && r.settings == settingsClosed && !r.retomada.ativa && point.In(readingHomeArea)
+}
+
 func (r *reader) encerrarRetomadaLeitura() {
 	r.retomada = retomadaLeituraEstado{}
+}
+
+func (r *reader) concluirRetomadaLeitura(ctx context.Context) error {
+	if err := r.show(ctx, true); err != nil {
+		return err
+	}
+	r.trackReadingSession(time.Now())
+	return nil
 }
 
 func (r *reader) voltarDuasPaginasRetomada(ctx context.Context) error {
 	target := max(r.current-2, 0)
 	if r.book == nil || len(r.pages) == 0 || r.current < 0 || r.current >= len(r.pages) || target >= len(r.pages) || target == r.current {
 		r.encerrarRetomadaLeitura()
-		return r.show(ctx, true)
+		return r.concluirRetomadaLeitura(ctx)
 	}
 	r.hideQuickHandle()
 	r.nightHint = false
@@ -100,11 +113,13 @@ func (r *reader) voltarDuasPaginasRetomada(ctx context.Context) error {
 	return r.mostrarESalvarRetomada(ctx)
 }
 
-// Mesmo fluxo de salvamento de showAndSave, sem creditar leitura pelo aviso.
+// Mesmo fluxo de salvamento de showAndSave. A sessão começa ao fechar o aviso,
+// não ao acordar, para o tempo e o avanço do aviso não contarem como leitura.
 func (r *reader) mostrarESalvarRetomada(ctx context.Context) error {
 	if err := r.show(ctx, true); err != nil {
 		return err
 	}
+	r.trackReadingSession(time.Now())
 	r.readingPending = true
 	if r.notice != r.labels.saveFailed {
 		r.notice = ""
@@ -176,7 +191,7 @@ func retomadaLeituraDevida(ref, now time.Time, clock deviceClock, boot string, m
 	if now.Sub(ref) < retomadaAusenciaMinima {
 		return false
 	}
-	if mark.Referencia.Equal(ref) && now.Sub(mark.ExibidaEm) < retomadaAusenciaMinima {
+	if mark.Referencia.Equal(ref) {
 		return false
 	}
 	return true
@@ -219,6 +234,16 @@ func despertarPorAlarme(armado bool, due, now time.Time, entradaPessoa bool) boo
 		return false
 	}
 	return !now.Before(due.Add(-retomadaJanelaAntesAlarme)) && !now.After(due.Add(retomadaJanelaAposAlarme))
+}
+
+// O sinal do alarme vale só para o despertar do próprio alarme. Um alarme que
+// sincroniza e volta a dormir sem sair do descanso não pode esconder o aviso
+// de um despertar da pessoa dias depois.
+func alarmeDoDespertar(alarmeEm, agora time.Time) bool {
+	if alarmeEm.IsZero() || agora.IsZero() || agora.Before(alarmeEm) {
+		return false
+	}
+	return agora.Sub(alarmeEm) <= retomadaJanelaAposAlarme
 }
 
 func despertarParaRetomada(returningFromUSB, usbEjection, alarme, entradaPessoa bool) bool {

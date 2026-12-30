@@ -164,8 +164,11 @@ func TestRetomadaLeituraUmaVezEDepoisNovaAusencia(t *testing.T) {
 	if retomadaLeituraDevida(ref, now.Add(time.Minute), clock, retomadaTestBoot, mark) {
 		t.Fatal("descanso curto não pode repetir a retomada")
 	}
-	if !retomadaLeituraDevida(ref, now.Add(retomadaAusenciaMinima), clock, retomadaTestBoot, mark) {
-		t.Fatal("uma nova ausência longa deve mostrar de novo")
+	if retomadaLeituraDevida(ref, now.Add(retomadaAusenciaMinima), clock, retomadaTestBoot, mark) {
+		t.Fatal("a mesma referência não pode repetir a retomada após 72 h")
+	}
+	if retomadaLeituraDevida(ref, now.Add(4*24*time.Hour), clock, retomadaTestBoot, mark) {
+		t.Fatal("a mesma referência não pode repetir a retomada dias depois")
 	}
 	newRef := ref.Add(time.Hour)
 	if !retomadaLeituraDevida(newRef, newRef.Add(retomadaAusenciaMinima), clock, retomadaTestBoot, mark) {
@@ -276,6 +279,12 @@ func TestRetomadaLeituraMarcadorSoDepoisDeExibir(t *testing.T) {
 	if r.prepararRetomadaLeitura(now.Add(time.Hour)) {
 		t.Fatal("o marcador persistido deveria impedir a repetição")
 	}
+	if r.prepararRetomadaLeitura(now.Add(24 * time.Hour)) {
+		t.Fatal("o mesmo aviso não pode voltar no dia seguinte")
+	}
+	if r.prepararRetomadaLeitura(now.Add(4 * 24 * time.Hour)) {
+		t.Fatal("o mesmo aviso não pode voltar após 72 h da exibição")
+	}
 	// Arquivo ilegível não bloqueia para sempre.
 	if err := os.WriteFile(r.retomadaLeituraPath(), []byte("{"), 0600); err != nil {
 		t.Fatal(err)
@@ -369,6 +378,9 @@ func TestRetomadaLeituraContinuarMantemPosicao(t *testing.T) {
 	r := retomadaTestReader(t, "pt")
 	ctx := context.Background()
 	retomadaTestPrepareAndShow(t, r, now)
+	if !r.session.started.IsZero() || !r.session.activity.IsZero() || r.session.pages != 0 {
+		t.Fatalf("o aviso não pode creditar leitura ao acordar: %+v", r.session)
+	}
 	before, err := os.ReadFile(r.position)
 	if err != nil {
 		t.Fatal(err)
@@ -398,11 +410,20 @@ func TestRetomadaLeituraContinuarMantemPosicao(t *testing.T) {
 	if r.readingPending {
 		t.Fatal("Continuar não deveria deixar salvamento pendente")
 	}
-	if !r.session.started.IsZero() || !r.session.activity.IsZero() || r.session.pages != 0 {
-		t.Fatalf("o aviso não pode creditar leitura: %+v", r.session)
+	if r.session.started.IsZero() || r.session.book != r.book.key || r.session.pages != 0 ||
+		r.session.first != r.pages[4].progress || r.session.latest != r.pages[4].progress {
+		t.Fatalf("a sessão deveria começar na página retomada, sem creditar página pelo aviso: %+v", r.session)
+	}
+	started := r.session.started
+	if err := r.turn(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if !r.session.started.Equal(started) || r.session.first != r.pages[4].progress ||
+		r.session.latest != r.pages[5].progress || r.session.pages != 1 {
+		t.Fatalf("a primeira virada perdeu o início ou o avanço da sessão: %+v", r.session)
 	}
 	panel := r.panel.(*testDisplay)
-	if len(panel.renders) != 2 || !panel.renders[1] {
+	if len(panel.renders) != 3 || !panel.renders[1] {
 		t.Fatalf("quadros inesperados: %v", panel.renders)
 	}
 }
@@ -414,6 +435,9 @@ func TestRetomadaLeituraVoltarDuasPaginas(t *testing.T) {
 		useRetomadaTestBoot(t)
 		r := retomadaTestReader(t, "pt")
 		retomadaTestPrepareAndShow(t, r, now)
+		if !r.session.started.IsZero() {
+			t.Fatalf("o aviso não pode creditar leitura ao acordar: %+v", r.session)
+		}
 		point := retomadaTestPoint(retomadaLeituraVoltar)
 		if point.Y < bodyArea.Min.Y || point.Y >= readingFooterTop || point.X < width/3 {
 			t.Fatalf("ponto do botão fora da área de página: %v", point)
@@ -441,8 +465,9 @@ func TestRetomadaLeituraVoltarDuasPaginas(t *testing.T) {
 		if r.readingPending {
 			t.Fatal("o salvamento normal deveria concluir")
 		}
-		if !r.session.started.IsZero() || !r.session.activity.IsZero() || r.session.pages != 0 {
-			t.Fatalf("o aviso não pode creditar leitura: %+v", r.session)
+		if r.session.started.IsZero() || r.session.pages != 0 ||
+			r.session.first != r.pages[2].progress || r.session.latest != r.pages[2].progress {
+			t.Fatalf("a sessão deveria começar na página escolhida, sem creditar página pelo aviso: %+v", r.session)
 		}
 		panel := r.panel.(*testDisplay)
 		if len(panel.renders) != 2 || !panel.renders[1] {
@@ -495,6 +520,9 @@ func TestRetomadaLeituraVoltarDuasPaginas(t *testing.T) {
 		}
 		if r.current != 0 || r.current < 0 || r.retomada.ativa {
 			t.Fatalf("uma página: atual=%d ativa=%t", r.current, r.retomada.ativa)
+		}
+		if r.session.started.IsZero() || r.session.first != r.pages[0].progress || r.session.pages != 0 {
+			t.Fatalf("uma página deve iniciar a sessão sem crédito de página: %+v", r.session)
 		}
 	})
 	t.Run("mudanca_de_capitulo", func(t *testing.T) {
@@ -573,6 +601,34 @@ func TestRetomadaLeituraConsomeEntrada(t *testing.T) {
 	}
 }
 
+func TestRetomadaLeituraBloqueiaRodapeBiblioteca(t *testing.T) {
+	now := retomadaTestNow()
+	useRetomadaTestBoot(t)
+	r := retomadaTestReader(t, "pt")
+	ctx := context.Background()
+	point := retomadaTestPoint(readingHomeArea)
+	if !point.In(readingHomeArea) {
+		t.Fatalf("ponto fora do alvo da Biblioteca: %v em %v", point, readingHomeArea)
+	}
+	if !r.libraryFooterPress(point) {
+		t.Fatal("sem o aviso, o rodapé da Biblioteca deve continuar normal")
+	}
+	retomadaTestPrepareAndShow(t, r, now)
+	if r.libraryFooterPress(point) {
+		t.Fatal("o aviso deve bloquear o botão Biblioteca do rodapé")
+	}
+	if _, err := r.touch(ctx, point); err != nil {
+		t.Fatal(err)
+	}
+	if !r.reading || !r.retomada.ativa || r.current != 4 {
+		t.Fatalf("o toque na Biblioteca passou por baixo do aviso: leitura=%t ativa=%t página=%d", r.reading, r.retomada.ativa, r.current)
+	}
+	r.encerrarRetomadaLeitura()
+	if !r.libraryFooterPress(point) {
+		t.Fatal("fechado o aviso, o rodapé da Biblioteca volta ao normal")
+	}
+}
+
 func TestRetomadaLeituraClassificaDespertar(t *testing.T) {
 	due := retomadaTestNow()
 	for _, tc := range []struct {
@@ -631,5 +687,44 @@ func TestRetomadaLeituraDoisSinaisDoMesmoDespertar(t *testing.T) {
 	outBefore := despertarPorAlarme(true, due, due.Add(time.Second), true)
 	if outBefore || !despertarParaRetomada(false, false, outBefore, true) {
 		t.Fatal("a ordem inversa dos sinais também deve abrir a retomada quando há pessoa")
+	}
+}
+
+func TestRetomadaLeituraAlarmeNaoFicaPreso(t *testing.T) {
+	now := retomadaTestNow()
+	due := now.Add(30 * time.Minute)
+	// Alarme isolado: sincroniza e o aparelho volta a dormir sem sair do
+	// descanso. Dias depois a pessoa abre a capa, sem tecla nem toque.
+	alarmAt := due.Add(2 * time.Second)
+	if !despertarPorAlarme(true, due, alarmAt, false) {
+		t.Fatal("o despertar do alarme deveria ser classificado como alarme")
+	}
+	restAlarmWake := alarmAt
+	if !alarmeDoDespertar(restAlarmWake, alarmAt.Add(time.Second)) {
+		t.Fatal("o próprio despertar do alarme continua suprimindo o aviso")
+	}
+	personNow := alarmAt.Add(72 * time.Hour)
+	alarm := alarmeDoDespertar(restAlarmWake, personNow)
+	if alarm {
+		t.Fatal("o sinal do alarme ficou preso até o despertar da pessoa")
+	}
+	if !despertarParaRetomada(false, false, alarm, false) {
+		t.Fatal("a pessoa que abre a capa dias depois deve receber a retomada")
+	}
+	if !alarmeDoDespertar(alarmAt, alarmAt.Add(retomadaJanelaAposAlarme)) {
+		t.Fatal("o limite da janela do próprio alarme ainda vale")
+	}
+	if alarmeDoDespertar(alarmAt, alarmAt.Add(retomadaJanelaAposAlarme+time.Nanosecond)) {
+		t.Fatal("fora da janela do próprio alarme não pode suprimir")
+	}
+	agora := alarmAt.Add(retomadaJanelaAposAlarme + time.Second)
+	for _, stale := range []time.Time{
+		{},
+		alarmAt.Add(-time.Second),
+		alarmAt.Add(-time.Nanosecond),
+	} {
+		if alarmeDoDespertar(stale, agora) {
+			t.Fatalf("sinal de alarme vencido ou inválido ainda suprimiu: %s", stale)
+		}
 	}
 }
