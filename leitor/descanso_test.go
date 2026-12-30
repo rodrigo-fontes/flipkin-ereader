@@ -631,3 +631,140 @@ func TestPetRestHalfIsolatedByReader(t *testing.T) {
 		t.Fatalf("esperava um único aviso, recebi %v e %v", a, b)
 	}
 }
+
+func fechoReader(t *testing.T, dir string, pair bool) *reader {
+	t.Helper()
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &reader{style: style, language: "pt", labels: translations["pt"], data: dir,
+		reading: true, bookPath: "livro.epub",
+		book:  &book{key: "livro", partialKey: strings.Repeat("12", 16), title: "Dom Casmurro", author: "Machado de Assis"},
+		pages: []page{{progress: 2000}},
+	}
+	if !pair {
+		return r
+	}
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_0123456789abcdef", Token: "teste", BookSecret: strings.Repeat("ab", 32)}
+	state := filepath.Join(dir, "estado.json")
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	client, err := newIntegrationSync(nil, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := integrationBookKey(r.book.partialKey, device.BookSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.replaceEditionLinks(map[string]bool{key: true}, map[string]string{key: "ref"})
+	r.integrationSync = client
+	return r
+}
+
+func TestFechoSemVinculoConvidaVincular(t *testing.T) {
+	now := time.Date(2026, 12, 30, 20, 0, 0, 0, time.UTC)
+
+	semConta := fechoReader(t, t.TempDir(), false)
+	semConta.session.last = sessionSummary{Book: "livro", Ended: now.Add(-2 * time.Minute), Minutes: 12}
+	if !semConta.restSessionVisible(now) {
+		t.Fatal("o fecho deve aparecer dentro da janela para a sessão local sem vínculo")
+	}
+	if invite := semConta.restLinkInvite(); invite != "Pareie o Reader e vincule o livro para ter estatísticas." {
+		t.Fatalf("sem conta o convite deve convidar a parear e vincular: %q", invite)
+	}
+	if cards := semConta.bookRestCards(now); len(cards) != 1 || cards[0].value != "12 min" {
+		t.Fatalf("a versão neutra mantém só os minutos da sessão: %+v", cards)
+	}
+
+	semVinculo := fechoReader(t, t.TempDir(), true)
+	semVinculo.book.partialKey = strings.Repeat("34", 16)
+	semVinculo.session.last = sessionSummary{Book: "livro", Ended: now.Add(-2 * time.Minute), Minutes: 12}
+	if invite := semVinculo.restLinkInvite(); invite != "Vincule o livro no app FlipKin para ter estatísticas." {
+		t.Fatalf("com conta e livro sem vínculo o convite deve apontar o app: %q", invite)
+	}
+
+	vinculado := fechoReader(t, t.TempDir(), true)
+	vinculado.session.last = sessionSummary{Book: "livro", Account: "c_0123456789abcdef", Ended: now.Add(-2 * time.Minute), Minutes: 12}
+	if invite := vinculado.restLinkInvite(); invite != "" {
+		t.Fatalf("com vínculo não há convite: %q", invite)
+	}
+}
+
+func TestFechoJanelaLivroEConta(t *testing.T) {
+	now := time.Date(2026, 12, 30, 20, 0, 0, 0, time.UTC)
+	r := fechoReader(t, t.TempDir(), false)
+	r.session.last = sessionSummary{Book: "livro", Ended: now.Add(-sessionRestWindow), Minutes: 12}
+	if !r.restSessionVisible(now) {
+		t.Fatal("no limite exato da janela o fecho ainda aparece")
+	}
+	r.session.last.Ended = now.Add(-sessionRestWindow - time.Second)
+	if r.restSessionVisible(now) {
+		t.Fatal("fora da janela de 5 minutos o fecho não aparece")
+	}
+	r.session.last.Ended = now.Add(time.Minute)
+	if r.restSessionVisible(now) {
+		t.Fatal("sessão terminando no futuro não mostra fecho")
+	}
+	r.session.last.Ended = now.Add(-time.Minute)
+	r.session.last.Book = "outro"
+	if r.restSessionVisible(now) {
+		t.Fatal("sessão de outro livro não mostra fecho")
+	}
+	r.session.last.Book = "livro"
+	r.session.last.Minutes = 0
+	if r.restSessionVisible(now) {
+		t.Fatal("sessão sem minutos não mostra fecho")
+	}
+
+	trocada := fechoReader(t, t.TempDir(), true)
+	trocada.session.last = sessionSummary{Book: "livro", Account: "c_f0f0f0f0f0f0f0f0", Ended: now.Add(-time.Minute), Minutes: 12}
+	if trocada.restSessionVisible(now) {
+		t.Fatal("conta trocada não mostra o fecho da conta anterior")
+	}
+}
+
+func TestFechoDiscretaOmiteTudo(t *testing.T) {
+	now := time.Now()
+	r := fechoReader(t, t.TempDir(), true)
+	r.session.last = sessionSummary{Book: "livro", Account: "c_0123456789abcdef", Ended: now.Add(-time.Minute), Minutes: 12}
+	r.deviceOptions.RestMode = restDiscrete
+	frame := r.paintSleepCanvas(func() *image.Gray { return nil })
+	if !bytes.Equal(frame.Pix, r.standardSleepCanvas().Pix) {
+		t.Fatal("Discreta dentro da janela do fecho deve omitir título, autor, posição e números")
+	}
+}
+
+func TestFechoConviteCabeNosTresIdiomas(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const lineWidth = width - 96 - 96
+	r := fechoReader(t, t.TempDir(), false)
+	for _, lang := range []string{"pt", "en", "es"} {
+		r.language = lang
+		for _, invite := range []string{r.restLinkInvite(), r.pairingText("Vincule o livro no app FlipKin para ter estatísticas.", "Link the book in the FlipKin app for statistics.", "Vincula el libro en la app FlipKin para ver estadísticas.")} {
+			lines := clippedLinesMax(style.detail, invite, lineWidth, 2)
+			if len(lines) == 0 || len(lines) > 2 {
+				t.Fatalf("%s: convite em %d linhas", lang, len(lines))
+			}
+			for _, line := range lines {
+				if measure(style.detail, line) > lineWidth {
+					t.Fatalf("%s: linha excede a largura: %q", lang, line)
+				}
+			}
+		}
+	}
+}
+
+func TestFechoSemCapaNaoQuebra(t *testing.T) {
+	r := fechoReader(t, t.TempDir(), false)
+	r.session.last = sessionSummary{Book: "livro", Ended: time.Now().Add(-time.Minute), Minutes: 12}
+	frame := r.paintBookRest(0, time.Now(), nil)
+	if frame == nil {
+		t.Fatal("sem capa o fecho deve pintar a tela normalmente")
+	}
+}
