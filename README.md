@@ -45,7 +45,7 @@ python3 leitor/instalar_usb.py /tmp/flipkin-reader-pacote /Volumes/Kindle
 
 O instalador verifica o executável com o checksum do pacote, guarda o anterior como `leitor.backup-<checksum>` e confere o novo arquivo. Livros, posições, pareamento e telas de boot permanecem no lugar. Ejete a unidade e reinicie o aparelho para carregar a nova versão. Para voltar, copie o backup informado sobre `extensions/flipkin-reader/leitor` com o Kindle montado. Se o computador desligar durante a cópia e a trava persistir, remova a pasta vazia `.atualizacao-leitor` da extensão antes de repetir, com o instalador anterior encerrado.
 
-Para adicionar livros à Biblioteca do FlipKin Reader, copie os EPUBs sem DRM e os arquivos de texto puro para a pasta `extensions/flipkin-reader/livros/` do aparelho enquanto ele estiver conectado por USB. Crie a pasta se ela ainda não existir. O Reader lê arquivos `.txt` em UTF-8 ou UTF-16 de até 8 MB, com parágrafos separados por linha em branco; linhas seguidas sem linha em branco viram um único parágrafo.
+Para adicionar livros à Biblioteca do FlipKin Reader, copie os EPUBs sem DRM e os arquivos de texto puro para a pasta `FlipKin/livros/`, na raiz do aparelho, enquanto ele estiver conectado por USB. Crie a pasta se ela ainda não existir. Na primeira abertura, o FlipKin Reader copia para essa pasta os livros que estavam em `extensions/flipkin-reader/livros/` e confere cada cópia. Depois disso, a pasta antiga deixa de ser lida. Os arquivos antigos não são apagados. O Reader lê arquivos `.txt` em UTF-8 ou UTF-16 de até 8 MB, com parágrafos separados por linha em branco; linhas seguidas sem linha em branco viram um único parágrafo.
 
 ## Na leitura
 

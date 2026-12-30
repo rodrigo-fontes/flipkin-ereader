@@ -255,3 +255,24 @@ func TestFlagsDeRecursoTXTDesligadoEPostaisOcultos(t *testing.T) {
 		t.Fatal("com a flag ligada o toque nos postais abre o diário")
 	}
 }
+
+func TestTXTNaPastaNovaENaAntigaEntraNaBiblioteca(t *testing.T) {
+	root := t.TempDir()
+	primary := filepath.Join(root, "FlipKin", "livros")
+	legacy := filepath.Join(root, "extensions", "flipkin-reader", "livros")
+	for _, filename := range []string{filepath.Join(primary, "novo.txt"), filepath.Join(legacy, "antigo.txt")} {
+		if err := os.MkdirAll(filepath.Dir(filename), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filename, []byte(filepath.Base(filename)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	library := &shelf{dir: primary, data: t.TempDir()}
+	if err := library.refresh(); err != nil {
+		t.Fatal(err)
+	}
+	if len(library.books) != 2 || filepath.Dir(library.books[0].path) != primary || filepath.Dir(library.books[1].path) != primary {
+		t.Fatalf("os TXT devem aparecer a partir da pasta nova: %+v", library.books)
+	}
+}
