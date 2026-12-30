@@ -57,6 +57,7 @@ type reader struct {
 	pendingResume        *lastBook
 	bookOpen             <-chan bookOpenResult
 	bookLink             *bookLinkView
+	retomada             retomadaLeituraEstado
 	idleSleepCover       sleepCoverCache
 	launchedAt           time.Time
 	bookOpenCancel       context.CancelFunc
@@ -601,6 +602,9 @@ func (r *reader) screenCanvas() *image.Gray {
 }
 
 func (r *reader) baseCanvas() *image.Gray {
+	if r.retomada.ativa && r.settings == settingsClosed {
+		return r.retomadaLeituraCanvas()
+	}
 	if r.bookLink != nil {
 		return r.bookLinkCanvas()
 	}
@@ -716,6 +720,9 @@ func (r *reader) present(ctx context.Context, canvas *image.Gray, flash bool) er
 	full := flash || r.refreshes >= partialRefreshLimit
 	if err := r.panel.show(ctx, r.displayFrame(canvas), full); err != nil {
 		return err
+	}
+	if r.retomada.ativa && r.settings == settingsClosed {
+		r.confirmarRetomadaLeituraExibida()
 	}
 	r.quickHandleRedraw = false
 	if full {
@@ -887,7 +894,7 @@ func (r *reader) activate(ctx context.Context, flash bool) error {
 }
 
 func (r *reader) turn(ctx context.Context, delta int) error {
-	if r.bookLink != nil {
+	if r.retomada.ativa || r.bookLink != nil {
 		return nil
 	}
 	if r.settings == settingsDictionary {
@@ -1044,6 +1051,8 @@ func (r *reader) touch(ctx context.Context, point image.Point) (exit bool, err e
 		return true, r.confirmSetting(ctx, aboutExitArea)
 	case r.settings != settingsClosed:
 		return false, r.touchSettings(ctx, point)
+	case r.retomada.ativa:
+		return false, r.touchRetomadaLeitura(ctx, point)
 	case r.bookLink != nil:
 		return false, r.touchBookLink(ctx, point)
 	case r.reading && r.touchLocked:
