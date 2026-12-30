@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image"
 	"context"
 	"path/filepath"
 	"strings"
@@ -169,5 +170,19 @@ func TestLembreteApareceNaRetomadaAoIniciar(t *testing.T) {
 	}
 	if !r.readingReminder.prompt || r.readingReminder.text != "Rever a viagem" {
 		t.Fatalf("a retomada ao iniciar deve mostrar o lembrete: %+v", r.readingReminder)
+	}
+}
+
+func TestBotoesDoIrParaNaAlturaPadrao(t *testing.T) {
+	for name, area := range map[string]image.Rectangle{"extras": jumpExtras, "lembrete": jumpReminder} {
+		if h := area.Dy(); h < 106 {
+			t.Errorf("%s com %d px de altura, abaixo do alvo de toque de 106 px", name, h)
+		}
+	}
+	if jumpExtras.Max.Y >= jumpInput.Min.Y {
+		t.Error("a linha de botões não pode invadir o campo de página")
+	}
+	if jumpInputRegion.Max.Y >= 695 {
+		t.Error("o campo de página não pode invadir as teclas")
 	}
 }
