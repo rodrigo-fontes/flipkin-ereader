@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 const retomadaTestBoot = "boot-retomada"
@@ -687,6 +688,50 @@ func TestRetomadaLeituraDoisSinaisDoMesmoDespertar(t *testing.T) {
 	outBefore := despertarPorAlarme(true, due, due.Add(time.Second), true)
 	if outBefore || !despertarParaRetomada(false, false, outBefore, true) {
 		t.Fatal("a ordem inversa dos sinais também deve abrir a retomada quando há pessoa")
+	}
+}
+
+type retomadaTimeRaw struct {
+	wall uint64
+	ext  int64
+	loc  *time.Location
+}
+
+// Desloca só o relógio de parede, mantendo o mesmo relógio monotônico,
+// como acontece no Linux quando o aparelho fica suspenso.
+func retomadaWallOnly(t time.Time, delta time.Duration) time.Time {
+	raw := *(*retomadaTimeRaw)(unsafe.Pointer(&t))
+	const hasMonotonic = uint64(1) << 63
+	if raw.wall&hasMonotonic == 0 {
+		return t.Add(delta)
+	}
+	seconds := (raw.wall >> 30) & ((uint64(1) << 33) - 1)
+	seconds = uint64(int64(seconds) + int64(delta/time.Second))
+	raw.wall = hasMonotonic | (seconds << 30) | (raw.wall & ((uint64(1) << 30) - 1))
+	var shifted time.Time
+	*(*retomadaTimeRaw)(unsafe.Pointer(&shifted)) = raw
+	return shifted
+}
+
+func TestRetomadaLeituraRelogioDeParede(t *testing.T) {
+	alarmAt := time.Now()
+	later := retomadaWallOnly(alarmAt, 72*time.Hour)
+	if wall := later.Round(0).Sub(alarmAt.Round(0)); wall != 72*time.Hour {
+		t.Fatalf("relógio de parede deslocado em %s, esperado 72h", wall)
+	}
+	if mono := later.Sub(alarmAt); mono >= time.Minute {
+		t.Fatalf("o teste precisa dos relógios divergentes, monotônico = %s", mono)
+	}
+	if alarmeDoDespertar(alarmAt, later) {
+		t.Fatal("o alarme suprimiu a retomada depois de 72h no relógio de parede")
+	}
+	clock := retomadaTestClock()
+	if !retomadaLeituraDevida(alarmAt, later, clock, retomadaTestBoot, retomadaLeituraRegistro{}) {
+		t.Fatal("72h de parede com o monotônico parado deveriam abrir a retomada")
+	}
+	before := retomadaWallOnly(alarmAt, retomadaAusenciaMinima-time.Second)
+	if retomadaLeituraDevida(alarmAt, before, clock, retomadaTestBoot, retomadaLeituraRegistro{}) {
+		t.Fatal("antes de 72h no relógio de parede não pode abrir a retomada")
 	}
 }
 

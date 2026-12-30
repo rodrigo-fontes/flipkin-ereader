@@ -183,6 +183,9 @@ func retomadaLeituraDevida(ref, now time.Time, clock deviceClock, boot string, m
 	if ref.IsZero() || now.IsZero() {
 		return false
 	}
+	// O relógio monotônico do Linux para durante a suspensão; a ausência de
+	// dias é medida pelo relógio de parede.
+	ref, now = ref.Round(0), now.Round(0)
 	correctedRef, uncertainRef := clock.stamp(ref, boot)
 	correctedNow, uncertainNow := clock.stamp(now, boot)
 	if uncertainRef || uncertainNow || ref.After(now) || correctedRef.After(correctedNow) {
@@ -208,7 +211,7 @@ func (r *reader) prepararRetomadaLeitura(now time.Time) bool {
 	if !retomadaLeituraDevida(ref, now, r.accountDevice().deviceClock, retomadaBootID(), r.lerRetomadaLeitura()) {
 		return false
 	}
-	r.retomada = retomadaLeituraEstado{ativa: true, ref: ref, agora: now}
+	r.retomada = retomadaLeituraEstado{ativa: true, ref: ref.Round(0), agora: now.Round(0)}
 	return true
 }
 
@@ -233,6 +236,7 @@ func despertarPorAlarme(armado bool, due, now time.Time, entradaPessoa bool) boo
 	if !armado || due.IsZero() || entradaPessoa {
 		return false
 	}
+	due, now = due.Round(0), now.Round(0)
 	return !now.Before(due.Add(-retomadaJanelaAntesAlarme)) && !now.After(due.Add(retomadaJanelaAposAlarme))
 }
 
@@ -240,7 +244,11 @@ func despertarPorAlarme(armado bool, due, now time.Time, entradaPessoa bool) boo
 // sincroniza e volta a dormir sem sair do descanso não pode esconder o aviso
 // de um despertar da pessoa dias depois.
 func alarmeDoDespertar(alarmeEm, agora time.Time) bool {
-	if alarmeEm.IsZero() || agora.IsZero() || agora.Before(alarmeEm) {
+	if alarmeEm.IsZero() || agora.IsZero() {
+		return false
+	}
+	alarmeEm, agora = alarmeEm.Round(0), agora.Round(0)
+	if agora.Before(alarmeEm) {
 		return false
 	}
 	return agora.Sub(alarmeEm) <= retomadaJanelaAposAlarme
