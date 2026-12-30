@@ -83,8 +83,11 @@ func shelfText(labels words, pt, en, es string) string {
 
 func (r *reader) shelfShowsReadingDetails() bool {
 	i := r.shelf.activeBook()
-	return r.shelf.continueView && i >= 0 && r.notice == "" && r.book != nil &&
-		r.bookPath == r.shelf.books[i].path && sameEPUBFile(r.book.source, r.shelf.books[i].info)
+	if !r.shelf.continueView || i < 0 || r.notice != "" || r.book == nil {
+		return false
+	}
+	samePath := r.bookPath == r.shelf.books[i].path || movedBookCandidatePath(r.shelf.dir, r.bookPath) == r.shelf.books[i].path
+	return samePath && sameEPUBFile(r.book.source, r.shelf.books[i].info)
 }
 
 func (r *reader) shelfReadingTotals() *readingTotals {

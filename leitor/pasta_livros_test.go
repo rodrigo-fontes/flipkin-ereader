@@ -1,0 +1,100 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+	"time"
+)
+
+func TestPastaLivrosMigracaoPreservaPosicaoRecentesEVinculo(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	vol := t.TempDir()
+	legDir, dataDir := filepath.Join(vol, "extensions", "flipkin-reader", "livros"), filepath.Join(vol, "extensions", "flipkin-reader", "posicoes")
+	_ = os.MkdirAll(legDir, 0755)
+	_ = os.MkdirAll(dataDir, 0755)
+	legA, legB := filepath.Join(legDir, "primeiro.epub"), filepath.Join(legDir, "segundo.epub")
+	writeIntegrationEPUB(t, legA, "Primeiro Livro")
+	writeIntegrationEPUB(t, legB, "Segundo Livro")
+	volA, _ := openBook(legA)
+	volB, _ := openBook(legB)
+	infoA, _ := os.Stat(legA)
+	infoB, _ := os.Stat(legB)
+
+	sync := &integrationSync{device: pairedDevice{Name: "Oasis", BookSecret: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}}
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	linksBefore, err := sync.libraryLinks(&shelf{dir: legDir, data: dataDir, books: []shelfBook{{path: legA, info: infoA}, {path: legB, info: infoB}}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := reader{style: style, labels: translations["pt"], data: dataDir, saved: -1}
+	pagesB := paginateWithOptions(volB, style, app.layoutFace(), readingOptions{}.normalized())
+	_ = storeAnchor(filepath.Join(dataDir, volB.key+".json"), pagesB[min(1, len(pagesB)-1)].start)
+	rawRecent, _ := json.Marshal(map[string]recentShelfBook{
+		legA: {Size: infoA.Size(), Modified: infoA.ModTime(), ReadAt: now.Add(-2 * time.Hour), Progress: 1200, Key: volA.key},
+		legB: {Size: infoB.Size(), Modified: infoB.ModTime(), ReadAt: now.Add(-10 * time.Minute), Progress: 4500, Key: volB.key},
+	})
+	_ = os.WriteFile(filepath.Join(dataDir, recentShelfFile), rawRecent, 0600)
+	rawLast, _ := json.Marshal(lastBook{Path: legB, Key: volB.key, Title: volB.title})
+	_ = os.WriteFile(filepath.Join(dataDir, "ultimo-livro.json"), rawLast, 0600)
+
+	app.shelf = &shelf{dir: legDir, data: dataDir}
+	app.restoreLibrary()
+
+	priDir := filepath.Join(vol, "FlipKin", "livros")
+	if len(app.shelf.books) != 2 || app.shelf.books[0].title != "Segundo Livro" || app.shelf.books[0].path != filepath.Join(priDir, "segundo.epub") {
+		t.Fatalf("ordem ou caminho incorretos: %+v", app.shelf.books)
+	}
+	if _, err := os.Stat(legA); err != nil || app.book == nil || app.book.key != volB.key || app.saved < 0 || !app.shelfShowsReadingDetails() {
+		t.Fatalf("legado ou retomada falhou: err=%v book=%v saved=%d", err, app.book, app.saved)
+	}
+	if linksAfter, err := sync.libraryLinks(app.shelf, now); err != nil || linksAfter.Hash != linksBefore.Hash {
+		t.Fatalf("vínculos mudaram: antes=%s depois=%s err=%v", linksBefore.Hash, linksAfter.Hash, err)
+	}
+}
+
+func TestPastaLivrosBordasDuasPastasRepetidoInterrompidoESomenteLeitura(t *testing.T) {
+	vol := t.TempDir()
+	pri, leg, data := filepath.Join(vol, "FlipKin", "livros"), filepath.Join(vol, "extensions", "flipkin-reader", "livros"), filepath.Join(vol, "extensions", "flipkin-reader", "posicoes")
+	_ = os.MkdirAll(pri, 0755)
+	_ = os.MkdirAll(leg, 0755)
+	_ = os.MkdirAll(data, 0755)
+	writeIntegrationEPUB(t, filepath.Join(pri, "novo.epub"), "Livro Novo")
+	writeIntegrationEPUB(t, filepath.Join(leg, "antigo.epub"), "Livro Repetido")
+	rawRep, _ := os.ReadFile(filepath.Join(leg, "antigo.epub"))
+	_ = os.WriteFile(filepath.Join(pri, "repetido-renomeado.epub"), rawRep, 0644)
+	writeIntegrationEPUB(t, filepath.Join(leg, "so-antigo.epub"), "Livro So Antigo")
+	tmpStale := filepath.Join(pri, booksMigrationTempPrefix+"so-antigo.epub"+booksMigrationTempSuffix)
+	_ = os.WriteFile(tmpStale, []byte("truncado"), 0644)
+
+	s := &shelf{dir: leg, data: data}
+	if err := s.refresh(); err != nil || len(s.books) != 3 {
+		t.Fatalf("duas pastas/repetido: err=%v n=%d", err, len(s.books))
+	}
+	if _, err := os.Stat(tmpStale); !os.IsNotExist(err) {
+		t.Fatal("temporário interrompido não foi removido")
+	}
+	if _, err := os.Stat(filepath.Join(pri, "antigo.epub")); !os.IsNotExist(err) {
+		t.Fatal("EPUB repetido com outro nome não deve ser duplicado")
+	}
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		return
+	}
+	roVol := t.TempDir()
+	roPri, roLeg, roData := filepath.Join(roVol, "FlipKin", "livros"), filepath.Join(roVol, "extensions", "flipkin-reader", "livros"), filepath.Join(roVol, "extensions", "flipkin-reader", "posicoes")
+	_ = os.MkdirAll(roPri, 0755)
+	_ = os.MkdirAll(roLeg, 0755)
+	_ = os.MkdirAll(roData, 0755)
+	writeIntegrationEPUB(t, filepath.Join(roPri, "nova.epub"), "Ja Na Nova")
+	writeIntegrationEPUB(t, filepath.Join(roLeg, "legada.epub"), "So Na Antiga")
+	_ = os.Chmod(roPri, 0500)
+	t.Cleanup(func() { _ = os.Chmod(roPri, 0755) })
+	if roShelf := (&shelf{dir: roLeg, data: roData}); roShelf.refresh() != nil || len(roShelf.books) != 2 {
+		t.Fatalf("pasta somente leitura deve manter os 2 livros: n=%d", len(roShelf.books))
+	}
+}
