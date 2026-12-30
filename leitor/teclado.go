@@ -3,6 +3,7 @@ package main
 import (
 	"image"
 	"strings"
+	"unicode/utf8"
 )
 
 type keyboard struct {
@@ -103,4 +104,26 @@ func paintInputValue(canvas *image.Gray, style *typography, text string, x int) 
 	write(canvas, style.action, x, centeredBaseline(style.action, keyboardInput), text, ink)
 	cursor := x + measure(style.action, text) + 6
 	rect(canvas, image.Rect(cursor, 370, cursor+4, 422), ink)
+}
+
+func (k *keyboard) edit(point image.Point, text *string, limit int) bool {
+	key, char := k.keyAt(point)
+	switch key {
+	case keyErase:
+		_, size := utf8.DecodeLastRuneInString(*text)
+		*text = (*text)[:len(*text)-size]
+	case keyShift:
+		k.upper = !k.upper
+	case keySymbols:
+		k.symbols = !k.symbols
+	default:
+		if key == keySpace {
+			char = ' '
+		}
+		if char == 0 || len(*text) >= limit {
+			return false
+		}
+		*text += string(char)
+	}
+	return true
 }

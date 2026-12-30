@@ -12,7 +12,7 @@ const collectionsPerPage = 5
 const collectionMembersPerPage = 6
 
 var (
-	shelfOrganize = image.Rect(388, 207, 790, 296)
+	shelfOrganize = image.Rect(388, 207, 718, 296)
 	newCollection = image.Rect(790, 498, right, 604)
 	statusButtons = [...]image.Rectangle{
 		image.Rect(margin, 224, 616, 328),
