@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"image"
+	"image/color"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -240,6 +241,193 @@ type quickTestDisplay struct {
 func (d *quickTestDisplay) showRegion(_ context.Context, _ *image.Gray, area image.Rectangle) error {
 	d.regions = append(d.regions, area)
 	return nil
+}
+
+func TestModoAviaoMostraAjustandoNoPrimeiroQuadro(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frames []*image.Gray
+	panel := &quickTestDisplay{}
+	panel.inspect = func(canvas *image.Gray) {
+		quadro := image.NewGray(canvas.Bounds())
+		copy(quadro.Pix, canvas.Pix)
+		frames = append(frames, quadro)
+	}
+	release := make(chan struct{})
+	writes := make(chan int, 1)
+	scans := make(chan struct{}, 1)
+	state := [2]int{1, 1}
+	r := reader{
+		settings: settingsQuick, style: style, labels: translations["pt"], panel: panel, shelf: &shelf{},
+		network: &deviceNetwork{
+			state: state,
+			scan: func(context.Context) ([]wifiNetwork, error) {
+				scans <- struct{}{}
+				return nil, nil
+			},
+			read: func(_ context.Context, radio networkRadio) (int, error) {
+				return state[radio], nil
+			},
+			write: func(ctx context.Context, radio networkRadio, value int) error {
+				writes <- value
+				select {
+				case <-release:
+					state[radio] = value
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			},
+		},
+	}
+	antes := r.quickCanvas(image.Rectangle{})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := r.touchQuick(ctx, quickAirplane.Min); err != nil {
+		t.Fatal(err)
+	}
+	if !r.wifiRadioBusy {
+		t.Fatal("o rádio deve ficar ocupado até a confirmação do estado")
+	}
+	if len(frames) != 1 {
+		t.Fatalf("o primeiro quadro de espera não foi desenhado: %d quadros", len(frames))
+	}
+	select {
+	case value := <-writes:
+		if value != 0 {
+			t.Fatalf("modo avião deveria ligar com valor 0, veio %d", value)
+		}
+	case <-ctx.Done():
+		t.Fatal("o ajuste do rádio não começou")
+	}
+	if err := r.touchQuick(ctx, quickAirplane.Min); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case value := <-writes:
+		t.Fatalf("o segundo toque deveria estar indisponível, mas escreveu %d", value)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if err := r.touchQuick(ctx, quickWiFi.Min); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-scans:
+		t.Fatal("a busca de redes não pode começar durante o ajuste do rádio")
+	case <-time.After(50 * time.Millisecond):
+	}
+	if r.settings != settingsQuick {
+		t.Fatalf("o painel deve continuar aberto durante o ajuste: ajustes=%v", r.settings)
+	}
+
+	texto := "Ajustando…"
+	x, baseline := quickAirplane.Min.X+96, quickAirplane.Min.Y+95
+	referencia := blank()
+	write(referencia, style.settingsDetail, x, baseline, texto, color.Gray{Y: 102})
+	area := image.Rect(x, baseline-34, x+190, baseline+12)
+	for y := area.Min.Y; y < area.Max.Y; y++ {
+		for x := area.Min.X; x < area.Max.X; x++ {
+			if frames[0].GrayAt(x, y) != referencia.GrayAt(x, y) {
+				t.Fatalf("o primeiro quadro não mostra %q indisponível em (%d,%d)", texto, x, y)
+			}
+		}
+	}
+	igual := true
+	for y := area.Min.Y; y < area.Max.Y && igual; y++ {
+		for x := area.Min.X; x < area.Max.X && igual; x++ {
+			igual = frames[0].GrayAt(x, y) == antes.GrayAt(x, y)
+		}
+	}
+	if igual {
+		t.Fatal("o controle ocupado ficou idêntico ao controle anterior")
+	}
+
+	close(release)
+	select {
+	case result := <-r.wifiWork:
+		if err := r.finishWiFiWork(ctx, result, true); err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("o ajuste do rádio não terminou")
+	}
+	if r.wifiRadioBusy || r.network.state[wirelessRadio] != 0 {
+		t.Fatalf("o controle deve sair do ajuste com o modo avião ligado: ocupado=%t estado=%v", r.wifiRadioBusy, r.network.state)
+	}
+}
+
+func TestToqueWiFiDuranteAjusteNaoAbreConexao(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := make(chan struct{})
+	writeStarted := make(chan struct{}, 1)
+	writeDone := make(chan error, 1)
+	state := [2]int{0, 1}
+	r := reader{
+		settings: settingsQuick, style: style, labels: translations["pt"], panel: &quickTestDisplay{}, shelf: &shelf{},
+		network: &deviceNetwork{
+			state: state,
+			read: func(_ context.Context, radio networkRadio) (int, error) {
+				return state[radio], nil
+			},
+			write: func(ctx context.Context, radio networkRadio, value int) error {
+				writeStarted <- struct{}{}
+				select {
+				case <-release:
+					state[radio] = value
+					writeDone <- nil
+					return nil
+				case <-ctx.Done():
+					writeDone <- ctx.Err()
+					return ctx.Err()
+				}
+			},
+		},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := r.touchQuick(ctx, quickAirplane.Min); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-writeStarted:
+	case <-ctx.Done():
+		t.Fatal("o ajuste para desligar o modo avião não começou")
+	}
+	if !r.wifiRadioBusy {
+		t.Fatal("o rádio deve ficar ocupado até a confirmação do estado")
+	}
+	if err := r.touchQuick(ctx, quickWiFi.Min); err != nil {
+		t.Fatal(err)
+	}
+	if r.settings != settingsQuick {
+		t.Fatalf("o toque no Wi-Fi não pode abrir Conexão durante o ajuste: ajustes=%v", r.settings)
+	}
+	if !r.wifiRadioBusy {
+		t.Fatal("o toque no Wi-Fi cancelou a ocupação do rádio")
+	}
+	select {
+	case err := <-writeDone:
+		t.Fatalf("o toque no Wi-Fi cancelou a escrita do rádio: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(release)
+	select {
+	case result := <-r.wifiWork:
+		if err := r.finishWiFiWork(ctx, result, true); err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("o ajuste do rádio não terminou")
+	}
+	if r.wifiRadioBusy || r.network.state[wirelessRadio] != 1 {
+		t.Fatalf("o ajuste deve terminar com o modo avião desligado: ocupado=%t estado=%v", r.wifiRadioBusy, r.network.state)
+	}
 }
 
 func TestPainelRapidoPodeCancelarAntesDeAbrir(t *testing.T) {
@@ -633,5 +821,57 @@ func TestSincronizarNosAjustesRespeitaPareamentoEVinculo(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestViradaNaBordaDoTextoRecolheAlcaEDica(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frame *image.Gray
+	panel := &testDisplay{inspect: func(canvas *image.Gray) { frame = canvas }}
+	r := reader{
+		reading: true, pages: make([]page, 2), book: &book{}, readingQuickHint: true,
+		style: style, labels: translations["pt"], panel: panel, data: t.TempDir(),
+	}
+	r.position = filepath.Join(r.data, "livro.json")
+	ctx := context.Background()
+	if err := r.show(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	marginPixels := func(canvas *image.Gray) []byte {
+		return canvas.Pix[:canvas.PixOffset(0, bodyArea.Min.Y)]
+	}
+	withHint := bytes.Clone(marginPixels(frame))
+	tap := func(x, y, wantPage int, visible bool) {
+		t.Helper()
+		frame = nil
+		point := image.Pt(x, y)
+		if exit, err := r.touch(ctx, point); exit || err != nil {
+			t.Fatalf("toque em %v: saída %t, erro %v", point, exit, err)
+		}
+		if r.settings != settingsClosed || r.current != wantPage {
+			t.Fatalf("toque em %v: painel %d, página %d, esperava %d", point, r.settings, r.current, wantPage)
+		}
+		timed := !r.quickHandleUntil.IsZero()
+		if frame == nil || r.readingQuickHint != visible || timed != visible {
+			t.Fatalf("toque em %v: esperava quadro atualizado com alça e dica visíveis=%t", point, visible)
+		}
+		if bytes.Equal(marginPixels(frame), withHint) != visible {
+			t.Fatalf("toque em %v: margem renderizada não corresponde à visibilidade esperada", point)
+		}
+	}
+	// O primeiro pixel do texto vira a página mesmo com a dica da primeira leitura.
+	tap(width/3, bodyArea.Min.Y, 1, false)
+	if frame.GrayAt(quickTab.Min.X, quickTab.Min.Y+quickTab.Dy()/2) != white {
+		t.Fatal("a alça permaneceu desenhada após o avanço")
+	}
+	clean := bytes.Clone(marginPixels(frame))
+	// O último pixel da margem revela a alça, sem consumir a próxima virada.
+	tap(width/2, bodyArea.Min.Y-1, 1, true)
+	tap(width/3-1, bodyArea.Min.Y, 0, false)
+	if !bytes.Equal(marginPixels(frame), clean) {
+		t.Fatal("a margem não voltou ao estado limpo após o retorno")
 	}
 }

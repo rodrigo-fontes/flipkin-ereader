@@ -28,7 +28,8 @@ func (sync *integrationSync) applyCompletionReversals(data string, reversals []c
 	if err != nil || !current.samePairing(sync.device) || current.Token == "" {
 		return nil, errDeviceStateChanged
 	}
-	pairing := filepath.Base(completionQueuePath(sync.statePath, current))
+	owner := completionReceiptOwner(sync.statePath, current)
+	legacy := filepath.Base(pairingCachePath(sync.statePath, current, "conclusoes"))
 	reopened := make(map[string]bool)
 	for _, reversal := range reversals {
 		path := filepath.Join(data, reversal.book+".terminado")
@@ -36,7 +37,10 @@ func (sync *integrationSync) applyCompletionReversals(data string, reversals []c
 		// A consulta já filtra a conclusão pelo vínculo confirmado vigente.
 		// Recibos da fila anterior podem não ter a referência, mas só são
 		// removidos com o mesmo ID nessa resposta vinculada à conta.
-		if receipt.Pairing != pairing || receipt.CompletionID != reversal.id || reversal.linkRef == "" ||
+		if receipt.Pairing != owner && receipt.Pairing != legacy {
+			continue
+		}
+		if receipt.CompletionID != reversal.id || reversal.linkRef == "" ||
 			receipt.LinkRef != "" && receipt.LinkRef != reversal.linkRef {
 			continue
 		}

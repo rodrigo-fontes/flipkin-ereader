@@ -15,6 +15,18 @@ import (
 	"time"
 )
 
+const readerProductName = "FlipKin Reader"
+
+// Reconhece os nomes padrão de versões anteriores sem alterar nomes personalizados.
+func readerDeviceName(name string) string {
+	switch strings.TrimSpace(name) {
+	case "", "Wing", "FlipKin Wing":
+		return readerProductName
+	default:
+		return name
+	}
+}
+
 type pairedDevice struct {
 	deviceClock
 	Revoked        bool               `json:"pareamento_revogado,omitempty"`
@@ -36,18 +48,50 @@ func (d pairedDevice) samePairing(other pairedDevice) bool {
 		d.Token == other.Token && d.BookSecret == other.BookSecret
 }
 
+// O Oasis mantém o diretório exclusivo em 0700. Para caminhos da CLI,
+// recuse pastas que terceiros podem alterar sem mudar as permissões delas.
+func checkPairingDirectory(dir string) error {
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	mode := info.Mode().Perm()
+	if !info.IsDir() || mode&0022 != 0 || (dir == oasisIntegrationDir && mode != 0700) {
+		return errors.New("diretório de pareamento sem proteção")
+	}
+	return nil
+}
+
 func storePairedDevice(filename string, device pairedDevice) error {
 	dir := filepath.Dir(filename)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
+	if err := checkPairingDirectory(dir); err != nil {
+		return err
+	}
+	if info, err := os.Lstat(filename); err == nil {
+		if !info.Mode().IsRegular() {
+			return errors.New("arquivo de pareamento inválido")
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	return writeAtomic(dir, filename, func(file *os.File) error {
+		// Verifique o modo efetivo antes de gravar o conteúdo no temporário.
+		info, err := file.Stat()
+		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 {
+			return errors.New("arquivo do pareamento sem proteção")
+		}
 		return json.NewEncoder(file).Encode(device)
 	})
 }
 
 func loadPairedDevice(filename string) (pairedDevice, error) {
 	var device pairedDevice
+	if err := checkPairingDirectory(filepath.Dir(filename)); err != nil {
+		return device, err
+	}
 	info, err := os.Lstat(filename)
 	if err != nil {
 		return device, err
@@ -107,6 +151,9 @@ func pairDevice(ctx context.Context, api *deviceAPI, filename, name string, inpu
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
+	if err := checkPairingDirectory(dir); err != nil {
+		return err
+	}
 	unlock, err := lockOfflineQueue(dir)
 	if err != nil {
 		return err
@@ -116,6 +163,7 @@ func pairDevice(ctx context.Context, api *deviceAPI, filename, name string, inpu
 	if err != nil {
 		return err
 	}
+	name = readerDeviceName(name)
 	started := time.Now()
 	request, err := api.startPairing(ctx, device.DeviceID, name)
 	if err != nil {

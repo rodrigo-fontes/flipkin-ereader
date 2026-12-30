@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"context"
 	"encoding/json"
 	"image"
@@ -12,6 +13,19 @@ import (
 	"testing"
 	"time"
 )
+
+// darkPixels conta pixels de tinta na região, para provar que nada foi pintado.
+func darkPixels(canvas *image.Gray, area image.Rectangle) int {
+	total := 0
+	for y := area.Min.Y; y < area.Max.Y; y++ {
+		for x := area.Min.X; x < area.Max.X; x++ {
+			if canvas.GrayAt(x, y).Y < 128 {
+				total++
+			}
+		}
+	}
+	return total
+}
 
 func TestNotaLocalPodeSerEditadaERemovida(t *testing.T) {
 	b := &book{key: "teste", chapters: []chapter{{href: "c.xhtml", paragraphs: []string{"O café chegou quente."}}}}
@@ -178,7 +192,7 @@ func TestRemoverGrifoRetiraCitacaoSemApagarNotaNoMesmoTrecho(t *testing.T) {
 	text := "O café chegou quente."
 	b := &book{key: "teste", length: len(text), chapters: []chapter{{href: "c.xhtml", paragraphs: []string{text}}}}
 	selected := readingHighlight{Start: anchor{"c.xhtml", 0, 0}, End: anchor{"c.xhtml", 0, len(text)}}
-	device := pairedDevice{DeviceID: "ACDEFGHJKM", Account: "conta-a"}
+	device := pairedDevice{DeviceID: "ACDEFGHJKM", Token: "fkd_teste", BookSecret: strings.Repeat("cd", 32), Account: "c_1234567890abcdef"}
 	queue := offlineQueue{Notes: map[string]queuedNoteState{}}
 	quote := readingNote{ID: "citacao", Range: selected, Text: text, Citation: true, Sync: &readingNoteSync{
 		Account: device.Account, BookKey: "k1:bbbb", Position: 2500, Version: 1, Changed: time.Now(),
@@ -193,6 +207,7 @@ func TestRemoverGrifoRetiraCitacaoSemApagarNotaNoMesmoTrecho(t *testing.T) {
 	}
 	r := reader{data: t.TempDir(), style: style, labels: translations["pt"], reading: true, panel: &testDisplay{}}
 	r.useBookPages(filepath.Join(r.data, "livro.epub"), b, paginate(b, style))
+	pairCitationReader(t, &r, device)
 	r.notes = []readingNote{quote, note}
 	if err := storeReadingNotes(r.data, b, r.notes); err != nil {
 		t.Fatal(err)
@@ -294,5 +309,375 @@ func TestSincronizacaoEnviaSomenteNotaECitacaoAutorizadasUmaVez(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("o servidor recebeu %d lotes, esperava 1", calls)
+	}
+}
+
+func TestNotasDaContaOriginalPreservadasAoTrocarDeConta(t *testing.T) {
+	const text = "Primeiro trecho. Segundo trecho."
+	b := &book{key: "troca", length: len(text), chapters: []chapter{{href: "c.xhtml", paragraphs: []string{text}}}}
+	first := readingHighlight{Start: anchor{"c.xhtml", 0, 0}, End: anchor{"c.xhtml", 0, 16}}
+	second := readingHighlight{Start: anchor{"c.xhtml", 0, 17}, End: anchor{"c.xhtml", 0, len(text)}}
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := t.TempDir()
+	state := filepath.Join(data, "estado.json")
+	a := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_conta_a", BookSecret: strings.Repeat("ab", 32), Account: "c_1234567890abcdef"}
+	other := a
+	other.Account, other.Token = "c_234567890abcdef1", "fkd_conta_b"
+	dest := &readingNoteSync{Account: a.Account, BookKey: "k1:" + strings.Repeat("a", 32), Version: 1, Changed: time.Now().UTC()}
+	if err := storeReadingNotes(data, b, []readingNote{
+		{ID: "original-editada", Range: first, Text: "Original A", Sync: dest},
+		{ID: "outra-de-a", Range: second, Text: "Outra nota A", Sync: dest},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	open := func(device pairedDevice, selected readingHighlight) *reader {
+		t.Helper()
+		if err := storePairedDevice(state, device); err != nil {
+			t.Fatal(err)
+		}
+		client := &integrationSync{statePath: state, device: device, queue: progressCapture{
+			filename: progressQueuePath(data, device.Account, device.DeviceID), statePath: state, device: device.DeviceID,
+		}}
+		r := &reader{data: data, style: style, labels: translations["pt"], reading: true, panel: &testDisplay{},
+			integrationSync: client, progressCapture: &client.queue}
+		r.useBookPages(filepath.Join(data, "livro.epub"), b, paginate(b, style))
+		r.highlightDraft.value = selected
+		if err := r.openReadingNote(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+
+	// A conta B e o Reader sem conta veem o trecho da conta A vazio.
+	r := open(other, first)
+	if r.noteForm.note.ID != "" || r.noteForm.note.Text != "" {
+		t.Fatalf("a conta B viu a nota da conta A: %+v", r.noteForm.note)
+	}
+	r = open(pairedDevice{DeviceID: a.DeviceID}, first)
+	if r.noteForm.note.ID != "" || r.noteForm.note.Text != "" {
+		t.Fatalf("o Reader sem conta viu a nota da conta A: %+v", r.noteForm.note)
+	}
+
+	// B cria nota própria no mesmo trecho sem tocar a de A.
+	r = open(other, first)
+	r.noteForm.note.Text = "Nota da conta B"
+	if err := r.touchReadingNote(ctx, noteSave.Min); err != nil {
+		t.Fatal(err)
+	}
+	notes, err := loadReadingNotes(data, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := slices.IndexFunc(notes, func(n readingNote) bool { return n.ID == "original-editada" })
+	if original < 0 || notes[original].Text != "Original A" || notes[original].Sync == nil || notes[original].Sync.Version != 1 {
+		t.Fatalf("a nota da conta A foi alterada pela conta B: %+v", notes)
+	}
+	own := slices.IndexFunc(notes, func(n readingNote) bool { return n.Text == "Nota da conta B" })
+	if own < 0 {
+		t.Fatalf("a nota da conta B não foi gravada: %+v", notes)
+	}
+
+	// A volta e vê a original, não a cópia de B.
+	r = open(a, first)
+	if r.noteForm.note.ID != "original-editada" || r.noteForm.note.Text != "Original A" {
+		t.Fatalf("a conta A não encontrou a nota original: %+v", r.noteForm.note)
+	}
+
+	// A guarda de troca de pareamento com o formulário aberto continua: sem a
+	// conta no meio da edição, o formulário fecha sem gravar nada e a nota
+	// original não muda (#2790 — o texto não pode ficar exposto nem virar
+	// cópia visível a outra conta).
+	r = open(a, first)
+	if err := storePairedDevice(state, pairedDevice{DeviceID: a.DeviceID}); err != nil {
+		t.Fatal(err)
+	}
+	r.noteForm.note.Text = "Tentativa de cópia após sair da conta"
+	if err := r.touchReadingNote(ctx, noteSave.Min); err != nil {
+		t.Fatal(err)
+	}
+	if r.settings == settingsReadingNote || r.noteForm.note.ID != "" {
+		t.Fatalf("o formulário não fechou ao perder a conta: %+v", r.noteForm.note)
+	}
+	notes, err = loadReadingNotes(data, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original = slices.IndexFunc(notes, func(n readingNote) bool { return n.ID == "original-editada" })
+	copyLocal := slices.IndexFunc(notes, func(n readingNote) bool { return n.Text == "Tentativa de cópia após sair da conta" })
+	if original < 0 || notes[original].Text != "Original A" || copyLocal >= 0 {
+		t.Fatalf("a tentativa de cópia gravou ou alterou a original: %+v", notes)
+	}
+
+	// Com a troca de conta no meio da remoção, apagar é recusado e nenhuma
+	// nota é escondida: o campo oculta_no_reader nunca é gravado.
+	r = open(a, second)
+	if r.noteForm.note.ID != "outra-de-a" {
+		t.Fatalf("a conta A não abriu a segunda nota: %+v", r.noteForm.note)
+	}
+	if err := r.touchReadingNote(ctx, noteDelete.Min); err != nil {
+		t.Fatal(err)
+	}
+	if err := storePairedDevice(state, other); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.touchReadingNote(ctx, noteConfirm.Min); err != nil {
+		t.Fatal(err)
+	}
+	notes, err = loadReadingNotes(data, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, note := range notes {
+		if note.Hidden {
+			t.Fatalf("oculta_no_reader foi gravada: %+v", note)
+		}
+		if note.ID == "outra-de-a" && (note.Deleted || note.Text != "Outra nota A") {
+			t.Fatalf("a troca de conta no meio da remoção apagou a nota: %+v", note)
+		}
+	}
+	if slices.IndexFunc(notes, func(n readingNote) bool { return n.ID == "outra-de-a" }) < 0 {
+		t.Fatalf("a nota da conta A sumiu: %+v", notes)
+	}
+}
+
+func TestNotaFechaSemExporQuandoPareamentoCaiComFormularioAberto(t *testing.T) {
+	const text = "Trecho com segredo da conta."
+	b := &book{key: "revoga", length: len(text), chapters: []chapter{{href: "c.xhtml", paragraphs: []string{text}}}}
+	excerpt := readingHighlight{Start: anchor{"c.xhtml", 0, 0}, End: anchor{"c.xhtml", 0, 16}}
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := t.TempDir()
+	state := filepath.Join(data, "estado.json")
+	a := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_conta_a", BookSecret: strings.Repeat("ab", 32), Account: "c_1234567890abcdef"}
+	dest := &readingNoteSync{Account: a.Account, BookKey: "k1:" + strings.Repeat("a", 32), Version: 1, Changed: time.Now().UTC()}
+	if err := storeReadingNotes(data, b, []readingNote{{ID: "secreta", Range: excerpt, Text: "segredo de A", Sync: dest}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := storePairedDevice(state, a); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	client := &integrationSync{statePath: state, device: a, queue: progressCapture{
+		filename: progressQueuePath(data, a.Account, a.DeviceID), statePath: state, device: a.DeviceID,
+	}}
+	r := &reader{data: data, style: style, labels: translations["pt"], reading: true, panel: &testDisplay{},
+		integrationSync: client, progressCapture: &client.queue}
+	r.useBookPages(filepath.Join(data, "livro.epub"), b, paginate(b, style))
+	r.highlightDraft.value = excerpt
+	if err := r.openReadingNote(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if r.noteForm.note.ID != "secreta" {
+		t.Fatalf("a nota não abriu na conta dona: %+v", r.noteForm.note)
+	}
+
+	// Pareada com a conta dona, a repintura mantém o formulário aberto.
+	if canvas := r.readingNoteCanvas(image.Rectangle{}); canvas == nil || r.settings != settingsReadingNote {
+		t.Fatal("o formulário fechou ainda pareado com a conta dona")
+	}
+
+	// A sincronização no repouso reconhece a revogação e limpa o pareamento.
+	if err := storePairedDevice(state, pairedDevice{DeviceID: a.DeviceID}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Ao acordar, a primeira repintura fecha o formulário em vez de pintar o texto.
+	r.readingNoteCanvas(image.Rectangle{})
+	if r.settings == settingsReadingNote || r.noteForm.note.ID != "" || r.noteForm.note.Text != "" {
+		t.Fatalf("o texto seguiu exposto após a revogação: %+v", r.noteForm.note)
+	}
+
+	// Mesmo desfecho pelo toque: nada é gravado e a original fica intacta.
+	if err := storePairedDevice(state, a); err != nil {
+		t.Fatal(err)
+	}
+	r.highlightDraft.value = excerpt
+	if err := r.openReadingNote(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := storePairedDevice(state, pairedDevice{DeviceID: a.DeviceID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.touchReadingNote(ctx, noteSave.Min); err != nil {
+		t.Fatal(err)
+	}
+	if r.settings == settingsReadingNote {
+		t.Fatal("o toque não fechou o formulário exposto")
+	}
+	notes, err := loadReadingNotes(data, b)
+	if err != nil || len(notes) != 1 || notes[0].ID != "secreta" || notes[0].Text != "segredo de A" || notes[0].Sync == nil {
+		t.Fatalf("a nota original mudou: %+v (%v)", notes, err)
+	}
+}
+
+func TestNotaSobreviveAFalhaDeLeituraDoPareamento(t *testing.T) {
+	const text = "Trecho com segredo da conta."
+	b := &book{key: "falha-leitura", length: len(text), chapters: []chapter{{href: "c.xhtml", paragraphs: []string{text}}}}
+	excerpt := readingHighlight{Start: anchor{"c.xhtml", 0, 0}, End: anchor{"c.xhtml", 0, 16}}
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := t.TempDir()
+	state := filepath.Join(data, "estado.json")
+	a := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_conta_a", BookSecret: strings.Repeat("ab", 32), Account: "c_1234567890abcdef"}
+	dest := &readingNoteSync{Account: a.Account, BookKey: "k1:" + strings.Repeat("a", 32), Version: 1, Changed: time.Now().UTC()}
+	if err := storeReadingNotes(data, b, []readingNote{{ID: "secreta", Range: excerpt, Text: "segredo de A", Sync: dest}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := storePairedDevice(state, a); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	client := &integrationSync{statePath: state, device: a, queue: progressCapture{
+		filename: progressQueuePath(data, a.Account, a.DeviceID), statePath: state, device: a.DeviceID,
+	}}
+	r := &reader{data: data, style: style, labels: translations["pt"], reading: true, panel: &testDisplay{},
+		integrationSync: client, progressCapture: &client.queue}
+	r.useBookPages(filepath.Join(data, "livro.epub"), b, paginate(b, style))
+	r.highlightDraft.value = excerpt
+	if err := r.openReadingNote(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if r.noteForm.note.ID != "secreta" {
+		t.Fatalf("a nota não abriu na conta dona: %+v", r.noteForm.note)
+	}
+
+	// A leitura do pareamento falha (arquivo corrompido): não é troca nem
+	// revogação, então o formulário e o texto digitado ficam guardados —
+	// mas o texto não aparece na tela enquanto a conta não puder ser confirmada.
+	normal := r.readingNoteCanvas(image.Rectangle{})
+	if normal == nil || r.settings != settingsReadingNote {
+		t.Fatal("o formulário fechou ainda pareado com a conta dona")
+	}
+	areaTexto := image.Rect(margin, 220, right, 380)
+	if darkPixels(normal, areaTexto) == 0 {
+		t.Fatal("o trecho e o texto não pintaram no formulário normal")
+	}
+	if err := os.WriteFile(state, []byte("{corrompido"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	oculto := r.readingNoteCanvas(image.Rectangle{})
+	if oculto == nil || r.settings != settingsReadingNote {
+		t.Fatal("a falha de leitura fechou o formulário")
+	}
+	if darkPixels(oculto, areaTexto) != 0 {
+		t.Fatal("o texto pintou durante a falha de leitura")
+	}
+	if r.noteForm.note.Text != "segredo de A" {
+		t.Fatalf("o texto guardado mudou na falha: %q", r.noteForm.note.Text)
+	}
+
+	// Tocar em Salvar durante a falha não grava nada: nenhuma cópia sem
+	// vínculo da nota de A pode parar no disco, visível a outra conta.
+	if err := r.touchReadingNote(ctx, noteSave.Min); err != nil {
+		t.Fatal(err)
+	}
+	if r.settings != settingsReadingNote || r.noteForm.note.ID != "secreta" {
+		t.Fatalf("o toque em Salvar na falha mexeu no formulário: %+v", r.noteForm.note)
+	}
+	notes, err := loadReadingNotes(data, b)
+	if err != nil || len(notes) != 1 || notes[0].ID != "secreta" || notes[0].Text != "segredo de A" || notes[0].Sync == nil {
+		t.Fatalf("o toque em Salvar na falha gravou no disco: %+v (%v)", notes, err)
+	}
+
+	// Arquivo ausente não é falha: é sem pareamento, e o formulário fecha.
+	if err := os.Remove(state); err != nil {
+		t.Fatal(err)
+	}
+	r.readingNoteCanvas(image.Rectangle{})
+	if r.settings == settingsReadingNote || r.noteForm.note.Text != "" {
+		t.Fatalf("o arquivo ausente manteve o formulário aberto: %+v", r.noteForm.note)
+	}
+
+	// Reaberta na conta dona, a nota fecha ao aparecer outra conta legível.
+	if err := storePairedDevice(state, a); err != nil {
+		t.Fatal(err)
+	}
+	r.highlightDraft.value = excerpt
+	if err := r.openReadingNote(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	// Recuperada a leitura com a mesma conta, o formulário segue aberto.
+	if canvas := r.readingNoteCanvas(image.Rectangle{}); canvas == nil || r.settings != settingsReadingNote {
+		t.Fatal("o formulário fechou com a conta dona de volta")
+	}
+
+	// Mas se a leitura recuperada mostra outra conta, o texto não aparece:
+	// a privacidade vale na primeira repintura legível.
+	outra := pairedDevice{DeviceID: a.DeviceID, Token: "fkd_conta_b", BookSecret: strings.Repeat("cd", 32), Account: "c_fedcba0987654321"}
+	if err := storePairedDevice(state, outra); err != nil {
+		t.Fatal(err)
+	}
+	r.readingNoteCanvas(image.Rectangle{})
+	if r.settings == settingsReadingNote || r.noteForm.note.Text != "" {
+		t.Fatalf("o texto seguiu exposto com outra conta pareada: %+v", r.noteForm.note)
+	}
+
+	// E o despareamento legítimo (token vazio, arquivo íntegro) também fecha.
+	if err := storePairedDevice(state, a); err != nil {
+		t.Fatal(err)
+	}
+	r.highlightDraft.value = excerpt
+	if err := r.openReadingNote(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := storePairedDevice(state, pairedDevice{DeviceID: a.DeviceID}); err != nil {
+		t.Fatal(err)
+	}
+	r.readingNoteCanvas(image.Rectangle{})
+	if r.settings == settingsReadingNote {
+		t.Fatal("o despareamento legítimo não fechou o formulário")
+	}
+	notes, err = loadReadingNotes(data, b)
+	if err != nil || len(notes) != 1 || notes[0].Text != "segredo de A" {
+		t.Fatalf("a nota original mudou: %+v (%v)", notes, err)
+	}
+}
+
+func TestNotaApagadaAntesDoEnvioNaoBloqueiaPrimeiroRegistro(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "fila.json")
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Account: "c_1234567890abcdef"}
+	queue, _, err := readOfflineQueue(path, device.Account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue.Notes = make(map[string]queuedNoteState)
+	dest := &readingNoteSync{Account: device.Account, BookKey: "k1:" + strings.Repeat("a", 32), Version: 2, Changed: time.Now().UTC()}
+	deleted := readingNote{ID: "apagada", Sync: dest, Deleted: true}
+	if changed, err := stageReadingNote(&queue, device, deleted); changed || err != nil || len(queue.Notes) != 0 {
+		t.Fatalf("nota sem ID remoto alterou a fila: %+v (%v)", queue, err)
+	}
+
+	// Estado persistido por versões anteriores ao apagar a primeira nota.
+	queue.Notes[deleted.ID] = queuedNoteState{Version: dest.Version}
+	if err := storeOfflineQueue(path, queue); err != nil {
+		t.Fatal(err)
+	}
+	queue, items, err := loadOfflineQueue(path, device.Account)
+	if err != nil || len(items) != 0 || queue.Notes[deleted.ID].Version != dest.Version {
+		t.Fatalf("fila legada não abriu com sua marca de exclusão: %+v (%v)", queue, err)
+	}
+	if _, _, err := loadOfflineQueue(path, "c_234567890abcdef1"); err == nil {
+		t.Fatal("a fila legada foi aceita para outra conta")
+	}
+	active := readingNote{ID: "ativa", Text: "Primeira nota a enviar", Sync: dest}
+	if changed, err := stageReadingNote(&queue, device, active); !changed || err != nil {
+		t.Fatalf("primeira nota após recuperação: %v", err)
+	}
+	if err := storeOfflineQueue(path, queue); err != nil {
+		t.Fatal(err)
+	}
+	queue, items, err = loadOfflineQueue(path, device.Account)
+	if err != nil || queue.Device != device.DeviceID || queue.LastSequence != 1 || len(items) != 1 {
+		t.Fatalf("fila recuperada inválida: %+v (%v)", queue, err)
 	}
 }
