@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -17,23 +18,33 @@ const (
 	offlineQueueFormat = "flipkin-wing-fila-1"
 	offlineQueueBytes  = 4 * 1024 * 1024
 	offlineQueueCount  = 5000
+	offlineCompactAt   = 4500
 	offlineRecordBytes = 4096
 	batchBytes         = 256 * 1024
 	batchCount         = 100
 )
 
+var errOfflineFull = errors.New("fila offline cheia")
+
 type offlineQueue struct {
-	Format       string                     `json:"formato"`
-	Account      string                     `json:"conta_ref"`
-	Device       string                     `json:"aparelho_id"`
-	LastSequence uint64                     `json:"seq_max"`
-	Records      []json.RawMessage          `json:"registros"`
-	LastCapture  map[string]readingProgress `json:"ultima_captura,omitempty"`
-	Notes        map[string]queuedNoteState `json:"notas_enfileiradas,omitempty"`
+	// Até a próxima consulta, a rejeição e a retirada do registro são atômicas.
+	Rejected      map[string]localPosition   `json:"posicoes_fora,omitempty"`
+	Format        string                     `json:"formato"`
+	Account       string                     `json:"conta_ref"`
+	Device        string                     `json:"aparelho_id"`
+	LastSequence  uint64                     `json:"seq_max"`
+	Records       []json.RawMessage          `json:"registros"`
+	LastCapture   map[string]readingProgress `json:"ultima_captura,omitempty"`
+	ProgressBoots map[string]progressBoot    `json:"boots_progresso,omitempty"`
+	CaptureRefs   map[string]string          `json:"ultima_captura_vinculo,omitempty"`
+	ProgressLinks map[uint64]string          `json:"vinculos_progresso,omitempty"`
+	Notes         map[string]queuedNoteState `json:"notas_enfileiradas,omitempty"`
 }
 
 type offlineItem struct {
 	device, sequenceText string
+	bookKey              string
+	isProgress           bool
 	sequence             uint64
 	raw                  json.RawMessage
 }
@@ -73,6 +84,15 @@ func runOfflineQueue(output io.Writer, filename, account, add, sent, response st
 	return writeOfflineBatch(output, filename, account)
 }
 
+func offlineRecordLimit(kind string) int {
+	// JSON pode usar seis bytes por caractere (por exemplo, & vira \u0026).
+	// Reserve também espaço para os metadados e o alvo de uma edição.
+	if kind == "nota" || kind == "nota_editar" {
+		return 6*readingNoteLimit + 1024
+	}
+	return offlineRecordBytes
+}
+
 func offlineItems(records []json.RawMessage) ([]offlineItem, error) {
 	items := make([]offlineItem, 0, len(records))
 	var previous uint64
@@ -109,10 +129,10 @@ func offlineItems(records []json.RawMessage) ([]offlineItem, error) {
 		if err != nil {
 			return nil, err
 		}
-		if len(normalized) > offlineRecordBytes {
-			return nil, fmt.Errorf("registro da fila offline excede %d bytes", offlineRecordBytes)
+		if limit := offlineRecordLimit(record.Type); len(normalized) > limit {
+			return nil, fmt.Errorf("registro da fila offline excede %d bytes", limit)
 		}
-		items = append(items, offlineItem{device: device, sequenceText: seqText, sequence: sequence, raw: normalized})
+		items = append(items, offlineItem{device: device, sequenceText: seqText, sequence: sequence, bookKey: record.BookKey, isProgress: record.Type == "progresso", raw: normalized})
 		previous = sequence
 	}
 	return items, nil
@@ -124,6 +144,228 @@ func loadOfflineQueue(filename, account string) (offlineQueue, []offlineItem, er
 		return queue, nil, fmt.Errorf("a fila offline pertence a outra conta")
 	}
 	return queue, items, err
+}
+
+func accountQueuePath(dir, account, device string) string {
+	return filepath.Join(dir, "fila-"+account+"-"+device+".json")
+}
+
+func legacyProgressQueuePath(dir, device string) string {
+	return filepath.Join(dir, "fila-"+device+".json")
+}
+
+func progressQueuePath(dir, account, device string) string {
+	if deviceAccount.MatchString(account) {
+		return accountQueuePath(dir, account, device)
+	}
+	return legacyProgressQueuePath(dir, device)
+}
+
+// adoptProgressQueue é a mão única da vaga legada para a fila permanente da
+// conta. Arquivo ilegível ou sequência antiga fica intacto e não bloqueia.
+// Fila cheia deixa a vaga intacta, sem devolver erro e sem adoção posterior
+// prometida: o residual permanece no aparelho.
+func adoptProgressQueue(dir, account, device string) error {
+	slot := legacyProgressQueuePath(dir, device)
+	if _, err := os.Stat(slot); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	pending, items, err := readOfflineQueue(slot, "")
+	if err != nil {
+		return nil
+	}
+	targetAccount := pending.Account
+	if targetAccount == "" {
+		if !deviceAccount.MatchString(account) {
+			return nil
+		}
+		targetAccount = account
+	} else if !deviceAccount.MatchString(targetAccount) {
+		return nil
+	}
+	target := accountQueuePath(dir, targetAccount, device)
+	if _, err := os.Stat(target); errors.Is(err, os.ErrNotExist) {
+		if pending.Account == "" {
+			pending.Account = targetAccount
+			if err := storeOfflineQueue(slot, pending); err != nil {
+				if errors.Is(err, errOfflineFull) {
+					return nil
+				}
+				return err
+			}
+		}
+		return os.Rename(slot, target)
+	} else if err != nil {
+		return err
+	}
+	current, _, err := loadOfflineQueue(target, targetAccount)
+	if err != nil {
+		return err
+	}
+	missing, ok := ownerlessMissingRecords(current, items)
+	if !ok {
+		return nil
+	}
+	if len(missing) == 0 {
+		return os.Remove(slot)
+	}
+	current.Records = append(current.Records, missing...)
+	if pending.LastSequence > current.LastSequence {
+		current.LastSequence = pending.LastSequence
+	}
+	current.LastCapture = mergeQueueMap(current.LastCapture, pending.LastCapture)
+	current.Rejected = mergeQueueMap(current.Rejected, pending.Rejected)
+	current.CaptureRefs = mergeQueueMap(current.CaptureRefs, pending.CaptureRefs)
+	current.ProgressLinks = mergeQueueMap(current.ProgressLinks, pending.ProgressLinks)
+	current.ProgressBoots = mergeQueueMap(current.ProgressBoots, pending.ProgressBoots)
+	current.Notes = mergeQueueMap(current.Notes, pending.Notes)
+	if err := storeOfflineQueue(target, current); err != nil {
+		if errors.Is(err, errOfflineFull) {
+			return nil
+		}
+		return err
+	}
+	return os.Remove(slot)
+}
+
+func slotOwnedBy(dir, device string) (string, bool, error) {
+	slot := legacyProgressQueuePath(dir, device)
+	if _, err := os.Stat(slot); errors.Is(err, os.ErrNotExist) {
+		return "", false, nil
+	} else if err != nil {
+		return "", false, err
+	}
+	pending, _, err := readOfflineQueue(slot, "")
+	if err != nil {
+		return "", false, nil
+	}
+	if pending.Account == "" || !deviceAccount.MatchString(pending.Account) {
+		return "", false, nil
+	}
+	return pending.Account, true, nil
+}
+
+func queueFits(queue offlineQueue) bool {
+	queue.compactProgress()
+	data, err := json.Marshal(queue)
+	return err == nil && len(queue.Records) <= offlineQueueCount && len(data)+1 <= offlineQueueBytes
+}
+
+// ownerlessMissingRecords aceita registros novos ou já incorporados. Como a
+// gravação da conta é atômica, uma repetição após queda encontra a cópia exata
+// e remove a vaga; uma sequência antiga sem cópia impede a adoção.
+func ownerlessMissingRecords(current offlineQueue, items []offlineItem) ([]json.RawMessage, bool) {
+	currentItems, err := offlineItems(current.Records)
+	if err != nil {
+		return nil, false
+	}
+	bySequence := make(map[uint64]json.RawMessage, len(currentItems))
+	for _, item := range currentItems {
+		bySequence[item.sequence] = item.raw
+	}
+	missing := make([]json.RawMessage, 0, len(items))
+	for _, item := range items {
+		if existing, found := bySequence[item.sequence]; found {
+			if !bytes.Equal(existing, item.raw) {
+				return nil, false
+			}
+			continue
+		}
+		if item.sequence <= current.LastSequence {
+			return nil, false
+		}
+		missing = append(missing, item.raw)
+	}
+	return missing, true
+}
+
+func mergeQueueMap[K comparable, V any](dst, src map[K]V) map[K]V {
+	if len(src) == 0 {
+		return dst
+	}
+	if dst == nil {
+		dst = make(map[K]V, len(src))
+	}
+	maps.Copy(dst, src)
+	return dst
+}
+
+const deviceSequenceFormat = "flipkin-wing-seq-1"
+
+type deviceSequence struct {
+	Format string `json:"formato"`
+	Device string `json:"aparelho_id"`
+	Last   uint64 `json:"seq"`
+}
+
+func deviceSequencePath(dir, device string) string {
+	return filepath.Join(dir, "seq-"+device+".json")
+}
+
+func readDeviceSequence(filename, device string) (deviceSequence, bool, error) {
+	data, err := os.ReadFile(filename)
+	if errors.Is(err, os.ErrNotExist) {
+		return deviceSequence{}, false, nil
+	}
+	if err != nil {
+		return deviceSequence{}, false, err
+	}
+	var sequence deviceSequence
+	if len(data) > 4096 || json.Unmarshal(data, &sequence) != nil ||
+		sequence.Format != deviceSequenceFormat || sequence.Device != device {
+		return deviceSequence{}, false, fmt.Errorf("contador de sequência do aparelho inválido")
+	}
+	return sequence, true, nil
+}
+
+func sequenceState(dir, device string) (queues uint64, counter deviceSequence, err error) {
+	counter, _, err = readDeviceSequence(deviceSequencePath(dir, device), device)
+	if err != nil {
+		return 0, counter, err
+	}
+	files, err := filepath.Glob(filepath.Join(dir, "fila-*-"+device+".json"))
+	if err != nil {
+		return 0, counter, err
+	}
+	legacy := legacyProgressQueuePath(dir, device)
+	files = append(files, legacy)
+	for _, filename := range files {
+		queue, _, readErr := readOfflineQueue(filename, "")
+		if readErr != nil {
+			// A vaga ilegível não bloqueia; uma fila permanente ilegível falha fechado.
+			if filename != legacy {
+				return 0, counter, fmt.Errorf("fila offline ilegível: %s", filepath.Base(filename))
+			}
+			continue
+		}
+		queues = max(queues, queue.LastSequence)
+	}
+	return queues, counter, nil
+}
+
+func reserveDeviceSequence(dir, device string, wanted uint64) error {
+	if device == "" || wanted == 0 {
+		return nil
+	}
+	queues, counter, err := sequenceState(dir, device)
+	if err != nil {
+		return err
+	}
+	highest := max(queues, counter.Last, wanted)
+	if counter.Last >= highest {
+		return nil
+	}
+	data, err := json.Marshal(deviceSequence{Format: deviceSequenceFormat, Device: device, Last: highest})
+	if err != nil {
+		return err
+	}
+	filename := deviceSequencePath(dir, device)
+	return writeAtomic(dir, filename, func(file *os.File) error {
+		_, err := file.Write(append(data, '\n'))
+		return err
+	})
 }
 
 func readOfflineQueue(filename, account string) (offlineQueue, []offlineItem, error) {
@@ -150,6 +392,16 @@ func readOfflineQueue(filename, account string) (offlineQueue, []offlineItem, er
 	if err != nil {
 		return queue, nil, err
 	}
+	// Versões antigas gravavam apenas versões de notas apagadas antes de receberem ID.
+	if queue.Device == "" && queue.LastSequence == 0 && len(items) == 0 &&
+		len(queue.LastCapture) == 0 && len(queue.Notes) > 0 {
+		for _, note := range queue.Notes {
+			if note.RemoteID != "" || note.Version == 0 {
+				return queue, nil, fmt.Errorf("identidade ou sequência da fila offline inválida")
+			}
+		}
+		return queue, nil, nil
+	}
 	if queue.Device == "" || queue.LastSequence == 0 ||
 		len(items) > 0 && (items[0].device != queue.Device || items[len(items)-1].sequence > queue.LastSequence) {
 		return queue, nil, fmt.Errorf("identidade ou sequência da fila offline inválida")
@@ -170,28 +422,37 @@ func nextOfflineBatch(filename, account string) (batchPayload, error) {
 	if err != nil {
 		return batchPayload{}, err
 	}
+	batch, _ := selectOfflineBatch(items, nil)
+	return batch, nil
+}
+
+func selectOfflineBatch(items []offlineItem, skip func(offlineItem) bool) (batchPayload, int) {
 	batch := batchPayload{Records: make([]json.RawMessage, 0, min(len(items), batchCount))}
 	size := len("{\"registros\":[]}") + 1
-	if len(items) != 0 {
-		batch.ID = items[0].device + "-b-" + items[0].sequenceText
-		encodedID, err := json.Marshal(batch.ID)
-		if err != nil {
-			return batchPayload{}, err
+	for i, item := range items {
+		if len(batch.Records) == batchCount {
+			return batch, i
 		}
-		size += len("\"lote_id\":,") + len(encodedID)
-	}
-	for _, item := range items {
+		if skip != nil && skip(item) {
+			continue
+		}
 		recordSize := len(item.raw)
-		if len(batch.Records) != 0 {
+		if len(batch.Records) == 0 {
+			batch.ID = item.device + "-b-" + item.sequenceText
+			// The next batch ID contains the device and the sequence of its
+			// first selected record, even when earlier records stay queued.
+			encodedID, _ := json.Marshal(batch.ID)
+			size += len("\"lote_id\":,") + len(encodedID)
+		} else {
 			recordSize++
 		}
-		if len(batch.Records) == batchCount || size+recordSize > batchBytes {
-			break
+		if size+recordSize > batchBytes {
+			return batch, i
 		}
 		batch.Records = append(batch.Records, item.raw)
 		size += recordSize
 	}
-	return batch, nil
+	return batch, len(items)
 }
 
 func updateOfflineQueue(filename, account string, request batchPayload, review *batchReview) error {
@@ -227,9 +488,9 @@ func updateOfflineQueue(filename, account string, request batchPayload, review *
 		bySequence[item.sequence] = item.raw
 	}
 	changed := false
-	var retired map[uint64]bool
+	var retired map[uint64]recordReview
 	if review != nil {
-		retired = make(map[uint64]bool)
+		retired = make(map[uint64]recordReview)
 	}
 	for i, item := range items {
 		existing, found := bySequence[item.sequence]
@@ -241,7 +502,7 @@ func updateOfflineQueue(filename, account string, request batchPayload, review *
 				return fmt.Errorf("a resposta se refere a um registro que ainda não entrou na fila")
 			}
 			if found && review.Records[i].Action != "manter_na_fila" {
-				retired[item.sequence] = true
+				retired[item.sequence] = review.Records[i]
 				changed = true
 			}
 		} else if !found {
@@ -258,25 +519,156 @@ func updateOfflineQueue(filename, account string, request batchPayload, review *
 	}
 	if len(retired) != 0 {
 		queue.Records = queue.Records[:0]
+		// A resposta pode chegar depois de outra captura. Só a rejeição
+		// da última posição libera a recaptura do mesmo ponto.
+		retry := make(map[string]localPosition)
 		for _, item := range pending {
-			if !retired[item.sequence] {
+			outcome, done := retired[item.sequence]
+			if item.isProgress {
+				if done && outcome.Status == "rejeitado" && outcome.Reason == "alvo_inexistente" {
+					var rec progressRecord
+					if err := json.Unmarshal(item.raw, &rec); err != nil {
+						return err
+					}
+					pos := localPosition{Key: rec.BookKey, Progress: rec.Progress, Created: rec.Created, Uncertain: rec.ClockUncertain}
+					if sample, ok := queue.ProgressBoots[rec.ID]; ok {
+						pos.Boot = &sample
+					}
+					retry[item.bookKey] = pos
+				} else {
+					delete(retry, item.bookKey)
+				}
+			}
+			if done {
+				delete(queue.ProgressLinks, item.sequence)
+				delete(queue.ProgressBoots, item.device+"-"+item.sequenceText)
+			} else {
 				queue.Records = append(queue.Records, item.raw)
 			}
+		}
+		for key, pos := range retry {
+			if queue.Rejected == nil {
+				queue.Rejected = make(map[string]localPosition)
+			}
+			queue.Rejected[key] = pos
+			delete(queue.LastCapture, key)
+			delete(queue.CaptureRefs, key)
 		}
 	}
 	return storeOfflineQueue(filename, queue)
 }
 
+type progressLinkRun struct {
+	link  string
+	start uint64
+}
+
+type progressDay struct {
+	run            uint64
+	localDate      string
+	clockUncertain bool
+}
+
+type progressSamples struct {
+	first, peak, last uint64
+	highest           readingProgress
+}
+
+// Capture IDs, order, timestamps and clock confidence stay intact. Records
+// from before link metadata was persisted are kept verbatim.
+func (queue *offlineQueue) compactProgress() {
+	if len(queue.Records) < offlineCompactAt || len(queue.ProgressLinks) == 0 {
+		return
+	}
+	items, err := offlineItems(queue.Records)
+	if err != nil {
+		return
+	}
+	runs := make(map[string]progressLinkRun)
+	days := make(map[progressDay]progressSamples)
+	samples := make(map[uint64]bool)
+	for _, item := range items {
+		var record progressRecord
+		if json.Unmarshal(item.raw, &record) != nil || record.Type != "progresso" {
+			continue
+		}
+		link, known := queue.ProgressLinks[item.sequence]
+		if !known {
+			delete(runs, record.BookKey)
+			continue
+		}
+		run, exists := runs[record.BookKey]
+		if !exists || run.link != link {
+			run = progressLinkRun{link: link, start: item.sequence}
+			runs[record.BookKey] = run
+		}
+		day := progressDay{run: run.start, localDate: record.Created.Local().Format(time.DateOnly), clockUncertain: record.ClockUncertain}
+		group, exists := days[day]
+		if !exists {
+			group.first = item.sequence
+		}
+		if !exists || record.Progress > group.highest {
+			group.peak, group.highest = item.sequence, record.Progress
+		}
+		group.last = item.sequence
+		days[day] = group
+		samples[item.sequence] = false
+	}
+	for _, group := range days {
+		samples[group.first], samples[group.peak], samples[group.last] = true, true, true
+	}
+	kept := queue.Records[:0]
+	for i, item := range items {
+		if keep, found := samples[item.sequence]; found && !keep {
+			delete(queue.ProgressLinks, item.sequence)
+			delete(queue.ProgressBoots, item.device+"-"+item.sequenceText)
+		} else {
+			kept = append(kept, queue.Records[i])
+		}
+	}
+	clear(queue.Records[len(kept):])
+	queue.Records = kept
+}
+
+type queueUsage int
+
+const (
+	queueNormal queueUsage = iota
+	queueNear
+	queueFull
+)
+
+func offlineUsage(count, size int) queueUsage {
+	switch {
+	case count >= offlineQueueCount || size >= offlineQueueBytes:
+		return queueFull
+	case count*5 >= offlineQueueCount*4 || size*5 >= offlineQueueBytes*4:
+		return queueNear
+	}
+	return queueNormal
+}
+
 func storeOfflineQueue(filename string, queue offlineQueue) error {
+	_, err := writeOfflineQueue(filename, queue)
+	return err
+}
+
+func writeOfflineQueue(filename string, queue offlineQueue) (queueUsage, error) {
+	queue.compactProgress()
 	data, err := json.Marshal(queue)
 	if err != nil {
-		return err
+		return queueNormal, err
 	}
-	if len(queue.Records) > offlineQueueCount || len(data)+1 > offlineQueueBytes {
-		return fmt.Errorf("fila offline cheia")
+	size := len(data) + 1
+	if len(queue.Records) > offlineQueueCount || size > offlineQueueBytes {
+		return queueFull, errOfflineFull
 	}
-	return writeAtomic(filepath.Dir(filename), filename, func(file *os.File) error {
+	if err := reserveDeviceSequence(filepath.Dir(filename), queue.Device, queue.LastSequence); err != nil {
+		return queueNormal, err
+	}
+	err = writeAtomic(filepath.Dir(filename), filename, func(file *os.File) error {
 		_, err := file.Write(append(data, '\n'))
 		return err
 	})
+	return offlineUsage(len(queue.Records), size), err
 }

@@ -20,13 +20,14 @@ import (
 const dictionaryLinesPerPage = 15
 
 type dictionaryView struct {
-	interpretation   bool
-	word, filename   string
-	lines            []string
-	notice           string
-	page             int
-	card             image.Rectangle
-	vocabularyStatus string
+	interpretation        bool
+	confirmInterpretation bool
+	word, filename        string
+	lines                 []string
+	notice                string
+	page                  int
+	card                  image.Rectangle
+	vocabularyStatus      string
 }
 
 type dictionaryResult struct {
@@ -169,12 +170,16 @@ func (r *reader) dictionarySource() (string, []string) {
 	return filepath.Join(filepath.Dir(r.data), "dicionarios"), dictionaryLanguages(section, r.book, r.language)
 }
 
-func (r *reader) canOpenDictionary() bool {
+func (r *reader) hasInstalledDictionary() bool {
 	if r.highlightDraft.word == "" {
 		return false
 	}
 	directory, languages := r.dictionarySource()
 	return len(installedDictionaries(directory, languages)) > 0
+}
+
+func (r *reader) canOpenDictionary() bool {
+	return r.highlightDraft.word != ""
 }
 
 func (r *reader) openDictionary(ctx context.Context) error {
@@ -260,6 +265,20 @@ func (r *reader) finishDictionary(ctx context.Context, result dictionaryResult, 
 	return nil
 }
 
+const (
+	interpretationNoticeTop  = 330
+	interpretationNoticeStep = 58
+)
+
+func (r *reader) interpretationNoticeLines() []line {
+	message := r.pairingText(
+		"O trecho vai ao Gemini gratuito, do Google, e pode sair do Brasil. O Google pode usá-lo para melhorar seus produtos, com revisão humana. Não envie dados pessoais ou sensíveis. Só para maiores de 18 anos.",
+		"This passage goes to Google’s free Gemini service and may leave Brazil. Google may use it to improve its products, with human review. Do not send personal or sensitive data. For people 18 or older only.",
+		"El fragmento va al Gemini gratuito, de Google, y puede salir de Brasil. Google puede usarlo para mejorar sus productos, con revisión humana. No envíes datos personales o sensibles. Solo para mayores de 18 años.",
+	)
+	return wrap(r.style.detail, message, right-margin)
+}
+
 func (r *reader) dictionaryCanvas() *image.Gray {
 	if !r.dictionary.card.Empty() {
 		return r.dictionaryCardCanvas()
@@ -269,6 +288,14 @@ func (r *reader) dictionaryCanvas() *image.Gray {
 	view := r.dictionary
 	if view.interpretation {
 		paintSettingsHeader(canvas, style, r.pairingText("Interpretação", "Interpretation", "Interpretación"))
+		if view.confirmInterpretation {
+			for i, row := range r.interpretationNoticeLines() {
+				write(canvas, style.detail, margin, interpretationNoticeTop+i*interpretationNoticeStep, row.text, ink)
+			}
+			primaryButton(canvas, style.action, confirmInterpretation, r.pairingText("Aceito e quero interpretar", "Agree and explain", "Acepto y quiero interpretar"), false)
+			footer(canvas, style, r.labels.cancel, false)
+			return canvas
+		}
 		write(canvas, style.ui, margin, 336, r.pairingText("Explicação gerada por IA", "AI-generated explanation", "Explicación generada por IA"), ink)
 	} else {
 		paintSettingsHeader(canvas, style, r.pairingText("Dicionário", "Dictionary", "Diccionario"))
@@ -321,6 +348,9 @@ func (r *reader) moveDictionary(ctx context.Context, direction int) error {
 }
 
 func (r *reader) touchDictionary(ctx context.Context, point image.Point) error {
+	if r.dictionary.confirmInterpretation && point.In(confirmInterpretation) {
+		return r.sendInterpretation(ctx)
+	}
 	if r.canSaveVocabulary() && point.In(r.dictionarySaveArea()) {
 		return r.saveVocabularyWord(ctx)
 	}

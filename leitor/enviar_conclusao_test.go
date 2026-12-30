@@ -134,3 +134,48 @@ func TestCompletionTransportRetriesSameIntentAndAppliesReceipts(t *testing.T) {
 		t.Fatalf("a rejeição deve preservar a conclusão local: %v", err)
 	}
 }
+
+func TestRecompletionReplacesReceiptBeforeRemovingIntent(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "estado.json")
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_teste", Account: "c_1234567890abcdef", BookSecret: strings.Repeat("ab", 32)}
+	if err := storePairedDevice(path, device); err != nil {
+		t.Fatal(err)
+	}
+	client := &integrationSync{statePath: path, device: device}
+	queue := completionQueuePath(path, device)
+	marker := filepath.Join(dir, "livro.terminado")
+	confirmar := func(id string) {
+		t.Helper()
+		item := pendingCompletion{ID: id, LinkRef: "vinculo"}
+		if err := storeCompletions(queue, map[string]pendingCompletion{"livro": item}); err != nil {
+			t.Fatal(err)
+		}
+		result := completionResponse{ID: id, Status: "aplicado", State: "concluido", CompletionID: "recibo-" + id}
+		if err := client.applyCompletionResponse(queue, dir, []string{"livro"}, []pendingCompletion{item}, []completionResponse{result}); err != nil {
+			t.Fatal(err)
+		}
+		if got := readCompletionReceipt(marker); got.IntentID != id || got.CompletionID != result.CompletionID {
+			t.Fatalf("recibo desatualizado após concluir: %q", got.CompletionID)
+		}
+		if pending, err := loadPendingCompletions(queue); err != nil || len(pending) != 0 {
+			t.Fatalf("fila após confirmação: %d, erro %v", len(pending), err)
+		}
+	}
+	confirmar("antiga")
+	confirmar("nova")
+	if err := applyCompletionReceipt(marker, completionReceiptOwner(path, device), pendingCompletion{ID: "antiga"}, completionResponse{Status: "ja_aplicado", State: "desfeito"}); err != nil {
+		t.Fatal(err)
+	}
+	if readCompletionReceipt(marker).IntentID != "nova" {
+		t.Fatal("Desfazer antigo removeu a reconclusão")
+	}
+	reversal := completionReversal{book: "livro", linkRef: "vinculo", id: "recibo-nova"}
+	reopened, err := client.applyCompletionReversals(dir, []completionReversal{reversal})
+	if err != nil || !reopened["livro"] {
+		t.Fatalf("não reabriu a reconclusão: %v", err)
+	}
+	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("marcador após Desfazer: %v", err)
+	}
+}

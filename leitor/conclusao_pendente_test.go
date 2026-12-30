@@ -88,8 +88,8 @@ func TestLinkedCompletionPersistsSeparatelyFromProgress(t *testing.T) {
 	if err := client.clearPairing(true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("desparear precisa remover a fila privada")
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal("desparear precisa preservar a fila privada da conta")
 	}
 	if !r.bookCompletionSaved() {
 		t.Fatal("desparear deve preservar o término local")

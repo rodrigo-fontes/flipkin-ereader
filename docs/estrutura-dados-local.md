@@ -13,7 +13,7 @@ Marcas (as mesmas do protocolo): `[herdado]` já está em documento aprovado e e
 | Escrita | Sempre atômica: `.tmp`, `fsync`, rename, com `.bak` para recuperação. A fila só acrescenta, com `fsync` por registro. |
 | Versão de schema | Um número único (`versao`) para a pasta inteira, em `estado.json`. Migrações em sequência, com cópia antes e `estado.json` gravado por último. Versão maior que a conhecida: modo só leitura, nada é apagado. |
 | Desempenho | Orçamento fixo por arquivo (seção 6). Sem compressão local. Índice em memória, carregado sob demanda. Gravar em eventos, nunca a cada virada de página. |
-| Segurança | O token fica em arquivo próprio (`credencial.json`), fora de qualquer coisa exportável. Sem criptografia local do token (seção 8 explica por quê). Proteção real vem de escopo mínimo, revogação e o log sem dado pessoal. A fila é ligada à conta que a gerou (`conta_ref` no cabeçalho da fila); fila de outra conta nunca é enviada e só é descartada com confirmação (8.4). |
+| Segurança | O token fica em arquivo próprio (`credencial.json`), fora de qualquer coisa exportável. Sem criptografia local do token (seção 8 explica por quê). Proteção real vem de escopo mínimo, revogação e o log sem dado pessoal. A fila é ligada à conta que a gerou (`conta_ref`); fila de outra conta nunca é enviada nem descartada (8.4). |
 
 ## 2. Premissas que ancoram a decisão
 
@@ -249,29 +249,20 @@ Reavaliar se: S1 mostrar um cofre de credenciais do sistema acessível ao plugin
 
 Opção barata a considerar com o servidor, `[aberto]`: rotação do token a cada `/aparelho/verificar` (token novo na resposta, o antigo vale por mais algumas horas). Reduz a vida útil de uma cópia roubada. Exige mudança de protocolo; não entra na fase 1.
 
-### 8.4 Isolamento de dados entre contas (decisão B6, 12/12/2026)
+### 8.4 Isolamento de dados entre contas
 
-Problema: a fila e `livros.json` têm conteúdo de uma pessoa. Se a pessoa A desparear (ou perder a conexão) e a pessoa B parear no mesmo aparelho, a fila de A seria enviada para a conta de B, vazando notas de A. `arquitetura.md` seção 5 manda preservar a fila em CONEXAO_PERDIDA e na troca de pareamento, o que está certo para a mesma pessoa e errado para outra. `[proposta]`
+Problema: a fila e `livros.json` têm conteúdo de uma pessoa. Se a pessoa A desparear (ou perder a conexão) e a pessoa B parear no mesmo aparelho, a fila de A não pode ir para a conta de B. Ao mesmo tempo, descartar a fila de A sem envio perde leitura que ainda não chegou ao servidor.
 
-**Decisão: descartar com confirmação** (e não guardar a fila antiga em arquivo paralelo `fila_antiga.jsonl`). Por quê:
+**Decisão: preservar uma fila permanente por conta.** A pergunta de apagar registros de outra conta não existe. As regras do Reader Go são:
 
-- Fase 1 é uso pessoal, um aparelho por pessoa; trocar de conta no mesmo aparelho é raro, e o que se perde é só o que a conta antiga ainda não recebeu (o que o servidor confirmou já está lá).
-- Um arquivo parado com as notas de outra pessoa não tem quem o envie (não pode ser enviado automaticamente, e enviar à mão exigiria um segundo fluxo de fila, ids, cota e teto, só para um caso raro). Ele ficaria no aparelho, legível por USB, depois de a pessoa ter decidido trocar de conta: é o vazamento que esta seção quer evitar, só que guardado de propósito.
-- É a opção mais simples de testar: um estado a menos e nenhum arquivo novo no orçamento da seção 6.1.
-- A perda acidental é coberta pela saída segura abaixo: quem quer preservar volta à conta antiga e envia.
-
-Regras:
-
-- O dono da fila é o `conta_ref` do **cabeçalho de `fila.jsonl`** (5.2), não só o de `estado.json`: se `estado.json` se perder, o dono continua conhecido. Fila sem dono (registros criados antes do primeiro pareamento) é adotada pela primeira conta que parear.
-- O servidor devolve `conta_ref` na resposta `pareado` de `/pareamento/trocar` (protocolo 2.2): texto opaco e estável, sem dado pessoal (hash com sal do identificador da conta).
-- Ao concluir o pareamento (token e estado já gravados, na ordem de `framework-codigo.md` 6.1): se `conta_ref` for igual ao da fila, ou a fila não tiver dono, o envio segue. Se for **diferente**, o aparelho grava `conta_pendente = true` em `estado.json` e **não envia nada**: nem lote, nem vínculos, nem fichas, nem consulta, nem alarme (`Agenda` e `Politica` conferem o campo). Leitura e anotação seguem normais.
-- Pergunta (textos em pt, en e es a cargo do `ux`; proposta em pt): "Este aparelho tem N registros ainda não enviados de outra conta. Apagar esses registros e usar esta conta?" Botões: "Apagar e continuar" e "Agora não".
-  - **Apagar e continuar**: confirmação explícita (um toque, sem padrão marcado). Descarta a fila, grava `conta_ref` novo no cabeçalho, limpa `ficha_id`, posição sincronizada e `confirmacao_pendente` de `livros.json` (pertencem à conta antiga; título, autor, ISBN e formato ficam), zera `conta_pendente` e registra `fila_descartada n=<n>` (só a contagem). Nada é descartado em silêncio (`arquitetura.md` seção 10).
-  - **Agora não**: desfaz o pareamento (apaga o token local e avisa `/aparelho/desparear`, melhor esforço, para o servidor revogar o token recém-criado), volta a NAO_PAREADO e **não toca na fila**. A pessoa pode parear de novo na conta antiga e enviar tudo.
-  - Se a pessoa nem responde (desliga o aparelho): `conta_pendente` continua verdadeiro na carga; nenhuma decisão é presumida.
-- "Desparear" voluntário pergunta "Apagar também o que ainda não foi enviado (N registros)?", com "Não" como padrão. Sem apagar, a fila fica parada com o dono atual, e a regra acima vale no próximo pareamento. Com apagar, vale a confirmação explícita e o mesmo log.
-- Limite aceito: registros criados com o aparelho despareado, depois de uma conta antiga, ficam com o dono antigo; se outra conta parear, entram na pergunta acima e a contagem os inclui.
-- Depende de uma mudança no protocolo (campo `conta_ref`, pedido 13 da seção 11 do protocolo). Ver seção 11, item 2.
+- O progresso da conta X fica em `fila-X-<aparelho>.json`. Esse arquivo nunca é movido, restaurado nem juntado a outra conta; `conta_ref` diferente é erro e bloqueia o uso daquela fila.
+- `fila-<aparelho>.json` é só a vaga de registros sem dono e de instalações antigas. A adoção roda na abertura, na captura e no envio, com a conta já gravada em `estado.json`, sob a mesma trava. O pareamento só grava o estado e religa o arquivo da fila.
+- Vaga com dono Y vai sempre para Y: se Y ainda não tem arquivo, rename; se já tem, a cópia exata conta como incorporada e os registros novos entram uma única vez. Vaga sem dono é carimbada para a conta atual se ela não tiver arquivo; havendo arquivo, os registros entram uma única vez somente se todos tiverem sequência posterior ao `seq_max` dele.
+- Se a adoção estourar o teto de registros ou de bytes, nada é gravado e a vaga fica intacta, sem erro, sem pausa de captura e sem promessa de adoção ao esvaziar. A vaga residual fica no aparelho. `queueForDevice` sempre eleva o `seq_max` pelo máximo do aparelho, em qualquer estado. Vaga ilegível, com sequência antiga ou conteúdo divergente fica intacta e não bloqueia a conta.
+- Sem conta, vaga sem dono recebe captura até o teto. Sem conta, vaga de Y não recebe gravação e não trava leitura nem pareamento. Conta sem arquivo cujo carimbo estoura o teto de bytes deixa a vaga intacta, sem pausa.
+- `seq-<aparelho>.json` guarda a maior sequência reservada no aparelho e é gravado antes da fila. Ao ser criado, usa o maior `seq_max` das filas; fila permanente ilegível falha fechado. Buracos de sequência são aceitos depois de uma queda; repetição, nunca.
+- Nenhum registro some sem resposta do servidor. Desparear remove credencial e caches da conta, mas não filas. Só a conta dona prepara e envia o próprio lote.
+- Sessões locais e conclusões pendentes já ficam em filas por `conta_ref`. Uma conclusão pendente usa o mesmo ID e o vínculo original no próximo envio. Sessões sem vínculo confirmado ficam locais e não disparam envio automático. Se o horário não puder ser recuperado, a sessão válida é enviada com `relogio_incerto`, sem inventar hora; quando houver medida da inicialização, a duração enviada respeita essa medida.
 
 ### 8.5 Exportar, apoio e backup
 
@@ -295,7 +286,7 @@ Fora do aparelho (`busted`, sistema de arquivos falso com falha injetável):
 - `seq`: queda depois da reserva não repete id; com `estado.json` perdido e a fila já compactada (ids confirmados removidos), o `seq` recuperado pelo cabeçalho nunca repete um id já aplicado.
 - Migração: amostra da versão `n-1` vira `n`; migração rodada duas vezes dá o mesmo resultado; queda antes de gravar `estado.json`; versão futura entra em modo só leitura e não altera nenhum byte.
 - Corrupção: `estado.json` ruim cai no `.bak`; sem `.bak`, vai para `quarentena/` e o plugin sobe vazio, com fila preservada.
-- Conta: `conta_ref` diferente deixa `conta_pendente` verdadeiro e bloqueia todo envio e todo alarme até a decisão; "Apagar e continuar" descarta a fila e limpa as fichas de `livros.json`; "Agora não" mantém a fila intacta byte a byte; `estado.json` perdido não apaga o dono da fila (cabeçalho); queda entre pareamento e decisão mantém `conta_pendente`.
+- Conta: `conta_ref` diferente é erro; a fila de cada conta fica em arquivo próprio; a vaga sem dono é adotada uma única vez; queda na adoção não duplica nem perde registro; `estado.json` perdido não apaga o dono da fila.
 - Segredos: nenhuma gravação fora de `credencial.json` contém `fkd_`; nenhum log contém título, nota, citação, nome de arquivo ou token.
 - Travessia: chave de livro com `../` não cria caminho fora da pasta.
 - Orçamento: cada arquivo respeita seu limite; compactação da fila preserva a ordem.
@@ -313,7 +304,7 @@ Só no Oasis: S1 (caminho, atualização do KOReader preserva a pasta, tipo de s
 | E5 | Orçamento por arquivo (seção 6.1); sem compressão local. | proposta (o teto da fila era sugestão aberta) |
 | E6 | `seq` por blocos reservados de 50. | proposta |
 | E7 | Token em `credencial.json` isolado; sem criptografia local. | proposta (muda `arquitetura.md` seção 4) |
-| E8 | `conta_ref` no cabeçalho da fila isola contas; conta diferente bloqueia o envio e a fila só é descartada com confirmação explícita (sem arquivo paralelo). Decidido pelo gerente por delegação do Rodrigo (B6, 12/12/2026). | proposta (muda o protocolo) |
+| E8 | `conta_ref` isola contas em filas permanentes por conta; conta diferente bloqueia o envio e nada é descartado. Decisão B6 substituída pela delegação D-08 (27/12/2026). | proposta (muda o protocolo) |
 | E9 | Progresso gravado por evento (fechar, suspender, sincronizar), nunca por página. | proposta |
 | E10 | Cabeçalho da fila (`conta_ref`, `seq_max`); ack por lote e compactação por sessão; dados da ficha gravados na abertura do livro. | proposta |
 

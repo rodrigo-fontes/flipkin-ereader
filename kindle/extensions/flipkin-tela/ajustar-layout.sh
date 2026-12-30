@@ -2,10 +2,11 @@
 set -eu
 
 cd "$(dirname "$0")"
+estado_boot=$(/bin/sh ./estado-boot.sh)
 if [ "${1-}" = restaurar ]; then
     exec > ajustar-layout.txt 2>&1
-    if [ -s wing/ativo ] || [ -s wing/pendente ]; then
-        /bin/sh ./arte-boot-wing.sh restaurar
+    if [ -s "$estado_boot/ativo" ] || [ -s "$estado_boot/pendente" ]; then
+        /bin/sh ./arte-boot-reader.sh restaurar
     fi
     /bin/sh ./configurar-orientacao-boot.sh desativar
     printf '%s\n' 'Ajuste automático de orientação do FlipKin desativado.'
@@ -21,12 +22,12 @@ if [ "${1-}" = restaurar ]; then
 fi
 if [ "${1-}" = logo ]; then
     exec > ajustar-layout.txt 2>&1
-    exec /bin/sh ./arte-boot-wing.sh instalar
+    exec /bin/sh ./arte-boot-reader.sh instalar
 fi
 if [ "${1-}" = pagina-em-voo ]; then
     exec > ajustar-pagina-em-voo.txt 2>&1
-    if [ -s wing/ativo ]; then
-        exec /bin/sh ./arte-boot-wing.sh instalar
+    if [ -s "$estado_boot/ativo" ]; then
+        exec /bin/sh ./arte-boot-reader.sh instalar
     fi
     /bin/sh ./tela-bootactions.sh instalar
     /bin/sh ./tela-intermediaria.sh instalar

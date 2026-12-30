@@ -39,6 +39,66 @@
       "leitura": "Acendi uma luzinha para essa página.",
       "grande": "Quanta leitura! Acendi a noite inteira.",
       "fim": "Fim do livro. Deixo a luz acesa por ele."
+    },
+    "abelha": {
+      "leitura": "Bzzz. Esta página rendeu uma gota de mel.",
+      "grande": "Que colheita de páginas!",
+      "fim": "Livro fechado. Mel guardado no favo."
+    },
+    "formiga": {
+      "leitura": "Levei mais uma página pro formigueiro.",
+      "grande": "Carregamos um montão hoje!",
+      "fim": "Última página guardada. Missão cumprida!"
+    },
+    "libelula": {
+      "leitura": "Pousei na beira desta página.",
+      "grande": "Passei voando por um bocado de páginas!",
+      "fim": "Hora de pousar. Chegamos ao fim."
+    },
+    "efemera": {
+      "leitura": "Que bom passar este instante com você.",
+      "grande": "O tempo voou entre tantas páginas.",
+      "fim": "Última página. Este instante fica."
+    },
+    "cigarra": {
+      "leitura": "Esta página me deu vontade de cantar.",
+      "grande": "Dá pra fazer um coro com tantas páginas!",
+      "fim": "Última nota. Cantamos até o fim."
+    },
+    "ra": {
+      "leitura": "Dei um pulinho até esta página.",
+      "grande": "Que salto! Passamos por um monte de páginas.",
+      "fim": "Caímos de pé na última página."
+    },
+    "salamandra": {
+      "leitura": "Mais uma página pra ler debaixo da folha.",
+      "grande": "Que bom ficar aqui, lendo com você.",
+      "fim": "O livro acabou. Vou guardar a história."
+    },
+    "tritao": {
+      "leitura": "Mais uma página no fundo da lagoa.",
+      "grande": "Hoje nadamos longe nessa história!",
+      "fim": "Chegamos à outra margem do livro."
+    },
+    "caranguejo": {
+      "leitura": "De ladinho também se avança uma página.",
+      "grande": "Andamos de lado e fomos longe!",
+      "fim": "Última página. Até bati as pinças."
+    },
+    "lagosta": {
+      "leitura": "Segurei a página com a pinça.",
+      "grande": "Que banquete de páginas!",
+      "fim": "Última página servida. Que delícia de livro!"
+    },
+    "estrela": {
+      "leitura": "Uma página que vale uma estrela.",
+      "grande": "Li tanto que até estiquei os cinco braços.",
+      "fim": "Livro inteiro lido. Cinco estrelas!"
+    },
+    "enguia": {
+      "leitura": "Deslizei por mais uma página.",
+      "grande": "Que correnteza de páginas!",
+      "fim": "Deslizei até o fim. Que viagem!"
     }
   },
   "en": {
@@ -81,6 +141,66 @@
       "leitura": "I lit a little light for this page.",
       "grande": "So much reading! I lit up the whole night.",
       "fim": "End of the book. I'll leave a light on for it."
+    },
+    "abelha": {
+      "leitura": "Buzz. This page made a drop of honey.",
+      "grande": "What a harvest of pages!",
+      "fim": "Book closed. Honey safely in the comb."
+    },
+    "formiga": {
+      "leitura": "I carried another page to the nest.",
+      "grande": "We hauled quite a pile today!",
+      "fim": "Last page stored. Mission complete!"
+    },
+    "libelula": {
+      "leitura": "I landed on the edge of this page.",
+      "grande": "We flew through a whole lot of pages!",
+      "fim": "Time to land. We reached the end."
+    },
+    "efemera": {
+      "leitura": "I loved sharing this moment with you.",
+      "grande": "Time flew through all those pages.",
+      "fim": "Last page. This moment stays."
+    },
+    "cigarra": {
+      "leitura": "This page made me want to sing.",
+      "grande": "With this many pages we could start a choir!",
+      "fim": "Last note. We sang to the end."
+    },
+    "ra": {
+      "leitura": "I hopped onto this page.",
+      "grande": "What a leap! We hopped through so many pages.",
+      "fim": "We landed on our feet on the last page."
+    },
+    "salamandra": {
+      "leitura": "One more page to read under the leaf.",
+      "grande": "It was nice staying here and reading with you.",
+      "fim": "The book is done. I’ll keep the story with me."
+    },
+    "tritao": {
+      "leitura": "Another page at the bottom of the pond.",
+      "grande": "We swam far into this story today!",
+      "fim": "We reached the far bank of the book."
+    },
+    "caranguejo": {
+      "leitura": "Sideways works for turning pages too.",
+      "grande": "We went sideways and got so far!",
+      "fim": "Last page. I even clapped my claws."
+    },
+    "lagosta": {
+      "leitura": "I held the page with my claw.",
+      "grande": "What a feast of pages!",
+      "fim": "Last page served. What a delicious book!"
+    },
+    "estrela": {
+      "leitura": "A page worthy of a star.",
+      "grande": "I read so much I stretched all five arms.",
+      "fim": "Whole book read. Five stars!"
+    },
+    "enguia": {
+      "leitura": "I glided through another page.",
+      "grande": "What a current of pages!",
+      "fim": "I glided right to the end. What a trip!"
     }
   },
   "es": {
@@ -123,6 +243,66 @@
       "leitura": "Encendí una lucecita para esta página.",
       "grande": "¡Cuánta lectura! Encendí toda la noche.",
       "fim": "Fin del libro. Dejo la luz encendida por él."
+    },
+    "abelha": {
+      "leitura": "Bzzz. Esta página dio una gota de miel.",
+      "grande": "¡Qué cosecha de páginas!",
+      "fim": "Libro cerrado. La miel queda en el panal."
+    },
+    "formiga": {
+      "leitura": "Llevé otra página al hormiguero.",
+      "grande": "¡Hoy cargamos un montón!",
+      "fim": "Última página guardada. ¡Misión cumplida!"
+    },
+    "libelula": {
+      "leitura": "Aterricé al borde de esta página.",
+      "grande": "¡Volamos por un montón de páginas!",
+      "fim": "Hora de aterrizar. Llegamos al final."
+    },
+    "efemera": {
+      "leitura": "Qué bonito compartir este instante contigo.",
+      "grande": "El tiempo voló entre tantas páginas.",
+      "fim": "Última página. Este instante se queda."
+    },
+    "cigarra": {
+      "leitura": "Esta página me dio ganas de cantar.",
+      "grande": "¡Con tantas páginas podemos hacer un coro!",
+      "fim": "Última nota. Cantamos hasta el final."
+    },
+    "ra": {
+      "leitura": "Di un saltito hasta esta página.",
+      "grande": "¡Qué salto! Pasamos por un montón de páginas.",
+      "fim": "Caímos de pie en la última página."
+    },
+    "salamandra": {
+      "leitura": "Otra página para leer bajo la hoja.",
+      "grande": "Qué bien quedarme aquí leyendo contigo.",
+      "fim": "Terminó el libro. Me quedo con la historia."
+    },
+    "tritao": {
+      "leitura": "Otra página en el fondo de la charca.",
+      "grande": "¡Hoy nadamos lejos en esta historia!",
+      "fim": "Llegamos a la otra orilla del libro."
+    },
+    "caranguejo": {
+      "leitura": "De lado también se avanza una página.",
+      "grande": "¡Fuimos de lado y llegamos lejos!",
+      "fim": "Última página. Hasta aplaudí con las pinzas."
+    },
+    "lagosta": {
+      "leitura": "Sujeté la página con la pinza.",
+      "grande": "¡Qué banquete de páginas!",
+      "fim": "Última página servida. ¡Qué delicia de libro!"
+    },
+    "estrela": {
+      "leitura": "Una página que vale una estrella.",
+      "grande": "Leí tanto que estiré los cinco brazos.",
+      "fim": "Libro entero leído. ¡Cinco estrellas!"
+    },
+    "enguia": {
+      "leitura": "Me deslicé por otra página.",
+      "grande": "¡Qué corriente de páginas!",
+      "fim": "Me deslicé hasta el final. ¡Qué viaje!"
     }
   }
 }

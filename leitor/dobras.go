@@ -20,7 +20,7 @@ const (
 
 var (
 	foldArea      = image.Rect(width-foldSize-foldShadow, 0, width, foldSize+foldShadow)
-	foldTouchArea = image.Rect(width-96, 0, width, 96)
+	foldTouchArea = image.Rect(width-108, 0, width, 108)
 )
 
 func loadFolds(data string) (map[string][]anchor, error) {
