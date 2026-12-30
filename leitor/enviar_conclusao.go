@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -170,6 +171,15 @@ func validateCompletionResponse(records []pendingCompletion, results []completio
 	return nil
 }
 
+// O recibo fica no volume do livro. Não grave a conta em claro nem
+// dependa do token renovado ao parear de novo.
+func completionReceiptOwner(statePath string, device pairedDevice) string {
+	if !deviceAccount.MatchString(device.Account) {
+		return filepath.Base(pairingCachePath(statePath, device, "conclusoes"))
+	}
+	return fmt.Sprintf("conta-%x", sha256.Sum256([]byte("conclusoes\x00"+device.Account)))
+}
+
 func (sync *integrationSync) applyCompletionResponse(path, data string, keys []string, records []pendingCompletion, results []completionResponse) error {
 	unlock, err := lockOfflineQueue(filepath.Dir(path))
 	if err != nil {
@@ -184,7 +194,7 @@ func (sync *integrationSync) applyCompletionResponse(path, data string, keys []s
 	if err != nil {
 		return err
 	}
-	pairing := filepath.Base(path)
+	pairing := completionReceiptOwner(sync.statePath, current)
 	modified := false
 	var localErr error
 	for i, result := range results {
@@ -211,11 +221,13 @@ func applyCompletionReceipt(marker, pairing string, sent pendingCompletion, resu
 	if result.Status == "rejeitado" {
 		return ensureLocalCompletion(marker)
 	}
-	receipt := readCompletionReceipt(marker)
-	if receipt.IntentID != "" && receipt.IntentID != sent.ID {
-		return nil
-	}
+	// A fila já confirmou a intenção vigente. Uma reconclusão substitui
+	// o recibo antigo, mas Desfazer nunca apaga outra intenção.
 	if result.State == "desfeito" {
+		receipt := readCompletionReceipt(marker)
+		if receipt.IntentID != "" && receipt.IntentID != sent.ID {
+			return nil
+		}
 		err := os.Remove(marker)
 		if errors.Is(err, os.ErrNotExist) {
 			return nil

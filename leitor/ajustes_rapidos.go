@@ -69,9 +69,15 @@ var (
 )
 
 func paintSettingsText(canvas *image.Gray, style *typography, text string, x, baseline, maxWidth int) {
-	for i, line := range clippedLines(style.detail, text, maxWidth) {
+	paintSettingsTextMax(canvas, style, text, x, baseline, maxWidth, 2)
+}
+
+func paintSettingsTextMax(canvas *image.Gray, style *typography, text string, x, baseline, maxWidth, maxRows int) int {
+	lines := clippedLinesMax(style.detail, text, maxWidth, maxRows)
+	for i, line := range lines {
 		write(canvas, style.detail, x, baseline+i*46, line, ink)
 	}
+	return len(lines)
 }
 
 func paintSettingsRowIcon(canvas *image.Gray, area image.Rectangle, icon settingsIcon, shade color.Gray) int {
@@ -112,6 +118,10 @@ func paintSettingsInfo(canvas *image.Gray, style *typography, area image.Rectang
 }
 
 func paintSettingsSwitch(canvas *image.Gray, style *typography, area image.Rectangle, title string, icon settingsIcon, enabled, available bool, pressed image.Rectangle) {
+	paintSettingsSwitchDetail(canvas, style, area, title, icon, enabled, available, pressed, "")
+}
+
+func paintSettingsSwitchDetail(canvas *image.Gray, style *typography, area image.Rectangle, title string, icon settingsIcon, enabled, available bool, pressed image.Rectangle, detail string) {
 	shade := muted
 	if available {
 		shade = plainAction(canvas, area, area == pressed)
@@ -119,7 +129,14 @@ func paintSettingsSwitch(canvas *image.Gray, style *typography, area image.Recta
 	x := paintSettingsRowIcon(canvas, area, icon, shade)
 	y := area.Min.Y + (area.Dy()-56)/2
 	toggle := image.Rect(area.Max.X-134, y, area.Max.X-14, y+56)
-	write(canvas, style.ui, x, centeredBaseline(style.ui, area), ellipsis(style.ui, title, toggle.Min.X-x-22), shade)
+	titleBaseline := centeredBaseline(style.ui, area)
+	if detail != "" {
+		titleBaseline = area.Min.Y + 62
+	}
+	write(canvas, style.ui, x, titleBaseline, ellipsis(style.ui, title, toggle.Min.X-x-22), shade)
+	if detail != "" {
+		write(canvas, style.settingsDetail, x, area.Min.Y+106, ellipsis(style.settingsDetail, detail, toggle.Min.X-x-22), shade)
+	}
 	inner, fill := white, shade
 	if enabled {
 		inner, fill = shade, white
@@ -683,7 +700,7 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 	write(canvas, style.shelfHeading, margin, 117, r.pairingText("Controles rápidos", "Quick controls", "Controles rápidos"), ink)
 	nightLabel := r.pairingText("Noite", "Night", "Noche")
 	if r.nightWork != nil {
-		centeredButtonState(canvas, style.settingsDetail, quickNight, r.pairingText("Ajustando…", "Adjusting…", "Ajustando…"), buttonDisabled)
+		centeredButtonState(canvas, style.settingsDetail, quickNight, r.adjustingText(), buttonDisabled)
 	} else if r.deviceOptions.Night != nil {
 		selectedButton(canvas, style.ui, quickNight, nightLabel, pressed == quickNight)
 	} else {
@@ -710,8 +727,15 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 	if air {
 		wifiState = r.pairingText("Desative o modo avião", "Turn off airplane mode", "Desactiva el modo avión")
 	}
-	r.paintQuickNetworkTile(canvas, quickWiFi, labels.network.wifi, wifiState, iconWiFi, air, false, false, pressed)
-	r.paintQuickNetworkTile(canvas, quickAirplane, labels.network.airplane, r.settingState(airKnown, air), iconAirplane, false, airKnown, air, pressed)
+	if r.wifiRadioBusy && r.wifiRadioAdjusting == wifiRadio {
+		wifiState = r.adjustingText()
+	}
+	r.paintQuickNetworkTile(canvas, quickWiFi, labels.network.wifi, wifiState, iconWiFi, air, false, false, r.wifiRadioBusy, pressed)
+	airplaneState := r.settingState(airKnown, air)
+	if r.wifiRadioBusy && r.wifiRadioAdjusting == wirelessRadio {
+		airplaneState = r.adjustingText()
+	}
+	r.paintQuickNetworkTile(canvas, quickAirplane, labels.network.airplane, airplaneState, iconAirplane, false, airKnown, air, r.wifiRadioBusy, pressed)
 	if r.quickVolumeOffset() != 0 {
 		r.paintQuickVolume(canvas, pressed)
 	}
@@ -739,7 +763,7 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 	rotationArea := quickRotation.Add(shift)
 	locked := r.deviceOptions.PortraitLock
 	r.paintQuickNetworkTile(canvas, rotationArea, r.pairingText("Travar rotação", "Lock rotation", "Bloquear giro"),
-		r.settingState(true, locked), iconOrientation, false, true, locked, pressed)
+		r.settingState(true, locked), iconOrientation, false, true, locked, false, pressed)
 	noticeY := rotationArea.Max.Y + 18
 	if r.bluetooth != nil {
 		area := quickBluetooth.Add(shift)
@@ -749,7 +773,7 @@ func (r *reader) quickCanvas(pressed image.Rectangle) *image.Gray {
 		if air {
 			status = r.pairingText("Modo avião ligado", "Airplane mode on", "Modo avión activo")
 		}
-		r.paintQuickNetworkTile(canvas, area, labels.controls.bluetooth, status, iconBluetooth, false, known, enabled, pressed)
+		r.paintQuickNetworkTile(canvas, area, labels.controls.bluetooth, status, iconBluetooth, false, known, enabled, false, pressed)
 	}
 	if area := r.quickFinishArea(); !area.Empty() {
 		r.paintQuickButton(canvas, area, r.finishConfirmLabel(), iconCheck, true, buttonPressState(pressed == area))
@@ -828,6 +852,10 @@ func centeredText(canvas *image.Gray, face font.Face, area image.Rectangle, text
 	write(canvas, face, area.Min.X+(area.Dx()-measure(face, text))/2, baseline, text, shade)
 }
 
+func (r *reader) adjustingText() string {
+	return r.pairingText("Ajustando…", "Adjusting…", "Ajustando…")
+}
+
 func (r *reader) settingState(available, on bool) string {
 	if !available {
 		return r.labels.lighting.unavailable
@@ -838,10 +866,10 @@ func (r *reader) settingState(available, on bool) string {
 	return r.labels.lighting.disabled
 }
 
-func (r *reader) paintQuickNetworkTile(canvas *image.Gray, area image.Rectangle, title, state string, icon settingsIcon, hideArrow, known, on bool, pressed image.Rectangle) {
+func (r *reader) paintQuickNetworkTile(canvas *image.Gray, area image.Rectangle, title, state string, icon settingsIcon, hideArrow, known, on, busy bool, pressed image.Rectangle) {
 	style := r.style
 	button := buttonPressState(pressed == area)
-	if icon == iconBluetooth && !known {
+	if busy || (icon == iconBluetooth && !known) {
 		button = buttonDisabled
 	}
 	shade := lightButtons.paint(canvas, area, button)
@@ -921,6 +949,9 @@ func (r *reader) touchQuick(ctx context.Context, point image.Point) error {
 		r.captureReading()
 		return r.syncFromSettings(ctx)
 	case point.In(quickWiFi):
+		if r.wifiRadioBusy {
+			return nil
+		}
 		if r.network != nil && r.network.state == [2]int{1, 1} && r.network.scan != nil {
 			return r.startWiFiScan(ctx)
 		}

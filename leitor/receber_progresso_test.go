@@ -150,7 +150,7 @@ func TestSincronizacaoRecebeAvancoEMantemPendencia(t *testing.T) {
 	known = false
 	sync(0, 0)
 	if notice := r.quickNotice(); !strings.Contains(notice, "Biblioteca → Livros do FlipKin Reader") ||
-		!strings.Contains(notice, "Conta FlipKin → Sincronizar") {
+		!strings.Contains(notice, "Conta FlipKin → Sincronizar biblioteca") {
 		t.Fatal("o aviso precisa indicar como vincular e como atualizar um vínculo já feito")
 	}
 	after, err := loadAnchor(r.position)
@@ -251,7 +251,7 @@ func TestJanelaDeSincronizacaoComCota(t *testing.T) {
 			} else if !errors.Is(err, tc.wantErr) || len(moves) != 0 || result.bookCount != nil {
 				t.Fatalf("sincronização deveria parar em %v: %+v, %+v, %v", tc.wantErr, result, moves, err)
 			}
-			batch, err := nextOfflineBatch(client.queue.filename, device.Account)
+			batch, err := nextOfflineBatch(accountQueuePath(filepath.Dir(state), device.Account, device.DeviceID), device.Account)
 			if err != nil || len(batch.Records) != 1 {
 				t.Fatalf("registro pendente não foi preservado: %+v, %v", batch, err)
 			}
@@ -271,9 +271,13 @@ func TestAparelhoSalvaPareamentoSemPerderFila(t *testing.T) {
 		t.Fatal(err)
 	}
 	original := client.device.DeviceID
-	records := []json.RawMessage{json.RawMessage(`{"exemplo":true}`)}
+	record, err := json.Marshal(newProgressRecord(original, 1, "livro", 1, time.Now()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := []json.RawMessage{record}
 	if err := writeAtomic(dir, client.queue.filename, func(file *os.File) error {
-		return json.NewEncoder(file).Encode(offlineQueue{Device: original, Records: records})
+		return json.NewEncoder(file).Encode(offlineQueue{Format: offlineQueueFormat, Device: original, LastSequence: 1, Records: records})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -284,13 +288,22 @@ func TestAparelhoSalvaPareamentoSemPerderFila(t *testing.T) {
 	if r.needsPairing() || client.device.DeviceID != original {
 		t.Fatal("deve vincular o mesmo aparelho")
 	}
+	unlock, err := lockOfflineQueue(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.queue.queueForDevice(client.device); err != nil {
+		unlock()
+		t.Fatal(err)
+	}
+	unlock()
 	file, err := os.Open(client.queue.filename)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer file.Close()
 	data, err := io.ReadAll(file)
-	if err != nil || !strings.Contains(string(data), "exemplo") {
+	if err != nil || !strings.Contains(string(data), "livro") {
 		t.Fatal("o vínculo alterou a fila")
 	}
 }

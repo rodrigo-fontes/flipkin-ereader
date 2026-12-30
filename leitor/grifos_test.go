@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"image"
 	"os"
 	"slices"
 	"strings"
@@ -96,6 +97,43 @@ func TestGrifoUsaCoordenadasDoEPUBSemAlterarTexto(t *testing.T) {
 		if canvas.GrayAt(x1-1, row.y).Y != 255 || canvas.GrayAt(x1, row.y).Y != 204 ||
 			canvas.GrayAt(x2-1, row.y).Y != 204 || canvas.GrayAt(x2, row.y).Y != 255 {
 			t.Fatalf("limites imprecisos no alinhamento %d: (%d,%d)", align, x1, x2)
+		}
+	}
+}
+
+func TestSublinhadoDeNotaSoPintaNaContaDona(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const paragraph = "Antes café depois"
+	section := chapter{href: "cap.xhtml", paragraphs: []string{paragraph}}
+	row := line{text: paragraph, at: anchor{"cap.xhtml", 0, 0}, sourceEnd: len(paragraph), y: 275}
+	start, end := strings.Index(paragraph, "café"), strings.Index(paragraph, " depois")
+	note := readingNote{ID: "da-conta-a", Text: "só dela",
+		Range: readingHighlight{Start: anchor{section.href, 0, start}, End: anchor{section.href, 0, end}},
+		Sync:  &readingNoteSync{Account: "c_1234567890abcdef"}}
+	paint := func(marks readingMarks) *image.Gray {
+		canvas := blank()
+		paintLineHighlights(canvas, style.book, defaultReadingOptions, 0, row, section, marks)
+		return canvas
+	}
+	empty := paint(readingMarks{})
+	owner := paint(readingMarks{notes: []readingNote{note}, account: "c_1234567890abcdef"})
+	if string(owner.Pix) == string(empty.Pix) {
+		t.Fatal("o sublinhado da nota não pintou para a conta dona")
+	}
+	for name, account := range map[string]string{"outra conta": "c_234567890abcdef1", "sem conta": ""} {
+		stranger := paint(readingMarks{notes: []readingNote{note}, account: account})
+		if string(stranger.Pix) != string(empty.Pix) {
+			t.Fatalf("o sublinhado da nota pintou para %s", name)
+		}
+	}
+	local := readingNote{ID: "so-no-reader", Text: "de todos", Range: note.Range}
+	for name, account := range map[string]string{"outra conta": "c_234567890abcdef1", "sem conta": ""} {
+		shared := paint(readingMarks{notes: []readingNote{local}, account: account})
+		if string(shared.Pix) == string(empty.Pix) {
+			t.Fatalf("a nota só do Reader não pintou para %s", name)
 		}
 	}
 }

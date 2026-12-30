@@ -58,6 +58,7 @@ const (
 	settingsTypographyProfiles
 	settingsVocabulary
 	settingsReadingVoice
+	settingsDisconnectWiFi
 )
 
 var (
@@ -254,7 +255,7 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	switch r.settings {
 	case settingsLighting:
 		title = labels.lighting.title
-	case settingsNetwork:
+	case settingsNetwork, settingsDisconnectWiFi:
 		title = labels.network.title
 	case settingsBluetooth:
 		title = labels.controls.bluetooth
@@ -314,6 +315,12 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 		export := settingsRow(storageRow + 3)
 		paintSettingsEntry(canvas, style, export, shelfText(labels, "Exportar log", "Export log", "Exportar registro"), "", iconStorage, pressed)
 		noticeY = export.Max.Y + 66
+	case settingsDisconnectWiFi:
+		write(canvas, style.shelfHeading, margin, 480, r.pairingText("Desconectar do Wi-Fi?", "Disconnect from Wi-Fi?", "¿Desconectar del Wi-Fi?"), ink)
+		write(canvas, style.settingsDetail, margin, 540, r.disconnectWiFiWarning(), muted)
+		centeredButton(canvas, style.action, settingsCancelButton, labels.cancel, pressed == settingsCancelButton)
+		primaryButton(canvas, style.action, settingsConfirmButton, r.pairingText("Desconectar", "Disconnect", "Desconectar"), pressed == settingsConfirmButton)
+		noticeY = 859
 	case settingsConfirm:
 		write(canvas, style.shelfHeading, margin, 480, labels.restartQuestion, ink)
 		write(canvas, style.settingsDetail, margin, 540, r.pairingText("A leitura volta na mesma página.", "Your reading resumes on the same page.", "La lectura vuelve en la misma página."), muted)
@@ -515,6 +522,17 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		if restart := r.restartArea(); point.In(restart) {
 			return r.selectSettings(ctx, settingsConfirm, restart)
 		}
+	case settingsDisconnectWiFi:
+		switch {
+		case point.In(settingsCancelButton):
+			return r.selectSettings(ctx, settingsNetwork, settingsCancelButton)
+		case point.In(settingsConfirmButton):
+			if err := r.confirmSetting(ctx, settingsConfirmButton); err != nil {
+				return err
+			}
+			return r.disconnectWiFi(ctx)
+		}
+		return nil
 	case settingsConfirm:
 		switch {
 		case point.In(settingsCancelButton):
@@ -681,6 +699,12 @@ func (r *reader) cancelManualSync() {
 	}
 }
 
+func (r *reader) pausedSyncNotice() string {
+	return r.pairingText("A sincronização está pausada. Sua leitura continua salva no Reader.",
+		"Sync is paused. Your reading is still saved on the Reader.",
+		"La sincronización está en pausa. Tu lectura sigue guardada en el Reader.")
+}
+
 func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResult, redraw bool) error {
 	if r.manualSyncCancel != nil {
 		r.manualSyncCancel()
@@ -717,12 +741,17 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 	}
 	result, err, blocked := completed.result, completed.err, completed.blocked
 	notice := ""
+	var invalid *bookMetadataError
 	var quota *deviceQuotaError
 	switch {
 	case errors.Is(err, errDeviceToken):
 		notice = r.revokedMessage()
+	case errors.Is(err, errDevicePaused):
+		notice = r.pausedSyncNotice()
 	case blocked != "":
 		notice = blocked
+	case errors.As(err, &invalid):
+		notice = r.bookMetadataNotice(invalid.title)
 	case errors.As(err, &quota):
 		notice = r.labels.syncQuotaFull
 		if quota.Delay > 0 {
@@ -793,7 +822,7 @@ func syncReadingNotice(labels words, result syncResult) string {
 		return labels.syncEmpty
 	}
 	if result.pending > 0 && result.waitingForCard == result.pending {
-		details = append(details, shelfText(labels, "Há registros à espera de uma ficha no FlipKin.", "Some records are waiting for a book entry in FlipKin.", "Hay registros pendientes de una ficha en FlipKin."))
+		details = append(details, shelfText(labels, "Confira o livro na Biblioteca do app para enviar os registros pendentes.", "Check the book in the app library to send the pending records.", "Revisa el libro en la biblioteca de la app para enviar los registros pendientes."))
 	} else if result.pending > 0 && result.confirmed == 0 && result.rejected == 0 {
 		details = append(details, shelfText(labels, "Seu progresso está salvo no FlipKin Reader.", "Your progress is saved on FlipKin Reader.", "Tu progreso está guardado en el FlipKin Reader."))
 	}

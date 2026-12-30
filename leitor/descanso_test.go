@@ -61,6 +61,11 @@ func TestDescansoNaBibliotecaUsaUltimaPosicaoConfirmada(t *testing.T) {
 	if !bytes.Equal(r.sleepCanvas().Pix, want.Pix) {
 		t.Fatal("navegar pela biblioteca não deve ocultar a última posição confirmada")
 	}
+	r.shelf.books[0].positionKnown = true
+	r.shelf.books[0].progress = 2550
+	if got := r.restProgress(1); got != 2550 {
+		t.Fatalf("a Biblioteca deveria usar a posição confirmada, obteve %d", got)
+	}
 	r.shelf.last.Key = "outro-livro"
 	fallback := r.sleepCanvas()
 	art := style.sleepArt
@@ -205,5 +210,424 @@ func TestSeletorPreservaModoDeDescansoAoReabrir(t *testing.T) {
 	}
 	if (deviceOptions{CoverSleep: true}).restMode() != restCover {
 		t.Fatal("preferência Capa de versões antigas deve continuar funcionando")
+	}
+}
+
+func TestDescansoSaudeBaixaNosTresIdiomas(t *testing.T) {
+	for lang, want := range map[string]string{"pt": "Baixa", "en": "Low", "es": "Baja"} {
+		labels := petRestTranslations[lang]
+		cards := petRestCards(labels, petReadingStats{}, "doente", lang)
+		if len(cards) != 1 || cards[0].title != labels.health || cards[0].value != want {
+			t.Errorf("%s: cartão de saúde = %v, esperado %q", lang, cards, want)
+		}
+	}
+}
+
+func TestDescansoComLivroAjustaFonteDosEstadosDoPetSemCortar(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const (
+		cardX          = 64 + 2*1140/3
+		cardRight      = 64 + 3*1140/3 - 22
+		threeCardLimit = cardRight - cardX - 60
+	)
+	valueBox := image.Rect(cardX+20, 1350, cardRight-12, 1430)
+	art := blank()
+	rect(art, image.Rect(367, 370, 897, 930), color.Gray{Y: 140})
+	minutes, days := 45, 2
+	for lang, labels := range petRestTranslations {
+		for health, value := range labels.states {
+			face := restCardValueFace(style, value, threeCardLimit)
+			if got := ellipsis(face, value, threeCardLimit); got != value {
+				t.Fatalf("%s (%s): estado %q cortado para %q em %d px", lang, health, value, got, threeCardLimit)
+			}
+			r := reader{style: style, language: lang, labels: translations[lang], book: &book{title: "Exemplo"}, pages: []page{{progress: 4300}}}
+			data := petPresentation{
+				Name: "Pipo", Date: "2026-12-25", Health: health, BookKey: "livro",
+				Book: petReadingStats{Minutes: &minutes, Days: &days},
+			}
+			canvas := r.paintPetRest(art, &data, "livro", true)
+			if canvas == nil {
+				t.Fatalf("%s (%s): descanso vazio", lang, health)
+			}
+			want := blank()
+			write(want, face, cardX+30, 1408, value, ink)
+			for y := valueBox.Min.Y; y < valueBox.Max.Y; y++ {
+				for x := valueBox.Min.X; x < valueBox.Max.X; x++ {
+					if canvas.GrayAt(x, y) != want.GrayAt(x, y) {
+						t.Fatalf("%s (%s): paintPetRest divergiu em (%d,%d) ao desenhar %q", lang, health, x, y, value)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestDescansoOfflineRecompoeEstadoSemLagrima(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(t.TempDir(), "estado.json")
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_teste", Account: "c_1234567890abcdef", BookSecret: strings.Repeat("ab", 32)}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	client, err := newIntegrationSync(nil, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{style: style, integrationSync: client}
+	r.deviceOptions.RestMode = restPet
+	encode := func(art image.Image) []byte {
+		t.Helper()
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, art); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	// A cor diferencia a pose neutra, a triste e a imagem de base.
+	const version = "0123456789ab"
+	phase := 1
+	poses := poseCache{Version: version, Species: "sapo", Phase: phase, Poses: make(map[string]cachedPose)}
+	for pose, shade := range map[string]uint8{"triste": 30, "parado": 110} {
+		sprite := image.NewGray(image.Rect(0, 0, 600, 460))
+		rect(sprite, sprite.Bounds(), color.Gray{Y: shade})
+		poses.Poses[pose] = cachedPose{Version: version, PNG: encode(sprite)}
+	}
+	if err := client.writePoseCache(poseCachePath(state, device), poses); err != nil {
+		t.Fatal(err)
+	}
+	base := blank()
+	rect(base, image.Rect(390, 350, 820, 800), color.Gray{Y: 175})
+	cache := petCache{Version: version, PNG: encode(base)}
+	days := 4
+	data := petPresentation{Name: "Pipo", Species: "sapo", Phase: &phase, Total: petReadingStats{Days: &days}}
+	neutral := client.cachedPetArt(&data, "parado")
+	if neutral == nil {
+		t.Fatal("pose neutra ausente")
+	}
+	now := time.Now()
+	for _, health := range []string{"doente", "fome"} {
+		for _, date := range []string{now.Format(time.DateOnly), now.AddDate(0, 0, -1).Format(time.DateOnly), ""} {
+			data.Date, data.Health = date, health
+			cache.Presentation = &data
+			if err := client.updatePetCache(petCachePath(state, device), cache); err != nil {
+				t.Fatal(err)
+			}
+			client.preparedPet = loadPreparedRestPet(state, nil)
+			if client.preparedPet == nil {
+				t.Fatal("descanso não foi preparado")
+			}
+			want := data
+			if date != now.Format(time.DateOnly) {
+				want.Health = ""
+			}
+			for _, lang := range []string{"pt", "en", "es"} {
+				r.language, r.labels = lang, translations[lang]
+				got := r.sleepCanvas()
+				expected := r.paintPetRest(neutral, &want, "", false)
+				if !bytes.Equal(got.Pix, expected.Pix) {
+					t.Errorf("%s %s %q: descanso deve usar a pose neutra e omitir alertas antigos", lang, health, date)
+				}
+			}
+			if client.preparedPet.cache.Presentation.Health != health {
+				t.Fatal("a tela mudou o estado sincronizado")
+			}
+		}
+	}
+
+	// Sem a pose neutra, use a arte de base mesmo se a triste ainda estiver no disco.
+	delete(poses.Poses, "parado")
+	if err := client.writePoseCache(poseCachePath(state, device), poses); err != nil {
+		t.Fatal(err)
+	}
+	client.preparedPet = nil
+	data.Health = ""
+	if !bytes.Equal(r.sleepCanvas().Pix, r.paintPetRest(base, &data, "", false).Pix) {
+		t.Fatal("a pose triste reapareceu sem a pose neutra")
+	}
+}
+
+func TestDescansoUsaAncoraDoSaltoSemMudarRetomada(t *testing.T) {
+	r := readerForPositionTest(t)
+	path := filepath.Join(r.data, "salto.epub")
+	writeIntegrationEPUB(t, path, "O salto")
+	if err := r.chooseBook(path); err != nil {
+		t.Fatal(err)
+	}
+	r.reading, r.language = true, "pt"
+	r.settings = settingsJump
+	r.readingJump = jumpForm{percent: true, value: "37.50"}
+	if err := r.touchJump(context.Background(), jumpConfirm.Min); err != nil {
+		t.Fatal(err)
+	}
+	at := r.activeAnchor()
+	exact, ok := r.book.progressForAnchor(at)
+	if !ok || exact.percent() != 37 || exact.percent() == r.pages[r.current].progress.percent() {
+		t.Fatalf("salto sem diferença de percentual: %d / %d", exact, r.pages[r.current].progress)
+	}
+	// Referência visual: a mesma página começando exatamente na âncora escolhida.
+	want := *r
+	want.pages = append([]page(nil), r.pages...)
+	want.pages[r.current].start = at
+	want.pages[r.current].progress = exact
+	art := blank()
+	rect(art, image.Rect(367, 370, 897, 930), ink)
+	data := &petPresentation{Name: "Pipo"}
+	for name, render := range map[string]func(*reader) *image.Gray{
+		"rodapé": func(a *reader) *image.Gray {
+			return a.readingCanvas(false).SubImage(image.Rect(0, readingFooterTop, width, height)).(*image.Gray)
+		},
+		"livro":  func(a *reader) *image.Gray { return a.sleepCanvas() },
+		"pet":    func(a *reader) *image.Gray { return a.paintPetRest(art, data, "", true) },
+		"sessao": func(a *reader) *image.Gray { return a.paintSessionRest(art, data, sessionSummary{}) },
+		"totais": func(a *reader) *image.Gray { return a.paintSessionRestWithTotals(art, "Pipo", "", &readingTotals{}) },
+	} {
+		if !bytes.Equal(render(r).Pix, render(&want).Pix) {
+			t.Errorf("%s ignorou o progresso de 37%%", name)
+		}
+	}
+	if saved, err := loadAnchor(r.position); err != nil || saved != at || r.activeAnchor() != at {
+		t.Fatalf("retomada alterada: %+v, %v", saved, err)
+	}
+	r.loadReadingPosition()
+	if r.viewAnchor != at || r.saved != r.current {
+		t.Fatal("retomada perdeu a posição do salto")
+	}
+	for _, value := range []string{"0", "100"} {
+		r.settings = settingsJump
+		r.readingJump = jumpForm{percent: true, value: value}
+		if err := r.touchJump(context.Background(), jumpConfirm.Min); err != nil {
+			t.Fatal(err)
+		}
+		// O salto a 100% abre a última página sem marcar o livro como concluído.
+		if got := r.restProgress(r.current); got != r.pages[r.current].progress {
+			t.Fatalf("salto a %s%%: descanso=%d, página=%d", value, got, r.pages[r.current].progress)
+		}
+	}
+
+}
+
+func TestPercentualExibidoNosLimitesENaFaltaDeAncora(t *testing.T) {
+	r := readerForPositionTest(t)
+	r.reading = true
+	r.pages[0].progress = 2300
+	for _, at := range []anchor{{}, {Chapter: "ausente"}, {Chapter: "cap.xhtml", Byte: 999}} {
+		r.viewAnchor = at
+		if got := r.restProgress(0); got != 2300 {
+			t.Errorf("sem âncora utilizável: %d", got)
+		}
+	}
+	for value, want := range map[readingProgress]string{0: "0%", 1: "<1%", 99: "<1%", 100: "1%", 9999: "99%", 10000: "100%"} {
+		if got := value.percentLabel(); got != want {
+			t.Errorf("%d: %s, esperado %s", value, got, want)
+		}
+	}
+}
+
+func TestPetRestProgressMarkers(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	art := blank()
+	shade := color.Gray{Y: 112}
+	rect(art, image.Rect(300, 400, 480, 580), shade)
+	source := petRestArt(art)
+	for _, reading := range []bool{false, true} {
+		y := 1190
+		if reading {
+			y = 1184
+		}
+		for _, bp := range []int{0, 1, 99, 2500, 4999, 5000, 7500, 10000} {
+			frame := blank()
+			paintPetProgress(frame, style, "Teste", &bp, reading, art, source)
+			x := 120 + (1016*bp+5000)/10000
+			if frame.GrayAt(x, y+12) != shade {
+				t.Fatalf("sem pet na posição %d, livro=%v", bp, reading)
+			}
+			for _, mark := range []int{374, 628, 882} {
+				if frame.GrayAt(mark, y+37) != ink {
+					t.Fatalf("marco %d coberto em %d", mark, bp)
+				}
+			}
+			if bp == 0 && frame.GrayAt(628, y+12) != white || bp == 10000 && frame.GrayAt(628, y+12) != ink {
+				t.Fatal("preenchimento nas extremidades")
+			}
+		}
+		empty := blank()
+		paintPetProgress(empty, style, "Teste", nil, reading, art, source)
+		for _, bp := range []int{-1, 10001} {
+			frame := blank()
+			paintPetProgress(frame, style, "Teste", &bp, reading, art, source)
+			if !bytes.Equal(frame.Pix, empty.Pix) || frame.GrayAt(628, y+37) != white {
+				t.Fatal("marco sem progresso válido")
+			}
+		}
+	}
+}
+
+func TestPetRestHalfway(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	art := blank()
+	rect(art, image.Rect(321, 411, 551, 668), ink)
+	for lang, labels := range petRestTranslations {
+		r := reader{style: style, language: lang, labels: translations[lang], reading: true, book: &book{key: "a", title: strings.Repeat("gênero y página ", 20)}, pages: []page{{progress: 4999}}}
+		bp := 4000
+		data := petPresentation{Progress: &bp}
+		render := func(reading bool) *image.Gray { return r.paintPetRest(art, &data, "", reading) }
+		bubble := func(im *image.Gray) []byte { return im.Pix[240*im.Stride : 367*im.Stride] }
+		general, book := render(false), render(true)
+		bp = 5000
+		r.pages[0].progress = 5100
+		if got := r.paintPetRest(blank(), &data, "", true); !bytes.Equal(got.Pix, blank().Pix) {
+			t.Fatal("arte vazia alterada")
+		}
+		notice := render(true)
+		if labels.halfway == "" || measure(style.shelfHeading, labels.halfway) > width-2*margin ||
+			bytes.Equal(bubble(notice), bubble(book)) || !bytes.Equal(bubble(book), bubble(render(true))) {
+			t.Fatalf("%s: aviso do livro ausente, truncado ou repetido", lang)
+		}
+		if !bytes.Equal(bubble(notice), bubble(render(false))) || !bytes.Equal(bubble(general), bubble(render(false))) {
+			t.Fatalf("%s: aviso geral não é independente", lang)
+		}
+		r.book.key = "outro"
+		if !bytes.Equal(bubble(book), bubble(render(true))) {
+			t.Fatal("livro novo já acima da metade")
+		}
+		// Um título truncado não pode apagar o percentual nem invadir a miniatura.
+		r.pages[0].progress = 10000
+		long := render(true)
+		r.book.title = ""
+		short := render(true)
+		x := 1160 - measure(style.shelfHeading, "100%")
+		for y := 1108; y < 1230; y++ {
+			start := y*long.Stride + x
+			if !bytes.Equal(long.Pix[start:start+1160-x], short.Pix[start:start+1160-x]) {
+				t.Fatalf("%s: título sobre a porcentagem", lang)
+			}
+		}
+	}
+}
+
+func linkedPetRestReader(t *testing.T) (*reader, string) {
+	t.Helper()
+	client := paired2346(t)
+	key, err := integrationBookKey(partial2346, client.device.BookSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.links = editionLinks{path: pairingCachePath(client.statePath, client.device, "vinculos"), books: map[string]bool{key: true}, refs: map[string]string{key: "ref"}}
+	return &reader{integrationSync: client, data: t.TempDir(), reading: true, book: &book{key: "livro", partialKey: partial2346}, pages: []page{{progress: 4900}, {progress: 5100}}}, key
+}
+
+func TestPetRestFirstSessionCrossing(t *testing.T) {
+	r, key := linkedPetRestReader(t)
+	r.trackReadingSession(time.Now())
+	bp := 5000
+	if !r.crossedRestHalf(&bp, true, key) || r.crossedRestHalf(&bp, true, key) {
+		t.Fatal("cruzamento na primeira sessão")
+	}
+	r.integrationSync.device.Account = "c_0123456789abcdee"
+	if r.crossedRestHalf(&bp, true, key) {
+		t.Fatal("outra conta herdou o marco")
+	}
+}
+
+func TestPetRestHalfAfterSessionSummary(t *testing.T) {
+	r, key := linkedPetRestReader(t)
+	start := time.Now()
+	r.trackReadingSession(start)
+	r.current = 1
+	end := start.Add(time.Minute)
+	r.trackReadingSession(end)
+	if persist := r.prepareReadingSessionEnd(end); persist == nil {
+		t.Fatal("faltou fechar a primeira sessão vinculada")
+	}
+	if _, show := r.sessionRest(end); !show {
+		t.Fatal("o fecho deveria preceder o descanso Pet")
+	}
+	next := end.Add(sessionRestWindow + time.Second)
+	r.trackReadingSession(next)
+	if _, show := r.sessionRest(next); show || r.session.first != 5100 {
+		t.Fatal("esperava nova sessão em 51% sem fecho visível")
+	}
+	bp := int(r.restProgress(r.current))
+	if !r.crossedRestHalf(&bp, true, key) {
+		t.Fatal("o fecho da sessão perdeu o aviso de metade")
+	}
+	if r.crossedRestHalf(&bp, true, key) {
+		t.Fatal("aviso repetido sem novo cruzamento")
+	}
+}
+
+// A entrada USB recria a sessão. Nem mesmo a preservação de last deve
+// ser necessária para manter um aviso ainda não exibido.
+func TestPetRestHalfAfterSessionReset(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		initialPage         int
+		summary, wantNotice bool
+	}{
+		{name: "descanso em 49%", wantNotice: true},
+		{name: "cruzamento pendente atrás do fecho", summary: true, wantNotice: true},
+		{name: "livro iniciado em 51%", initialPage: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, key := linkedPetRestReader(t)
+			r.current = tc.initialPage
+			start := time.Now()
+			r.trackReadingSession(start)
+			if tc.summary {
+				r.current = 1
+				end := start.Add(time.Minute)
+				r.trackReadingSession(end)
+				r.prepareReadingSessionEnd(end)
+				if _, show := r.sessionRest(end); !show {
+					t.Fatal("sem fecho de sessão")
+				}
+			} else {
+				bp := int(r.restProgress(r.current))
+				if r.crossedRestHalf(&bp, true, key) {
+					t.Fatal("aviso sem cruzamento")
+				}
+			}
+			r.session = localReadingSession{}
+			r.current = 1
+			r.trackReadingSession(start.Add(time.Minute + sessionRestWindow + time.Second))
+			bp := int(r.restProgress(r.current))
+			if got := r.crossedRestHalf(&bp, true, key); got != tc.wantNotice {
+				t.Fatalf("aviso após recriar a sessão: %t", got)
+			}
+			r.session = localReadingSession{}
+			if r.crossedRestHalf(&bp, true, key) {
+				t.Fatal("aviso repetido")
+			}
+		})
+	}
+}
+
+func TestPetRestHalfIsolatedByReader(t *testing.T) {
+	first, other := new(reader), new(reader)
+	below, above := 4900, 5100
+	first.crossedRestHalf(&below, false, "")
+	if other.crossedRestHalf(&above, false, "") {
+		t.Fatal("outro leitor recebeu o aviso geral")
+	}
+	first.session = localReadingSession{}
+	// Duas consultas simultâneas ao mesmo descanso só podem consumir um aviso.
+	results := make(chan bool, 2)
+	for range 2 {
+		go func() { results <- first.crossedRestHalf(&above, false, "") }()
+	}
+	if a, b := <-results, <-results; a == b {
+		t.Fatalf("esperava um único aviso, recebi %v e %v", a, b)
 	}
 }
