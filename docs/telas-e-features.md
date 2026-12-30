@@ -5,7 +5,7 @@ A interface é renderizada pelo leitor em Go para a tela e-ink do Oasis. Os esta
 | Tela | O que faz |
 | --- | --- |
 | Início e Biblioteca | Oferecem retomada da última leitura e navegação pelos EPUBs locais. A busca aceita título ou autor. |
-| Biblioteca vazia | Orienta a copiar EPUBs por USB para `extensions/flipkin-reader/livros/`. |
+| Biblioteca vazia | Orienta a copiar EPUBs por USB para `FlipKin/livros/`. |
 | Leitura | Mostra o texto, a posição no livro e a paginação local. Aceita toque e botões físicos de página e permite ir a uma página ou porcentagem. |
 | Controles rápidos e Ajustes | Reúnem controles de tela, texto, rede e sincronização disponíveis no dispositivo. |
 | Pareamento | Solicita ao servidor um código de oito caracteres para usar em **Parear FlipKin Reader**, nos Ajustes do app. |
@@ -189,7 +189,7 @@ Segure uma palavra e toque em **Contexto**. Em **Menções anteriores**, o Reade
 
 Abra **Glossário da página** para ver a primeira definição local de até 12 palavras inteiras da página visível. O Reader dá prioridade às palavras mais longas e exibe o início das definições extensas. Para ler todas as acepções, volte à seleção e use **Dicionário**. Sem um arquivo TSV instalado, ainda é possível consultar as menções anteriores.
 
-As duas consultas funcionam no aparelho e só começam quando você as abre. Use os botões de página para percorrer a lista e **Voltar ao trecho** para retomar a mesma seleção.
+As duas consultas funcionam no aparelho e só começam quando você as abre. Use os botões de página para percorrer a lista e **Voltar ao trecho** para retomar a mesma seleção. Na R1 o recurso entra desligado (`readerFeatureContext` em `leitor/recursos_flags.go`) até a validação no Oasis.
 
 ## Coleções e estados locais da Biblioteca
 

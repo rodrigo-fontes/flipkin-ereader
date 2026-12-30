@@ -13,12 +13,12 @@ var (
 	jumpPercentMode = image.Rect(352, 245, 616, 354)
 	jumpChapters    = image.Rect(632, 245, 896, 354)
 	jumpFolds       = image.Rect(912, 245, right, 354)
-	jumpExtras      = image.Rect(margin+10, 361, 600, 428)
-	jumpReminder    = image.Rect(616, 361, right-10, 428)
+	jumpExtras      = image.Rect(margin+10, 364, 600, 473)
+	jumpReminder    = image.Rect(616, 364, right-10, 473)
 	jumpNotebook    = image.Rect(832, 1512, right, 1632)
 	jumpReturn      = image.Rect(margin, 1512, 432, 1632)
-	jumpInput       = image.Rect(margin, 435, right, 566)
-	jumpInputRegion = image.Rect(margin, 435, right, 672)
+	jumpInput       = image.Rect(margin, 483, right, 583)
+	jumpInputRegion = image.Rect(margin, 483, right, 656)
 	jumpCancel      = image.Rect(margin, 1378, width/2-12, 1492)
 	jumpConfirm     = image.Rect(width/2+12, 1378, right, 1492)
 )
@@ -52,16 +52,16 @@ func (r *reader) paintJumpInput(canvas *image.Gray) {
 	if form.percent && r.language != "en" {
 		value = strings.ReplaceAll(value, ".", ",")
 	}
-	write(canvas, style.action, jumpInput.Min.X+32, 519, value+"|", ink)
+	write(canvas, style.action, jumpInput.Min.X+32, jumpInput.Min.Y+62, value+"|", ink)
 	if form.percent {
-		write(canvas, style.action, jumpInput.Max.X-76, 519, "%", muted)
+		write(canvas, style.action, jumpInput.Max.X-76, jumpInput.Min.Y+62, "%", muted)
 	}
 	if form.invalid {
 		hint := fmt.Sprintf(shelfText(r.labels, "Digite uma página de 1 a %d.", "Enter a page from 1 to %d.", "Escribe una página del 1 al %d."), len(r.pages))
 		if form.percent {
 			hint = shelfText(r.labels, "Digite uma porcentagem de 0 a 100.", "Enter a percentage from 0 to 100.", "Escribe un porcentaje del 0 al 100.")
 		}
-		write(canvas, style.ui, jumpInput.Min.X, 634, hint, ink)
+		write(canvas, style.ui, jumpInput.Min.X, jumpInput.Max.Y+47, hint, ink)
 	}
 }
 

@@ -31,6 +31,14 @@ var (
 	highlightKeepBoth   = image.Rect(width/2+10, readingFooterTop, right, height)
 )
 
+// Sem o Contexto, a seleção mantém os três alvos largos de antes (#2897).
+func highlightToolAreas() (dictionary, contextArea, note image.Rectangle) {
+	if readerFeatureContext {
+		return highlightDictionary, highlightContext, highlightNote
+	}
+	return image.Rect(184, readingFooterTop, 520, height), image.Rectangle{}, image.Rect(520, readingFooterTop, 790, height)
+}
+
 type highlightSelection struct {
 	value          readingHighlight
 	existing       bool
@@ -442,6 +450,7 @@ func (r *reader) touchHighlight(ctx context.Context, point image.Point) error {
 		}
 		return nil
 	}
+	dictionaryArea, contextArea, noteArea := highlightToolAreas()
 	switch {
 	case point.In(highlightSave), r.highlightDraft.confirmRemoval:
 		if r.highlightDraft.existing && !r.highlightDraft.confirmRemoval {
@@ -463,11 +472,11 @@ func (r *reader) touchHighlight(ctx context.Context, point image.Point) error {
 		return r.saveReadingCitation(ctx)
 	case point.In(interpretSelectionButton) && r.canInterpretSelection():
 		return r.openInterpretation(ctx)
-	case point.In(highlightContext) && r.highlightDraft.word != "":
+	case contextArea != (image.Rectangle{}) && point.In(contextArea) && r.highlightDraft.word != "":
 		return r.openReadingGuide(ctx, guideMentions)
-	case point.In(highlightNote):
+	case point.In(noteArea):
 		return r.openReadingNote(ctx)
-	case point.In(highlightDictionary):
+	case point.In(dictionaryArea):
 		if r.canOpenDictionary() {
 			return r.openDictionary(ctx)
 		}

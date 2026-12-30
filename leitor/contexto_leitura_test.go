@@ -79,6 +79,9 @@ func TestGlossarioFonteVisivelDicionariosLocais(t *testing.T) {
 }
 
 func TestContextoVoltaAoMesmoGrifoSemMudarBuscaOuPaginas(t *testing.T) {
+	oldFlag := readerFeatureContext
+	readerFeatureContext = true
+	t.Cleanup(func() { readerFeatureContext = oldFlag })
 	style, err := newTypography()
 	if err != nil {
 		t.Fatal(err)
@@ -135,6 +138,40 @@ func TestContextoVoltaAoMesmoGrifoSemMudarBuscaOuPaginas(t *testing.T) {
 	tap(footerArea)
 	if r.settings != settingsHighlight || r.highlightDraft != selection || r.activeAnchor() != position || !reflect.DeepEqual(r.bookSearch, search) || !reflect.DeepEqual(r.pages, paginate(volume, style)) {
 		t.Fatal("a consulta alterou seleção, posição, busca ou paginação")
+	}
+}
+
+func TestContextoEntraDesligadoPorPadrao(t *testing.T) {
+	if readerFeatureContext {
+		t.Fatal("Contexto/glossário deve entrar desligado até a validação no Oasis")
+	}
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const paragraph = "Ana viu Ana."
+	c := chapter{href: "cap", language: "pt", paragraphs: []string{paragraph}}
+	volume := &book{chapters: []chapter{c}, key: "teste", length: len(paragraph)}
+	r := reader{data: t.TempDir(), style: style, labels: translations["pt"], reading: true, panel: &testDisplay{}}
+	r.useBookPages("livro.epub", volume, paginate(volume, style))
+	at := anchor{"cap", 0, 8}
+	r.highlightDraft = highlightSelection{word: "Ana", wordAt: at, value: wordRangeAt(c, at)}
+	r.settings = settingsHighlight
+	ctx := context.Background()
+	tap := highlightContext.Min.Add(highlightContext.Size().Div(2))
+	if err := r.touchHighlight(ctx, tap); err != nil {
+		t.Fatal(err)
+	}
+	if r.dictionary.guide != guideNone {
+		t.Fatal("com a flag desligada o toque no Contexto não pode abrir o guia")
+	}
+	readerFeatureContext = true
+	t.Cleanup(func() { readerFeatureContext = false })
+	if err := r.touchHighlight(ctx, tap); err != nil {
+		t.Fatal(err)
+	}
+	if r.dictionary.guide != guideMentions {
+		t.Fatal("com a flag ligada o toque no Contexto abre o guia")
 	}
 }
 

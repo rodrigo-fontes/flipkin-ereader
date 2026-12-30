@@ -473,6 +473,8 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 	var petPrepared <-chan *preparedRestPet
 	var nextPetPreparation time.Time
 	var sleepSync restSync
+	var restAlarmWake time.Time
+	var restPersonInput, usbEjectionWake bool
 	defer sleepSync.stop()
 	var libraryCovers shelfCoverLoader
 	defer libraryCovers.schedule(nil)
@@ -787,6 +789,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					traceUSBFrame("volume disponível")
 				}
 				if !asleep {
+					usbEjectionWake = true
 					transitionStart, takeoverAttempts = time.Now(), 0
 					wake = time.After(0)
 				}
@@ -820,6 +823,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				if asleep {
 					continue
 				}
+				restAlarmWake, restPersonInput, usbEjectionWake = time.Time{}, false, false
 				enteredRest := time.Now()
 				if app.settings == settingsQuickPending {
 					app.cancelQuickProbe()
@@ -915,9 +919,16 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 					redrawTransition()
 				}
 				if asleep && !usb {
-					sleepSync.wake(ctx, app, time.Now())
+					now := time.Now()
+					if despertarPorAlarme(sleepSync.alarm, sleepSync.due, now, restPersonInput) {
+						restAlarmWake = now
+					}
+					sleepSync.wake(ctx, app, now)
 				}
 			case "outOfScreenSaver", "exitingScreenSaver":
+				if now := time.Now(); asleep && !usb && despertarPorAlarme(sleepSync.alarm, sleepSync.due, now, restPersonInput) {
+					restAlarmWake = now
+				}
 				sleepFrame, sleepCoverPending = nil, false
 				sleepSync.stop()
 				if asleep {
@@ -960,13 +971,21 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 				}
 				return displayErr
 			}
+			now := time.Now()
 			if !returningFromUSB {
-				app.suggestNight(time.Now())
+				app.suggestNight(now)
 			}
+			alarme := alarmeDoDespertar(restAlarmWake, now)
+			if despertarParaRetomada(returningFromUSB, usbEjectionWake, alarme, restPersonInput) {
+				app.prepararRetomadaLeitura(now)
+			}
+			restAlarmWake, restPersonInput, usbEjectionWake = time.Time{}, false, false
 			if err := app.show(ctx, true); err != nil {
 				return err
 			}
-			app.trackReadingSession(time.Now())
+			if !app.retomada.ativa {
+				app.trackReadingSession(time.Now())
+			}
 			firstFrameElapsed = time.Since(transitionStart)
 			// Um refresco nativo já enfileirado pode terminar depois da tomada da tela.
 			usbFinalRefresh = returningFromUSB
@@ -1039,6 +1058,9 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			if event.err != nil {
 				return event.err
+			}
+			if (asleep || wake != nil) && (event.key != 0 || event.tap != nil) {
+				restPersonInput = true
 			}
 			if event.key == keyPower && asleep {
 				sleepSync.stop()
@@ -1119,10 +1141,12 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			}
 			if event.tap != nil && !app.touchLocked {
 				point := logicalTouch(*event.tap, *event.rawTouch, panel.orientation)
-				isLibrary := app.reading && app.settings == settingsClosed && point.In(readingHomeArea)
+				isLibrary := app.libraryFooterPress(point)
 				if event.touchDown {
 					touchStart = &point
-					selection.begin(app, point, event.enqueuedAt)
+					if !app.retomada.ativa {
+						selection.begin(app, point, event.enqueuedAt)
+					}
 					if app.settings == settingsWiFiJoin {
 						pressed, err := app.pressWiFiJoinKey(ctx, point)
 						if err != nil {
@@ -1191,7 +1215,7 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 						continue
 					}
 				}
-				if libraryPress.IsZero() {
+				if libraryPress.IsZero() && !app.retomada.ativa {
 					consumed, err := app.settingsGesture(ctx, *start, point)
 					if err != nil {
 						return err
