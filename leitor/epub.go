@@ -204,6 +204,30 @@ func readBook(archive *zip.Reader) (*book, error) {
 	return readBookContext(context.Background(), archive)
 }
 
+// mediaTypeBase remove o parâmetro de charset (e espaços) e normaliza caixa, para comparar o tipo do item do manifest.
+func mediaTypeBase(mediaType string) string {
+	if i := strings.Index(mediaType, ";"); i >= 0 {
+		mediaType = mediaType[:i]
+	}
+	return strings.ToLower(strings.TrimSpace(mediaType))
+}
+
+// isSpineText diz se o item do manifest é texto legível pelo leitor. Itens de outro tipo no spine (capa SVG, imagem,
+// fonte, CSS etc.) são pulados em vez de derrubar o livro inteiro.
+func isSpineText(mediaType string) bool {
+	switch mediaTypeBase(mediaType) {
+	case "application/xhtml+xml", "text/html":
+		return true
+	}
+	return false
+}
+
+type manifestItem struct {
+	href string
+	text bool
+	html bool
+}
+
 func readBookContext(ctx context.Context, archive *zip.Reader) (*book, error) {
 	files, packagePath, opf, err := epubPackage(archive)
 	if err != nil {
@@ -214,11 +238,10 @@ func readBookContext(ctx context.Context, archive *zip.Reader) (*book, error) {
 		return nil, fmt.Errorf("EPUB sem título")
 	}
 
-	manifest := make(map[string]string)
+	manifest := make(map[string]manifestItem)
 	for _, ref := range opf.Manifest {
-		if ref.Type == "application/xhtml+xml" {
-			manifest[ref.ID] = ref.Href
-		}
+		base := mediaTypeBase(ref.Type)
+		manifest[ref.ID] = manifestItem{href: ref.Href, text: isSpineText(ref.Type), html: base == "text/html"}
 	}
 
 	result := &book{title: title, author: epubAuthor(opf), isbn: epubISBN(opf), coverPath: epubCoverPath(files, packagePath, opf), language: opf.Language}
@@ -238,7 +261,7 @@ func readBookContext(ctx context.Context, archive *zip.Reader) (*book, error) {
 	return result, nil
 }
 
-func readBookText(ctx context.Context, result *book, files map[string]*zip.File, packagePath string, opf packageXML, manifest map[string]string, divText bool) error {
+func readBookText(ctx context.Context, result *book, files map[string]*zip.File, packagePath string, opf packageXML, manifest map[string]manifestItem, divText bool) error {
 	digest := sha256.New()
 	fmt.Fprintf(digest, "%q\n", result.title)
 	for _, entry := range opf.Spine.Items {
@@ -248,7 +271,14 @@ func readBookText(ctx context.Context, result *book, files map[string]*zip.File,
 		if entry.Linear == "no" {
 			continue
 		}
-		ref, err := url.Parse(manifest[entry.ID])
+		item, ok := manifest[entry.ID]
+		if !ok {
+			return fmt.Errorf("entrada XHTML inválida: %s", entry.ID)
+		}
+		if !item.text {
+			continue // item de spine que não é texto (capa SVG, imagem etc.): pula sem derrubar o livro
+		}
+		ref, err := url.Parse(item.href)
 		if err != nil || ref.Path == "" || ref.Host != "" || ref.Scheme != "" || path.IsAbs(ref.Path) {
 			return fmt.Errorf("entrada XHTML inválida: %s", entry.ID)
 		}
@@ -260,11 +290,14 @@ func readBookText(ctx context.Context, result *book, files map[string]*zip.File,
 		if err != nil {
 			return fmt.Errorf("%s: %w", href, err)
 		}
-		section, err := readChapter(href, data, divText)
+		section, err := readChapter(href, data, divText, item.html)
 		if errors.Is(err, errEmptyChapter) {
 			continue
 		}
 		if err != nil {
+			if item.html {
+				continue // HTML5 comum que o parser tolerante ainda não aceitar não derruba o livro inteiro
+			}
 			return fmt.Errorf("%s: %w", href, err)
 		}
 		section.offset = result.length
@@ -430,10 +463,14 @@ func readXML(file *zip.File, target any) error {
 	return xml.Unmarshal(data, target)
 }
 
-func readChapter(href string, data []byte, divText bool) (chapter, error) {
+func readChapter(href string, data []byte, divText, htmlTolerante bool) (chapter, error) {
 	result := chapter{href: href}
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	decoder.Entity = xml.HTMLEntity
+	if htmlTolerante {
+		decoder.Strict = false
+		decoder.AutoClose = xml.HTMLAutoClose
+	}
 	depth, body, block := 0, 0, 0
 	var heading bool
 	var text strings.Builder

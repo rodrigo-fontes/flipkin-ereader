@@ -202,5 +202,6 @@ func (r *reader) activateShelfBookAt(ctx context.Context, match *libraryContentH
 	}
 	r.quickHandleUntil = time.Time{}
 	r.reading = true
+	r.promptReadingReminder()
 	return r.showAndSave(ctx, true)
 }

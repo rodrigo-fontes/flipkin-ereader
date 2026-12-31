@@ -5,7 +5,7 @@ A interface é renderizada pelo leitor em Go para a tela e-ink do Oasis. Os esta
 | Tela | O que faz |
 | --- | --- |
 | Início e Biblioteca | Oferecem retomada da última leitura e navegação pelos EPUBs locais. A busca aceita título ou autor. |
-| Biblioteca vazia | Orienta a copiar EPUBs por USB para `extensions/flipkin-reader/livros/`. |
+| Biblioteca vazia | Orienta a copiar EPUBs por USB para `FlipKin/livros/`. |
 | Leitura | Mostra o texto, a posição no livro e a paginação local. Aceita toque e botões físicos de página e permite ir a uma página ou porcentagem. |
 | Controles rápidos e Ajustes | Reúnem controles de tela, texto, rede e sincronização disponíveis no dispositivo. |
 | Pareamento | Solicita ao servidor um código de oito caracteres para usar em **Parear FlipKin Reader**, nos Ajustes do app. |
@@ -156,6 +156,16 @@ A distribuição do aparelho e o suporte a vários aparelhos por conta ficam for
 
 Por padrão, o canto inferior direito mostra a página atual, o total de páginas e a porcentagem do livro, como em **24 / 180 · 13%**. Toque no indicador para alternar entre o progresso do livro, as páginas do capítulo e o tempo restante estimado no capítulo. O indicador mostra **Medindo ritmo…** até a sessão ter pelo menos duas páginas cronometradas. Na última página, mostra **Fim do capítulo**.
 
+## Leitura em paisagem no Oasis 9
+
+O recurso entra desligado por padrão (`readerFeatureLandscape = false`) até a validação física no Oasis 9; enquanto desligado, a opção **Paisagem** não aparece no aparelho e o Reader permanece em retrato.
+
+Quando ativado, o Reader abre em retrato por padrão. Em **Controles rápidos → Texto → Página**, escolha **Paisagem**, toque em **Concluir** e gire o aparelho um quarto de volta para a direita. Para desfazer, volte à mesma aba e escolha **Retrato**. A escolha vale para os livros seguintes. A quantidade de páginas pode mudar, mas o Reader mantém o trecho pela âncora do texto.
+
+A página, a seleção e o cartão do dicionário usam 1680 × 1264 pixels. Os menus, a Biblioteca, o USB e o descanso continuam em retrato. Para abrir os controles, toque no topo da página e depois na alça central. Ao fechar o painel, a leitura volta à orientação escolhida.
+
+O Reader gira o quadro em memória antes de enviá-lo ao painel de 1264 × 1680. A trava de rotação e a inversão dos botões mantêm a função anterior. A escolha de paisagem é manual. Ainda falta conferir no aparelho o sentido dos botões, os toques nas bordas, o refresco parcial e a retomada após USB e descanso.
+
 ## Alinhamento do texto
 
 Em **Texto da leitura → Página**, escolha o alinhamento **À direita** para encostar as linhas na margem direita, inclusive quando o recuo de parágrafo está ativo. A posição de leitura é preservada ao alternar entre os alinhamentos à esquerda e à direita.
@@ -182,6 +192,14 @@ Em **Texto da leitura → Composição → Hifenização**, selecione **Automát
 Durante a leitura, segure uma palavra e toque em **Dicionário**. **Voltar** retorna à mesma seleção. Definições longas ocupam mais de uma tela.
 
 Copie o arquivo do idioma para `dicionarios/` dentro da extensão `flipkin-reader` pelo USB. Use um nome com o código do idioma do EPUB, por exemplo `pt.tsv`, `en.tsv`, `ja.tsv` ou `pt-BR.tsv`. O Reader procura o idioma da seção e do livro, depois os idiomas da interface e de fallback. É possível combinar arquivos do mesmo idioma em uma subpasta, como `dicionarios/pt/`. Cada linha do arquivo UTF-8 tem um verbete, um tabulador e uma definição. Repita o verbete em outra linha para acrescentar uma acepção. A busca preserva os acentos e aceita maiúsculas e minúsculas.
+
+## Contexto e glossário da página
+
+Segure uma palavra e toque em **Contexto**. Em **Menções anteriores**, o Reader mostra até 12 ocorrências da palavra inteira, da mais recente à mais antiga, com o número do trecho e do parágrafo. A consulta termina antes da palavra tocada, mesmo dentro de um grifo. Ela considera o texto anterior na ordem do livro, inclusive páginas que você possa ter pulado. Grafias diferentes e apelidos ficam de fora, e nomes iguais podem se referir a pessoas diferentes.
+
+Abra **Glossário da página** para ver a primeira definição local de até 12 palavras inteiras da página visível. O Reader dá prioridade às palavras mais longas e exibe o início das definições extensas. Para ler todas as acepções, volte à seleção e use **Dicionário**. Sem um arquivo TSV instalado, ainda é possível consultar as menções anteriores.
+
+As duas consultas funcionam no aparelho e só começam quando você as abre. Use os botões de página para percorrer a lista e **Voltar ao trecho** para retomar a mesma seleção. Na R1 o recurso entra desligado (`readerFeatureContext` em `leitor/recursos_flags.go`) até a validação no Oasis.
 
 ## Coleções e estados locais da Biblioteca
 

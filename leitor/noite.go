@@ -146,5 +146,5 @@ func (r *reader) paintNightHint(canvas *image.Gray) {
 	}
 	label := r.pairingText("Noite nos Controles rápidos", "Night in Quick controls", "Noche en Controles rápidos")
 	face := r.style.settingsDetail
-	write(canvas, face, right-measure(face, label), 76, label, muted)
+	write(canvas, face, canvas.Bounds().Max.X-margin-measure(face, label), 76, label, muted)
 }

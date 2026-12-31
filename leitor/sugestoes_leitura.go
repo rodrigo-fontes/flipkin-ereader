@@ -66,7 +66,9 @@ func (r *reader) readingSuggestionsCanvas(pressed image.Rectangle) *image.Gray {
 	if count == 0 {
 		write(canvas, style.ui, margin, 296, text("Sem sugestões por enquanto.", "No suggestions yet.", "Todavía no hay sugerencias."), ink)
 	}
-	centeredButton(canvas, style.ui, suggestionsPostcards, text("Postais", "Postcards", "Postales"), false)
+	if readerFeaturePostcards {
+		centeredButton(canvas, style.ui, suggestionsPostcards, text("Postais", "Postcards", "Postales"), false)
+	}
 	centeredButton(canvas, style.ui, suggestionsYear, text("Meu ano", "My year", "Mi año"), false)
 	centeredButton(canvas, style.ui, suggestionsVocabulary, r.vocabularyLabel(), false)
 	footer(canvas, style, r.labels.library, pressed == footerArea)
@@ -81,8 +83,11 @@ func (r *reader) touchReadingSuggestions(ctx context.Context, point image.Point)
 	if point.In(suggestionsVocabulary) {
 		return r.openVocabulary(ctx)
 	}
-	if point.In(suggestionsPostcards) || point.In(suggestionsYear) {
-		return r.openReadingJournal(ctx, point.In(suggestionsYear))
+	if point.In(suggestionsYear) {
+		return r.openReadingJournal(ctx, true)
+	}
+	if readerFeaturePostcards && point.In(suggestionsPostcards) {
+		return r.openReadingJournal(ctx, false)
 	}
 	for kind, index := range r.readingSuggestions() {
 		if index >= 0 && point.In(r.chapterListRow(kind)) {
