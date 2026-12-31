@@ -207,13 +207,9 @@ Na Biblioteca, toque em **Organizar**. Os filtros mostram os livros não iniciad
 
 Para criar uma coleção, toque em **Nova coleção**, dê um nome e marque os livros. Para mudar os livros de uma coleção existente, abra **Organizar** e toque em **Livros** ao lado dela. Desmarcar um título retira o livro da coleção e conserva o EPUB na Biblioteca. As coleções ficam neste aparelho.
 
-## Postais e Meu ano
+## Meu ano em leituras
 
-Em **Sugestões**, abra **Postais do pet** para guardar um postal da última sessão ou **Meu ano em leituras** para ver dias de leitura, livros concluídos e postais. **Ativar registro** começa a registrar dias e livros localmente.
-
-Se quiser consultar uma cópia no app FlipKin, abra **Envio privado ao app** em uma dessas telas com o Reader pareado e conectado ao Wi-Fi. Leia o aviso e toque em **Ativar envio**. A partir desse momento, o Reader marca os novos registros para a conta pareada. Os registros anteriores continuam disponíveis localmente. Quando quiser enviar, abra o ano em **Meu ano em leituras** e toque em **Enviar [ano] ao app**. No app, entre na mesma conta e abra **Retrospectiva → Meu ano e Postais do Reader**.
-
-**Desativar envio** impede novos envios e mantém tanto o registro local quanto a cópia já enviada. Um novo pareamento exige nova ativação.
+Em **Sugestões**, abra **Meu ano** para ver dias de leitura e livros concluídos. **Ativar registro** começa a registrar dias e livros localmente. O registro fica neste Reader e funciona sem internet.
 
 ## Foco
 

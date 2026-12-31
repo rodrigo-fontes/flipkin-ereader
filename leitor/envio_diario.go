@@ -81,6 +81,9 @@ func journalPairing(device pairedDevice) string {
 }
 
 func (r *reader) journalShareAccount() string {
+	if !readerFeatureJournalShare {
+		return ""
+	}
 	device, j := r.accountDevice(), &r.readingJournal
 	if device.Token != "" && deviceAccount.MatchString(device.Account) && device.Account == j.data.ShareAccount &&
 		journalPairing(device) == j.data.SharePairing {
@@ -155,6 +158,11 @@ func paintJournalButton(canvas *image.Gray, style *typography, area image.Rectan
 
 func (r *reader) touchJournalShare(ctx context.Context, point image.Point) error {
 	j := &r.readingJournal
+	if !readerFeatureJournalShare {
+		j.cancelShare()
+		j.sharing = false
+		return nil
+	}
 	account := r.journalShareAccount()
 	switch {
 	case point.In(footerArea):
@@ -187,7 +195,7 @@ func (r *reader) touchJournalShare(ctx context.Context, point image.Point) error
 }
 
 func (r *reader) sendJournalSummary(ctx context.Context, summary journalSummary) error {
-	if summary.empty() {
+	if !readerFeatureJournalShare || summary.empty() {
 		return nil
 	}
 	j, sync := &r.readingJournal, r.integrationSync

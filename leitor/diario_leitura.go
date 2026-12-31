@@ -148,7 +148,7 @@ func (r *reader) postcardCandidate() time.Time {
 }
 
 func (r *reader) readingJournalCanvas(pressed image.Rectangle) *image.Gray {
-	if r.readingJournal.sharing {
+	if r.readingJournal.sharing && readerFeatureJournalShare {
 		return r.journalShareCanvas(pressed)
 	}
 	canvas, style := blank(), r.listTypography()
@@ -167,7 +167,7 @@ func (r *reader) readingJournalCanvas(pressed image.Rectangle) *image.Gray {
 	if j.selected >= 0 {
 		back = text("Voltar aos postais", "Back to postcards", "Volver a las postales")
 	}
-	if j.selected < 0 && j.readErr == nil {
+	if readerFeatureJournalShare && j.selected < 0 && j.readErr == nil {
 		centeredButton(canvas, style.ui, journalShareEntry, text("Envio privado ao app", "Private sync to the app", "Envío privado a la app"), pressed == journalShareEntry)
 	}
 	footer(canvas, style, back, pressed == footerArea)
@@ -274,7 +274,7 @@ func (r *reader) touchReadingJournal(ctx context.Context, point image.Point) err
 		return r.touchJournalShare(ctx, point)
 	}
 	switch {
-	case j.selected < 0 && j.readErr == nil && point.In(journalShareEntry):
+	case readerFeatureJournalShare && j.selected < 0 && j.readErr == nil && point.In(journalShareEntry):
 		j.sharing, j.shareNotice = true, ""
 	case point.In(footerArea):
 		if j.selected >= 0 {

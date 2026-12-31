@@ -19,6 +19,9 @@ func (f journalTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func TestEnvioPrivadoDoDiarioManualEPorPareamento(t *testing.T) {
+	oldFlag := readerFeatureJournalShare
+	readerFeatureJournalShare = true
+	t.Cleanup(func() { readerFeatureJournalShare = oldFlag })
 	r := readerForPositionTest(t)
 	ctx := context.Background()
 	now := time.Now()
@@ -139,5 +142,103 @@ func TestEnvioPrivadoDoDiarioManualEPorPareamento(t *testing.T) {
 	reopened.year = now.Year()
 	if copied := reopened.summary(device.Account); len(copied.Postcards) != 1 || copied.Postcards[0] != summary.Postcards[0] {
 		t.Fatal("o ID precisa permanecer estável após reabrir o Reader")
+	}
+}
+
+func TestEnvioPrivadoDoDiarioComecaDesligado(t *testing.T) {
+	if readerFeatureJournalShare {
+		t.Fatal("o envio do diário precisa entrar desligado por padrão")
+	}
+	t.Cleanup(func() { readerFeatureJournalShare = false })
+	r := readerForPositionTest(t)
+	ctx := context.Background()
+	device := pairedDevice{DeviceID: "K7MQ3TW4XA", Token: "fkd_" + strings.Repeat("A", 43),
+		Account: "c_1111111111111111", PairedAt: "2026-12-22T12:00:00Z"}
+	api, err := newDeviceAPI("https://reader.invalid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	requests := make(chan struct{}, 1)
+	api.client.Transport = journalTransport(func(req *http.Request) (*http.Response, error) {
+		requests <- struct{}{}
+		res := httptest.NewRecorder()
+		_ = json.NewEncoder(res).Encode(map[string]any{"ok": true})
+		return res.Result(), nil
+	})
+	statePath := filepath.Join(r.data, "pareamento.json")
+	if err := storePairedDevice(statePath, device); err != nil {
+		t.Fatal(err)
+	}
+	r.integrationSync = &integrationSync{device: device, statePath: statePath, api: api}
+	r.network = &deviceNetwork{state: [2]int{1, 1}, connected: 1,
+		read:       func(context.Context, networkRadio) (int, error) { return 1, nil },
+		connection: func(context.Context) (bool, error) { return true, nil },
+	}
+	j := &r.readingJournal
+	j.data = journalData{Recording: true, ShareAccount: device.Account, SharePairing: journalPairing(device)}
+	if err := j.save(r.data); err != nil {
+		t.Fatal(err)
+	}
+	if account := r.journalShareAccount(); account != "" {
+		t.Fatalf("escolha antiga não pode valer com a flag desligada: %q", account)
+	}
+	if err := r.openReadingJournal(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	tap := func(area image.Rectangle) {
+		t.Helper()
+		if err := r.touchReadingJournal(ctx, area.Min.Add(image.Pt(1, 1))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	areaDesenhada := func() bool {
+		canvas := r.readingJournalCanvas(image.Rectangle{})
+		for y := journalShareEntry.Min.Y; y < footerTop; y++ {
+			for x := journalShareEntry.Min.X; x < journalShareEntry.Max.X; x++ {
+				if canvas.GrayAt(x, y).Y != 255 {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if areaDesenhada() {
+		t.Fatal("a entrada do envio precisa ficar visualmente escondida com a flag desligada")
+	}
+	readerFeatureJournalShare = true
+	if !areaDesenhada() {
+		t.Fatal("a prova visual precisa enxergar a entrada quando a flag está ligada")
+	}
+	readerFeatureJournalShare = false
+	tap(journalShareEntry)
+	if j.sharing {
+		t.Fatal("o toque na área escondida não pode abrir o envio")
+	}
+	j.data.ShareAccount, j.data.SharePairing = "", ""
+	j.sharing = true
+	tap(journalShareOptIn)
+	if j.data.ShareAccount != "" || j.data.SharePairing != "" {
+		t.Fatal("o toque direto não pode ativar o envio com a flag desligada")
+	}
+	day := time.Now()
+	r.recordReadingDay(day)
+	r.recordJournalCompletion(day)
+	if len(j.data.DayAccounts) != 0 || len(j.data.BookAccounts) != 0 {
+		t.Fatal("registros novos não podem ser marcados com a conta enquanto a flag estiver desligada")
+	}
+	r.session.last.Ended = day
+	if err := r.openReadingJournal(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	tap(journalAction)
+	if len(j.data.PostcardShares) != 0 {
+		t.Fatal("postal novo não pode ser marcado com a conta enquanto a flag estiver desligada")
+	}
+	j.data.ShareAccount, j.data.SharePairing = device.Account, journalPairing(device)
+	if err := r.sendJournalSummary(ctx, journalSummary{Year: day.Year(), Months: [12]int{1}, Consent: true}); err != nil {
+		t.Fatal(err)
+	}
+	if j.shareWork != nil || len(requests) != 0 {
+		t.Fatal("nem a chamada direta pode sair pela rede com a flag desligada")
 	}
 }
