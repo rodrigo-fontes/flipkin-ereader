@@ -83,7 +83,7 @@ func (r *reader) touchRetomadaLeitura(ctx context.Context, point image.Point) er
 
 // O rodapé da Biblioteca tem feedback e ação próprios no laço do Oasis.
 func (r *reader) libraryFooterPress(point image.Point) bool {
-	return r.reading && r.settings == settingsClosed && !r.retomada.ativa && point.In(readingHomeArea)
+	return r.reading && r.settings == settingsClosed && !r.retomada.ativa && point.In(r.screenGeometry().home())
 }
 
 func (r *reader) encerrarRetomadaLeitura() {

@@ -31,10 +31,11 @@ func (r *reader) readingFooterWarning() bool {
 }
 
 func (r *reader) redrawReadingFooter(ctx context.Context) error {
+	g := r.screenGeometry()
 	if r.touchLocked {
-		return r.redrawArea(ctx, image.Rect(margin, readingFooterTop, right, height))
+		return r.redrawArea(ctx, image.Rect(margin, g.footerTop(), g.w-margin, g.h))
 	}
-	return r.redrawArea(ctx, readingFooterArea)
+	return r.redrawArea(ctx, g.status())
 }
 
 func (r *reader) cycleReadingFooter(ctx context.Context) error {
@@ -43,7 +44,7 @@ func (r *reader) cycleReadingFooter(ctx context.Context) error {
 		return r.show(ctx, true)
 	}
 	r.readingFooterView = (r.readingFooterView + 1) % readingFooterViews
-	return r.redrawArea(ctx, readingFooterArea)
+	return r.redrawArea(ctx, r.screenGeometry().status())
 }
 
 func (r *reader) readingFooter() string {
@@ -97,24 +98,27 @@ func (r *reader) readingFooter() string {
 }
 
 func paintReadingFooter(canvas *image.Gray, style *typography, labels words, status string, pressed, locked, warning bool) {
+	g := pageGeometry{canvas.Bounds().Dx(), canvas.Bounds().Dy()}
+	y := g.footerTop()
 	if locked {
-		paintSettingsIcon(canvas, image.Rect(margin, 1584, margin+72, 1656), iconTouchLock, ink)
+		paintSettingsIcon(canvas, image.Rect(margin, y+24, margin+72, y+96), iconTouchLock, ink)
 		headline := shelfText(labels, "Toque bloqueado", "Touch locked", "Toque bloqueado")
 		if warning {
 			headline = status
 		}
-		write(canvas, style.settingsDetail, margin+88, 1606, headline, ink)
-		write(canvas, style.settingsDetail, margin+88, 1650, shelfText(labels,
+		write(canvas, style.settingsDetail, margin+88, y+46, headline, ink)
+		write(canvas, style.settingsDetail, margin+88, y+90, shelfText(labels,
 			"Bloqueie e acorde o aparelho para liberar.",
 			"Sleep and wake the device to unlock.",
 			"Bloquea y despierta el dispositivo para liberarlo."), muted)
 		if !warning {
-			write(canvas, style.settingsDetail, right-measure(style.settingsDetail, status), 1606, status, ink)
+			write(canvas, style.settingsDetail, g.w-margin-measure(style.settingsDetail, status), y+46, status, ink)
 		}
 		return
 	}
 
-	paintFooterButton(canvas, style, readingHomeArea, labels.home, pressed)
+	paintFooterButton(canvas, style, g.home(), labels.home, pressed)
+	readingFooterArea, readingJumpButton := g.status(), g.jump()
 	face := style.settingsDetail
 	status = ellipsis(face, status, readingFooterArea.Dx()-32)
 	write(canvas, face, readingFooterArea.Max.X-16-measure(face, status), centeredBaseline(face, readingFooterArea), status, ink)
