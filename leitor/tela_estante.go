@@ -83,8 +83,11 @@ func shelfText(labels words, pt, en, es string) string {
 
 func (r *reader) shelfShowsReadingDetails() bool {
 	i := r.shelf.activeBook()
-	return r.shelf.continueView && i >= 0 && r.notice == "" && r.book != nil &&
-		r.bookPath == r.shelf.books[i].path && sameEPUBFile(r.book.source, r.shelf.books[i].info)
+	if !r.shelf.continueView || i < 0 || r.notice != "" || r.book == nil {
+		return false
+	}
+	samePath := r.bookPath == r.shelf.books[i].path || movedBookCandidatePath(r.shelf.dir, r.bookPath) == r.shelf.books[i].path
+	return samePath && sameEPUBFile(r.book.source, r.shelf.books[i].info)
 }
 
 func (r *reader) shelfReadingTotals() *readingTotals {
@@ -207,7 +210,7 @@ func paintEmptyShelf(canvas *image.Gray, style *typography, labels words) {
 	centeredText(canvas, style.shelfHeading, canvas.Bounds(), title, 670, ink)
 	steps := [...]string{
 		shelfText(labels, "Conecte o aparelho ao computador pelo cabo USB.", "Connect the device to a computer with the USB cable.", "Conecta el dispositivo al ordenador con el cable USB."),
-		shelfText(labels, "Copie arquivos EPUB para a pasta livros.", "Copy EPUB files to the livros folder.", "Copia archivos EPUB en la carpeta livros."),
+		shelfText(labels, "Copie arquivos EPUB para FlipKin/livros.", "Copy EPUB files to FlipKin/livros.", "Copia archivos EPUB en FlipKin/livros."),
 		shelfText(labels, "Ejete o aparelho no computador. Os livros aparecem aqui.", "Eject the device on the computer. Your books show up here.", "Expulsa el dispositivo en el ordenador. Los libros aparecen aquí."),
 	}
 	for i, step := range steps {
@@ -222,7 +225,7 @@ func paintEmptyShelf(canvas *image.Gray, style *typography, labels words) {
 	folder := image.Rect(104, 1204, 1160, 1310)
 	rect(canvas, folder, rule)
 	rect(canvas, folder.Inset(2), white)
-	write(canvas, style.ui, 128, centeredBaseline(style.ui, folder), "extensions/flipkin-reader/livros/", ink)
+	write(canvas, style.ui, 128, centeredBaseline(style.ui, folder), "FlipKin/livros/", ink)
 }
 
 func paintShelfProgress(canvas *image.Gray, bar image.Rectangle, value int) {

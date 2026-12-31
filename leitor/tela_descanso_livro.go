@@ -8,15 +8,37 @@ import (
 	resize "golang.org/x/image/draw"
 )
 
-func (r *reader) bookRestCards(now time.Time) []restCard {
-	var cards []restCard
+// O fecho vale para a sessão do livro aberto dentro da janela, com ou sem vínculo.
+func (r *reader) restSessionVisible(now time.Time) bool {
+	if r.book == nil {
+		return false
+	}
 	last := r.session.last
 	linked := r.sessionBookLinked()
 	sameAccount := linked && last.Account == r.integrationSync.device.Account
 	sameBook := last.Book == r.book.key && (last.Account == "" || sameAccount)
+	return sameBook && last.Minutes > 0 && !now.Before(last.Ended) && now.Sub(last.Ended) <= sessionRestWindow
+}
+
+// Sem vínculo o fecho é neutro e convida a vincular; com vínculo não há convite.
+func (r *reader) restLinkInvite() string {
+	if r.sessionBookLinked() {
+		return ""
+	}
+	client := r.integrationSync
+	if client == nil || client.device.Token == "" {
+		return r.pairingText("Pareie o Reader e vincule o livro para ter estatísticas.", "Pair the Reader and link the book for statistics.", "Empareja el Reader y vincula el libro para ver estadísticas.")
+	}
+	return r.pairingText("Vincule o livro no app FlipKin para ter estatísticas.", "Link the book in the FlipKin app for statistics.", "Vincula el libro en la app FlipKin para ver estadísticas.")
+}
+
+func (r *reader) bookRestCards(now time.Time) []restCard {
+	var cards []restCard
+	last := r.session.last
+	linked := r.sessionBookLinked()
 	word := r.pairingText
 	const minutes = "%d min"
-	if sameBook && last.Minutes > 0 && !now.Before(last.Ended) && now.Sub(last.Ended) <= sessionRestWindow {
+	if r.restSessionVisible(now) {
 		cards = append(cards, restCard{word("Última sessão", "Last session", "Última sesión"), fmt.Sprintf(minutes, last.Minutes)})
 	}
 	if linked {
@@ -76,6 +98,13 @@ func (r *reader) paintBookRest(position int, now time.Time, cover *image.Gray) *
 		rect(canvas, area.Inset(2), white)
 		write(canvas, style.detail, x+18, top+129, ellipsis(style.detail, card.title, column-36), muted)
 		write(canvas, style.ui, x+18, top+182, ellipsis(style.ui, card.value, column-36), ink)
+	}
+	if r.restSessionVisible(now) {
+		if invite := r.restLinkInvite(); invite != "" {
+			for i, line := range clippedLinesMax(style.detail, invite, edge-left, 2) {
+				write(canvas, style.detail, left, top+252+i*40, line, muted)
+			}
+		}
 	}
 	return canvas
 }

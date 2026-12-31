@@ -57,6 +57,7 @@ const (
 	settingsLibraryContentSearch
 	settingsTypographyProfiles
 	settingsVocabulary
+	settingsPDF
 	settingsDisconnectWiFi
 )
 
@@ -194,6 +195,9 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	}
 	if r.settings == settingsTypographyProfiles {
 		return r.typographyProfilesCanvas(pressed)
+	}
+	if r.settings == settingsPDF {
+		return r.pdfCanvas(pressed)
 	}
 	if r.settings == settingsVocabulary {
 		return r.vocabularyCanvas(pressed)
@@ -449,6 +453,8 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.touchLibraryContentSearch(ctx, point)
 	case settingsTypographyProfiles:
 		return r.touchTypographyProfiles(ctx, point)
+	case settingsPDF:
+		return r.touchPDF(ctx, point)
 	case settingsVocabulary:
 		return r.touchVocabulary(ctx, point)
 	case settingsReadingJournal:
@@ -468,9 +474,9 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 	case settingsDisconnectAccount:
 		return r.touchAccountDisconnect(ctx, point)
 	case settingsQuickPending:
-		if !point.In(quickHandle) {
+		if !point.In(image.Rect(0, 0, r.screenGeometry().w, quickHandle.Max.Y)) {
 			r.cancelQuickProbe()
-			return r.redrawArea(ctx, readingQuickStrip)
+			return r.redrawArea(ctx, r.screenGeometry().strip())
 		}
 		return nil
 	case settingsQuick:

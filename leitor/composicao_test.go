@@ -54,7 +54,7 @@ func TestAlinhamentoDireitoEncostaNaMargemMesmoComRecuo(t *testing.T) {
 }
 
 func TestComposicaoPreservaQuebrasEAncora(t *testing.T) {
-	section, err := readChapter("versos.xhtml", []byte(`<html xml:lang="pt-BR"><body><p>Lua clara<br/>No céu há 10&nbsp;estrelas hoje.</p></body></html>`), false)
+	section, err := readChapter("versos.xhtml", []byte(`<html xml:lang="pt-BR"><body><p>Lua clara<br/>No céu há 10&nbsp;estrelas hoje.</p></body></html>`), false, false)
 	if err != nil {
 		t.Fatal(err)
 	}

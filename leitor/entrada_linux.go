@@ -20,8 +20,6 @@ const (
 	evKey  = 1
 	evAbs  = 3
 
-	keyForward  = 104
-	keyBack     = 109
 	keyPower    = 116
 	buttonTouch = 330
 	absX        = 0
@@ -48,9 +46,6 @@ type inputEvent struct {
 	orientation  string
 	err          error
 }
-
-type axis struct{ minimum, maximum int32 }
-type touchInfo struct{ x, y axis }
 
 type device struct {
 	file          *os.File

@@ -38,6 +38,7 @@ func (r *reader) resumePendingBook(ctx context.Context) error {
 			return err
 		}
 		r.reading = r.book != nil && r.saved >= 0
+		r.promptResumedReminder()
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
@@ -137,6 +138,7 @@ func (r *reader) finishBookOpen(ctx context.Context, result bookOpenResult, redr
 	}
 	r.current, r.reading = max(r.saved, 0), true
 	r.positionAtShelfMatch(result.match)
+	r.promptReadingReminder()
 	r.readingPending = true
 	return r.saveReading()
 }
