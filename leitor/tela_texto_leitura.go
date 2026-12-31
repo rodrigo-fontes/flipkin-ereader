@@ -305,7 +305,7 @@ func (r *reader) touchTypography(ctx context.Context, point image.Point) error {
 	case textComposition:
 		for row := range 3 {
 			for index := range 3 {
-				if !point.In(textPageOptionArea(row, index, 3)) {
+				if !point.In(textCompositionArea(row, index, 3)) {
 					continue
 				}
 				switch row {

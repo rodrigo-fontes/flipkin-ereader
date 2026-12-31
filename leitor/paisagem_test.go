@@ -310,6 +310,21 @@ func TestPaisagemDesligadaPreservaAbaPaginaEPrevia(t *testing.T) {
 		t.Fatalf("toque em (1180,1253) com flag desligada deve selecionar Espaçamento=Amplo (2); veio %d", got)
 	}
 
+	// Na aba Composição, o toque continua alinhado a textCompositionArea (y=1010/1128/1246, altura 104).
+	r.textTab = textComposition
+	if err := r.touchTypography(context.Background(), image.Pt(1060, 1148)); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.typographyOptions().ParagraphGap; got != 2 {
+		t.Fatalf("toque em (1060,1148) na aba Composição deve selecionar ParagraphGap=Amplo (2); veio %d", got)
+	}
+	if err := r.touchTypography(context.Background(), image.Pt(1060, 1280)); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.typographyOptions().ParagraphIndent; got != 2 {
+		t.Fatalf("toque em (1060,1280) na aba Composição deve selecionar ParagraphIndent=Longo (2); veio %d", got)
+	}
+
 	// Mesmo com paisagem:true gravado nas preferências, quickCanvas e typographyPreview mantêm o comportamento em retrato.
 	r.typographyDraft = nil
 	r.settings = settingsQuick
