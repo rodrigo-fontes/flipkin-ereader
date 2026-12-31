@@ -77,7 +77,9 @@ func (r *reader) startLibraryContentSearch(ctx context.Context, term string) err
 	r.libraryContent = libraryContentSearch{term: term}
 	paths := make([]string, 0, len(r.shelf.books))
 	for _, book := range r.shelf.books {
-		paths = append(paths, book.path)
+		if readerBookFile(book.path) {
+			paths = append(paths, book.path)
+		}
 	}
 	background, cancel := context.WithCancel(ctx)
 	out := make(chan libraryContentResult, 1)

@@ -502,7 +502,7 @@ func (p readingProgress) percentLabel() string {
 }
 
 func (r *reader) sleepBookPosition() (int, bool) {
-	if r.book == nil {
+	if r.settings == settingsPDF || r.book == nil {
 		return 0, false
 	}
 	if r.reading && r.current >= 0 && r.current < len(r.pages) {
@@ -541,7 +541,7 @@ func (r *reader) sleepCanvas() *image.Gray {
 
 func (r *reader) paintSleepCanvas(loadCover func() *image.Gray) *image.Gray {
 	mode := r.deviceOptions.restMode()
-	if mode == restDiscrete {
+	if mode == restDiscrete || r.settings == settingsPDF {
 		return r.standardSleepCanvas()
 	}
 	position, showBook := r.sleepBookPosition()

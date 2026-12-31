@@ -63,7 +63,7 @@ func fileSHA256(filename string) (string, error) {
 }
 
 func isRegularEPUB(e fs.DirEntry) bool {
-	return !strings.HasPrefix(e.Name(), "._") && e.Type().IsRegular() && readerBookFile(e.Name())
+	return !strings.HasPrefix(e.Name(), "._") && e.Type().IsRegular() && (readerBookFile(e.Name()) || isPDFBook(e.Name()))
 }
 
 // copyEPUBVerified copia src para dst (que não pode existir) e só publica o nome

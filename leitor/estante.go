@@ -361,6 +361,9 @@ func (r *reader) openShelfBookAt(ctx context.Context, index int, match *libraryC
 		return nil
 	}
 	r.cancelBookOpen()
+	if entry := r.shelf.books[index]; isPDFBook(entry.path) {
+		return r.openPDF(ctx, entry)
+	}
 	if r.deferManualResume && !r.hasBookPages(index) {
 		return r.startBookOpen(ctx, index, nil, match)
 	}

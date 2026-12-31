@@ -44,6 +44,7 @@ type reader struct {
 	readingJournal       readingJournal
 	libraryContent       libraryContentSearch
 	vocabulary           vocabularyReview
+	pdf                  pdfReading
 	textTab              typographyTab
 	fontSamples          []font.Face
 	closeSamples         []func()
@@ -900,6 +901,9 @@ func (r *reader) activate(ctx context.Context, flash bool) error {
 func (r *reader) turn(ctx context.Context, delta int) error {
 	if r.retomada.ativa || r.bookLink != nil {
 		return nil
+	}
+	if r.settings == settingsPDF {
+		return r.turnPDF(ctx, delta)
 	}
 	if r.settings == settingsDictionary {
 		return r.moveDictionary(ctx, delta)
