@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 func TestQuotaPreservesProgressAndKeepsLinksAvailable(t *testing.T) {
@@ -125,5 +126,63 @@ func TestQuotaPreservesProgressAndKeepsLinksAvailable(t *testing.T) {
 	result, err := send(3, 5)
 	if err != nil || result.confirmed != 1 || !result.quotaNear {
 		t.Fatalf("reenvio após a cota: %+v, %v", result, err)
+	}
+}
+
+func TestQuotaUntilUsesMinOfMonotonicAndWallClock(t *testing.T) {
+	var sync integrationSync
+	sync.setQuotaDelay(10 * time.Minute)
+	if sync.quotaUntil.IsZero() {
+		t.Fatal("quotaUntil deveria ser preenchido")
+	}
+	if !strings.Contains(sync.quotaUntil.String(), "m=") {
+		t.Fatalf("quotaUntil deve manter leitura monotônica para limitar atraso do relógio: %s", sync.quotaUntil.String())
+	}
+	if wait := sync.quotaWaitAt(time.Now()); wait < 9*time.Minute || wait > 10*time.Minute {
+		t.Fatalf("espera imediata fora da faixa: %v", wait)
+	}
+
+	// Direção 1 (suspensão no Linux): relógio de parede avança enquanto o monotônico para.
+	if wait := quotaWaitFrom(50*time.Minute, -time.Second); wait != 0 {
+		t.Fatalf("suspensão além do prazo de parede deveria zerar a espera; veio %v", wait)
+	}
+	if wait := quotaWaitFrom(50*time.Minute, 10*time.Minute); wait != 10*time.Minute {
+		t.Fatalf("suspensão parcial deveria usar o menor (parede 10m); veio %v", wait)
+	}
+	base := time.Now()
+	sync.quotaUntil = base.Add(time.Hour)
+	if wait := sync.quotaWaitAt(base.Round(0).Add(time.Hour + time.Second)); wait != 0 {
+		t.Fatalf("após suspensão além do prazo de parede, espera deveria ser 0; veio %v", wait)
+	}
+	if wait := sync.quotaWaitAt(base.Round(0).Add(30 * time.Minute)); wait != 30*time.Minute {
+		t.Fatalf("antes do prazo de parede, espera esperada 30m; veio %v", wait)
+	}
+
+	// Direção 2 (relógio atrasado / passo para trás): monotônico limita a espera sem alongar.
+	if wait := quotaWaitFrom(5*time.Minute, 24*time.Hour); wait != 5*time.Minute {
+		t.Fatalf("relógio atrasado deveria usar o menor (monotônico 5m); veio %v", wait)
+	}
+	if wait := quotaWaitFrom(-time.Second, 24*time.Hour); wait != 0 {
+		t.Fatalf("com monotônico vencido e parede atrasada, espera deveria ser 0; veio %v", wait)
+	}
+
+	// Prova direta em quotaWaitAt deslocando só a parede de um time.Now() que mantém o monotônico.
+	passo := func(t time.Time, sec int64) time.Time {
+		(*struct {
+			wall uint64
+			ext  int64
+			loc  *time.Location
+		})(unsafe.Pointer(&t)).wall += uint64(sec) << 30
+		return t
+	}
+	sync.setQuotaDelay(10 * time.Minute)
+	if wait := sync.quotaWaitAt(passo(time.Now(), 660)); wait != 0 {
+		t.Fatalf("quotaWaitAt com parede +11m e monotônico parado deveria ser 0; veio %v", wait)
+	}
+	if wait := sync.quotaWaitAt(passo(time.Now(), 300)); wait < 4*time.Minute || wait > 5*time.Minute+time.Second {
+		t.Fatalf("quotaWaitAt com parede +5m e monotônico parado deveria ficar perto de 5m; veio %v", wait)
+	}
+	if wait := sync.quotaWaitAt(passo(time.Now(), -86400)); wait <= 0 || wait > 10*time.Minute {
+		t.Fatalf("quotaWaitAt com parede -24h não pode passar de 10m; veio %v", wait)
 	}
 }

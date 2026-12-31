@@ -216,7 +216,7 @@ func (s *restSync) syncBeforeProtectedExit(parent context.Context, app *reader, 
 		return
 	}
 	client := *app.integrationSync
-	if time.Now().Before(client.quotaUntil) || !client.pendingAutoProgress() {
+	if client.quotaWaitAt(time.Now()) > 0 || !client.pendingAutoProgress() {
 		return
 	}
 	radio := *app.network

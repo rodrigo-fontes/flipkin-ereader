@@ -215,13 +215,33 @@ func (sync *integrationSync) pendingAutoProgress() bool {
 	return false
 }
 
+func (sync *integrationSync) setQuotaDelay(delay time.Duration) {
+	if delay > 0 {
+		sync.quotaUntil = time.Now().Add(delay)
+	}
+}
+
+func quotaWaitFrom(mono, wall time.Duration) time.Duration {
+	if delay := min(mono, wall); delay > 0 {
+		return delay
+	}
+	return 0
+}
+
+func (sync *integrationSync) quotaWaitAt(now time.Time) time.Duration {
+	if sync.quotaUntil.IsZero() {
+		return 0
+	}
+	return quotaWaitFrom(sync.quotaUntil.Sub(now), sync.quotaUntil.Round(0).Sub(now.Round(0)))
+}
+
 func (sync *integrationSync) sendProgress(ctx context.Context, shelf *shelf, quotaNear bool) (result syncResult, err error) {
 	result.quotaNear = quotaNear
 	_, items, err := loadOfflineQueue(sync.queue.filename, sync.device.Account)
 	if err != nil {
 		return result, err
 	}
-	if delay := time.Until(sync.quotaUntil); delay > 0 {
+	if delay := sync.quotaWaitAt(time.Now()); delay > 0 {
 		return result, &deviceQuotaError{Delay: delay}
 	}
 	if len(items) == 0 {
@@ -308,7 +328,7 @@ func (sync *integrationSync) sendProgressBatch(ctx context.Context, shelf *shelf
 	if err := sync.api.post(ctx, "lote", sync.device.Token, wire, &response); err != nil {
 		var quota *deviceQuotaError
 		if errors.As(err, &quota) && quota.Delay > 0 {
-			sync.quotaUntil = time.Now().Add(quota.Delay)
+			sync.setQuotaDelay(quota.Delay)
 		}
 		return err
 	}
@@ -341,9 +361,7 @@ func (sync *integrationSync) sendProgressBatch(ctx context.Context, shelf *shelf
 	}
 	if quotaFull {
 		delay := quotaDelay(0, response.Quota, response.ServerTime)
-		if delay > 0 {
-			sync.quotaUntil = time.Now().Add(delay)
-		}
+		sync.setQuotaDelay(delay)
 		return &deviceQuotaError{Delay: delay}
 	}
 	return nil
