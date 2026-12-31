@@ -158,7 +158,9 @@ Por padrão, o canto inferior direito mostra a página atual, o total de página
 
 ## Leitura em paisagem no Oasis 9
 
-O Reader abre em retrato por padrão. Em **Controles rápidos → Texto → Página**, escolha **Paisagem**, toque em **Concluir** e gire o aparelho um quarto de volta para a direita. Para desfazer, volte à mesma aba e escolha **Retrato**. A escolha vale para os livros seguintes. A quantidade de páginas pode mudar, mas o Reader mantém o trecho pela âncora do texto.
+O recurso entra desligado por padrão (`readerFeatureLandscape = false`) até a validação física no Oasis 9; enquanto desligado, a opção **Paisagem** não aparece no aparelho e o Reader permanece em retrato.
+
+Quando ativado, o Reader abre em retrato por padrão. Em **Controles rápidos → Texto → Página**, escolha **Paisagem**, toque em **Concluir** e gire o aparelho um quarto de volta para a direita. Para desfazer, volte à mesma aba e escolha **Retrato**. A escolha vale para os livros seguintes. A quantidade de páginas pode mudar, mas o Reader mantém o trecho pela âncora do texto.
 
 A página, a seleção e o cartão do dicionário usam 1680 × 1264 pixels. Os menus, a Biblioteca, o USB e o descanso continuam em retrato. Para abrir os controles, toque no topo da página e depois na alça central. Ao fechar o painel, a leitura volta à orientação escolhida.
 
