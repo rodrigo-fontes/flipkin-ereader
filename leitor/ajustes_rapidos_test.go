@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"image"
 	"image/color"
 	"path/filepath"
@@ -874,4 +875,203 @@ func TestViradaNaBordaDoTextoRecolheAlcaEDica(t *testing.T) {
 	if !bytes.Equal(marginPixels(frame), clean) {
 		t.Fatal("a margem não voltou ao estado limpo após o retorno")
 	}
+}
+
+func quickControlsTestReader(t *testing.T) *reader {
+	t.Helper()
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &reader{settings: settingsQuick, saved: -1, reading: true, book: &book{}, pages: []page{{}}, style: style, labels: translations["pt"], panel: &testDisplay{}}
+}
+
+func toqueRapido(t *testing.T, r *reader, point image.Point) {
+	t.Helper()
+	if err := r.touchQuick(context.Background(), point); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestControlesRapidosLuzRespeitaDisponibilidade(t *testing.T) {
+	_, increase, track := lightControls(quickLight)
+	center := image.Pt(track.Min.X+track.Dx()/2, track.Min.Y+track.Dy()/2)
+	levelPoints := []image.Point{increase.Min, center}
+	novoReader := func(level, auto int) (*reader, *int) {
+		writes := new(int)
+		r := quickControlsTestReader(t)
+		r.lighting = &deviceLighting{
+			level: level, auto: auto,
+			read: func(_ context.Context, property lightProperty) (int, error) {
+				if property == frontlightAuto {
+					return auto, nil
+				}
+				return level, nil
+			},
+			write: func(_ context.Context, property lightProperty, value int) error {
+				*writes++
+				if property == frontlightAuto {
+					auto = value
+				} else {
+					level = value
+				}
+				return nil
+			},
+		}
+		return r, writes
+	}
+	trilhoVisivel := func(r *reader) bool {
+		return r.quickCanvas(image.Rectangle{}).GrayAt(center.X, center.Y) != white
+	}
+	for _, tc := range []struct {
+		nome          string
+		level, auto   int
+		bloqueio      []image.Point
+		permitido     image.Point
+		trilho, gesto bool
+	}{
+		{"nível e automático indisponíveis", -1, -1, append(levelPoints, quickAuto.Min), image.Point{}, false, true},
+		{"nível indisponível não bloqueia o automático", -1, 0, levelPoints, quickAuto.Min, false, false},
+		{"automático indisponível não bloqueia o nível", 10, -1, []image.Point{quickAuto.Min}, increase.Min, true, false},
+	} {
+		t.Run(tc.nome, func(t *testing.T) {
+			r, writes := novoReader(tc.level, tc.auto)
+			for _, point := range tc.bloqueio {
+				toqueRapido(t, r, point)
+			}
+			if tc.gesto {
+				if consumed, err := r.settingsGesture(context.Background(), image.Pt(track.Min.X+8, center.Y), image.Pt(track.Min.X+40, center.Y)); consumed || err != nil {
+					t.Fatalf("gesto na faixa indisponível: consumido=%t erro=%v", consumed, err)
+				}
+			}
+			if *writes != 0 || trilhoVisivel(r) != tc.trilho {
+				t.Fatalf("controle bloqueado: %d escritas, trilho visível=%t", *writes, trilhoVisivel(r))
+			}
+			if tc.permitido != (image.Point{}) {
+				toqueRapido(t, r, tc.permitido)
+				if *writes != 1 {
+					t.Fatalf("controle disponível ficou bloqueado: %d escritas", *writes)
+				}
+			}
+		})
+	}
+}
+
+func TestControlesRapidosRadioIndisponivelNaoEscreve(t *testing.T) {
+	for _, tc := range []struct {
+		nome  string
+		valor int
+		erro  error
+	}{
+		{"serviço indisponível", 0, errors.New("serviço indisponível")},
+		{"tempo esgotado", 0, context.DeadlineExceeded},
+		{"valor fora da faixa", 2, nil},
+	} {
+		t.Run(tc.nome, func(t *testing.T) {
+			writes, scans := 0, 0
+			r := quickControlsTestReader(t)
+			r.network = &deviceNetwork{
+				state: [2]int{-1, -1},
+				read:  func(context.Context, networkRadio) (int, error) { return tc.valor, tc.erro },
+				write: func(context.Context, networkRadio, int) error { writes++; return nil },
+				scan:  func(context.Context) ([]wifiNetwork, error) { scans++; return nil, nil },
+			}
+			r.network.refresh(context.Background())
+			if r.network.state != [2]int{-1, -1} {
+				t.Fatalf("leitura inválida não virou indisponível: %v", r.network.state)
+			}
+			toqueRapido(t, r, quickAirplane.Min)
+			toqueRapido(t, r, quickWiFi.Min)
+			if writes != 0 || scans != 0 {
+				t.Fatalf("rádio indisponível: %d escritas, %d buscas", writes, scans)
+			}
+		})
+	}
+}
+
+func TestControlesRapidosBluetoothIndisponivelNaoEscreve(t *testing.T) {
+	for _, tc := range []struct {
+		valor    int
+		airplane bool
+	}{
+		{-1, false},
+		{1, true},
+	} {
+		nome := "leitura indisponível"
+		if tc.airplane {
+			nome = "modo avião ligado"
+		}
+		t.Run(nome, func(t *testing.T) {
+			writes := 0
+			r := quickControlsTestReader(t)
+			wireless := 1
+			if tc.airplane {
+				wireless = 0
+			}
+			r.network = &deviceNetwork{state: [2]int{wireless, 1}}
+			r.bluetooth = &deviceBluetooth{value: tc.valor, write: func(context.Context, int) error { writes++; return nil }}
+			toqueRapido(t, r, quickBluetooth.Min)
+			if writes != 0 {
+				t.Fatalf("Bluetooth indisponível escreveu %d vez(es)", writes)
+			}
+		})
+	}
+}
+
+func TestControlesRapidosVolumeSoExisteComLeituraValida(t *testing.T) {
+	novoReader := func(level int, airplane bool) (*reader, *int) {
+		writes := new(int)
+		wireless := 1
+		if airplane {
+			wireless = 0
+		}
+		r := quickControlsTestReader(t)
+		r.network = &deviceNetwork{state: [2]int{wireless, 1}}
+		r.volume = &deviceVolume{
+			level: level,
+			read:  func(context.Context) (int, error) { return level, nil },
+			write: func(_ context.Context, value int) error {
+				*writes++
+				level = value
+				return nil
+			},
+		}
+		r.volume.refresh(context.Background(), r.airplane())
+		return r, writes
+	}
+	for _, tc := range []struct {
+		level    int
+		airplane bool
+	}{
+		{-1, false},
+		{101, false},
+		{20, true},
+	} {
+		nome := "leitura indisponível"
+		if tc.level == 101 {
+			nome = "valor fora da faixa"
+		} else if tc.airplane {
+			nome = "modo avião ligado"
+		}
+		t.Run(nome, func(t *testing.T) {
+			r, writes := novoReader(tc.level, tc.airplane)
+			if r.quickVolumeOffset() != 0 {
+				t.Fatalf("volume ficou visível com deslocamento %d", r.quickVolumeOffset())
+			}
+			toqueRapido(t, r, volumeUp.Min)
+			if *writes != 0 {
+				t.Fatalf("volume indisponível escreveu %d vez(es)", *writes)
+			}
+		})
+	}
+	t.Run("leitura válida fora do modo avião", func(t *testing.T) {
+		r, writes := novoReader(20, false)
+		if r.quickVolumeOffset() == 0 {
+			t.Fatal("volume válido não apareceu nos controles rápidos")
+		}
+		toqueRapido(t, r, volumeUp.Min)
+		if *writes != 1 {
+			t.Fatalf("volume válido ficou bloqueado: %d escritas", *writes)
+		}
+	})
 }
