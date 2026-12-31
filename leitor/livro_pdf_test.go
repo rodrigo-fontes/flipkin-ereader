@@ -241,3 +241,71 @@ func TestPDFFontesClassicasSemSistema(t *testing.T) {
 		}
 	}
 }
+
+type testRegionDisplay struct{ testDisplay }
+
+func (d *testRegionDisplay) showRegion(ctx context.Context, img *image.Gray, _ image.Rectangle) error {
+	return d.show(ctx, img, false)
+}
+
+func TestPDFNomeFonteLatin1NaoDerrubaLeitor(t *testing.T) {
+	ctx := context.Background()
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	draw := "BT /F1 24 Tf 10 60 Td (A) Tj ET\n"
+	montaPDF := func(family string) []byte {
+		return assembleReaderPDF([]string{
+			"<< /Type /Catalog /Pages 2 0 R >>",
+			"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+			"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 128 128] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+			"<< /Type /Font /Subtype /Type1 /BaseFont /" + family + " /Encoding /WinAnsiEncoding >>",
+			fmt.Sprintf("<< /Length %d >>\nstream\n%sendstream", len(draw), draw),
+		})
+	}
+
+	for _, tc := range []struct {
+		family     string
+		wantFailed bool
+	}{
+		{"Jo#e3o-Bold", true},
+		{"Constru#e7#e3o,Bold", true},
+		{"Joao-Bold", false},
+	} {
+		t.Run(tc.family, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "fonte.pdf")
+			if err := os.WriteFile(path, montaPDF(tc.family), 0600); err != nil {
+				t.Fatal(err)
+			}
+			library := &shelf{dir: dir, data: dir}
+			if err := library.refresh(); err != nil {
+				t.Fatal(err)
+			}
+			r := reader{shelf: library, data: dir, style: style, labels: translations["pt"], panel: &testRegionDisplay{}}
+			if err := r.openShelfBook(ctx, 0); err != nil {
+				t.Fatal(err)
+			}
+			if r.pdf.work == nil {
+				t.Fatal("esperava renderização em segundo plano com regionDisplay")
+			}
+			res := <-r.pdf.work
+			if err := r.finishPDF(ctx, res, true); err != nil {
+				t.Fatal(err)
+			}
+			if r.settings != settingsPDF {
+				t.Fatalf("esperava tela PDF, veio %v", r.settings)
+			}
+			if r.pdf.readFailed != tc.wantFailed {
+				t.Fatalf("%s: readFailed=%t, esperava %t (err=%v)", tc.family, r.pdf.readFailed, tc.wantFailed, res.err)
+			}
+			if tc.wantFailed && r.pdf.frame != nil {
+				t.Fatalf("%s: frame deveria ser nil em erro", tc.family)
+			}
+			if !tc.wantFailed && r.pdf.frame == nil {
+				t.Fatalf("%s: deveria abrir normalmente", tc.family)
+			}
+		})
+	}
+}

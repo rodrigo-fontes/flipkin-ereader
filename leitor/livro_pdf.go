@@ -87,7 +87,12 @@ func readPDFBytes(ctx context.Context, name string) ([]byte, error) {
 	return data, nil
 }
 
-func readLocalPDF(ctx context.Context, name, dir string) pdfPageResult {
+func readLocalPDF(ctx context.Context, name, dir string) (result pdfPageResult) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			result = pdfPageResult{err: fmt.Errorf("erro interno ao abrir PDF: %v", recovered)}
+		}
+	}()
 	data, err := readPDFBytes(ctx, name)
 	if err != nil {
 		return pdfPageResult{err: err}
@@ -108,8 +113,13 @@ func readLocalPDF(ctx context.Context, name, dir string) pdfPageResult {
 	return renderPDFPage(ctx, data, key, position, pdfFontsPath(dir))
 }
 
-func renderPDFPage(ctx context.Context, data []byte, key string, position int, fonts string) pdfPageResult {
-	result := pdfPageResult{file: data, key: key}
+func renderPDFPage(ctx context.Context, data []byte, key string, position int, fonts string) (result pdfPageResult) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			result = pdfPageResult{file: data, key: key, err: fmt.Errorf("erro interno ao renderizar PDF: %v", recovered)}
+		}
+	}()
+	result = pdfPageResult{file: data, key: key}
 	if err := ctx.Err(); err != nil {
 		result.err = err
 		return result
@@ -201,7 +211,16 @@ func (r *reader) startPDFWork(ctx context.Context, render func(context.Context) 
 	if _, native := r.panel.(regionDisplay); !native {
 		return r.finishPDF(ctx, render(background), true)
 	}
-	go func() { results <- render(background) }()
+	go func() {
+		var result pdfPageResult
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				result = pdfPageResult{err: fmt.Errorf("erro interno ao processar PDF: %v", recovered)}
+			}
+			results <- result
+		}()
+		result = render(background)
+	}()
 	return nil
 }
 

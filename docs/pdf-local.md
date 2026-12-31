@@ -1,6 +1,6 @@
 # PDF local no Reader
 
-Abra um PDF pela Biblioteca e use os botões físicos ou **Anterior** e **Próximo** para virar a página. O Reader salva a página no aparelho. A posição corresponde ao conteúdo do arquivo, portanto renomeá-lo preserva a retomada. O PDF fica fora da sincronização e da busca por texto.
+Abra um PDF pela Biblioteca e use os botões físicos ou **Anterior** e **Próximo** para virar a página. O Reader salva a página no aparelho. A posição corresponde ao conteúdo do arquivo, portanto renomeá-lo preserva a retomada. O PDF fica fora da sincronização e da busca por texto. Em aparelhos que já concluíram a migração da pasta antiga, coloque os novos PDFs diretamente em `FlipKin/livros/`.
 
 Toque em **Ampliar** para preencher a área de leitura. As setas no cabeçalho indicam o eixo dos recortes. Para avançar, toque na metade inferior ou direita da página. Para voltar, toque na metade superior ou esquerda. **Ajustar** exibe a página inteira. Ao voltar para a Biblioteca ou conectar o USB, o Reader fecha o PDF. O repouso não usa a capa do EPUB anterior.
 
