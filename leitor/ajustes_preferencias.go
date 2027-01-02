@@ -22,10 +22,12 @@ type deviceOptions struct {
 }
 
 type readerPreferences struct {
-	Language string         `json:"idioma,omitempty"`
-	AutoSync bool           `json:"sincronizacao_automatica"`
-	Reading  readingOptions `json:"leitura"`
-	Device   deviceOptions  `json:"aparelho"`
+	Language        string         `json:"idioma,omitempty"`
+	AutoSync        bool           `json:"sincronizacao_automatica"`
+	AutoSyncAccount string         `json:"sincronizacao_automatica_conta,omitempty"`
+	AutoSyncDevice  string         `json:"sincronizacao_automatica_aparelho,omitempty"`
+	Reading         readingOptions `json:"leitura"`
+	Device          deviceOptions  `json:"aparelho"`
 }
 
 func loadReaderPreferences(data string) readerPreferences {
@@ -69,11 +71,38 @@ func saveReaderPreferences(data string, prefs readerPreferences) error {
 func (r *reader) setAutoSync(value bool) error {
 	prefs := loadReaderPreferences(r.data)
 	prefs.AutoSync = value
+	if value {
+		if r.integrationSync == nil {
+			return os.ErrNotExist
+		}
+		device, err := loadPairedDevice(r.integrationSync.statePath)
+		if err != nil || !device.samePairing(r.integrationSync.device) || device.Account == "" || device.DeviceID == "" || device.Token == "" {
+			if err != nil {
+				return err
+			}
+			return errDeviceStateChanged
+		}
+		prefs.AutoSyncAccount, prefs.AutoSyncDevice = device.Account, device.DeviceID
+	} else {
+		prefs.AutoSyncAccount, prefs.AutoSyncDevice = "", ""
+	}
 	if err := saveReaderPreferences(r.data, prefs); err != nil {
 		return err
 	}
-	r.autoSync = value
+	r.autoSync = value && r.autoSyncAuthorized()
 	return nil
+}
+
+func (r *reader) autoSyncAuthorized() bool {
+	if !r.autoSync || r.integrationSync == nil {
+		return false
+	}
+	prefs := loadReaderPreferences(r.data)
+	if prefs.AutoSyncAccount == "" || prefs.AutoSyncDevice == "" {
+		return false
+	}
+	device, err := loadPairedDevice(r.integrationSync.statePath)
+	return err == nil && device.samePairing(r.integrationSync.device) && device.Account == prefs.AutoSyncAccount && device.DeviceID == prefs.AutoSyncDevice
 }
 
 func (r *reader) setDeviceOptions(value deviceOptions) error {

@@ -211,7 +211,7 @@ func (s *restSync) syncBeforeProtectedExit(parent context.Context, app *reader, 
 			}
 		}
 	}
-	if ctx.Err() != nil || !app.autoSync || app.updateRequired || app.integrationSync == nil ||
+	if ctx.Err() != nil || !app.autoSyncAuthorized() || app.updateRequired || app.integrationSync == nil ||
 		app.shelf == nil || app.shelf.dir == "" || app.network == nil {
 		return
 	}

@@ -208,16 +208,14 @@ func TestIndicadorRapidoDesenhaChevronEmCadaDirecao(t *testing.T) {
 
 func TestPreferenciaDeSincronizacaoSobreviveReabertura(t *testing.T) {
 	r := reader{data: t.TempDir()}
-	if readAutoSync(r.data) {
-		t.Fatal("envio automático deve começar desligado em instalação nova")
+	if err := r.setAutoSync(true); err == nil {
+		t.Fatal("não deve ativar sem pareamento")
 	}
-	for _, enabled := range []bool{true, false} {
-		if err := r.setAutoSync(enabled); err != nil {
-			t.Fatal(err)
-		}
-		if r.autoSync != enabled || readAutoSync(r.data) != enabled {
-			t.Fatalf("não persistiu preferência %t", enabled)
-		}
+	if err := r.setAutoSync(false); err != nil {
+		t.Fatal(err)
+	}
+	if r.autoSync || readAutoSync(r.data) {
+		t.Fatal("envio automático deve iniciar desligado")
 	}
 }
 

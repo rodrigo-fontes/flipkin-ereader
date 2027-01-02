@@ -1,11 +1,17 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -ne 1 ]; then
-    printf 'Uso: %s DIRETORIO_DE_SAIDA\n' "$0" >&2
+if [ "$#" -lt 1 ] || [ "$#" -gt 3 ]; then
+    printf 'Uso: %s DIRETORIO_DE_SAIDA [--modo local|integrado]\n' "$0" >&2
     exit 2
 fi
 case "$1" in /*) destino=$1 ;; *) destino=$PWD/$1 ;; esac
+modo=${FLIPKIN_PACKAGE_MODE:-local}
+if [ "$#" -ge 2 ]; then
+    [ "$2" = "--modo" ] && [ "$#" -eq 3 ] || { printf 'Modo inválido.\n' >&2; exit 2; }
+    modo=$3
+fi
+case "$modo" in local|integrado) ;; *) printf 'Modo inválido.\n' >&2; exit 2 ;; esac
 
 cd "$(dirname "$0")"
 extensao=../kindle/extensions/flipkin-reader
@@ -58,3 +64,6 @@ cp recursos/hyph-*.tex "$destino/licencas-hifenizacao/"
 mkdir -p "$destino/licencas"
 cp licencas/*.txt "$destino/licencas/"
 chmod 755 "$destino/leitor"
+
+printf '%s\n' "$modo" > "$destino/leitor.modo"
+sha256sum "$destino/leitor" | awk '{print $1}' > "$destino/leitor.sha256"

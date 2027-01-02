@@ -34,12 +34,20 @@ def copy_verified(source, target, expected, mode):
             temporary.unlink(missing_ok=True)
 
 
-def install_reader(package, volume):
+def install_reader(package, volume, accept_local=False):
     source = package / "leitor"
     manifest = package / "leitor.sha256"
     expected = manifest.read_text(encoding="ascii").strip()
     if not re.fullmatch(r"[0-9a-f]{64}", expected) or checksum(source) != expected:
         raise ValueError("O executável do pacote não confere com leitor.sha256.")
+    mode_file = package / "leitor.modo"
+    if not mode_file.is_file():
+        raise ValueError("Pacote sem metadado de modo.")
+    mode = mode_file.read_text(encoding="ascii").strip()
+    if mode not in ("local", "integrado"):
+        raise ValueError("Modo do pacote inválido.")
+    if mode == "local" and not accept_local:
+        raise ValueError("Pacote local exige --aceitar-local.")
 
     extensions = volume / "extensions"
     extension = extensions / "flipkin-reader"
@@ -57,7 +65,7 @@ def install_reader(package, volume):
         previous = checksum(installed)
         if previous == expected:
             return None
-        backup = extension / f"leitor.backup-{previous[:12]}"
+        backup = extension / f"leitor.backup-{previous}"
         mode = installed.stat().st_mode & 0o777
         if backup.is_symlink():
             raise ValueError("O caminho do backup não é um arquivo local.")
@@ -77,12 +85,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pacote", type=Path, help="pasta gerada por empacotar.sh")
     parser.add_argument("volume", type=Path, help="ponto de montagem do Kindle")
+    parser.add_argument("--aceitar-local", action="store_true", help="aceita explicitamente pacote local")
     options = parser.parse_args()
     try:
         volume = options.volume.resolve(strict=True)
         if not volume.is_mount() or volume == Path(volume.anchor):
             raise ValueError("Indique o volume montado do Kindle.")
-        backup = install_reader(options.pacote, volume)
+        backup = install_reader(options.pacote, volume, options.aceitar_local)
     except (OSError, UnicodeError, ValueError) as error:
         print(error, file=sys.stderr)
         return 1

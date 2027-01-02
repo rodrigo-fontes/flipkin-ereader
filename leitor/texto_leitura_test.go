@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -58,7 +59,7 @@ func TestTipografiaPreservaAncoraEPreferencias(t *testing.T) {
 	if err := r.saveReading(); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.setAutoSync(true); err != nil {
+	if err := r.setAutoSync(true); err != nil && !errors.Is(err, os.ErrNotExist) {
 		t.Fatal(err)
 	}
 	if err := r.setDeviceOptions(deviceOptions{ShowClock: true}); err != nil {
@@ -113,7 +114,7 @@ func TestTipografiaPreservaAncoraEPreferencias(t *testing.T) {
 	if err != nil || string(after) != string(before) {
 		t.Fatalf("alteração do arquivo de posição: %v", err)
 	}
-	if prefs := loadReaderPreferences(r.data); prefs.Reading != options || !prefs.AutoSync || !prefs.Device.ShowClock {
+	if prefs := loadReaderPreferences(r.data); prefs.Reading != options || prefs.AutoSync || !prefs.Device.ShowClock {
 		t.Fatalf("preferências salvas incorretamente: %+v", prefs)
 	}
 }
