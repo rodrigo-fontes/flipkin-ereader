@@ -406,11 +406,24 @@ func storeAnnotationAdoptionState(statePath string, st annotationAdoptionState) 
 	})
 }
 
-func (r *reader) installReaderPairing(result pairingExchange) error {
-	client := r.integrationSync
-	if hasPendingWipeMarker(r.data, client.statePath) {
+// commitPairing é o único caminho que grava o token de um pareamento novo, pela
+// interface ou pela CLI. Com limpeza pendente, recusa antes de qualquer efeito:
+// o token novo faria a retomada descartar o marcador sem apagar os dados
+// antigos. O chamador mantém o bloqueio do diretório.
+func commitPairing(dataDir, statePath string, device pairedDevice, prepare func() error) error {
+	if hasPendingWipeMarker(dataDir, statePath) {
 		return errPendingWipeBlocksPairing
 	}
+	if prepare != nil {
+		if err := prepare(); err != nil {
+			return err
+		}
+	}
+	return storePairedDevice(statePath, device)
+}
+
+func (r *reader) installReaderPairing(result pairingExchange) error {
+	client := r.integrationSync
 	unlock, err := lockOfflineQueue(filepath.Dir(client.statePath))
 	if err != nil {
 		return err
@@ -430,19 +443,18 @@ func (r *reader) installReaderPairing(result pairingExchange) error {
 	clock := current.deviceClock
 	current = result.pairedDevice(current.DeviceID, pairingDeviceName(current))
 	current.deviceClock = clock
-	if !adoptState.FirstPairingDone {
-		adoptState = annotationAdoptionState{
-			FirstPairingDone: true,
-			PendingAccount:   current.Account,
+	if err := commitPairing(r.data, client.statePath, current, func() error {
+		if !adoptState.FirstPairingDone {
+			adoptState = annotationAdoptionState{
+				FirstPairingDone: true,
+				PendingAccount:   current.Account,
+			}
+			if err := storeAnnotationAdoptionState(client.statePath, adoptState); err != nil {
+				return err
+			}
 		}
-		if err := storeAnnotationAdoptionState(client.statePath, adoptState); err != nil {
-			return err
-		}
-	}
-	if err := r.clearAutoSync(); err != nil {
-		return err
-	}
-	if err := storePairedDevice(client.statePath, current); err != nil {
+		return r.clearAutoSync()
+	}); err != nil {
 		return err
 	}
 	dir := filepath.Dir(client.statePath)

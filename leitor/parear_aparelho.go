@@ -146,7 +146,7 @@ func ensurePairedDevice(filename string) (pairedDevice, error) {
 	return device, storePairedDevice(filename, device)
 }
 
-func pairDevice(ctx context.Context, api *deviceAPI, filename, name string, input io.Reader, output io.Writer) error {
+func pairDevice(ctx context.Context, api *deviceAPI, filename, dataDir, name string, input io.Reader, output io.Writer) error {
 	dir := filepath.Dir(filename)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -162,6 +162,10 @@ func pairDevice(ctx context.Context, api *deviceAPI, filename, name string, inpu
 	device, err := ensurePairedDevice(filename)
 	if err != nil {
 		return err
+	}
+	// Avisa antes de pedir o código; commitPairing repete a trava ao gravar.
+	if hasPendingWipeMarker(dataDir, filename) {
+		return errPendingWipeBlocksPairing
 	}
 	name = readerDeviceName(name)
 	started := time.Now()
@@ -207,7 +211,7 @@ func pairDevice(ctx context.Context, api *deviceAPI, filename, name string, inpu
 			}
 			device = result.pairedDevice(device.DeviceID, name)
 			device.observe(result.ServerTime, time.Now(), currentBootID())
-			if err := storePairedDevice(filename, device); err != nil {
+			if err := commitPairing(dataDir, filename, device, nil); err != nil {
 				return err
 			}
 			if !firstBefore.FirstPairingDone {

@@ -579,7 +579,6 @@ func (sync *integrationSync) disconnectAndMaybeWipe(ctx context.Context, wifiErr
 	}
 	if wipeData {
 		if err := writePendingWipeMarkerForDevice(dataDir, sync.statePath, current); err != nil {
-			_ = removePendingWipeMarkers(dataDir, sync.statePath)
 			result.localErr = err
 			return result
 		}

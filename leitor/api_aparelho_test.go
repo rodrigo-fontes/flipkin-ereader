@@ -93,7 +93,7 @@ func checkPairDeviceContract(t *testing.T, name, want string) {
 	api.client.Transport = server.Client().Transport
 	state := filepath.Join(t.TempDir(), "estado.json")
 	var output bytes.Buffer
-	if err := pairDevice(context.Background(), api, state, name, strings.NewReader("\n\n"), &output); err != nil {
+	if err := pairDevice(context.Background(), api, state, "", name, strings.NewReader("\n\n"), &output); err != nil {
 		t.Fatal(err)
 	}
 	saved, err := loadPairedDevice(state)

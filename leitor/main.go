@@ -315,7 +315,7 @@ func run() error {
 			if api == nil {
 				return errors.New("o pareamento requer -api-aparelho")
 			}
-			return pairDevice(context.Background(), api, *pairingState, *pairingName, os.Stdin, os.Stdout)
+			return pairDevice(context.Background(), api, *pairingState, *data, *pairingName, os.Stdin, os.Stdout)
 		}
 		configured, err := newIntegrationSyncWithData(api, *pairingState, *data)
 		if err != nil {

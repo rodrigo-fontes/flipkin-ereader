@@ -319,31 +319,39 @@ func writePendingWipeMarkerForDevice(dataDir, statePath string, target pairedDev
 	}
 	var errs []error
 	written := 0
+	var created []string
 	paths := pendingWipeMarkerPaths(dataDir, statePath)
 	for _, path := range paths {
 		state := pendingWipeState{Pending: true}
 		if path == private {
 			state.TokenDigest = tokenDigest(target.Token)
 		}
-		err := storePendingWipeMarker(path, state)
+		_, statErr := os.Lstat(path)
+		err := storeWipeMarker(path, state)
 		if err == nil {
 			written++
 			continue
 		}
 		errs = append(errs, err)
+		if errors.Is(statErr, os.ErrNotExist) {
+			created = append(created, path)
+		}
 		if path == private && target.Token != "" {
 			break
 		}
 	}
 	// Com token, a falha do privado interrompe antes de qualquer outra gravação.
 	if len(paths) > 0 && written == 0 {
-		for _, path := range paths {
+		// Só sai o que esta chamada deixou; o marcador anterior continua valendo.
+		for _, path := range created {
 			_ = os.Remove(path)
 		}
 		return errors.Join(errs...)
 	}
 	return nil
 }
+
+var storeWipeMarker = storePendingWipeMarker
 
 func storePendingWipeMarker(path string, state pendingWipeState) error {
 	raw, err := json.Marshal(state)
@@ -578,7 +586,10 @@ func (r *reader) wipeIncompleteNoticeText() string {
 }
 
 func wipeDeviceReadingData(dataDir, statePath string, protectedPaths ...string) error {
-	_ = writePendingWipeMarker(dataDir, statePath)
+	// Sem marcador, uma exclusão parcial não teria como ser retomada.
+	if err := writePendingWipeMarker(dataDir, statePath); err != nil && !hasPendingWipeMarker(dataDir, statePath) {
+		return err
+	}
 	return wipeDeviceReadingDataWithoutNewMarker(dataDir, statePath, protectedPaths...)
 }
 
@@ -607,6 +618,10 @@ func wipeDeviceReadingDataWithoutNewMarker(dataDir, statePath string, protectedP
 	}
 	if len(errs) > 0 {
 		return errors.Join(errs...)
+	}
+	// Os marcadores só saem depois de a exclusão estar no disco.
+	if err := syncDisks(); err != nil {
+		return err
 	}
 	return removePendingWipeMarkers(dataDir, statePath)
 }
