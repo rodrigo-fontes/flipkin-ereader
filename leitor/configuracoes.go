@@ -611,10 +611,16 @@ func (r *reader) selectSettings(ctx context.Context, next settingsState, area im
 	case settingsAutoSync:
 		r.accountDataCleaned = false
 		r.refreshAccount()
+		r.retryPairedAnnotationAdoption()
 		r.refreshAccountQueue()
+		statePath := ""
+		if r.integrationSync != nil {
+			statePath = r.integrationSync.statePath
+		}
+		r.wipeIncomplete = hasPendingWipeMarker(r.data, statePath)
 		return r.startSettingsProbe(ctx, next)
 	case settingsDisconnectAccount:
-		r.wipePending = r.countAllPendingUploads()
+		r.wipePending = r.flushAndCountPendingUploads()
 		return r.startSettingsProbe(ctx, next)
 	}
 	return r.show(ctx, false)
@@ -653,6 +659,9 @@ func (r *reader) syncFromSettings(ctx context.Context) error {
 	}
 	var client *integrationSync
 	if r.integrationSync != nil {
+		if r.data != "" {
+			r.integrationSync.dataDir = r.data
+		}
 		worker := *r.integrationSync
 		client = &worker
 	}
@@ -750,6 +759,7 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 	var quota *deviceQuotaError
 	switch {
 	case errors.Is(err, errDeviceToken):
+		r.reloadOpenBookAnnotations()
 		if clearErr := r.clearAutoSync(); clearErr != nil {
 			log.Printf("limpar sincronização automática após revogação: %v", clearErr)
 		}

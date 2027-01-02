@@ -125,6 +125,7 @@ type reader struct {
 	wipePending          wipePendingSummary
 	wipeWork             <-chan accountWipeResult
 	accountDataCleaned   bool
+	wipeIncomplete       bool
 	manualSync           <-chan manualSyncResult
 	manualSyncCancel     context.CancelFunc
 	manualSyncCancelled  bool
@@ -283,7 +284,7 @@ func run() error {
 			api, err := newDeviceAPI(oasisDeviceAPI)
 			if err == nil {
 				var configured *integrationSync
-				configured, err = newIntegrationSync(api, filepath.Join(oasisIntegrationDir, integrationState))
+				configured, err = newIntegrationSyncWithData(api, filepath.Join(oasisIntegrationDir, integrationState), *data)
 				if err == nil {
 					integration, capture = configured, &configured.queue
 				}
@@ -315,7 +316,7 @@ func run() error {
 			}
 			return pairDevice(context.Background(), api, *pairingState, *pairingName, os.Stdin, os.Stdout)
 		}
-		configured, err := newIntegrationSync(api, *pairingState)
+		configured, err := newIntegrationSyncWithData(api, *pairingState, *data)
 		if err != nil {
 			return err
 		}
@@ -401,7 +402,7 @@ func run() error {
 	}
 
 	if *library != "" && !*info && capture == nil && !*oasisIntegration {
-		local, err := newIntegrationSync(nil, filepath.Join(*data, "integracao", "estado.json"))
+		local, err := newIntegrationSyncWithData(nil, filepath.Join(*data, "integracao", "estado.json"), *data)
 		if err != nil {
 			log.Print("fila local do aparelho indisponível")
 		} else {
@@ -427,6 +428,12 @@ func run() error {
 	folds, foldErr := loadFolds(*data)
 	app := reader{style: style, folds: folds, foldReadFailed: foldErr != nil, launchedAt: launchedAt, language: language, labels: labels, data: *data, session: localReadingSession{last: readSessionSummary(*data)}, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device, readingQuickHint: !prefs.Device.QuickControlsOpened}
 	app.syncAutoSyncState()
+	if !*info {
+		if err := app.resumePendingWipeOnStartup(); err != nil {
+			log.Printf("retomar limpeza pendente na abertura: %v", err)
+		}
+		app.ensurePairedAnnotationsAdopted()
+	}
 	app.readingJournal.load(*data)
 	if !*info {
 		if err := app.applyReadingOptions(prefs.Reading); err != nil {

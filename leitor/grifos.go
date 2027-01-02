@@ -27,7 +27,10 @@ func (h readingHighlight) sameRange(other readingHighlight) bool {
 }
 
 func (h readingHighlight) visibleFor(account string) bool {
-	return h.Account == "" || h.Account == account
+	if account == "" {
+		return h.Account == ""
+	}
+	return h.Account == account
 }
 
 func hasVisibleHighlight(highlights []readingHighlight, selected readingHighlight, account string) bool {

@@ -173,9 +173,13 @@ func (r *reader) finishAccountProfile(ctx context.Context, result accountProfile
 		return nil
 	}
 	if errors.Is(result.err, errDeviceToken) {
+		if r.data != "" {
+			client.dataDir = r.data
+		}
 		if err := client.clearPairing(true); err != nil {
 			r.refreshAccount()
 		}
+		r.reloadOpenBookAnnotations()
 		if err := r.clearAutoSync(); err != nil {
 			log.Printf("limpar sincronização automática após revogação: %v", err)
 		}
@@ -424,6 +428,8 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 		}
 		if r.accountDataCleaned && r.settingsNotice != "" {
 			nextY = paintCompletedNoticeCard(canvas, style, nextY, word("CONCLUÍDO", "DONE", "COMPLETADO"), r.settingsNotice) + 38
+		} else if r.wipeIncomplete {
+			nextY = paintAlertBox(canvas, style, nextY, r.wipeIncompleteNoticeText(), 3) + 28
 		} else if r.canOpenLocalWipe() {
 			hint := word(
 				"Vai vender ou emprestar este Reader? Apague antes os grifos, notas e histórico salvos no aparelho.",
@@ -440,7 +446,8 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 			rows := paintSettingsTextMax(canvas, style, block, margin, nextY+22, right-margin, 2)
 			nextY += 22 + 52*rows + 16
 		}
-		if r.settingsNotice != "" && r.settingsNotice != detail && r.settingsNotice != block && !r.accountDataCleaned {
+		if r.settingsNotice != "" && r.settingsNotice != detail && r.settingsNotice != block && !r.accountDataCleaned &&
+			(!r.wipeIncomplete || r.settingsNotice != r.wipeIncompleteNoticeText()) {
 			paintSettingsText(canvas, style, r.settingsNotice, margin, nextY+22, right-margin)
 		}
 	}
@@ -558,7 +565,21 @@ func (sync *integrationSync) disconnectAndMaybeWipe(ctx context.Context, wifiErr
 			return result
 		}
 	}
-	result.localErr = sync.clearPairing(false)
+	if wipeData {
+		if err := writePendingWipeMarker(dataDir, sync.statePath); err != nil {
+			result.localErr = err
+			return result
+		}
+		result.localErr = sync.clearPairingSkippingAnnotations(false, true)
+		if result.localErr != nil && sync.device.Token != "" {
+			_ = removePendingWipeMarkers(dataDir, sync.statePath)
+		}
+	} else {
+		if dataDir != "" {
+			sync.dataDir = dataDir
+		}
+		result.localErr = sync.clearPairing(false)
+	}
 	result.after = sync.device
 	if wipeData && result.after.Token == "" {
 		result.wipeErr = wipeDeviceReadingData(dataDir, sync.statePath)
@@ -581,7 +602,7 @@ func (r *reader) touchAccountDisconnect(ctx context.Context, point image.Point) 
 	if point.In(accountUnpairWipeCard) {
 		if !r.unpairWipeData {
 			r.unpairWipeData = true
-			r.wipePending = r.countAllPendingUploads()
+			r.wipePending = r.flushAndCountPendingUploads()
 			return r.show(ctx, false)
 		}
 		return nil
@@ -597,8 +618,13 @@ func (r *reader) touchAccountDisconnect(ctx context.Context, point image.Point) 
 	}
 	wipeData := r.unpairWipeData
 	if wipeData {
-		r.captureReading()
-		r.finishReadingSession(time.Now())
+		hadWarning := r.wipePending.hasWarning()
+		latest := r.flushAndCountPendingUploads()
+		if latest.count > r.wipePending.count || (!hadWarning && latest.hasWarning()) {
+			r.wipePending = latest
+			return r.show(ctx, false)
+		}
+		r.wipePending = latest
 	}
 	dataDir := r.data
 	worker := *r.integrationSync
@@ -646,8 +672,11 @@ func (r *reader) finishAccountDisconnect(ctx context.Context, result accountDisc
 		if err := r.clearAutoSync(); err != nil {
 			log.Printf("limpar sincronização automática ao desparear: %v", err)
 		}
-		if result.wiped {
+		if result.wipeData {
 			r.resetInMemoryReadingData()
+			r.wipeIncomplete = result.wipeErr != nil
+		} else {
+			r.reloadOpenBookAnnotations()
 		}
 	}
 	r.settings = settingsAutoSync
@@ -659,7 +688,10 @@ func (r *reader) finishAccountDisconnect(ctx context.Context, result accountDisc
 	case result.remoteErr != nil && !errors.Is(result.remoteErr, errWiFiNotConfirmed):
 		r.settingsNotice = shelfText(labels, "Pareamento mantido. Confira o Wi-Fi e tente desparear de novo.", "Still paired. Check Wi-Fi and try unpairing again.", "Sigue emparejado. Comprueba la red Wi-Fi e intenta desemparejar de nuevo.")
 	case result.after.Token != "":
-		r.settingsNotice = shelfText(labels, "Não foi possível apagar a credencial. Tente novamente.", "Could not remove the credential. Try again.", "No se pudo borrar la credencial. Inténtalo de nuevo.")
+		if errors.Is(result.localErr, errDeviceStateChanged) {
+			r.refreshAccount()
+		}
+		r.settingsNotice = shelfText(labels, "Não foi possível desparear agora. Verifique o armazenamento e tente novamente.", "Could not unpair right now. Check storage and try again.", "No se pudo desemparejar ahora. Revisa el almacenamiento e inténtalo de nuevo.")
 	case result.wipeData && result.wipeErr != nil:
 		r.settingsNotice = shelfText(labels, "Reader despareado, mas não foi possível apagar todos os dados locais. Use o botão acima para tentar de novo.", "Reader unpaired, but could not delete all local data. Use the button above to try again.", "Reader desemparejado, pero no se pudieron borrar todos los datos locales. Usa el botón de arriba para intentarlo de nuevo.")
 	case result.wiped && errors.Is(result.remoteErr, errWiFiNotConfirmed):

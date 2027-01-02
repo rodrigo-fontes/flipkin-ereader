@@ -71,6 +71,9 @@ func onlyPendingNote(err error) bool {
 }
 
 func (sync *integrationSync) sendManual(ctx context.Context, library *shelf) (syncResult, []remoteMove, error) {
+	if sync.dataDir == "" && library != nil && library.data != "" {
+		sync.dataDir = library.data
+	}
 	release, err := sync.acquireSend(ctx)
 	if err != nil {
 		return syncResult{}, nil, err

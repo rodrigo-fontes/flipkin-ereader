@@ -42,11 +42,18 @@ func (note readingNote) visible() bool {
 }
 
 // A nota com dono (sincronizada ou salva só no Reader com conta pareada) só
-// aparece com ela conectada; a nota anterior sem conta continua visível até
-// ser adotada no primeiro pareamento.
+// aparece com ela conectada; a nota sem conta só aparece sem conta pareada
+// (até ser adotada pela primeira conta que parear o Reader, falhando fechado
+// enquanto a adoção não concluir ou para qualquer conta subsequente).
 func (note readingNote) visibleFor(account string) bool {
 	owner := note.ownerAccount()
-	return note.visible() && (owner == "" || owner == account)
+	if !note.visible() {
+		return false
+	}
+	if account == "" {
+		return owner == ""
+	}
+	return owner == account
 }
 
 // Se a conta da nota em edição deixou de ser a pareada (revogação ou troca

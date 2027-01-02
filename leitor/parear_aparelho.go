@@ -201,12 +201,22 @@ func pairDevice(ctx context.Context, api *deviceAPI, filename, name string, inpu
 		case "expirado", "usado":
 			return errors.New("código expirado ou usado, inicie o pareamento novamente")
 		case "pareado":
+			firstBefore, err := loadAnnotationAdoptionState(filename)
+			if err != nil {
+				return err
+			}
 			device = result.pairedDevice(device.DeviceID, name)
 			device.observe(result.ServerTime, time.Now(), currentBootID())
 			if err := storePairedDevice(filename, device); err != nil {
 				return err
 			}
-			_, err := fmt.Fprintln(output, "Aparelho conectado.")
+			if !firstBefore.FirstPairingDone {
+				_ = storeAnnotationAdoptionState(filename, annotationAdoptionState{
+					FirstPairingDone: true,
+					PendingAccount:   device.Account,
+				})
+			}
+			_, err = fmt.Fprintln(output, "Aparelho conectado.")
 			return err
 		}
 	}

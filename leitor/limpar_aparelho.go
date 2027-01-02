@@ -13,6 +13,8 @@ import (
 	"time"
 )
 
+const pendingWipeMarker = "limpeza-pendente.json"
+
 var (
 	accountWipeButton     = image.Rect(margin, 708, right, 828)
 	accountUnpairKeepCard = image.Rect(margin, 326, right, 556)
@@ -220,7 +222,137 @@ func (summary wipePendingSummary) hasWarning() bool {
 	return summary.count > 0 || summary.err != nil
 }
 
+func (r *reader) flushAndCountPendingUploads() wipePendingSummary {
+	r.captureReading()
+	r.finishReadingSession(time.Now())
+	return r.countAllPendingUploads()
+}
+
+func pendingWipeMarkerPaths(dataDir, statePath string) []string {
+	var paths []string
+	add := func(dir string) {
+		if dir == "" {
+			return
+		}
+		p := filepath.Join(filepath.Clean(dir), pendingWipeMarker)
+		for _, existing := range paths {
+			if existing == p {
+				return
+			}
+		}
+		paths = append(paths, p)
+	}
+	if statePath != "" {
+		add(filepath.Dir(statePath))
+	}
+	add(dataDir)
+	return paths
+}
+
+func writePendingWipeMarker(dataDir, statePath string) error {
+	paths := pendingWipeMarkerPaths(dataDir, statePath)
+	if len(paths) == 0 {
+		return nil
+	}
+	var errs []error
+	written := 0
+	for _, path := range paths {
+		dir := filepath.Dir(path)
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		err := writeAtomic(dir, path, func(file *os.File) error {
+			_, werr := file.WriteString(`{"pendente":true}` + "\n")
+			return werr
+		})
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		written++
+	}
+	if written == 0 && len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+	return errors.Join(errs...)
+}
+
+func hasPendingWipeMarker(dataDir, statePath string) bool {
+	for _, path := range pendingWipeMarkerPaths(dataDir, statePath) {
+		if _, err := os.Lstat(path); err == nil {
+			return true
+		}
+	}
+	if dataDir != "" {
+		legacy := filepath.Join(filepath.Clean(dataDir), "integracao", pendingWipeMarker)
+		if _, err := os.Lstat(legacy); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func removePendingWipeMarkers(dataDir, statePath string) error {
+	var errs []error
+	paths := pendingWipeMarkerPaths(dataDir, statePath)
+	if dataDir != "" {
+		legacy := filepath.Join(filepath.Clean(dataDir), "integracao", pendingWipeMarker)
+		found := false
+		for _, p := range paths {
+			if p == legacy {
+				found = true
+				break
+			}
+		}
+		if !found {
+			paths = append(paths, legacy)
+		}
+	}
+	for _, path := range paths {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (r *reader) resumePendingWipeOnStartup() error {
+	statePath := ""
+	if r.integrationSync != nil {
+		statePath = r.integrationSync.statePath
+	}
+	if !hasPendingWipeMarker(r.data, statePath) {
+		return nil
+	}
+	if r.integrationSync != nil && r.integrationSync.device.Token != "" {
+		_ = r.integrationSync.clearPairingSkippingAnnotations(false, true)
+	}
+	err := wipeDeviceReadingData(r.data, statePath)
+	r.resetInMemoryReadingData()
+	if err != nil {
+		r.wipeIncomplete = true
+		r.settingsNotice = r.wipeIncompleteNoticeText()
+		return err
+	}
+	r.wipeIncomplete = false
+	r.accountDataCleaned = true
+	r.settingsNotice = r.wipeCleanedNoticeText()
+	return nil
+}
+
+func (r *reader) wipeIncompleteNoticeText() string {
+	return r.pairingText(
+		"A limpeza anterior não terminou. Toque em Apagar anotações e leituras deste Reader antes de entregar o aparelho.",
+		"The previous cleanup did not finish. Tap Delete notes and reading data from this Reader before handing over the device.",
+		"El borrado anterior no terminó. Toca Borrar anotaciones y lecturas de este Reader antes de entregar el dispositivo.",
+	)
+}
+
 func wipeDeviceReadingData(dataDir, statePath string) error {
+	if err := writePendingWipeMarker(dataDir, statePath); err != nil {
+		return err
+	}
 	var errs []error
 	if dataDir != "" {
 		if err := cleanPosicoesDirectory(dataDir); err != nil {
@@ -237,13 +369,16 @@ func wipeDeviceReadingData(dataDir, statePath string) error {
 		legacyState = filepath.Join(dataDir, "integracao", integrationState)
 	}
 	if legacyState != "" && filepath.Clean(legacyState) != filepath.Clean(statePath) {
-		if _, err := os.Lstat(filepath.Dir(legacyState)); err == nil {
+		if info, err := os.Lstat(filepath.Dir(legacyState)); err == nil && info.IsDir() {
 			if err := cleanIntegrationDirectory(legacyState); err != nil {
 				errs = append(errs, err)
 			}
 		}
 	}
-	return errors.Join(errs...)
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+	return removePendingWipeMarkers(dataDir, statePath)
 }
 
 func cleanPosicoesDirectory(dataDir string) error {
@@ -259,7 +394,7 @@ func cleanPosicoesDirectory(dataDir string) error {
 		name := entry.Name()
 		path := filepath.Join(dataDir, name)
 		switch name {
-		case booksMigratedMarker:
+		case booksMigratedMarker, pendingWipeMarker:
 			continue
 		case settingsFilename:
 			if err := clearAutoSyncPreferences(dataDir); err != nil {
@@ -289,10 +424,12 @@ func cleanPosicoesDirectory(dataDir string) error {
 
 func cleanIntegrationDirectory(statePath string) error {
 	dir := filepath.Dir(statePath)
-	if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
+	if info, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
 		return nil
 	} else if err != nil {
 		return err
+	} else if !info.IsDir() {
+		return errors.New("diretório da integração inválido")
 	}
 	unlock, err := lockOfflineQueue(dir)
 	if err != nil {
@@ -320,7 +457,7 @@ func cleanIntegrationDirectory(statePath string) error {
 	}
 	for _, entry := range entries {
 		name := entry.Name()
-		if name == stateName || name == "fila.lock" {
+		if name == stateName || name == "fila.lock" || name == pendingWipeMarker {
 			continue
 		}
 		path := filepath.Join(dir, name)
@@ -615,7 +752,6 @@ func (r *reader) paintWipeLocalDataCanvas(canvas *image.Gray, pressed image.Rect
 func (r *reader) openDisconnectAccount(ctx context.Context) error {
 	r.unpairWipeData = false
 	r.accountDataCleaned = false
-	r.wipePending = r.countAllPendingUploads()
 	return r.selectSettings(ctx, settingsDisconnectAccount, accountDisconnect)
 }
 
@@ -627,7 +763,7 @@ func (r *reader) openWipeLocalData(ctx context.Context) error {
 		return err
 	}
 	r.accountDataCleaned = false
-	r.wipePending = r.countAllPendingUploads()
+	r.wipePending = r.flushAndCountPendingUploads()
 	r.settings, r.settingsNotice = settingsWipeLocalData, ""
 	return r.show(ctx, false)
 }
@@ -649,8 +785,13 @@ func (r *reader) touchWipeLocalData(ctx context.Context, point image.Point) erro
 		r.settings = settingsAutoSync
 		return r.show(ctx, false)
 	}
-	r.captureReading()
-	r.finishReadingSession(time.Now())
+	hadWarning := r.wipePending.hasWarning()
+	latest := r.flushAndCountPendingUploads()
+	if latest.count > r.wipePending.count || (!hadWarning && latest.hasWarning()) {
+		r.wipePending = latest
+		return r.show(ctx, false)
+	}
+	r.wipePending = latest
 	dataDir := r.data
 	statePath := ""
 	if r.integrationSync != nil {
@@ -673,7 +814,9 @@ func (r *reader) touchWipeLocalData(ctx context.Context, point image.Point) erro
 
 func (r *reader) finishLocalWipe(ctx context.Context, result accountWipeResult, redraw bool) error {
 	r.wipeWork = nil
+	r.resetInMemoryReadingData()
 	if result.err != nil {
+		r.wipeIncomplete = true
 		r.settingsNotice = r.pairingText(
 			"Não foi possível apagar todos os dados de leitura. Tente novamente.",
 			"Could not delete all reading data. Try again.",
@@ -684,7 +827,7 @@ func (r *reader) finishLocalWipe(ctx context.Context, result accountWipeResult, 
 		}
 		return nil
 	}
-	r.resetInMemoryReadingData()
+	r.wipeIncomplete = false
 	r.settings = settingsAutoSync
 	r.accountDataCleaned = true
 	r.settingsNotice = r.wipeCleanedNoticeText()

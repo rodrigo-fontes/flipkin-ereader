@@ -347,6 +347,53 @@ func (r *reader) completeReaderPairing(ctx context.Context, result readerPairRes
 	return nil
 }
 
+const annotationAdoptionFilename = "adocao-anotacoes.json"
+
+type annotationAdoptionState struct {
+	FirstPairingDone bool   `json:"primeiro_pareamento_concluido"`
+	PendingAccount   string `json:"conta_pendente,omitempty"`
+}
+
+func annotationAdoptionPath(statePath string) string {
+	if statePath == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(statePath), annotationAdoptionFilename)
+}
+
+func loadAnnotationAdoptionState(statePath string) (annotationAdoptionState, error) {
+	path := annotationAdoptionPath(statePath)
+	if path == "" {
+		return annotationAdoptionState{}, nil
+	}
+	raw, err := readIntegrationFile(path, migrationStateLimit)
+	if errors.Is(err, os.ErrNotExist) {
+		return annotationAdoptionState{}, nil
+	}
+	if err != nil {
+		return annotationAdoptionState{}, err
+	}
+	var st annotationAdoptionState
+	if err := json.Unmarshal(raw, &st); err != nil {
+		return annotationAdoptionState{}, err
+	}
+	return st, nil
+}
+
+func storeAnnotationAdoptionState(statePath string, st annotationAdoptionState) error {
+	path := annotationAdoptionPath(statePath)
+	if path == "" {
+		return nil
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	return writeAtomic(dir, path, func(file *os.File) error {
+		return json.NewEncoder(file).Encode(st)
+	})
+}
+
 func (r *reader) installReaderPairing(result pairingExchange) error {
 	client := r.integrationSync
 	unlock, err := lockOfflineQueue(filepath.Dir(client.statePath))
@@ -361,9 +408,22 @@ func (r *reader) installReaderPairing(result pairingExchange) error {
 	if current.DeviceID != client.device.DeviceID || strings.TrimSpace(current.Token) != "" {
 		return errors.New("pareamento local mudou")
 	}
+	adoptState, err := loadAnnotationAdoptionState(client.statePath)
+	if err != nil {
+		return err
+	}
 	clock := current.deviceClock
 	current = result.pairedDevice(current.DeviceID, pairingDeviceName(current))
 	current.deviceClock = clock
+	if !adoptState.FirstPairingDone {
+		adoptState = annotationAdoptionState{
+			FirstPairingDone: true,
+			PendingAccount:   current.Account,
+		}
+		if err := storeAnnotationAdoptionState(client.statePath, adoptState); err != nil {
+			return err
+		}
+	}
 	if err := r.clearAutoSync(); err != nil {
 		return err
 	}
@@ -374,32 +434,85 @@ func (r *reader) installReaderPairing(result pairingExchange) error {
 	if err := adoptProgressQueue(dir, current.Account, current.DeviceID); err != nil {
 		log.Printf("adotar fila após pareamento do FlipKin Reader: %v", err)
 	}
-	if err := r.adoptLocalAnnotations(current.Account); err != nil {
-		log.Printf("adotar anotações locais após pareamento do FlipKin Reader: %v", err)
-	}
+	client.dataDir = r.data
 	client.device = current
 	client.quotaUntil = time.Time{}
 	client.queue.filename = progressQueuePath(dir, current.Account, current.DeviceID)
 	client.queue.account = current.Account
+	if adoptState.PendingAccount == current.Account {
+		if err := r.adoptLocalAnnotations(current.Account); err != nil {
+			client.annotationAdoptionPending = true
+			log.Printf("adotar anotações locais após pareamento do FlipKin Reader: %v", err)
+		} else {
+			adoptState.PendingAccount = ""
+			if err := storeAnnotationAdoptionState(client.statePath, adoptState); err == nil {
+				client.annotationAdoptionPending = false
+			} else {
+				client.annotationAdoptionPending = true
+			}
+		}
+	} else {
+		client.annotationAdoptionPending = false
+		r.reloadOpenBookAnnotations()
+	}
 	return nil
+}
+
+func adoptOwnerlessAnnotationsInDir(data, account string) error {
+	if data == "" || !deviceAccount.MatchString(account) {
+		return nil
+	}
+	return errors.Join(
+		adoptOwnerlessHighlights(data, account),
+		adoptOwnerlessNotes(data, account),
+	)
+}
+
+func (r *reader) ensurePairedAnnotationsAdopted() {
+	if r.data == "" || r.integrationSync == nil {
+		return
+	}
+	r.integrationSync.dataDir = r.data
+	r.integrationSync.retryPendingAnnotationAdoption(r.data)
+	r.reloadOpenBookAnnotations()
+}
+
+func (r *reader) retryPairedAnnotationAdoption() {
+	if r.data == "" || r.integrationSync == nil {
+		return
+	}
+	device := r.accountDevice()
+	if !r.integrationSync.annotationAdoptionPending && device.Token == "" {
+		return
+	}
+	r.ensurePairedAnnotationsAdopted()
+}
+
+func (r *reader) reloadOpenBookAnnotations() {
+	if r.book == nil || r.data == "" {
+		return
+	}
+	if highlights, loadErr := loadHighlights(r.data, r.book); loadErr == nil {
+		r.highlights = highlights
+	}
+	if notes, loadErr := loadReadingNotes(r.data, r.book); loadErr == nil {
+		r.notes = notes
+	}
+	if r.settings == settingsNotebook {
+		r.loadNotebook(r.readingNoteDestination())
+	}
 }
 
 func (r *reader) adoptLocalAnnotations(account string) error {
 	if r.data == "" || !deviceAccount.MatchString(account) {
 		return nil
 	}
-	err := errors.Join(
-		adoptOwnerlessHighlights(r.data, account),
-		adoptOwnerlessNotes(r.data, account),
-	)
-	if r.book != nil {
-		if highlights, loadErr := loadHighlights(r.data, r.book); loadErr == nil {
-			r.highlights = highlights
-		}
-		if notes, loadErr := loadReadingNotes(r.data, r.book); loadErr == nil {
-			r.notes = notes
-		}
+	err := adoptOwnerlessAnnotationsInDir(r.data, account)
+	if r.integrationSync != nil {
+		r.integrationSync.dataDir = r.data
+		r.integrationSync.annotationAdoptionPending = err != nil
 	}
+	r.reloadOpenBookAnnotations()
 	return err
 }
 
@@ -425,6 +538,7 @@ func adoptOwnerlessHighlights(data, account string) error {
 		}
 		var highlights []readingHighlight
 		if err := json.Unmarshal(raw, &highlights); err != nil {
+			errs = append(errs, fmt.Errorf("ler grifos %s: %w", entry.Name(), err))
 			continue
 		}
 		changed := false
@@ -475,6 +589,7 @@ func adoptOwnerlessNotes(data, account string) error {
 		}
 		var notes []readingNote
 		if err := json.Unmarshal(raw, &notes); err != nil {
+			errs = append(errs, fmt.Errorf("ler notas %s: %w", entry.Name(), err))
 			continue
 		}
 		changed := false

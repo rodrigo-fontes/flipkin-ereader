@@ -20,6 +20,7 @@ func (r *reader) notebookLabel() string {
 }
 
 func (r *reader) openNotebook(ctx context.Context) error {
+	r.retryPairedAnnotationAdoption()
 	r.loadNotebook(r.readingNoteDestination())
 	r.settings = settingsNotebook
 	return r.show(ctx, true)

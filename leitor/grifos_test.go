@@ -129,12 +129,12 @@ func TestSublinhadoDeNotaSoPintaNaContaDona(t *testing.T) {
 			t.Fatalf("o sublinhado da nota pintou para %s", name)
 		}
 	}
-	local := readingNote{ID: "so-no-reader", Text: "de todos", Range: note.Range}
-	for name, account := range map[string]string{"outra conta": "c_234567890abcdef1", "sem conta": ""} {
-		shared := paint(readingMarks{notes: []readingNote{local}, account: account})
-		if string(shared.Pix) == string(empty.Pix) {
-			t.Fatalf("a nota só do Reader não pintou para %s", name)
-		}
+	local := readingNote{ID: "so-no-reader", Text: "sem conta", Range: note.Range}
+	if shared := paint(readingMarks{notes: []readingNote{local}, account: ""}); string(shared.Pix) == string(empty.Pix) {
+		t.Fatal("a nota sem conta não pintou quando não há conta conectada")
+	}
+	if hidden := paint(readingMarks{notes: []readingNote{local}, account: "c_234567890abcdef1"}); string(hidden.Pix) != string(empty.Pix) {
+		t.Fatal("a nota sem dono pintou aberta para uma conta pareada")
 	}
 }
 

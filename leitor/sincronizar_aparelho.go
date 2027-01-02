@@ -17,21 +17,38 @@ import (
 )
 
 type integrationSync struct {
-	api             *deviceAPI
-	device          pairedDevice
-	expectedPairing *pairedDevice
-	statePath       string
-	queue           progressCapture
-	quotaUntil      time.Time
-	workGate        chan struct{}
-	bookCache       map[string]cachedSyncBook
-	links           editionLinks
-	poseRetry       *poseRetryState
-	preparedPet     *preparedRestPet
-	readingTotals   *readingTotals
+	api                       *deviceAPI
+	device                    pairedDevice
+	expectedPairing           *pairedDevice
+	statePath                 string
+	dataDir                   string
+	annotationAdoptionPending bool
+	queue                     progressCapture
+	quotaUntil                time.Time
+	workGate                  chan struct{}
+	bookCache                 map[string]cachedSyncBook
+	links                     editionLinks
+	poseRetry                 *poseRetryState
+	preparedPet               *preparedRestPet
+	readingTotals             *readingTotals
 }
 
 func newIntegrationSync(api *deviceAPI, statePath string) (*integrationSync, error) {
+	return newIntegrationSyncWithData(api, statePath, integrationDefaultDataDir(statePath))
+}
+
+func integrationDefaultDataDir(statePath string) string {
+	if statePath == "" {
+		return ""
+	}
+	dir := filepath.Dir(filepath.Clean(statePath))
+	if filepath.Base(dir) == "integracao" && dir != oasisIntegrationDir {
+		return filepath.Dir(dir)
+	}
+	return ""
+}
+
+func newIntegrationSyncWithData(api *deviceAPI, statePath, dataDir string) (*integrationSync, error) {
 	dir := filepath.Dir(statePath)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
@@ -45,11 +62,38 @@ func newIntegrationSync(api *deviceAPI, statePath string) (*integrationSync, err
 	if err != nil {
 		return nil, err
 	}
+	adoptState, adoptStateErr := loadAnnotationAdoptionState(statePath)
+	adoptPending := adoptStateErr != nil
+	if adoptStateErr == nil && device.Token != "" && deviceAccount.MatchString(device.Account) && !adoptState.FirstPairingDone {
+		adoptState = annotationAdoptionState{
+			FirstPairingDone: true,
+			PendingAccount:   device.Account,
+		}
+		if err := storeAnnotationAdoptionState(statePath, adoptState); err != nil {
+			adoptPending = true
+		}
+	}
 	if err := migratePairingEventQueues(statePath, device); err != nil {
 		return nil, err
 	}
 	if err := adoptProgressQueue(dir, device.Account, device.DeviceID); err != nil {
 		return nil, err
+	}
+	if adoptStateErr == nil && device.Token != "" && deviceAccount.MatchString(device.Account) &&
+		adoptState.PendingAccount == device.Account {
+		if dataDir != "" {
+			if err := adoptOwnerlessAnnotationsInDir(dataDir, device.Account); err != nil {
+				log.Printf("adotar anotações locais na abertura do FlipKin Reader: %v", err)
+				adoptPending = true
+			} else {
+				adoptState.PendingAccount = ""
+				if err := storeAnnotationAdoptionState(statePath, adoptState); err != nil {
+					adoptPending = true
+				}
+			}
+		} else {
+			adoptPending = true
+		}
 	}
 	filename := progressQueuePath(dir, device.Account, device.DeviceID)
 	if api != nil {
@@ -57,9 +101,13 @@ func newIntegrationSync(api *deviceAPI, statePath string) (*integrationSync, err
 		local.clockStatePath = statePath
 		api = &local
 	}
-	return &integrationSync{api: api, device: device, links: loadEditionLinks(statePath, device), poseRetry: &poseRetryState{}, statePath: statePath, workGate: make(chan struct{}, 1), bookCache: make(map[string]cachedSyncBook), queue: progressCapture{
-		filename: filename, account: device.Account, device: device.DeviceID, statePath: statePath,
-	}}, nil
+	return &integrationSync{
+		api: api, device: device, dataDir: dataDir,
+		annotationAdoptionPending: adoptPending,
+		links:                     loadEditionLinks(statePath, device), poseRetry: &poseRetryState{}, statePath: statePath, workGate: make(chan struct{}, 1), bookCache: make(map[string]cachedSyncBook), queue: progressCapture{
+			filename: filename, account: device.Account, device: device.DeviceID, statePath: statePath,
+		},
+	}, nil
 }
 
 func (sync *integrationSync) bindQueue() error {
@@ -114,11 +162,15 @@ func (sync *integrationSync) send(ctx context.Context, shelf *shelf) (syncResult
 }
 
 func (sync *integrationSync) sendLocked(ctx context.Context, shelf *shelf) (result syncResult, err error) {
+	if sync.dataDir == "" && shelf != nil && shelf.data != "" {
+		sync.dataDir = shelf.data
+	}
 	defer func() {
 		if errors.Is(err, errDeviceToken) {
 			err = errors.Join(err, sync.clearPairing(true))
 		}
 	}()
+	sync.retryPendingAnnotationAdoption(shelf.data)
 	status, err := sync.prepareSend(ctx)
 	if err != nil {
 		return result, err
@@ -411,7 +463,70 @@ func (sync *integrationSync) sendProgressBatch(ctx context.Context, shelf *shelf
 	return nil
 }
 
+func (sync *integrationSync) annotationDataDir() string {
+	if sync.dataDir != "" {
+		return sync.dataDir
+	}
+	return integrationDefaultDataDir(sync.statePath)
+}
+
+func (sync *integrationSync) retryPendingAnnotationAdoption(fallbackDataDir string) {
+	if sync == nil || sync.device.Token == "" || !deviceAccount.MatchString(sync.device.Account) || sync.statePath == "" {
+		return
+	}
+	dataDir := sync.annotationDataDir()
+	if dataDir == "" {
+		dataDir = fallbackDataDir
+	}
+	if dataDir == "" {
+		return
+	}
+	unlock, err := lockOfflineQueue(filepath.Dir(sync.statePath))
+	if err != nil {
+		return
+	}
+	defer unlock()
+	current, err := loadPairedDevice(sync.statePath)
+	if err != nil || !current.samePairing(sync.device) {
+		return
+	}
+	adoptState, err := loadAnnotationAdoptionState(sync.statePath)
+	if err != nil {
+		sync.annotationAdoptionPending = true
+		return
+	}
+	if !adoptState.FirstPairingDone {
+		adoptState = annotationAdoptionState{
+			FirstPairingDone: true,
+			PendingAccount:   current.Account,
+		}
+		if err := storeAnnotationAdoptionState(sync.statePath, adoptState); err != nil {
+			sync.annotationAdoptionPending = true
+			return
+		}
+	}
+	if adoptState.PendingAccount != current.Account {
+		sync.annotationAdoptionPending = false
+		return
+	}
+	if err := adoptOwnerlessAnnotationsInDir(dataDir, current.Account); err != nil {
+		log.Printf("repetir adoção de anotações locais: %v", err)
+		sync.annotationAdoptionPending = true
+		return
+	}
+	adoptState.PendingAccount = ""
+	if err := storeAnnotationAdoptionState(sync.statePath, adoptState); err == nil {
+		sync.annotationAdoptionPending = false
+	} else {
+		sync.annotationAdoptionPending = true
+	}
+}
+
 func (sync *integrationSync) clearPairing(revoked bool) error {
+	return sync.clearPairingSkippingAnnotations(revoked, false)
+}
+
+func (sync *integrationSync) clearPairingSkippingAnnotations(revoked, skipAnnotationAdoption bool) error {
 	unlock, err := lockOfflineQueue(filepath.Dir(sync.statePath))
 	if err != nil {
 		return err
@@ -424,14 +539,48 @@ func (sync *integrationSync) clearPairing(revoked bool) error {
 	if !current.samePairing(sync.device) {
 		return errDeviceStateChanged
 	}
+	adoptState, adoptErr := loadAnnotationAdoptionState(sync.statePath)
+	if adoptErr != nil && !skipAnnotationAdoption {
+		return adoptErr
+	}
+	if adoptErr == nil && current.Token != "" && deviceAccount.MatchString(current.Account) && !adoptState.FirstPairingDone {
+		adoptState = annotationAdoptionState{
+			FirstPairingDone: true,
+			PendingAccount:   current.Account,
+		}
+		if err := storeAnnotationAdoptionState(sync.statePath, adoptState); err != nil && !skipAnnotationAdoption {
+			return err
+		}
+	}
+	if !skipAnnotationAdoption && current.Token != "" && deviceAccount.MatchString(current.Account) &&
+		adoptState.PendingAccount == current.Account {
+		if dataDir := sync.annotationDataDir(); dataDir != "" {
+			if err := adoptOwnerlessAnnotationsInDir(dataDir, current.Account); err != nil {
+				sync.annotationAdoptionPending = true
+				return err
+			}
+			adoptState.PendingAccount = ""
+			if err := storeAnnotationAdoptionState(sync.statePath, adoptState); err != nil {
+				sync.annotationAdoptionPending = true
+				return err
+			}
+			sync.annotationAdoptionPending = false
+		}
+	}
 	if err := migratePairingEventQueues(sync.statePath, current); err != nil {
 		return err
 	}
-	cleared := pairedDevice{DeviceID: current.DeviceID, Name: current.Name, Revoked: revoked, deviceClock: current.deviceClock}
+	cleared := pairedDevice{
+		DeviceID:    current.DeviceID,
+		Name:        current.Name,
+		Revoked:     revoked,
+		deviceClock: current.deviceClock,
+	}
 	if err := storePairedDevice(sync.statePath, cleared); err != nil {
 		return err
 	}
 	sync.device = cleared
+	sync.annotationAdoptionPending = false
 	sync.quotaUntil = time.Time{}
 	sync.links = editionLinks{}
 	sync.queue.filename = progressQueuePath(filepath.Dir(sync.statePath), "", current.DeviceID)

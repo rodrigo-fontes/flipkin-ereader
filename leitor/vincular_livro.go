@@ -281,10 +281,14 @@ func (r *reader) finishBookLink(ctx context.Context, result bookLinkResult, redr
 		view.notice = r.pairingText("A conta mudou. Consulte a edição novamente.", "The account changed. Look up the edition again.", "La cuenta cambió. Busca la edición otra vez.")
 	case errors.Is(result.err, errDeviceToken):
 		view.suggestion = bookLinkResult{}
+		if r.data != "" {
+			r.integrationSync.dataDir = r.data
+		}
 		// clearPairing confere o pareamento em disco sob a trava da fila.
 		if err := r.integrationSync.clearPairing(true); err != nil {
 			r.refreshAccount()
 		}
+		r.reloadOpenBookAnnotations()
 		if err := r.clearAutoSync(); err != nil {
 			log.Printf("limpar sincronização automática após revogação: %v", err)
 		}

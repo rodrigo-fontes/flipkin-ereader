@@ -142,6 +142,7 @@ func (s *restSync) finish(app *reader, completed manualSyncResult) {
 		return
 	}
 	if errors.Is(completed.err, errDeviceToken) {
+		app.reloadOpenBookAnnotations()
 		if err := app.clearAutoSync(); err != nil {
 			log.Printf("limpar sincronização automática em repouso: %v", err)
 		}

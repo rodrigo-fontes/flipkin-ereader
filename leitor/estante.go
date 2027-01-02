@@ -179,6 +179,10 @@ func (s *shelf) routeNames(book shelfBook) string {
 }
 
 func (r *reader) chooseBook(path string) error {
+	if err := r.resumePendingWipeOnStartup(); err != nil {
+		log.Printf("retomar limpeza pendente ao abrir livro: %v", err)
+	}
+	r.ensurePairedAnnotationsAdopted()
 	volume, err := openReaderBookContext(context.Background(), path)
 	if err != nil {
 		return err
@@ -196,6 +200,7 @@ func (r *reader) useBookPages(path string, volume *book, pages []page) {
 	r.deferredRemoteMove = nil
 	r.cancelBookSearch()
 	r.bookSearch = bookSearch{}
+	r.retryPairedAnnotationAdoption()
 	highlights, err := loadHighlights(r.data, volume)
 	if err != nil {
 		log.Print("não foi possível ler os grifos locais")
@@ -240,6 +245,10 @@ func (r *reader) loadReadingPosition() {
 }
 
 func (r *reader) restoreLibrary() {
+	if err := r.resumePendingWipeOnStartup(); err != nil {
+		log.Printf("retomar limpeza pendente na biblioteca: %v", err)
+	}
+	r.ensurePairedAnnotationsAdopted()
 	s := r.shelf
 	if err := s.refresh(); err != nil {
 		log.Printf("estante: %v", err)
