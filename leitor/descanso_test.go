@@ -446,7 +446,7 @@ func TestPetRestProgressMarkers(t *testing.T) {
 		}
 		for _, bp := range []int{0, 1, 99, 2500, 4999, 5000, 7500, 10000} {
 			frame := blank()
-			paintPetProgress(frame, style, "Teste", &bp, reading, art, source)
+			paintPetProgress(frame, style, "Teste", &bp, reading, art, source, 0)
 			x := 120 + (1016*bp+5000)/10000
 			if frame.GrayAt(x, y+12) != shade {
 				t.Fatalf("sem pet na posição %d, livro=%v", bp, reading)
@@ -461,10 +461,10 @@ func TestPetRestProgressMarkers(t *testing.T) {
 			}
 		}
 		empty := blank()
-		paintPetProgress(empty, style, "Teste", nil, reading, art, source)
+		paintPetProgress(empty, style, "Teste", nil, reading, art, source, 0)
 		for _, bp := range []int{-1, 10001} {
 			frame := blank()
-			paintPetProgress(frame, style, "Teste", &bp, reading, art, source)
+			paintPetProgress(frame, style, "Teste", &bp, reading, art, source, 0)
 			if !bytes.Equal(frame.Pix, empty.Pix) || frame.GrayAt(628, y+37) != white {
 				t.Fatal("marco sem progresso válido")
 			}
@@ -936,28 +936,58 @@ func TestDescansoQuadro1SemSobreposicao(t *testing.T) {
 		for _, v := range variants {
 			r := reader{style: style, language: lang, labels: translations[lang]}
 			canvas := r.paintPetRest(art, &v.data, "", false)
-			// Conteúdo da conta fica abaixo do painel de progresso e acima da data.
-			stats := darkBounds(canvas, image.Rect(64, 1244, 1200, 1480))
-			date := darkBounds(canvas, image.Rect(64, 1480, 1200, 1600))
-			if stats.Empty() {
+
+			// Mesmo retângulo pintado por paintProgressPanel (moldura real).
+			panelBottom := 1412
+			if v.data.hasAccountProgress() {
+				if want := 1252 + petAccountProgressHeight(&v.data) + 24; want > panelBottom {
+					panelBottom = want
+				}
+			}
+			panel := image.Rect(64, 1100, 1188, panelBottom)
+
+			// Conteúdo do bloco de conta deve ficar dentro da moldura pintada.
+			content := darkBounds(canvas, image.Rect(96, 1244, 1160, panel.Max.Y-12))
+			if content.Empty() {
 				t.Fatalf("%s/%s: sem conteúdo de conta", lang, v.name)
 			}
+			if content.Min.X < panel.Min.X || content.Max.X > panel.Max.X {
+				t.Fatalf("%s/%s: conteúdo fora da moldura horizontal: conteúdo=%v moldura=%v", lang, v.name, content, panel)
+			}
+			date := darkBounds(canvas, image.Rect(64, panel.Max.Y+20, 1200, 1600))
 			if date.Empty() {
 				t.Fatalf("%s/%s: sem data", lang, v.name)
 			}
-			if stats.Max.Y >= date.Min.Y {
-				t.Fatalf("%s/%s: sobreposição conteúdo/data: conteúdo até %d, data desde %d", lang, v.name, stats.Max.Y, date.Min.Y)
+
+			// Detecta a borda inferior real da moldura pintada (última linha escura larga acima da data).
+			paintedBottom := 0
+			for y := date.Min.Y - 2; y > 1200; y-- {
+				dark := 0
+				for x := 72; x < 1180; x++ {
+					if canvas.GrayAt(x, y).Y < 50 {
+						dark++
+					}
+				}
+				if dark > 800 {
+					paintedBottom = y + 1
+					break
+				}
 			}
-			if stats.Min.X < 64 || stats.Max.X > 1200 {
-				t.Fatalf("%s/%s: conteúdo fora da moldura horizontal: %v", lang, v.name, stats)
+			if paintedBottom == 0 {
+				t.Fatalf("%s/%s: borda inferior da moldura não encontrada", lang, v.name)
+			}
+			// O conteúdo não pode atravessar a borda inferior real da moldura.
+			fullContent := darkBounds(canvas, image.Rect(96, 1244, 1160, date.Min.Y-2))
+			if fullContent.Max.Y > paintedBottom {
+				t.Fatalf("%s/%s: conteúdo cruza borda inferior da moldura: conteúdo até %d, moldura pintada até %d", lang, v.name, fullContent.Max.Y, paintedBottom)
 			}
 			if date.Min.X < 64 || date.Max.X > 1200 {
 				t.Fatalf("%s/%s: data fora da moldura horizontal: %v", lang, v.name, date)
 			}
-			// Nada do bloco novo cruza a borda inferior da tela.
+			// Nada cruza a borda inferior da tela.
 			all := darkBounds(canvas, image.Rect(0, 1244, width, height))
 			if !all.Empty() && all.Max.Y > height-20 {
-				t.Fatalf("%s/%s: conteúdo cruza borda inferior: %v", lang, v.name, all)
+				t.Fatalf("%s/%s: conteúdo cruza borda inferior da tela: %v", lang, v.name, all)
 			}
 		}
 	}

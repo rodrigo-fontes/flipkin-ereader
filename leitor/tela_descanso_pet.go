@@ -278,7 +278,11 @@ func (r *reader) paintPetRest(art *image.Gray, data *petPresentation, key string
 		}
 	}
 	cards := petRestCards(labels, stats, data.Health, r.language)
-	paintPetProgress(canvas, style, title, progress, reading, art, source)
+	panelBottom := 0
+	if !reading && data.hasAccountProgress() {
+		panelBottom = 1252 + petAccountProgressHeight(data) + 24
+	}
+	paintPetProgress(canvas, style, title, progress, reading, art, source, panelBottom)
 	updatedY := 1506
 	if reading {
 		pageY := 1492
@@ -379,10 +383,34 @@ func paintRestPending(canvas *image.Gray, style *typography, message string) {
 	}
 }
 
-func paintProgressPanel(canvas *image.Gray, style *typography, title string, basisPoints *int, reading bool) (int, int) {
+func petAccountProgressHeight(data *petPresentation) int {
+	h := 0
+	if data == nil {
+		return 0
+	}
+	if data.Today != nil || (data.Goals != nil && data.Goals.Day != nil) {
+		if data.Goals != nil && data.Goals.Day != nil {
+			h += 84
+		} else {
+			h += 50
+		}
+	}
+	if len(data.Week) == 7 {
+		h += 76
+	}
+	if data.Sequence != nil || data.TimeOff != nil {
+		h += 40
+	}
+	return h
+}
+
+func paintProgressPanel(canvas *image.Gray, style *typography, title string, basisPoints *int, reading bool, panelBottom int) (int, int) {
 	bottom, count, barY := 1412, 26, 1190
 	if reading {
 		bottom, count, barY = 1236, 16, 1184
+	}
+	if panelBottom > bottom {
+		bottom = panelBottom
 	}
 	petRestPanel(canvas, image.Rect(64, 1100, 1188, bottom))
 	label := ""
@@ -400,7 +428,7 @@ func paintProgressPanel(canvas *image.Gray, style *typography, title string, bas
 
 // O fecho de sessão conserva as células originais, sem marcos.
 func paintRestProgress(canvas *image.Gray, style *typography, title string, basisPoints *int, reading bool) {
-	barY, count := paintProgressPanel(canvas, style, title, basisPoints, reading)
+	barY, count := paintProgressPanel(canvas, style, title, basisPoints, reading, 0)
 	if count == 0 {
 		return
 	}
@@ -415,8 +443,8 @@ func paintRestProgress(canvas *image.Gray, style *typography, title string, basi
 	}
 }
 
-func paintPetProgress(canvas *image.Gray, style *typography, title string, bp *int, reading bool, art *image.Gray, source image.Rectangle) {
-	y, _ := paintProgressPanel(canvas, style, title, bp, reading)
+func paintPetProgress(canvas *image.Gray, style *typography, title string, bp *int, reading bool, art *image.Gray, source image.Rectangle, panelBottom int) {
+	y, _ := paintProgressPanel(canvas, style, title, bp, reading, panelBottom)
 	if y == 0 {
 		return
 	}
