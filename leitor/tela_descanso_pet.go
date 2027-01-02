@@ -194,12 +194,17 @@ func paintPetAccountProgress(canvas *image.Gray, style *typography, labels petRe
 				rect(canvas, bar, ink)
 				rect(canvas, bar.Inset(2), white)
 				if *goalVal > 0 {
-					filled := done * (bar.Dx() - 4) / *goalVal
+					width := bar.Dx() - 4
+					filled := width
+					if done < *goalVal {
+						// Proporção sem multiplicar dois inteiros grandes (overflow).
+						filled = int(float64(done) / float64(*goalVal) * float64(width))
+					}
 					if filled < 0 {
 						filled = 0
 					}
-					if filled > bar.Dx()-4 {
-						filled = bar.Dx() - 4
+					if filled > width {
+						filled = width
 					}
 					if filled > 0 {
 						rect(canvas, image.Rect(bar.Min.X+2, bar.Min.Y+2, bar.Min.X+2+filled, bar.Max.Y-2), ink)

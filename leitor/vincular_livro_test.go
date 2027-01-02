@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -482,10 +483,31 @@ func TestBookLinkAgoraNaoFechaConviteESemBloquear(t *testing.T) {
 	if err := storePairedDevice(state, device); err != nil {
 		t.Fatal(err)
 	}
-	api, err := newDeviceAPI("https://example.com")
+	var sessionPosts atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/lote" {
+			var body struct {
+				Records []map[string]any `json:"registros"`
+			}
+			_ = json.NewDecoder(req.Body).Decode(&body)
+			for _, record := range body.Records {
+				if record["tipo"] == "sessao" {
+					sessionPosts.Add(1)
+				}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"resultados":[]}`)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{}`)
+	}))
+	defer server.Close()
+	api, err := newDeviceAPI(server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
+	api.client.Transport = server.Client().Transport
 	client, err := newIntegrationSync(api, state)
 	if err != nil {
 		t.Fatal(err)
@@ -517,5 +539,52 @@ func TestBookLinkAgoraNaoFechaConviteESemBloquear(t *testing.T) {
 	}
 	if r.sessionBookLinked() || len(client.links.books) != 0 {
 		t.Fatal("livro aberto por Agora não deve continuar sem vínculo")
+	}
+
+	// Lê, vira páginas e encerra uma sessão >= 1 min.
+	start := time.Now().Add(-2 * time.Minute)
+	r.trackReadingSession(start)
+	if r.session.started.IsZero() {
+		t.Fatal("sessão deveria ter começado")
+	}
+	if len(r.pages) > 1 {
+		r.current = 1
+	}
+	r.session.pages = 3
+	r.session.latest = r.pages[r.current].progress
+	r.finishReadingSession(start.Add(2 * time.Minute))
+
+	if r.sessionBookLinked() {
+		t.Fatal("sessão de livro sem vínculo não deve ser vinculada")
+	}
+	pending, err := loadPendingReadingSessions(readingSessionsPath(state, device))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pending) != 0 {
+		t.Fatalf("sessão sem vínculo não deveria entrar na fila: %+v", pending)
+	}
+	history := readSessionHistory(dir)
+	if history.Account != "" || !history.Ended.IsZero() {
+		t.Fatalf("histórico não deveria registrar sessão remota sem vínculo: %+v", history)
+	}
+	if totals := r.accountReadingTotals(); totals != nil {
+		t.Fatalf("totais locais não deveriam ganhar contribuição remota: %+v", totals)
+	}
+
+	// Sincronização não envia sessão.
+	var result syncResult
+	if err := client.sendReadingSessions(ctx, &result); err != nil {
+		t.Fatal(err)
+	}
+	if got := sessionPosts.Load(); got != 0 || result.confirmed != 0 || result.pending != 0 || result.rejected != 0 {
+		t.Fatalf("sincronização não deveria enviar sessão sem vínculo: posts=%d resultado=%+v", got, result)
+	}
+	pending, err = loadPendingReadingSessions(readingSessionsPath(state, device))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pending) != 0 {
+		t.Fatalf("fila deveria continuar vazia após sincronizar: %+v", pending)
 	}
 }

@@ -572,6 +572,21 @@ func TestPetDescansoCamposNovosNaoVazamEntrePareamentos(t *testing.T) {
 		t.Fatalf("cache esperado: %#v", cache.Presentation)
 	}
 
+	// Antes da troca: o descanso abre pelo caminho real (restPet/sleepCanvas).
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{style: style, language: "pt", labels: translations["pt"], integrationSync: sync, deviceOptions: deviceOptions{RestMode: restPet}}
+	beforeCache, beforeCanvas, _ := sync.restPet("", false)
+	if beforeCanvas == nil || beforeCache.Presentation == nil || beforeCache.Presentation.Name != "Pipo" || beforeCache.Presentation.TimeOff == nil {
+		t.Fatalf("descanso deveria abrir com o cache do pareamento atual: %#v", beforeCache.Presentation)
+	}
+	beforeSleep := r.sleepCanvas()
+	if beforeSleep == nil {
+		t.Fatal("sleepCanvas ausente")
+	}
+
 	// Troca de pareamento: outro token/conta não deve ver cache anterior.
 	other := device
 	other.Token = "fkd_outro"
@@ -579,11 +594,64 @@ func TestPetDescansoCamposNovosNaoVazamEntrePareamentos(t *testing.T) {
 	if err := storePairedDevice(state, other); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := loadPetCache(petCachePath(state, other)); got.Presentation != nil {
-		t.Fatalf("outro pareamento viu dados antigos: %#v", got.Presentation)
+	afterCache, afterCanvas, _ := sync.restPet("", false)
+	if afterCanvas != nil || afterCache.Presentation != nil {
+		name := ""
+		if afterCache.Presentation != nil {
+			name = afterCache.Presentation.Name
+		}
+		t.Fatalf("descanso do outro pareamento vazou dados antigos: canvas=%v nome=%q", afterCanvas != nil, name)
+	}
+	afterSleep := r.sleepCanvas()
+	if afterSleep == nil {
+		t.Fatal("sleepCanvas ausente após troca")
+	}
+	// O canvas pós-troca não pode ser o descanso pintado com os dados da conta anterior.
+	leaked := r.paintPetRest(beforeCanvas, beforeCache.Presentation, "", false)
+	if bytes.Equal(afterSleep.Pix, leaked.Pix) {
+		t.Fatal("tela de descanso pós-troca reutilizou os dados da conta anterior")
+	}
+	// Sem cache para o novo pareamento, o descanso cai para a tela padrão.
+	standard := r.standardSleepCanvas()
+	if !bytes.Equal(afterSleep.Pix, standard.Pix) {
+		t.Fatal("sem cache do novo pareamento, o descanso deveria usar a tela padrão")
 	}
 	if got, _ := loadPetCache(petCachePath(state, device)); got.Presentation == nil || got.Presentation.TimeOff == nil {
 		t.Fatal("cache do pareamento original não deveria ser apagado pela troca")
+	}
+	// O pareamento original continua abrindo seu próprio descanso.
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	restored, restoredCanvas, _ := sync.restPet("", false)
+	if restoredCanvas == nil || restored.Presentation == nil || restored.Presentation.Name != "Pipo" || restored.Presentation.TimeOff == nil {
+		t.Fatalf("pareamento original deveria manter seu descanso: %#v", restored.Presentation)
+	}
+}
+
+func TestPetDescansoBarraMetaSemOverflow(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	labels := petRestTranslations["pt"]
+	maxInt := int(^uint(0) >> 1)
+	data := &petPresentation{
+		Today: &maxInt,
+		Goals: &petGoals{Day: &petGoal{Value: &maxInt}},
+	}
+	canvas := image.NewGray(image.Rect(0, 0, width, height))
+	for i := range canvas.Pix {
+		canvas.Pix[i] = 0xff
+	}
+	paintPetAccountProgress(canvas, style, labels, data, 100)
+
+	// Barra: left=96, right=1156, y=100 => barra (96,164)-(1156,178), interior (98,166)-(1154,176).
+	// Meta 100% (hoje == meta) deve preencher a barra inteira.
+	for _, x := range []int{100, 600, 1150} {
+		if got := canvas.GrayAt(x, 170).Y; got != ink.Y {
+			t.Fatalf("barra da meta 100%% deveria estar cheia em x=%d; pixel=%d", x, got)
+		}
 	}
 }
 
