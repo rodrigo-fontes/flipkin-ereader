@@ -46,10 +46,10 @@ func (note readingNote) visible() bool {
 // (até ser adotada pela primeira conta que parear o Reader, falhando fechado
 // enquanto a adoção não concluir ou para qualquer conta subsequente).
 func (note readingNote) visibleFor(account string) bool {
-	owner := note.ownerAccount()
-	if !note.visible() {
+	if account == unreadableAnnotationViewer || !note.visible() {
 		return false
 	}
+	owner := note.ownerAccount()
 	if account == "" {
 		return owner == ""
 	}
@@ -134,9 +134,10 @@ func (r *reader) openReadingNote(ctx context.Context) error {
 	selected := r.highlightDraft.value
 	selected.Account = ""
 	draft := readingNote{Range: selected}
+	viewer := r.annotationViewerAccount()
 	account := r.readingNoteDestination()
 	for _, note := range notes {
-		if !note.visibleFor(account) || note.Citation || !note.Range.sameRange(selected) {
+		if !note.visibleFor(viewer) || note.Citation || !note.Range.sameRange(selected) {
 			continue
 		}
 		if note.Sync != nil && note.Sync.Account == account {
@@ -533,6 +534,17 @@ func (r *reader) canSyncReadingNote() bool {
 
 func (r *reader) readingNoteDestination() string {
 	account, _ := r.readingNotePairing()
+	return account
+}
+
+// annotationViewerAccount distingue "sem pareamento" ("") de "estado ilegível"
+// (unreadableAnnotationViewer), falhando fechado para não exibir nem itens com
+// dono nem itens sem dono quando estado.json está corrompido ou ilegível.
+func (r *reader) annotationViewerAccount() string {
+	account, failed := r.readingNotePairing()
+	if failed {
+		return unreadableAnnotationViewer
+	}
 	return account
 }
 

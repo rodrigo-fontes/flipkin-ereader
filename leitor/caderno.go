@@ -21,7 +21,7 @@ func (r *reader) notebookLabel() string {
 
 func (r *reader) openNotebook(ctx context.Context) error {
 	r.retryPairedAnnotationAdoption()
-	r.loadNotebook(r.readingNoteDestination())
+	r.loadNotebook(r.annotationViewerAccount())
 	r.settings = settingsNotebook
 	return r.show(ctx, true)
 }
@@ -85,7 +85,7 @@ func (r *reader) notebookCanvas(pressed image.Rectangle) *image.Gray {
 	// troca a lista é o toque, que repinta a tela inteira mesmo quando esta
 	// pintura atualizou só uma parte dela.
 	items, screen := r.notebook, r.notebookScreen
-	if account := r.readingNoteDestination(); account != r.notebookAccount {
+	if account := r.annotationViewerAccount(); account != r.notebookAccount {
 		items, screen = r.notebookEntries(account), 0
 	}
 	if len(items) == 0 {
@@ -114,7 +114,7 @@ func (r *reader) touchNotebook(ctx context.Context, point image.Point) error {
 		r.settings = settingsJump
 		return r.show(ctx, true)
 	}
-	if account := r.readingNoteDestination(); account != r.notebookAccount {
+	if account := r.annotationViewerAccount(); account != r.notebookAccount {
 		// O toque mirou uma lista que não vale mais.
 		r.loadNotebook(account)
 		return r.show(ctx, true)

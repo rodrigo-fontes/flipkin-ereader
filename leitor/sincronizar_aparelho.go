@@ -540,7 +540,7 @@ func (sync *integrationSync) clearPairingSkippingAnnotations(revoked, skipAnnota
 		return errDeviceStateChanged
 	}
 	adoptState, adoptErr := loadAnnotationAdoptionState(sync.statePath)
-	if adoptErr != nil && !skipAnnotationAdoption {
+	if adoptErr != nil && !skipAnnotationAdoption && !revoked {
 		return adoptErr
 	}
 	if adoptErr == nil && current.Token != "" && deviceAccount.MatchString(current.Account) && !adoptState.FirstPairingDone {
@@ -548,23 +548,31 @@ func (sync *integrationSync) clearPairingSkippingAnnotations(revoked, skipAnnota
 			FirstPairingDone: true,
 			PendingAccount:   current.Account,
 		}
-		if err := storeAnnotationAdoptionState(sync.statePath, adoptState); err != nil && !skipAnnotationAdoption {
+		if err := storeAnnotationAdoptionState(sync.statePath, adoptState); err != nil && !skipAnnotationAdoption && !revoked {
 			return err
 		}
 	}
-	if !skipAnnotationAdoption && current.Token != "" && deviceAccount.MatchString(current.Account) &&
+	if !skipAnnotationAdoption && adoptErr == nil && current.Token != "" && deviceAccount.MatchString(current.Account) &&
 		adoptState.PendingAccount == current.Account {
 		if dataDir := sync.annotationDataDir(); dataDir != "" {
 			if err := adoptOwnerlessAnnotationsInDir(dataDir, current.Account); err != nil {
 				sync.annotationAdoptionPending = true
-				return err
+				if !revoked {
+					return err
+				}
+				log.Printf("adotar anotações locais pendente durante revogação: %v", err)
+			} else {
+				adoptState.PendingAccount = ""
+				if err := storeAnnotationAdoptionState(sync.statePath, adoptState); err != nil {
+					sync.annotationAdoptionPending = true
+					if !revoked {
+						return err
+					}
+					log.Printf("salvar estado de adoção durante revogação: %v", err)
+				} else {
+					sync.annotationAdoptionPending = false
+				}
 			}
-			adoptState.PendingAccount = ""
-			if err := storeAnnotationAdoptionState(sync.statePath, adoptState); err != nil {
-				sync.annotationAdoptionPending = true
-				return err
-			}
-			sync.annotationAdoptionPending = false
 		}
 	}
 	if err := migratePairingEventQueues(sync.statePath, current); err != nil {

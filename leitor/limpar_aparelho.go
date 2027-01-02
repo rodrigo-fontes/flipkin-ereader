@@ -15,6 +15,25 @@ import (
 
 const pendingWipeMarker = "limpeza-pendente.json"
 
+var errPendingWipeBlocksPairing = errors.New("limpeza pendente bloqueia novo pareamento")
+
+type pendingWipeState struct {
+	Pending  bool   `json:"pendente"`
+	DeviceID string `json:"aparelho_id,omitempty"`
+	Account  string `json:"conta_ref,omitempty"`
+	Token    string `json:"token,omitempty"`
+}
+
+func (st pendingWipeState) matchesDevice(d pairedDevice) bool {
+	if st.DeviceID != "" && d.DeviceID != "" && st.DeviceID != d.DeviceID {
+		return false
+	}
+	if st.Token == "" {
+		return d.Token == ""
+	}
+	return d.Token == st.Token && (st.Account == "" || d.Account == st.Account)
+}
+
 var (
 	accountWipeButton     = image.Rect(margin, 708, right, 828)
 	accountUnpairKeepCard = image.Rect(margin, 326, right, 556)
@@ -74,7 +93,7 @@ func countIntegrationDirPending(dir string) (int, error) {
 	total := 0
 	var firstErr error
 	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" {
+		if entry.IsDir() || strings.HasPrefix(entry.Name(), "._") || filepath.Ext(entry.Name()) != ".json" {
 			continue
 		}
 		name := entry.Name()
@@ -159,7 +178,7 @@ func countUnsentSyncedNotes(data string, integrationDirs []string) (int, error) 
 	total := 0
 	var firstErr error
 	for _, file := range files {
-		if file.IsDir() || filepath.Ext(file.Name()) != ".json" || file.Type()&os.ModeSymlink != 0 {
+		if file.IsDir() || strings.HasPrefix(file.Name(), "._") || filepath.Ext(file.Name()) != ".json" || file.Type()&os.ModeSymlink != 0 {
 			continue
 		}
 		raw, err := os.ReadFile(filepath.Join(notesDir, file.Name()))
@@ -249,52 +268,7 @@ func pendingWipeMarkerPaths(dataDir, statePath string) []string {
 	return paths
 }
 
-func writePendingWipeMarker(dataDir, statePath string) error {
-	paths := pendingWipeMarkerPaths(dataDir, statePath)
-	if len(paths) == 0 {
-		return nil
-	}
-	var errs []error
-	written := 0
-	for _, path := range paths {
-		dir := filepath.Dir(path)
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		err := writeAtomic(dir, path, func(file *os.File) error {
-			_, werr := file.WriteString(`{"pendente":true}` + "\n")
-			return werr
-		})
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		written++
-	}
-	if written == 0 && len(errs) > 0 {
-		return errors.Join(errs...)
-	}
-	return errors.Join(errs...)
-}
-
-func hasPendingWipeMarker(dataDir, statePath string) bool {
-	for _, path := range pendingWipeMarkerPaths(dataDir, statePath) {
-		if _, err := os.Lstat(path); err == nil {
-			return true
-		}
-	}
-	if dataDir != "" {
-		legacy := filepath.Join(filepath.Clean(dataDir), "integracao", pendingWipeMarker)
-		if _, err := os.Lstat(legacy); err == nil {
-			return true
-		}
-	}
-	return false
-}
-
-func removePendingWipeMarkers(dataDir, statePath string) error {
-	var errs []error
+func allPendingWipeMarkerPaths(dataDir, statePath string) []string {
 	paths := pendingWipeMarkerPaths(dataDir, statePath)
 	if dataDir != "" {
 		legacy := filepath.Join(filepath.Clean(dataDir), "integracao", pendingWipeMarker)
@@ -309,7 +283,103 @@ func removePendingWipeMarkers(dataDir, statePath string) error {
 			paths = append(paths, legacy)
 		}
 	}
+	return paths
+}
+
+func writePendingWipeMarker(dataDir, statePath string) error {
+	var target pairedDevice
+	if statePath != "" {
+		if current, err := loadPairedDevice(statePath); err == nil {
+			target = current
+		}
+	}
+	return writePendingWipeMarkerForDevice(dataDir, statePath, target)
+}
+
+// writePendingWipeMarkerForDevice exige ao menos um marcador gravado. Se nenhum
+// diretório aceitar escrita, desfaz qualquer tentativa parcial e retorna erro.
+// Se ao menos um marcador foi gravado (ex.: posicoes/ cheia mas diretório privado
+// gravável, ou vice-versa), prossegue sem abortar a limpeza.
+func writePendingWipeMarkerForDevice(dataDir, statePath string, target pairedDevice) error {
+	paths := pendingWipeMarkerPaths(dataDir, statePath)
+	if len(paths) == 0 {
+		return nil
+	}
+	state := pendingWipeState{
+		Pending:  true,
+		DeviceID: target.DeviceID,
+		Account:  target.Account,
+		Token:    target.Token,
+	}
+	raw, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	raw = append(raw, '\n')
+
+	var errs []error
+	var writtenPaths []string
 	for _, path := range paths {
+		dir := filepath.Dir(path)
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		err := writeAtomic(dir, path, func(file *os.File) error {
+			_, werr := file.Write(raw)
+			return werr
+		})
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		writtenPaths = append(writtenPaths, path)
+	}
+	if len(writtenPaths) == 0 {
+		for _, p := range paths {
+			_ = os.Remove(p)
+		}
+		return errors.Join(errs...)
+	}
+	return nil
+}
+
+func loadPendingWipeMarker(dataDir, statePath string) (pendingWipeState, bool) {
+	found := false
+	var first pendingWipeState
+	for _, path := range allPendingWipeMarkerPaths(dataDir, statePath) {
+		info, err := os.Lstat(path)
+		if err != nil {
+			continue
+		}
+		found = true
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var st pendingWipeState
+		if json.Unmarshal(raw, &st) == nil && (st.Pending || st.DeviceID != "" || st.Token != "") {
+			st.Pending = true
+			return st, true
+		}
+	}
+	if found {
+		first.Pending = true
+	}
+	return first, found
+}
+
+func hasPendingWipeMarker(dataDir, statePath string) bool {
+	_, ok := loadPendingWipeMarker(dataDir, statePath)
+	return ok
+}
+
+func removePendingWipeMarkers(dataDir, statePath string) error {
+	var errs []error
+	for _, path := range allPendingWipeMarkerPaths(dataDir, statePath) {
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			errs = append(errs, err)
 		}
@@ -317,18 +387,152 @@ func removePendingWipeMarkers(dataDir, statePath string) error {
 	return errors.Join(errs...)
 }
 
-func (r *reader) resumePendingWipeOnStartup() error {
-	statePath := ""
-	if r.integrationSync != nil {
-		statePath = r.integrationSync.statePath
+func (r *reader) protectedBookPaths() []string {
+	var out []string
+	add := func(p string) {
+		clean := filepath.Clean(strings.TrimSpace(p))
+		if clean == "" || clean == "." {
+			return
+		}
+		if abs, err := filepath.Abs(clean); err == nil {
+			clean = abs
+		}
+		for _, existing := range out {
+			if existing == clean {
+				return
+			}
+		}
+		out = append(out, clean)
+		if real, err := filepath.EvalSymlinks(clean); err == nil && real != "" {
+			for _, existing := range out {
+				if existing == real {
+					return
+				}
+			}
+			out = append(out, real)
+		}
 	}
-	if !hasPendingWipeMarker(r.data, statePath) {
+	if r.shelf != nil {
+		primary, legacy := resolveLibraryDirs(r.shelf.dir)
+		add(r.shelf.dir)
+		add(primary)
+		add(legacy)
+		add(r.shelf.sample)
+	}
+	add(r.bookPath)
+	return out
+}
+
+func normalizeComparePath(p string) string {
+	clean := filepath.Clean(strings.TrimSpace(p))
+	if clean == "" || clean == "." {
+		return ""
+	}
+	if abs, err := filepath.Abs(clean); err == nil {
+		return abs
+	}
+	return clean
+}
+
+func pathSameOrInside(candidate, dir string) bool {
+	c := normalizeComparePath(candidate)
+	d := normalizeComparePath(dir)
+	if c == "" || d == "" {
+		return false
+	}
+	if c == d {
+		return true
+	}
+	rel, err := filepath.Rel(d, c)
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func isBookFileByName(name string) bool {
+	return readerBookFile(name) || isPDFBook(name)
+}
+
+func dirConflictsWithProtected(targetDir string, protected []string) (exactProtected, insideProtected, containsLibrary bool) {
+	candidates := []string{normalizeComparePath(targetDir)}
+	if real, err := filepath.EvalSymlinks(targetDir); err == nil && real != "" {
+		candidates = append(candidates, normalizeComparePath(real))
+	}
+	for _, cand := range candidates {
+		if cand == "" {
+			continue
+		}
+		for _, prot := range protected {
+			if prot == "" {
+				continue
+			}
+			info, statErr := os.Lstat(prot)
+			if (statErr == nil && !info.IsDir()) || (isBookFileByName(prot) && statErr != nil) {
+				if cand == prot {
+					exactProtected = true
+				} else if pathSameOrInside(prot, cand) {
+					containsLibrary = true
+				}
+				continue
+			}
+			if cand == prot {
+				exactProtected = true
+			} else if pathSameOrInside(cand, prot) {
+				insideProtected = true
+			} else if pathSameOrInside(prot, cand) {
+				containsLibrary = true
+			}
+		}
+	}
+	return exactProtected, insideProtected, containsLibrary
+}
+
+func isProtectedExactFile(targetPath string, protected []string) bool {
+	cand := normalizeComparePath(targetPath)
+	real, _ := filepath.EvalSymlinks(targetPath)
+	real = normalizeComparePath(real)
+	for _, prot := range protected {
+		if prot != "" && (cand == prot || (real != "" && real == prot)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *reader) statePathForWipe() string {
+	if r.integrationSync != nil {
+		return r.integrationSync.statePath
+	}
+	return ""
+}
+
+func (r *reader) hasPendingWipe() bool {
+	return hasPendingWipeMarker(r.data, r.statePathForWipe())
+}
+
+func (r *reader) resumePendingWipeOnStartup() error {
+	statePath := r.statePathForWipe()
+	marker, exists := loadPendingWipeMarker(r.data, statePath)
+	if !exists {
 		return nil
 	}
+	// Nunca mexer em outro pareamento: se já existe um pareamento ativo diferente
+	// daquele que pediu a limpeza, descarta o marcador órfão sem tocar na conta nova.
+	if statePath != "" {
+		current, err := loadPairedDevice(statePath)
+		if err == nil && current.Token != "" && !marker.matchesDevice(current) {
+			_ = removePendingWipeMarkers(r.data, statePath)
+			r.wipeIncomplete = false
+			return nil
+		}
+	}
 	if r.integrationSync != nil && r.integrationSync.device.Token != "" {
+		if !marker.matchesDevice(r.integrationSync.device) {
+			_ = removePendingWipeMarkers(r.data, statePath)
+			r.wipeIncomplete = false
+			return nil
+		}
 		_ = r.integrationSync.clearPairingSkippingAnnotations(false, true)
 	}
-	err := wipeDeviceReadingData(r.data, statePath)
+	err := wipeDeviceReadingDataWithoutNewMarker(r.data, statePath, r.protectedBookPaths()...)
 	r.resetInMemoryReadingData()
 	if err != nil {
 		r.wipeIncomplete = true
@@ -343,24 +547,26 @@ func (r *reader) resumePendingWipeOnStartup() error {
 
 func (r *reader) wipeIncompleteNoticeText() string {
 	return r.pairingText(
-		"A limpeza anterior não terminou. Toque em Apagar anotações e leituras deste Reader antes de entregar o aparelho.",
-		"The previous cleanup did not finish. Tap Delete notes and reading data from this Reader before handing over the device.",
-		"El borrado anterior no terminó. Toca Borrar anotaciones y lecturas de este Reader antes de entregar el dispositivo.",
+		"A limpeza anterior não terminou. Toque em Apagar anotações e leituras deste Reader antes de parear ou entregar o aparelho.",
+		"The previous cleanup did not finish. Tap Delete notes and reading data from this Reader before pairing or handing over the device.",
+		"El borrado anterior no terminó. Toca Borrar anotaciones y lecturas de este Reader antes de emparejar o entregar el dispositivo.",
 	)
 }
 
-func wipeDeviceReadingData(dataDir, statePath string) error {
-	if err := writePendingWipeMarker(dataDir, statePath); err != nil {
-		return err
-	}
+func wipeDeviceReadingData(dataDir, statePath string, protectedPaths ...string) error {
+	_ = writePendingWipeMarker(dataDir, statePath)
+	return wipeDeviceReadingDataWithoutNewMarker(dataDir, statePath, protectedPaths...)
+}
+
+func wipeDeviceReadingDataWithoutNewMarker(dataDir, statePath string, protectedPaths ...string) error {
 	var errs []error
 	if dataDir != "" {
-		if err := cleanPosicoesDirectory(dataDir); err != nil {
+		if err := cleanPosicoesDirectory(dataDir, protectedPaths); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	if statePath != "" {
-		if err := cleanIntegrationDirectory(statePath); err != nil {
+		if err := cleanIntegrationDirectory(statePath, protectedPaths); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -370,7 +576,7 @@ func wipeDeviceReadingData(dataDir, statePath string) error {
 	}
 	if legacyState != "" && filepath.Clean(legacyState) != filepath.Clean(statePath) {
 		if info, err := os.Lstat(filepath.Dir(legacyState)); err == nil && info.IsDir() {
-			if err := cleanIntegrationDirectory(legacyState); err != nil {
+			if err := cleanIntegrationDirectory(legacyState, protectedPaths); err != nil {
 				errs = append(errs, err)
 			}
 		}
@@ -381,7 +587,9 @@ func wipeDeviceReadingData(dataDir, statePath string) error {
 	return removePendingWipeMarkers(dataDir, statePath)
 }
 
-func cleanPosicoesDirectory(dataDir string) error {
+func cleanPosicoesDirectory(dataDir string, protectedPaths []string) error {
+	exactLib, insideLib, _ := dirConflictsWithProtected(dataDir, protectedPaths)
+	exactOrInsideLib := exactLib || insideLib
 	entries, err := os.ReadDir(dataDir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -393,6 +601,9 @@ func cleanPosicoesDirectory(dataDir string) error {
 	for _, entry := range entries {
 		name := entry.Name()
 		path := filepath.Join(dataDir, name)
+		if isProtectedExactFile(path, protectedPaths) || isBookFileByName(name) {
+			continue
+		}
 		switch name {
 		case booksMigratedMarker, pendingWipeMarker:
 			continue
@@ -403,16 +614,30 @@ func cleanPosicoesDirectory(dataDir string) error {
 			continue
 		case "integracao":
 			if entry.IsDir() {
-				if err := cleanIntegrationDirectory(filepath.Join(path, integrationState)); err != nil {
+				if err := cleanIntegrationDirectory(filepath.Join(path, integrationState), protectedPaths); err != nil {
 					errs = append(errs, err)
 				}
 				continue
 			}
 		}
 		if entry.IsDir() {
-			if err := os.RemoveAll(path); err != nil {
+			subExact, _, subContains := dirConflictsWithProtected(path, protectedPaths)
+			if subExact || subContains {
+				continue
+			}
+			if exactOrInsideLib {
+				// dataDir coincide ou está dentro da pasta da biblioteca: só remova
+				// subpastas conhecidas do próprio Reader, nunca subpastas de livros do usuário.
+				if name != "grifos" && name != "notas" && name != "miniaturas" {
+					continue
+				}
+			}
+			if err := removeDirPreservingBooks(path, protectedPaths); err != nil {
 				errs = append(errs, err)
 			}
+			continue
+		}
+		if exactOrInsideLib && filepath.Ext(name) != ".json" && filepath.Ext(name) != ".terminado" {
 			continue
 		}
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -422,7 +647,61 @@ func cleanPosicoesDirectory(dataDir string) error {
 	return errors.Join(errs...)
 }
 
-func cleanIntegrationDirectory(statePath string) error {
+// removeDirPreservingBooks remove recursivamente o diretório de rastros sem
+// apagar livros (.epub/.pdf) nem diretórios exatos ou ancestrais da biblioteca.
+func removeDirPreservingBooks(dir string, protectedPaths []string) error {
+	subExact, _, subContains := dirConflictsWithProtected(dir, protectedPaths)
+	if subExact || subContains {
+		return nil
+	}
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var errs []error
+	keptAny := false
+	for _, entry := range entries {
+		name := entry.Name()
+		child := filepath.Join(dir, name)
+		if isProtectedExactFile(child, protectedPaths) || isBookFileByName(name) {
+			keptAny = true
+			continue
+		}
+		if entry.IsDir() {
+			cExact, _, cContains := dirConflictsWithProtected(child, protectedPaths)
+			if cExact || cContains {
+				keptAny = true
+				continue
+			}
+			if err := removeDirPreservingBooks(child, protectedPaths); err != nil {
+				errs = append(errs, err)
+			}
+			if _, statErr := os.Lstat(child); statErr == nil {
+				keptAny = true
+			}
+			continue
+		}
+		if err := os.Remove(child); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+			keptAny = true
+		}
+	}
+	if !keptAny {
+		if err := os.Remove(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func cleanIntegrationDirectory(statePath string, protectedPaths ...[]string) error {
+	var protected []string
+	if len(protectedPaths) > 0 {
+		protected = protectedPaths[0]
+	}
 	dir := filepath.Dir(statePath)
 	if info, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -431,6 +710,8 @@ func cleanIntegrationDirectory(statePath string) error {
 	} else if !info.IsDir() {
 		return errors.New("diretório da integração inválido")
 	}
+	exactLib, insideLib, _ := dirConflictsWithProtected(dir, protected)
+	exactOrInsideLib := exactLib || insideLib
 	unlock, err := lockOfflineQueue(dir)
 	if err != nil {
 		return err
@@ -461,10 +742,20 @@ func cleanIntegrationDirectory(statePath string) error {
 			continue
 		}
 		path := filepath.Join(dir, name)
+		if isProtectedExactFile(path, protected) || isBookFileByName(name) {
+			continue
+		}
 		if entry.IsDir() {
-			if err := os.RemoveAll(path); err != nil {
+			cExact, _, cContains := dirConflictsWithProtected(path, protected)
+			if cExact || cContains || exactOrInsideLib {
+				continue
+			}
+			if err := removeDirPreservingBooks(path, protected); err != nil {
 				errs = append(errs, err)
 			}
+			continue
+		}
+		if exactOrInsideLib && filepath.Ext(name) != ".json" {
 			continue
 		}
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -793,12 +1084,13 @@ func (r *reader) touchWipeLocalData(ctx context.Context, point image.Point) erro
 	}
 	r.wipePending = latest
 	dataDir := r.data
+	protectedPaths := r.protectedBookPaths()
 	statePath := ""
 	if r.integrationSync != nil {
 		statePath = r.integrationSync.statePath
 	}
 	if _, native := r.panel.(regionDisplay); !native {
-		return r.finishLocalWipe(ctx, accountWipeResult{err: wipeDeviceReadingData(dataDir, statePath)}, true)
+		return r.finishLocalWipe(ctx, accountWipeResult{err: wipeDeviceReadingData(dataDir, statePath, protectedPaths...)}, true)
 	}
 	results := make(chan accountWipeResult, 1)
 	r.wipeWork = results
@@ -807,7 +1099,7 @@ func (r *reader) touchWipeLocalData(ctx context.Context, point image.Point) erro
 		return err
 	}
 	go func() {
-		results <- accountWipeResult{err: wipeDeviceReadingData(dataDir, statePath)}
+		results <- accountWipeResult{err: wipeDeviceReadingData(dataDir, statePath, protectedPaths...)}
 	}()
 	return nil
 }

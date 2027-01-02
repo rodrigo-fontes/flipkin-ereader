@@ -112,7 +112,7 @@ func (g *highlightGesture) open(r *reader) bool {
 	section := r.book.chapters[r.pages[r.current].chapter]
 	g.base = wordRangeAt(section, at)
 	selected := highlightSelection{value: g.base}
-	account := r.readingNoteDestination()
+	account := r.annotationViewerAccount()
 	for _, h := range r.highlights {
 		if h.visibleFor(account) && highlightContains(h, at) {
 			plain := h
@@ -179,7 +179,7 @@ func (g *highlightGesture) update(ctx context.Context, r *reader, point image.Po
 			next := g.rangeTo(word)
 			if next != r.highlightDraft.value && next.validFor(r.book) && highlightCharCount(section, next) <= highlightMaxChars {
 				dirty = r.highlightRegion()
-				r.highlightDraft = highlightSelection{value: next, existing: hasVisibleHighlight(r.highlights, next, r.readingNoteDestination())}
+				r.highlightDraft = highlightSelection{value: next, existing: hasVisibleHighlight(r.highlights, next, r.annotationViewerAccount())}
 				if next == word {
 					r.highlightDraft.wordAt = next.Start
 					r.highlightDraft.word = dictionaryWordAt(section, next.Start)

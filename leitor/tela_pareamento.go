@@ -181,6 +181,11 @@ func (r *reader) needsPairing() bool {
 }
 
 func (r *reader) startReaderPairing(ctx context.Context) error {
+	if r.hasPendingWipe() {
+		r.wipeIncomplete = true
+		r.settingsNotice = r.wipeIncompleteNoticeText()
+		return r.show(ctx, false)
+	}
 	r.cancelQuickProbe()
 	r.pairingBack = r.settings
 	r.settings = settingsPairing
@@ -317,8 +322,15 @@ func (r *reader) completeReaderPairing(ctx context.Context, result readerPairRes
 		r.pairing = pairingForm{request: result.request, expires: result.expires, nextCheck: time.Now().Add(pairingCheckInterval), name: result.name}
 	case result.exchange.Status == "pareado":
 		if err := r.installReaderPairing(result.exchange); err != nil {
-			r.settingsNotice = words("Não foi possível salvar a conexão.", "Could not save the connection.", "No se pudo guardar la conexión.")
 			r.pairing = pairingForm{}
+			if errors.Is(err, errPendingWipeBlocksPairing) {
+				r.cancelReaderPairing()
+				r.settings = r.pairingBack
+				r.wipeIncomplete = true
+				r.settingsNotice = r.wipeIncompleteNoticeText()
+			} else {
+				r.settingsNotice = words("Não foi possível salvar a conexão.", "Could not save the connection.", "No se pudo guardar la conexión.")
+			}
 		} else {
 			r.cancelReaderPairing()
 			r.settings = r.pairingBack
@@ -396,6 +408,9 @@ func storeAnnotationAdoptionState(statePath string, st annotationAdoptionState) 
 
 func (r *reader) installReaderPairing(result pairingExchange) error {
 	client := r.integrationSync
+	if hasPendingWipeMarker(r.data, client.statePath) {
+		return errPendingWipeBlocksPairing
+	}
 	unlock, err := lockOfflineQueue(filepath.Dir(client.statePath))
 	if err != nil {
 		return err
@@ -499,7 +514,7 @@ func (r *reader) reloadOpenBookAnnotations() {
 		r.notes = notes
 	}
 	if r.settings == settingsNotebook {
-		r.loadNotebook(r.readingNoteDestination())
+		r.loadNotebook(r.annotationViewerAccount())
 	}
 }
 
@@ -516,6 +531,14 @@ func (r *reader) adoptLocalAnnotations(account string) error {
 	return err
 }
 
+func quarantineUnreadableAnnotationFile(path string) error {
+	target := path + ".corrompido"
+	if _, err := os.Lstat(target); err == nil {
+		target = fmt.Sprintf("%s.%d.corrompido", path, time.Now().UnixNano())
+	}
+	return os.Rename(path, target)
+}
+
 func adoptOwnerlessHighlights(data, account string) error {
 	dir := filepath.Join(data, "grifos")
 	entries, err := os.ReadDir(dir)
@@ -527,10 +550,11 @@ func adoptOwnerlessHighlights(data, account string) error {
 	}
 	var errs []error
 	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" || entry.Type()&os.ModeSymlink != 0 {
+		name := entry.Name()
+		if entry.IsDir() || strings.HasPrefix(name, "._") || filepath.Ext(name) != ".json" || entry.Type()&os.ModeSymlink != 0 {
 			continue
 		}
-		path := filepath.Join(dir, entry.Name())
+		path := filepath.Join(dir, name)
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			errs = append(errs, err)
@@ -538,7 +562,10 @@ func adoptOwnerlessHighlights(data, account string) error {
 		}
 		var highlights []readingHighlight
 		if err := json.Unmarshal(raw, &highlights); err != nil {
-			errs = append(errs, fmt.Errorf("ler grifos %s: %w", entry.Name(), err))
+			log.Printf("isolar grifos ilegíveis %s: %v", name, err)
+			if qErr := quarantineUnreadableAnnotationFile(path); qErr != nil {
+				errs = append(errs, fmt.Errorf("isolar grifos %s: %w", name, qErr))
+			}
 			continue
 		}
 		changed := false
@@ -578,10 +605,11 @@ func adoptOwnerlessNotes(data, account string) error {
 	}
 	var errs []error
 	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" || entry.Type()&os.ModeSymlink != 0 {
+		name := entry.Name()
+		if entry.IsDir() || strings.HasPrefix(name, "._") || filepath.Ext(name) != ".json" || entry.Type()&os.ModeSymlink != 0 {
 			continue
 		}
-		path := filepath.Join(dir, entry.Name())
+		path := filepath.Join(dir, name)
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			errs = append(errs, err)
@@ -589,7 +617,10 @@ func adoptOwnerlessNotes(data, account string) error {
 		}
 		var notes []readingNote
 		if err := json.Unmarshal(raw, &notes); err != nil {
-			errs = append(errs, fmt.Errorf("ler notas %s: %w", entry.Name(), err))
+			log.Printf("isolar notas ilegíveis %s: %v", name, err)
+			if qErr := quarantineUnreadableAnnotationFile(path); qErr != nil {
+				errs = append(errs, fmt.Errorf("isolar notas %s: %w", name, qErr))
+			}
 			continue
 		}
 		changed := false

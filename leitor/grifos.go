@@ -22,11 +22,16 @@ type readingHighlight struct {
 	Account string `json:"conta,omitempty"`
 }
 
+const unreadableAnnotationViewer = "\x00estado_pareamento_ilegivel"
+
 func (h readingHighlight) sameRange(other readingHighlight) bool {
 	return h.Start == other.Start && h.End == other.End
 }
 
 func (h readingHighlight) visibleFor(account string) bool {
+	if account == unreadableAnnotationViewer {
+		return false
+	}
 	if account == "" {
 		return h.Account == ""
 	}

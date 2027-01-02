@@ -128,7 +128,7 @@ func (sync *integrationSync) stageReadingNotes(data string) error {
 	changed := false
 	var notice error
 	for _, file := range files {
-		if file.IsDir() || filepath.Ext(file.Name()) != ".json" || file.Type()&os.ModeSymlink != 0 {
+		if file.IsDir() || strings.HasPrefix(file.Name(), "._") || filepath.Ext(file.Name()) != ".json" || file.Type()&os.ModeSymlink != 0 {
 			continue
 		}
 		raw, err := os.ReadFile(filepath.Join(dir, file.Name()))

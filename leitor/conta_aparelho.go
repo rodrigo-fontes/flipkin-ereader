@@ -415,7 +415,11 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 		paintSettingsText(canvas, style, detail, margin, 411, right-margin)
 		nextY := 580
 		if r.integrationSync != nil {
-			primaryButtonState(canvas, style.action, accountPairButton, word("Parear com o app", "Pair with app", "Emparejar con la app"), r.onlineActionState(pressed == accountPairButton))
+			pairState := r.onlineActionState(pressed == accountPairButton)
+			if r.wipeIncomplete || r.hasPendingWipe() {
+				pairState = buttonDisabled
+			}
+			primaryButtonState(canvas, style.action, accountPairButton, word("Parear com o app", "Pair with app", "Emparejar con la app"), pairState)
 			nextY = accountPairButton.Max.Y + 48
 		}
 		if r.canOpenLocalWipe() {
@@ -470,7 +474,15 @@ func (r *reader) touchAccount(ctx context.Context, point image.Point) error {
 			r.settingsNotice = r.labels.controls.autoSaveFailed
 		}
 		return r.show(ctx, false)
-	case point.In(accountPairButton) && r.needsPairing() && r.onlineBlock() == "":
+	case point.In(accountPairButton) && r.needsPairing():
+		if r.hasPendingWipe() {
+			r.wipeIncomplete = true
+			r.settingsNotice = r.wipeIncompleteNoticeText()
+			return r.show(ctx, false)
+		}
+		if r.onlineBlock() != "" {
+			return nil
+		}
 		if err := r.confirmSetting(ctx, accountPairButton); err != nil {
 			return err
 		}
@@ -531,7 +543,7 @@ func (sync *integrationSync) disconnectWithNetwork(ctx context.Context, wifiErr 
 	return sync.disconnectAndMaybeWipe(ctx, wifiErr, false, "")
 }
 
-func (sync *integrationSync) disconnectAndMaybeWipe(ctx context.Context, wifiErr error, wipeData bool, dataDir string) accountDisconnectResult {
+func (sync *integrationSync) disconnectAndMaybeWipe(ctx context.Context, wifiErr error, wipeData bool, dataDir string, protectedPaths ...string) accountDisconnectResult {
 	result := accountDisconnectResult{before: sync.device, after: sync.device, remoteErr: wifiErr, wipeData: wipeData}
 	if wifiErr != nil && !errors.Is(wifiErr, errWiFiNotConfirmed) {
 		return result
@@ -566,7 +578,8 @@ func (sync *integrationSync) disconnectAndMaybeWipe(ctx context.Context, wifiErr
 		}
 	}
 	if wipeData {
-		if err := writePendingWipeMarker(dataDir, sync.statePath); err != nil {
+		if err := writePendingWipeMarkerForDevice(dataDir, sync.statePath, current); err != nil {
+			_ = removePendingWipeMarkers(dataDir, sync.statePath)
 			result.localErr = err
 			return result
 		}
@@ -582,7 +595,7 @@ func (sync *integrationSync) disconnectAndMaybeWipe(ctx context.Context, wifiErr
 	}
 	result.after = sync.device
 	if wipeData && result.after.Token == "" {
-		result.wipeErr = wipeDeviceReadingData(dataDir, sync.statePath)
+		result.wipeErr = wipeDeviceReadingDataWithoutNewMarker(dataDir, sync.statePath, protectedPaths...)
 		result.wiped = result.wipeErr == nil
 	}
 	return result
@@ -627,13 +640,14 @@ func (r *reader) touchAccountDisconnect(ctx context.Context, point image.Point) 
 		r.wipePending = latest
 	}
 	dataDir := r.data
+	protectedPaths := r.protectedBookPaths()
 	worker := *r.integrationSync
 	if _, native := r.panel.(regionDisplay); !native {
 		var wifiErr error
 		if r.network.wifiBlock(r.labels) != "" {
 			wifiErr = errWiFiNotConfirmed
 		}
-		return r.finishAccountDisconnect(ctx, worker.disconnectAndMaybeWipe(ctx, wifiErr, wipeData, dataDir), true)
+		return r.finishAccountDisconnect(ctx, worker.disconnectAndMaybeWipe(ctx, wifiErr, wipeData, dataDir, protectedPaths...), true)
 	}
 	background, cancel := context.WithCancel(ctx)
 	results := make(chan accountDisconnectResult, 1)
@@ -645,7 +659,7 @@ func (r *reader) touchAccountDisconnect(ctx context.Context, point image.Point) 
 	}
 	network, labels := r.quickSnapshot().network, r.labels
 	go func() {
-		results <- worker.disconnectAndMaybeWipe(background, network.verifyWiFi(background, labels), wipeData, dataDir)
+		results <- worker.disconnectAndMaybeWipe(background, network.verifyWiFi(background, labels), wipeData, dataDir, protectedPaths...)
 	}()
 	return nil
 }
