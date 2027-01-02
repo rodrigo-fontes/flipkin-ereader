@@ -403,7 +403,13 @@ func (r *reader) bookLinkCanvas() *image.Gray {
 	}
 	if view.work == nil {
 		// "Agora não" fecha o convite e segue para a leitura sem bloquear.
-		label := r.bookLinkSkipLabel()
+		label := r.labels.resumeTitle
+		if view.entry.savedPage < 0 {
+			label = r.labels.start
+		}
+		if !r.bookLinkKnown(view) && (view.suggestion.Status == "" || view.suggestion.Status == "sugerido") {
+			label = r.bookLinkSkipLabel()
+		}
 		shade := lightButtons.paintPrimary(canvas, bookLinkRead, buttonReady)
 		centeredText(canvas, r.style.action, bookLinkRead, label, centeredBaseline(r.style.action, bookLinkRead), shade)
 		if r.bookLinkActionAvailable(view) {

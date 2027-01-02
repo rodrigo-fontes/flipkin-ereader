@@ -581,6 +581,14 @@ func (r *reader) paintSleepCanvas(loadCover func() *image.Gray) *image.Gray {
 				case showBook && now.Hour() >= 6 && now.Hour() < 21:
 					poses = []string{"ler", "parado", "dormindo"}
 				}
+				// Dados de conta são do dia da sincronização; não reapresentar como atuais.
+				if data.Date != now.Format(time.DateOnly) {
+					data.Today = nil
+					data.Goals = nil
+					data.Week = nil
+					data.Sequence = nil
+					data.TimeOff = nil
+				}
 				if art := r.integrationSync.cachedPetArt(&data, poses...); art != nil {
 					canvas = art
 				}

@@ -289,7 +289,7 @@ func TestPetDescansoSemanaFolgasEMetas(t *testing.T) {
 				if p.TimeOff == nil || *p.TimeOff != 2 {
 					t.Fatalf("folgas: %#v", p.TimeOff)
 				}
-				if p.Goals == nil || p.Goals.Day == nil || p.Goals.Day.Value != 30 || p.Goals.Day.Done != 42 {
+				if p.Goals == nil || p.Goals.Day == nil || p.Goals.Day.Value == nil || *p.Goals.Day.Value != 30 || p.Goals.Day.Done == nil || *p.Goals.Day.Done != 42 {
 					t.Fatalf("metas: %#v", p.Goals)
 				}
 				if len(p.Week) != 7 || p.Week[0].Day != "2026-12-10" || p.Week[6].Day != "2026-12-16" {
@@ -411,6 +411,22 @@ func TestPetDescansoSemanaFolgasEMetas(t *testing.T) {
 			check: func(t *testing.T, p *petPresentation) {
 				if p.Week != nil {
 					t.Fatalf("semana com paginas negativas deveria ser omitida: %#v", p.Week)
+				}
+			},
+		},
+		{
+			name: "metas dia vazio omitido",
+			desc: map[string]any{
+				"nome": "Pipo", "data": "2026-12-16", "hoje": 5,
+				"metas":  map[string]any{"dia": map[string]any{}},
+				"total":  map[string]int{"minutos": 1, "dias": 1},
+			},
+			check: func(t *testing.T, p *petPresentation) {
+				if p.Goals != nil {
+					t.Fatalf("metas.dia vazio deveria ser omitido: %#v", p.Goals)
+				}
+				if p.Today == nil || *p.Today != 5 {
+					t.Fatalf("hoje deveria ser preservado: %#v", p.Today)
 				}
 			},
 		},

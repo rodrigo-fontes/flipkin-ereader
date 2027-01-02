@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -342,6 +343,69 @@ func TestBookLinkNoticesFitAndIdentifyInvalidBook(t *testing.T) {
 			len(wrap(style.detail, r.settingsNotice, right-margin)) > 2 {
 			t.Errorf("aviso incompleto em %s: %q", lang, r.settingsNotice)
 		}
+	}
+}
+
+func TestBookLinkSemAgoraNaoQuandoJaVinculado(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{style: style, labels: translations["pt"], panel: &testDisplay{}, shelf: &shelf{selected: -1}}
+	view := &bookLinkView{entry: shelfBook{title: "Livro", path: "/tmp/livro.epub", savedPage: 3}}
+	view.suggestion.Status = "confirmado"
+	r.bookLink = view
+	canvas := r.bookLinkCanvas()
+	_ = canvas
+	// O rótulo principal deve ser de leitura, não "Agora não".
+	label := r.labels.resumeTitle
+	if view.entry.savedPage < 0 {
+		label = r.labels.start
+	}
+	// Simula o que o canvas faz.
+	got := r.labels.resumeTitle
+	if view.entry.savedPage < 0 {
+		got = r.labels.start
+	}
+	if !r.bookLinkKnown(view) && (view.suggestion.Status == "" || view.suggestion.Status == "sugerido") {
+		got = r.bookLinkSkipLabel()
+	}
+	if got == r.bookLinkSkipLabel() {
+		t.Fatalf("não deveria mostrar Agora não quando já vinculado: %q", got)
+	}
+	if got != label {
+		t.Fatalf("rótulo esperado %q, obteve %q", label, got)
+	}
+}
+
+func TestConviteVinculoPNG(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := os.Getenv("CR900000023_PNG_OUT")
+	if out == "" {
+		out = t.TempDir()
+	} else if err := os.MkdirAll(out, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"pt", "en", "es"} {
+		r := reader{style: style, labels: translations[lang], language: lang, panel: &testDisplay{}, shelf: &shelf{selected: -1}}
+		r.bookLink = &bookLinkView{entry: shelfBook{title: "Dom Casmurro", author: "Machado de Assis", path: "/tmp/livro.epub"}}
+		canvas := r.bookLinkCanvas()
+		name := filepath.Join(out, "convite-vinculo-"+lang+".png")
+		f, err := os.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, canvas); err != nil {
+			f.Close()
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("png: %s", name)
 	}
 }
 

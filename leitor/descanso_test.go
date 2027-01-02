@@ -814,7 +814,8 @@ func TestDescansoQuadro1SemanaMetasFolgasPTENES(t *testing.T) {
 	art := blank()
 	rect(art, image.Rect(367, 370, 897, 930), color.Gray{Y: 140})
 	today, seq, folgas, progress := 42, 12, 2, 6200
-	goal := petGoal{Value: 30, Done: 42}
+	goalV, goalD := 30, 42
+	goal := petGoal{Value: &goalV, Done: &goalD}
 	data := petPresentation{
 		Name: "Traça", Date: "2027-01-02", Health: "bem", Progress: &progress,
 		Today: &today, Sequence: &seq, TimeOff: &folgas,
@@ -830,8 +831,10 @@ func TestDescansoQuadro1SemanaMetasFolgasPTENES(t *testing.T) {
 		},
 		Total: petReadingStats{Minutes: intPtr(120), Days: intPtr(18)},
 	}
-	out := "/tmp/cr-900000023"
-	if err := os.MkdirAll(out, 0o755); err != nil {
+	out := os.Getenv("CR900000023_PNG_OUT")
+	if out == "" {
+		out = t.TempDir()
+	} else if err := os.MkdirAll(out, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for _, lang := range []string{"pt", "en", "es"} {
@@ -889,7 +892,8 @@ func TestDescansoQuadro1SemSobreposicao(t *testing.T) {
 	art := blank()
 	rect(art, image.Rect(367, 370, 897, 930), color.Gray{Y: 140})
 	today, seq, folgas, progress := 42, 12, 2, 6200
-	goal := petGoal{Value: 30, Done: 42}
+	goalV, goalD := 30, 42
+	goal := petGoal{Value: &goalV, Done: &goalD}
 	base := petPresentation{
 		Name: "Traça", Date: "2027-01-02", Health: "bem", Progress: &progress,
 		Today: &today, Sequence: &seq, TimeOff: &folgas,
@@ -919,7 +923,8 @@ func TestDescansoQuadro1SemSobreposicao(t *testing.T) {
 	zero := 0
 	zeroed := base
 	zeroed.Today, zeroed.Sequence, zeroed.TimeOff = &zero, &zero, &zero
-	zeroGoal := petGoal{Value: 30, Done: 0}
+	zgV, zgD := 30, 0
+	zeroGoal := petGoal{Value: &zgV, Done: &zgD}
 	zeroed.Goals = &petGoals{Day: &zeroGoal}
 	zeroWeek := make([]petDayPages, len(base.Week))
 	copy(zeroWeek, base.Week)
@@ -938,13 +943,31 @@ func TestDescansoQuadro1SemSobreposicao(t *testing.T) {
 			canvas := r.paintPetRest(art, &v.data, "", false)
 
 			// Mesmo retângulo pintado por paintProgressPanel (moldura real).
-			panelBottom := 1412
+			labels := petRestTranslations[lang]
+			cards := petRestCards(labels, v.data.Total, v.data.Health, lang)
+			panelTop, panelBottom := 1100, 1412
 			if v.data.hasAccountProgress() {
-				if want := 1252 + petAccountProgressHeight(&v.data) + 24; want > panelBottom {
+				accountH := petAccountProgressHeight(&v.data)
+				extra := 0
+				if len(cards) > 0 {
+					extra = 118
+				}
+				contentStart := 1282
+				if contentStart+accountH+extra+16 > 1500 {
+					contentStart = 1110
+				}
+				want := contentStart + accountH + 24
+				if len(cards) > 0 {
+					want = contentStart + accountH + extra + 16
+				}
+				if want > panelBottom {
 					panelBottom = want
 				}
+				if panelBottom > 1420 {
+					panelTop = 930
+				}
 			}
-			panel := image.Rect(64, 1100, 1188, panelBottom)
+			panel := image.Rect(64, panelTop, 1188, panelBottom)
 
 			// Conteúdo do bloco de conta deve ficar dentro da moldura pintada.
 			content := darkBounds(canvas, image.Rect(96, 1244, 1160, panel.Max.Y-12))
@@ -954,7 +977,33 @@ func TestDescansoQuadro1SemSobreposicao(t *testing.T) {
 			if content.Min.X < panel.Min.X || content.Max.X > panel.Max.X {
 				t.Fatalf("%s/%s: conteúdo fora da moldura horizontal: conteúdo=%v moldura=%v", lang, v.name, content, panel)
 			}
-			date := darkBounds(canvas, image.Rect(64, panel.Max.Y+20, 1200, 1600))
+			// Linha divisória não pode ter texto colado/por cima.
+			contentStart := 1282
+			if v.data.hasAccountProgress() {
+				accountH := petAccountProgressHeight(&v.data)
+				extra := 0
+				if len(cards) > 0 {
+					extra = 118
+				}
+				if 1268+accountH+extra+16 > 1500 {
+					contentStart = 1110
+				}
+			}
+			divY := 1244
+			if v.data.hasAccountProgress() {
+				divY = contentStart - 8
+			}
+			divider := darkBounds(canvas, image.Rect(96, divY, 1160, divY+8))
+			if divider.Empty() {
+				t.Fatalf("%s/%s: sem linha divisória", lang, v.name)
+			}
+			if divY >= 1240 && divY <= 1250 { // modo normal: garante folga entre divisor e texto
+				tooClose := darkBounds(canvas, image.Rect(96, divider.Max.Y, 1160, divider.Max.Y+10))
+				if !tooClose.Empty() {
+					t.Fatalf("%s/%s: texto sobre a linha divisória: y=%d", lang, v.name, tooClose.Min.Y)
+				}
+			}
+			date := darkBounds(canvas, image.Rect(64, panel.Max.Y+12, 1200, 1600))
 			if date.Empty() {
 				t.Fatalf("%s/%s: sem data", lang, v.name)
 			}

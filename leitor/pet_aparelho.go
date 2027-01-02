@@ -44,8 +44,8 @@ type petReadingStats struct {
 }
 
 type petGoal struct {
-	Value int `json:"valor"`
-	Done  int `json:"feito"`
+	Value *int `json:"valor"`
+	Done  *int `json:"feito"`
 }
 
 type petGoals struct {
@@ -183,8 +183,18 @@ func normalizePetPresentation(data *petPresentation) {
 		data.TimeOff = nil
 	}
 	if data.Goals != nil {
-		if data.Goals.Day != nil && (data.Goals.Day.Value < 0 || data.Goals.Day.Done < 0) {
-			data.Goals.Day = nil
+		if data.Goals.Day != nil {
+			if data.Goals.Day.Value == nil || *data.Goals.Day.Value < 0 {
+				data.Goals.Day = nil
+			} else {
+				if data.Goals.Day.Done != nil && *data.Goals.Day.Done < 0 {
+					data.Goals.Day.Done = nil
+				}
+				// Sem "feito" e sem "hoje" não há valor confirmado para exibir.
+				if data.Goals.Day.Done == nil && data.Today == nil {
+					// mantém a meta (valor) mas sem número fabricado; render usará só meta.
+				}
+			}
 		}
 		if data.Goals.Day == nil {
 			data.Goals = nil

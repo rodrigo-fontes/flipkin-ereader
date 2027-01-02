@@ -14,20 +14,20 @@ import (
 )
 
 type petRestLabels struct {
-	rest, reading, progress, hours, days, health, sync, pending, halfway string
-	today, goal, pages, week, readDays, streak, timeOff, available, of   string
-	states                                                               map[string]string
+	rest, reading, progress, hours, days, health, sync, pending, halfway                string
+	today, goal, pages, week, readDays, streak, timeOff, available, availablePlural, of string
+	states                                                                              map[string]string
 }
 
 var petRestTranslations = map[string]petRestLabels{
 	"pt": {rest: "Em descanso", reading: "Leitura atual", progress: "Progresso geral", hours: "Horas", days: "Dias", health: "Saúde", sync: "Atualizado em %s", pending: "Horas, dias e saúde aparecem depois da próxima sincronização.", halfway: "Você chegou à metade!",
-		today: "Hoje", goal: "meta de %d pág.", pages: "%d pág.", week: "Semana", readDays: "Dias lidos", streak: "Sequência", timeOff: "Folgas", available: "%d disponíveis", of: "%d de %d",
+		today: "Hoje", goal: "meta de %d pág.", pages: "%d pág.", week: "Semana", readDays: "Dias lidos", streak: "Sequência", timeOff: "Folgas", available: "%d disponível", availablePlural: "%d disponíveis", of: "%d de %d",
 		states: map[string]string{"bem": "Bem", "ovo": "Ovo", "fome": "Com fome", "doente": "Baixa", "hiberna": "Hibernando"}},
 	"en": {rest: "Resting", reading: "Current reading", progress: "Overall progress", hours: "Hours", days: "Days", health: "Health", sync: "Updated %s", pending: "Hours, days and health will appear after the next sync.", halfway: "Halfway there!",
-		today: "Today", goal: "goal %d pages", pages: "%d pages", week: "Week", readDays: "Days read", streak: "Streak", timeOff: "Time off", available: "%d available", of: "%d of %d",
+		today: "Today", goal: "goal %d pages", pages: "%d pages", week: "Week", readDays: "Days read", streak: "Streak", timeOff: "Time off", available: "%d available", availablePlural: "%d available", of: "%d of %d",
 		states: map[string]string{"bem": "Well", "ovo": "Egg", "fome": "Hungry", "doente": "Low", "hiberna": "Hibernating"}},
 	"es": {rest: "En reposo", reading: "Lectura actual", progress: "Progreso general", hours: "Horas", days: "Días", health: "Salud", sync: "Actualizado el %s", pending: "Las horas, los días y la salud aparecerán tras la próxima sincronización.", halfway: "¡Llegaste a la mitad!",
-		today: "Hoy", goal: "meta %d págs.", pages: "%d págs.", week: "Semana", readDays: "Días leídos", streak: "Racha", timeOff: "Folgas", available: "%d disponibles", of: "%d de %d",
+		today: "Hoy", goal: "meta %d págs.", pages: "%d págs.", week: "Semana", readDays: "Días leídos", streak: "Racha", timeOff: "Días libres", available: "%d disponible", availablePlural: "%d disponibles", of: "%d de %d",
 		states: map[string]string{"bem": "Bien", "ovo": "Huevo", "fome": "Con hambre", "doente": "Baja", "hiberna": "Hibernando"}},
 }
 
@@ -141,9 +141,9 @@ func (data *petPresentation) hasAccountProgress() bool {
 	return data.Today != nil || (data.Goals != nil && data.Goals.Day != nil) || len(data.Week) == 7 || data.Sequence != nil || data.TimeOff != nil
 }
 
-func paintPetAccountProgress(canvas *image.Gray, style *typography, labels petRestLabels, data *petPresentation) {
+func paintPetAccountProgress(canvas *image.Gray, style *typography, labels petRestLabels, data *petPresentation, startY int) int {
 	left, right := 96, 1156
-	y := 1252
+	y := startY
 
 	// Meta do dia (hoje + metas.dia), em páginas.
 	if data.Today != nil || (data.Goals != nil && data.Goals.Day != nil) {
@@ -152,20 +152,20 @@ func paintPetAccountProgress(canvas *image.Gray, style *typography, labels petRe
 		done, hasDone := 0, false
 		if data.Today != nil {
 			done, hasDone = *data.Today, true
-		} else if data.Goals != nil && data.Goals.Day != nil {
-			done, hasDone = data.Goals.Day.Done, true
+		} else if data.Goals != nil && data.Goals.Day != nil && data.Goals.Day.Done != nil {
+			done, hasDone = *data.Goals.Day.Done, true
 		}
 		if hasDone {
-			write(canvas, style.shelfHeading, valueX, y+34, fmt.Sprintf(labels.pages, done), ink)
+			write(canvas, style.shelfHeading, valueX, y+40, fmt.Sprintf(labels.pages, done), ink)
 		}
-		if data.Goals != nil && data.Goals.Day != nil {
-			goal := fmt.Sprintf(labels.goal, data.Goals.Day.Value)
+		if data.Goals != nil && data.Goals.Day != nil && data.Goals.Day.Value != nil {
+			goal := fmt.Sprintf(labels.goal, *data.Goals.Day.Value)
 			write(canvas, style.detail, right-measure(style.detail, goal), y+30, goal, muted)
 			bar := image.Rect(left, y+48, right, y+62)
 			rect(canvas, bar, ink)
 			rect(canvas, bar.Inset(2), white)
-			if data.Goals.Day.Value > 0 {
-				filled := done * (bar.Dx() - 4) / data.Goals.Day.Value
+			if *data.Goals.Day.Value > 0 {
+				filled := done * (bar.Dx() - 4) / *data.Goals.Day.Value
 				if filled < 0 {
 					filled = 0
 				}
@@ -215,7 +215,11 @@ func paintPetAccountProgress(canvas *image.Gray, style *typography, labels petRe
 		items = append(items, kv{labels.streak, fmt.Sprintf("%d %s", *data.Sequence, dayWord)})
 	}
 	if data.TimeOff != nil {
-		items = append(items, kv{labels.timeOff, fmt.Sprintf(labels.available, *data.TimeOff)})
+		label := labels.availablePlural
+		if *data.TimeOff == 1 {
+			label = labels.available
+		}
+		items = append(items, kv{labels.timeOff, fmt.Sprintf(label, *data.TimeOff)})
 	}
 	if len(items) > 0 {
 		col := (right - left) / len(items)
@@ -224,7 +228,9 @@ func paintPetAccountProgress(canvas *image.Gray, style *typography, labels petRe
 			text := item.k + ": " + item.v
 			write(canvas, style.detail, x, y+26, ellipsis(style.detail, text, col-20), ink)
 		}
+		y += 44
 	}
+	return y
 }
 
 func (r *reader) paintPetRest(art *image.Gray, data *petPresentation, key string, reading bool) *image.Gray {
@@ -262,14 +268,6 @@ func (r *reader) paintPetRest(art *image.Gray, data *petPresentation, key string
 	}
 	center(style.shelfHeading, 322, status, ink)
 
-	// O recorte do sprite já retirou as margens transparentes da arte.
-	area := image.Rect(232, 396, width-232, 1009)
-	if reading {
-		area = image.Rect(232, 462, width-232, 998)
-	}
-	paintRestSprite(canvas, art, source, area)
-	center(style.shelfHeading, 1060, data.Name, ink)
-
 	stats := data.Total
 	if reading {
 		stats = petReadingStats{}
@@ -278,10 +276,36 @@ func (r *reader) paintPetRest(art *image.Gray, data *petPresentation, key string
 		}
 	}
 	cards := petRestCards(labels, stats, data.Health, r.language)
+	showAccount := !reading && data.hasAccountProgress()
+	nameY := 1060
+	area := image.Rect(232, 396, width-232, 1009)
+	contentStart := 1282
 	panelBottom := 0
-	if !reading && data.hasAccountProgress() {
-		panelBottom = 1252 + petAccountProgressHeight(data) + 24
+	if reading {
+		area = image.Rect(232, 462, width-232, 998)
 	}
+	if showAccount {
+		accountH := petAccountProgressHeight(data)
+		extra := 0
+		if len(cards) > 0 {
+			extra = 118
+		}
+		if 1268+accountH+extra+16 > 1500 {
+			// layout compacto: reduz arte para caber conta + cartões
+			area = image.Rect(232, 396, width-232, 800)
+			nameY = 850
+			contentStart = 1110
+			panelBottom = contentStart + accountH + extra + 16
+		} else {
+			panelBottom = contentStart + accountH + 24
+			if len(cards) > 0 {
+				panelBottom = contentStart + accountH + extra + 16
+			}
+		}
+	}
+	paintRestSprite(canvas, art, source, area)
+	center(style.shelfHeading, nameY, data.Name, ink)
+
 	paintPetProgress(canvas, style, title, progress, reading, art, source, panelBottom)
 	updatedY := 1506
 	if reading {
@@ -307,10 +331,28 @@ func (r *reader) paintPetRest(art *image.Gray, data *petPresentation, key string
 		}
 		updatedY = pageY + 62
 	} else {
-		rect(canvas, image.Rect(96, 1244, 1156, 1248), ink)
-		if data.hasAccountProgress() {
-			paintPetAccountProgress(canvas, style, labels, data)
-			updatedY = 1530
+		dividerY := 1244
+		if showAccount {
+			dividerY = contentStart - 8
+		}
+		rect(canvas, image.Rect(96, dividerY, 1156, dividerY+4), ink)
+		if showAccount {
+			yEnd := paintPetAccountProgress(canvas, style, labels, data, contentStart)
+			if len(cards) > 0 {
+				yCards := yEnd + 6
+				rect(canvas, image.Rect(96, yCards, 1156, yCards+2), rule)
+				for i, card := range cards {
+					x := 96 + i*1068/len(cards)
+					if i > 0 {
+						rect(canvas, image.Rect(x-28, yCards+18, x-24, yCards+98), ink)
+					}
+					write(canvas, style.label, x, yCards+50, card.title, ink)
+					face := restCardValueFace(style, card.value, 1068/len(cards)-40)
+					write(canvas, face, x, yCards+100, ellipsis(face, card.value, 1068/len(cards)-40), ink)
+				}
+				yEnd = yCards + 112
+			}
+			updatedY = yEnd + 64
 		} else if len(cards) == 0 {
 			paintRestPending(canvas, style, labels.pending)
 		} else {
@@ -399,20 +441,23 @@ func petAccountProgressHeight(data *petPresentation) int {
 		h += 76
 	}
 	if data.Sequence != nil || data.TimeOff != nil {
-		h += 40
+		h += 44
 	}
 	return h
 }
 
 func paintProgressPanel(canvas *image.Gray, style *typography, title string, basisPoints *int, reading bool, panelBottom int) (int, int) {
-	bottom, count, barY := 1412, 26, 1190
+	bottom, count, barY, top := 1412, 26, 1190, 1100
 	if reading {
-		bottom, count, barY = 1236, 16, 1184
+		bottom, count, barY, top = 1236, 16, 1184, 1100
+	}
+	if panelBottom > 1420 {
+		top, barY = 930, 1020
 	}
 	if panelBottom > bottom {
 		bottom = panelBottom
 	}
-	petRestPanel(canvas, image.Rect(64, 1100, 1188, bottom))
+	petRestPanel(canvas, image.Rect(64, top, 1188, bottom))
 	label := ""
 	if validRestProgress(basisPoints) {
 		label = readingProgress(*basisPoints).percentLabel()
