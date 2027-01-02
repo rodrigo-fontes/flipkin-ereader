@@ -542,6 +542,8 @@ func TestBookLinkAgoraNaoFechaConviteESemBloquear(t *testing.T) {
 	}
 
 	// Lê, vira páginas e encerra uma sessão >= 1 min.
+	// A abertura já pode ter iniciado uma sessão com o relógio real; zera para controlar a duração.
+	r.session.started, r.session.activity = time.Time{}, time.Time{}
 	start := time.Now().Add(-2 * time.Minute)
 	r.trackReadingSession(start)
 	if r.session.started.IsZero() {
@@ -554,6 +556,12 @@ func TestBookLinkAgoraNaoFechaConviteESemBloquear(t *testing.T) {
 	r.session.latest = r.pages[r.current].progress
 	r.finishReadingSession(start.Add(2 * time.Minute))
 
+	if r.session.last.Minutes < 1 {
+		t.Fatalf("sessão local deveria ter sido registrada: %+v", r.session.last)
+	}
+	if r.session.last.Account != "" {
+		t.Fatalf("sessão sem vínculo não deveria ganhar conta: %+v", r.session.last)
+	}
 	if r.sessionBookLinked() {
 		t.Fatal("sessão de livro sem vínculo não deve ser vinculada")
 	}
