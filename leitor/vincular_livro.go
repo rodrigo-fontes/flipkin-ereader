@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"log"
 	"maps"
 	"net/http"
 	"os"
@@ -283,6 +284,9 @@ func (r *reader) finishBookLink(ctx context.Context, result bookLinkResult, redr
 		// clearPairing confere o pareamento em disco sob a trava da fila.
 		if err := r.integrationSync.clearPairing(true); err != nil {
 			r.refreshAccount()
+		}
+		if err := r.clearAutoSync(); err != nil {
+			log.Printf("limpar sincronização automática após revogação: %v", err)
 		}
 		switch {
 		case r.accountDevice().Revoked:

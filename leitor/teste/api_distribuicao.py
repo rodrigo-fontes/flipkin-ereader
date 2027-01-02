@@ -29,6 +29,8 @@ class ApiDistribuicao(unittest.TestCase):
                 with self.subTest(api=api):
                     resultado = self.empacotar(destino, api)
                     self.assertEqual(resultado.returncode, 0, resultado.stderr)
+                    modo_esperado = "integrado" if api else "local"
+                    self.assertEqual((destino / "leitor.modo").read_text(encoding="ascii").strip(), modo_esperado)
                     dados = (destino / "leitor").read_bytes()
                     for endereco in AMBIENTES:
                         presente = endereco.encode("ascii") + b"\0" in dados

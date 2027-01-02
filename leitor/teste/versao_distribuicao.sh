@@ -7,7 +7,8 @@ trap 'rm -rf "$pacote"' EXIT
 
 export FLIPKIN_DEVICE_API=https://example.invalid
 : "${FLIPKIN_READER_VERSION:?Informe a versão a testar}"
-sh empacotar.sh "$pacote"
+sh empacotar.sh "$pacote" --modo integrado
+[ "$(cat "$pacote/leitor.modo")" = integrado ]
 python3 - "$pacote/leitor" "$FLIPKIN_READER_VERSION" <<'PY'
 from pathlib import Path
 import re

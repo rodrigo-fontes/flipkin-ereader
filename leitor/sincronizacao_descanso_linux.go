@@ -34,7 +34,8 @@ func (s *restSync) start(ctx context.Context, app *reader, now time.Time) {
 	if app.updateRequired || !app.autoSyncAuthorized() || app.integrationSync == nil || app.shelf == nil || app.shelf.dir == "" {
 		return
 	}
-	client := *app.integrationSync
+	client := app.integrationSync.captureAuthorizedPairing()
+	expected := client.device
 	ctx, cancel := context.WithCancel(ctx)
 	probe := make(chan bool, 1)
 	s.probe, s.cancel = probe, cancel
@@ -42,7 +43,7 @@ func (s *restSync) start(ctx context.Context, app *reader, now time.Time) {
 	s.due = now.Round(0).Add(autoSyncDelay)
 	go func() {
 		defer cancel()
-		if !client.pendingAutoProgress() || ctx.Err() != nil {
+		if !app.autoSyncPreferencesMatch(expected) || !client.pendingAutoProgress() || ctx.Err() != nil {
 			probe <- false
 			return
 		}
@@ -91,7 +92,8 @@ func (s *restSync) wake(ctx context.Context, app *reader, now time.Time) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	s.cancel = cancel
-	client := *app.integrationSync
+	client := app.integrationSync.captureAuthorizedPairing()
+	expected := client.device
 	library := *app.shelf
 	library.books = append([]shelfBook(nil), library.books...)
 	results := make(chan manualSyncResult, 1)
@@ -110,7 +112,7 @@ func (s *restSync) wake(ctx context.Context, app *reader, now time.Time) {
 		if !awaitRestConnection(ctx) {
 			return
 		}
-		if !client.pendingAutoProgress() {
+		if !app.autoSyncPreferencesMatch(expected) || !client.pendingAutoProgress() {
 			return
 		}
 		result, moves, err := client.sendManual(ctx, &library)
@@ -138,6 +140,11 @@ func (s *restSync) finish(app *reader, completed manualSyncResult) {
 	if errors.Is(completed.err, errUpdateReader) {
 		app.updateRequired = true
 		return
+	}
+	if errors.Is(completed.err, errDeviceToken) {
+		if err := app.clearAutoSync(); err != nil {
+			log.Printf("limpar sincronização automática em repouso: %v", err)
+		}
 	}
 	if current.Token == "" {
 		return

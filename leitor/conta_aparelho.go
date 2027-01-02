@@ -123,6 +123,7 @@ func (r *reader) refreshAccount() {
 			client.device = current
 		}
 	}
+	r.syncAutoSyncState()
 }
 
 type accountProfile struct {
@@ -174,6 +175,9 @@ func (r *reader) finishAccountProfile(ctx context.Context, result accountProfile
 	if errors.Is(result.err, errDeviceToken) {
 		if err := client.clearPairing(true); err != nil {
 			r.refreshAccount()
+		}
+		if err := r.clearAutoSync(); err != nil {
+			log.Printf("limpar sincronização automática após revogação: %v", err)
 		}
 		if redraw && r.settings == settingsAutoSync {
 			return r.show(ctx, true)
@@ -348,7 +352,7 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 		paintSettingsInfo(canvas, style, accountRow(0), word("Última sincronização", "Last sync", "Última sincronización"), accountDate(labels, device.LastSyncAt), iconClock)
 		paintSettingsInfo(canvas, style, accountRow(1), word("Livros sincronizados", "Synced books", "Libros sincronizados"), books, iconReading)
 		paintSettingsInfo(canvas, style, accountRow(2), word("Aguardando envio", "Waiting to upload", "En espera de envío"), pending, iconAccount)
-		paintSettingsSwitch(canvas, style, accountAuto, word("Envio automático", "Automatic uploads", "Envío automático"), iconSync, r.autoSync, true, pressed)
+		paintSettingsSwitch(canvas, style, accountAuto, word("Envio automático", "Automatic uploads", "Envío automático"), iconSync, r.autoSyncAuthorized(), validAutoSyncPairing(device), pressed)
 
 		roundedAction(canvas, accountResultCard, 8, rule)
 		roundedAction(canvas, accountResultCard.Inset(2), 6, white)
@@ -440,7 +444,7 @@ func (r *reader) touchAccount(ctx context.Context, point image.Point) error {
 			return err
 		}
 		r.settingsNotice = ""
-		if err := r.setAutoSync(!r.autoSync); err != nil {
+		if err := r.setAutoSync(!r.autoSyncAuthorized()); err != nil {
 			log.Printf("salvar sincronização automática: %v", err)
 			r.settingsNotice = r.labels.controls.autoSaveFailed
 		}
@@ -590,6 +594,9 @@ func (r *reader) finishAccountDisconnect(ctx context.Context, result accountDisc
 		r.integrationSync.links = editionLinks{}
 		r.integrationSync.readingTotals = nil
 		r.idleSleepCover.schedule(sleepCoverSource{})
+		if err := r.clearAutoSync(); err != nil {
+			log.Printf("limpar sincronização automática ao desparear: %v", err)
+		}
 	}
 	r.settings = settingsAutoSync
 	labels := r.labels

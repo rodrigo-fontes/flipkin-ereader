@@ -31,19 +31,19 @@ Com Go 1.24 ou superior e Python 3 instalados, execute a partir da raiz do repos
 sh leitor/empacotar.sh /tmp/flipkin-reader-pacote
 ```
 
-Por padrão, o pacote permite leitura local. Para distribuir com sincronização, defina `FLIPKIN_DEVICE_API` com a URL HTTPS completa do ambiente e `FLIPKIN_READER_VERSION` com a versão numérica do Reader antes de empacotar. Na ausência da versão explícita, o script procura a tag numérica mais recente alcançável, com prefixo `v`. O servidor pode pedir atualização por HTTP 426. Nessa situação, o Reader mantém a fila e permite continuar a leitura.
+Sem `FLIPKIN_DEVICE_API`, o pacote sai em modo `local` (`leitor.modo`). Para distribuir com sincronização (`--modo integrado`), defina `FLIPKIN_DEVICE_API` com a URL HTTPS completa do ambiente e `FLIPKIN_READER_VERSION` com a versão numérica do Reader antes de empacotar (`--modo local|integrado` ou `FLIPKIN_PACKAGE_MODE` também podem ser informados explicitamente, e conflitos com `FLIPKIN_DEVICE_API` são recusados). Na ausência da versão explícita, o script procura a tag numérica mais recente alcançável, com prefixo `v`. O servidor pode pedir atualização por HTTP 426. Nessa situação, o Reader mantém a fila e permite continuar a leitura.
 
 O pacote contém o executável ARM, o EPUB de prova e os arquivos da extensão KUAL `flipkin-reader`. A subpasta `flipkin-tela` do pacote contém as artes e os scripts de boot. Copie os dois conjuntos para as pastas correspondentes em `extensions/`, preservando livros, posições, backups e marcadores. Instalações novas usam `flipkin-tela/reader/`. Ao atualizar, mantenha também a pasta `flipkin-tela/wing/` se existir. O instalador usa os marcadores dessa pasta para localizar as cópias de segurança anteriores. Em aparelhos que ainda exibem o menu antigo, arquive no computador `extensions/flipkin-tela/config.xml` e `extensions/flipkin-tela/menu.json` antes de retirar esses dois arquivos do volume. A extensão `flipkin-reader` mantém seu próprio `config.xml` e concentra as ações em **FlipKin Reader**.
 
 Após ejetar e retirar o cabo, escolha **Abrir FlipKin Reader** no menu principal do KUAL para iniciar a leitura. Para aplicar as artes de boot, abra **Manutenção do FlipKin Reader → Atualizar telas de reinício** no KUAL, com o Oasis em retrato. O instalador confere os arquivos de firmware reconhecidos e guarda cópias de recuperação antes de aplicar as artes no firmware 5.16.2.1.1.
 
-Para atualizar só o executável da extensão já instalada, conecte o Kindle por USB e rode:
+Para atualizar só o executável da extensão já instalada, conecte o Kindle por USB e rode (para pacotes de bancada em modo `local`, acrescente `--aceitar-local`):
 
 ```sh
 python3 leitor/instalar_usb.py /tmp/flipkin-reader-pacote /Volumes/Kindle
 ```
 
-O instalador verifica o executável com o checksum do pacote, guarda o anterior como `leitor.backup-<checksum>` e confere o novo arquivo. Livros, posições, pareamento e telas de boot permanecem no lugar. Ejete a unidade e reinicie o aparelho para carregar a nova versão. Para voltar, copie o backup informado sobre `extensions/flipkin-reader/leitor` com o Kindle montado. Se o computador desligar durante a cópia e a trava persistir, remova a pasta vazia `.atualizacao-leitor` da extensão antes de repetir, com o instalador anterior encerrado.
+O instalador confere `leitor.modo` e o checksum SHA-256 do pacote (recusando pacotes em modo `local` sem `--aceitar-local`), guarda o executável anterior como `leitor.backup-<checksum>` e confere o novo arquivo. Livros, posições, pareamento e telas de boot permanecem no lugar. Ejete a unidade e reinicie o aparelho para carregar a nova versão. Para voltar, copie o backup informado sobre `extensions/flipkin-reader/leitor` com o Kindle montado. Se o computador desligar durante a cópia e a trava persistir, remova a pasta vazia `.atualizacao-leitor` da extensão antes de repetir, com o instalador anterior encerrado.
 
 Para adicionar livros à Biblioteca do FlipKin Reader, copie os EPUBs sem DRM e os arquivos de texto puro para a pasta `FlipKin/livros/`, na raiz do aparelho, enquanto ele estiver conectado por USB. Crie a pasta se ela ainda não existir. Na primeira abertura, o FlipKin Reader copia para essa pasta os livros que estavam em `extensions/flipkin-reader/livros/` e confere cada cópia. Depois disso, a pasta antiga deixa de ser lida. Os arquivos antigos não são apagados. O Reader lê arquivos `.txt` em UTF-8 ou UTF-16 de até 8 MB, com parágrafos separados por linha em branco; linhas seguidas sem linha em branco viram um único parágrafo.
 

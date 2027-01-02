@@ -38,7 +38,7 @@ func protectedExitInputs(t *testing.T) (release, checkReleased func()) {
 }
 
 func TestProtectedExitSync(t *testing.T) {
-	for _, tc := range []string{"online", "offline", "desativado", "cota", "troca de conta", "sem confirmação", "manual em andamento", "atualização obrigatória"} {
+	for _, tc := range []string{"online", "offline", "desativado", "legado sem vínculo", "outra conta", "cota", "troca de conta", "sem confirmação", "manual em andamento", "atualização obrigatória"} {
 		t.Run(tc, func(t *testing.T) {
 			dir := t.TempDir()
 			state := filepath.Join(dir, "estado.json")
@@ -98,7 +98,7 @@ func TestProtectedExitSync(t *testing.T) {
 			}
 			client.replaceEditionLinks(map[string]bool{wireKey: true}, map[string]string{wireKey: "ficha"})
 			release, checkReleased := protectedExitInputs(t)
-			app := &reader{integrationSync: client, autoSync: tc != "desativado", updateRequired: tc == "atualização obrigatória",
+			app := &reader{data: dir, integrationSync: client, updateRequired: tc == "atualização obrigatória",
 				labels: translations["pt"], shelf: &shelf{dir: dir, data: dir},
 				network: &deviceNetwork{
 					read: func(context.Context, networkRadio) (int, error) {
@@ -107,8 +107,28 @@ func TestProtectedExitSync(t *testing.T) {
 					},
 					connection: func(context.Context) (bool, error) { return tc != "offline", nil },
 				}}
+			if tc != "desativado" {
+				if err := app.setAutoSync(true); err != nil {
+					t.Fatal(err)
+				}
+			}
 			ctx := context.Background()
 			switch tc {
+			case "legado sem vínculo":
+				if err := saveReaderPreferences(dir, readerPreferences{AutoSync: true, Reading: defaultReaderProfile}); err != nil {
+					t.Fatal(err)
+				}
+				app.autoSync = true
+			case "outra conta":
+				if err := saveReaderPreferences(dir, readerPreferences{
+					AutoSync:        true,
+					AutoSyncAccount: "c_9999999999999999",
+					AutoSyncDevice:  device.DeviceID,
+					Reading:         defaultReaderProfile,
+				}); err != nil {
+					t.Fatal(err)
+				}
+				app.autoSync = true
 			case "cota":
 				client.quotaUntil = time.Now().Add(time.Hour)
 			case "troca de conta":

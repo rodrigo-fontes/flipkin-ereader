@@ -422,6 +422,7 @@ func run() error {
 	}
 	folds, foldErr := loadFolds(*data)
 	app := reader{style: style, folds: folds, foldReadFailed: foldErr != nil, launchedAt: launchedAt, language: language, labels: labels, data: *data, session: localReadingSession{last: readSessionSummary(*data)}, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device, readingQuickHint: !prefs.Device.QuickControlsOpened}
+	app.syncAutoSyncState()
 	app.readingJournal.load(*data)
 	if !*info {
 		if err := app.applyReadingOptions(prefs.Reading); err != nil {

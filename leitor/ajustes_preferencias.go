@@ -55,8 +55,23 @@ func loadReaderPreferences(data string) readerPreferences {
 	return prefs
 }
 
+func validAutoSyncPairing(device pairedDevice) bool {
+	return device.Token != "" && deviceAccount.MatchString(device.Account) && validDeviceID(device.DeviceID)
+}
+
+func (prefs readerPreferences) autoSyncMatches(device pairedDevice) bool {
+	return prefs.AutoSync && validAutoSyncPairing(device) &&
+		deviceAccount.MatchString(prefs.AutoSyncAccount) && validDeviceID(prefs.AutoSyncDevice) &&
+		prefs.AutoSyncAccount == device.Account && prefs.AutoSyncDevice == device.DeviceID
+}
+
 func readAutoSync(data string) bool {
-	return loadReaderPreferences(data).AutoSync
+	prefs := loadReaderPreferences(data)
+	if !prefs.AutoSync || !deviceAccount.MatchString(prefs.AutoSyncAccount) || !validDeviceID(prefs.AutoSyncDevice) {
+		return false
+	}
+	device, err := loadPairedDevice(filepath.Join(data, "integracao", "estado.json"))
+	return err == nil && prefs.autoSyncMatches(device)
 }
 
 func saveReaderPreferences(data string, prefs readerPreferences) error {
@@ -68,6 +83,29 @@ func saveReaderPreferences(data string, prefs readerPreferences) error {
 	})
 }
 
+func clearAutoSyncPreferences(data string) error {
+	if data == "" {
+		return nil
+	}
+	prefs := loadReaderPreferences(data)
+	if !prefs.AutoSync && prefs.AutoSyncAccount == "" && prefs.AutoSyncDevice == "" {
+		return nil
+	}
+	prefs.AutoSync = false
+	prefs.AutoSyncAccount = ""
+	prefs.AutoSyncDevice = ""
+	return saveReaderPreferences(data, prefs)
+}
+
+func (r *reader) syncAutoSyncState() {
+	r.autoSync = r.integrationSync != nil && r.autoSyncPreferencesMatch(r.integrationSync.device)
+}
+
+func (r *reader) clearAutoSync() error {
+	r.autoSync = false
+	return clearAutoSyncPreferences(r.data)
+}
+
 func (r *reader) setAutoSync(value bool) error {
 	prefs := loadReaderPreferences(r.data)
 	prefs.AutoSync = value
@@ -76,7 +114,7 @@ func (r *reader) setAutoSync(value bool) error {
 			return os.ErrNotExist
 		}
 		device, err := loadPairedDevice(r.integrationSync.statePath)
-		if err != nil || !device.samePairing(r.integrationSync.device) || device.Account == "" || device.DeviceID == "" || device.Token == "" {
+		if err != nil || !device.samePairing(r.integrationSync.device) || !validAutoSyncPairing(device) {
 			if err != nil {
 				return err
 			}
@@ -89,20 +127,28 @@ func (r *reader) setAutoSync(value bool) error {
 	if err := saveReaderPreferences(r.data, prefs); err != nil {
 		return err
 	}
-	r.autoSync = value && r.autoSyncAuthorized()
+	r.autoSync = value
 	return nil
 }
 
-func (r *reader) autoSyncAuthorized() bool {
-	if !r.autoSync || r.integrationSync == nil {
+func (r *reader) autoSyncPreferencesMatch(expected pairedDevice) bool {
+	if r.integrationSync == nil || !validAutoSyncPairing(expected) {
 		return false
 	}
 	prefs := loadReaderPreferences(r.data)
-	if prefs.AutoSyncAccount == "" || prefs.AutoSyncDevice == "" {
+	if !prefs.autoSyncMatches(expected) {
 		return false
 	}
 	device, err := loadPairedDevice(r.integrationSync.statePath)
-	return err == nil && device.samePairing(r.integrationSync.device) && device.Account == prefs.AutoSyncAccount && device.DeviceID == prefs.AutoSyncDevice
+	return err == nil && device.samePairing(expected) && prefs.autoSyncMatches(device)
+}
+
+func (r *reader) autoSyncAuthorized() bool {
+	return r.autoSync && r.integrationSync != nil && r.autoSyncPreferencesMatch(r.integrationSync.device)
+}
+
+func (r *reader) autoSyncAuthorizedFor(expected pairedDevice) bool {
+	return r.autoSync && r.integrationSync != nil && r.integrationSync.device.samePairing(expected) && r.autoSyncPreferencesMatch(expected)
 }
 
 func (r *reader) setDeviceOptions(value deviceOptions) error {

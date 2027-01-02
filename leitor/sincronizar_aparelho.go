@@ -17,17 +17,18 @@ import (
 )
 
 type integrationSync struct {
-	api           *deviceAPI
-	device        pairedDevice
-	statePath     string
-	queue         progressCapture
-	quotaUntil    time.Time
-	workGate      chan struct{}
-	bookCache     map[string]cachedSyncBook
-	links         editionLinks
-	poseRetry     *poseRetryState
-	preparedPet   *preparedRestPet
-	readingTotals *readingTotals
+	api             *deviceAPI
+	device          pairedDevice
+	expectedPairing *pairedDevice
+	statePath       string
+	queue           progressCapture
+	quotaUntil      time.Time
+	workGate        chan struct{}
+	bookCache       map[string]cachedSyncBook
+	links           editionLinks
+	poseRetry       *poseRetryState
+	preparedPet     *preparedRestPet
+	readingTotals   *readingTotals
 }
 
 func newIntegrationSync(api *deviceAPI, statePath string) (*integrationSync, error) {
@@ -82,6 +83,13 @@ func (sync *integrationSync) bindQueue() error {
 		return err
 	}
 	return storeOfflineQueue(sync.queue.filename, queue)
+}
+
+func (sync *integrationSync) captureAuthorizedPairing() integrationSync {
+	copy := *sync
+	expected := copy.device
+	copy.expectedPairing = &expected
+	return copy
 }
 
 func (sync *integrationSync) acquireSend(ctx context.Context) (func(), error) {
@@ -170,6 +178,9 @@ func (sync *integrationSync) prepareSend(ctx context.Context) (syncDeviceStatus,
 		!deviceAccount.MatchString(current.Account) || !deviceSecret.MatchString(current.BookSecret) {
 		return status, errors.New("pareie o aparelho antes de sincronizar")
 	}
+	if sync.expectedPairing != nil && !current.samePairing(*sync.expectedPairing) {
+		return status, errDeviceStateChanged
+	}
 	if current.Account != sync.device.Account {
 		sync.quotaUntil = time.Time{}
 	}
@@ -184,6 +195,13 @@ func (sync *integrationSync) prepareSend(ctx context.Context) (syncDeviceStatus,
 }
 
 func (sync *integrationSync) pendingAutoProgress() bool {
+	if sync.expectedPairing != nil {
+		return sync.pendingAutoProgressFor(*sync.expectedPairing)
+	}
+	return sync.pendingAutoProgressFor(pairedDevice{})
+}
+
+func (sync *integrationSync) pendingAutoProgressFor(expected pairedDevice) bool {
 	unlock, err := lockOfflineQueue(filepath.Dir(sync.statePath))
 	if err != nil {
 		return false
@@ -192,6 +210,9 @@ func (sync *integrationSync) pendingAutoProgress() bool {
 	device, err := loadPairedDevice(sync.statePath)
 	if err != nil || device.DeviceID != sync.queue.device || device.Token == "" ||
 		!deviceAccount.MatchString(device.Account) || !deviceSecret.MatchString(device.BookSecret) {
+		return false
+	}
+	if expected.DeviceID != "" && !device.samePairing(expected) {
 		return false
 	}
 	queue, queueErr := sync.queue.loadDeviceQueue()

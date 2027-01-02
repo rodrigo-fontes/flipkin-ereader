@@ -207,15 +207,37 @@ func TestIndicadorRapidoDesenhaChevronEmCadaDirecao(t *testing.T) {
 }
 
 func TestPreferenciaDeSincronizacaoSobreviveReabertura(t *testing.T) {
-	r := reader{data: t.TempDir()}
+	data := t.TempDir()
+	r := reader{data: data}
+	if readAutoSync(r.data) {
+		t.Fatal("envio automático deve começar desligado em instalação nova")
+	}
 	if err := r.setAutoSync(true); err == nil {
 		t.Fatal("não deve ativar sem pareamento")
 	}
-	if err := r.setAutoSync(false); err != nil {
+	state := filepath.Join(data, "integracao", "estado.json")
+	device := pairedDevice{
+		DeviceID:   "ACDEFGHJK7",
+		Account:    "c_1234567890abcdef",
+		Token:      "fkd_teste",
+		BookSecret: strings.Repeat("a", 64),
+	}
+	if err := storePairedDevice(state, device); err != nil {
 		t.Fatal(err)
 	}
-	if r.autoSync || readAutoSync(r.data) {
-		t.Fatal("envio automático deve iniciar desligado")
+	client, err := newIntegrationSync(nil, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.integrationSync = client
+	for _, enabled := range []bool{true, false} {
+		if err := r.setAutoSync(enabled); err != nil {
+			t.Fatal(err)
+		}
+		if r.autoSync != enabled || r.autoSyncAuthorized() != enabled || readAutoSync(r.data) != enabled {
+			t.Fatalf("não persistiu preferência %t: autoSync=%t autorizado=%t disco=%t",
+				enabled, r.autoSync, r.autoSyncAuthorized(), readAutoSync(r.data))
+		}
 	}
 }
 

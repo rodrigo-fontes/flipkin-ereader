@@ -220,4 +220,4 @@ Durante a leitura, abra **Ir para → Sumário → Buscar**. Digite uma palavra 
 Em um Reader pareado, toque em **Interpretar** na barra da seleção. A consulta envia só o trecho selecionado e o idioma da interface após autorização em **Ajustes → IA** no app. Voltar cancela a espera e preserva a seleção. O dicionário local continua disponível quando a IA ou a internet estiver indisponível.
 
 ### Sincronização automática vinculada ao pareamento
-A preferência de envio automático registra `conta_ref` e `aparelho_id` do pareamento vigente. Preferências antigas sem vínculo ficam inativas; os disparos automático e em descanso exigem correspondência exata com o pareamento persistido.
+A preferência de envio automático registra `conta_ref` e `aparelho_id` do pareamento vigente. Com aparelho despareado, pareamento revogado/ilegível, troca de conta ou preferência legada sem vínculo, a chave aparece desligada e nenhum disparo automático ou em descanso ocorre até nova ativação explícita pela conta atual.

@@ -2,8 +2,8 @@ package main
 
 import (
 	"context"
-	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -50,7 +50,22 @@ func TestTipografiaPreservaAncoraEPreferencias(t *testing.T) {
 	volume := &book{key: "livro", length: len(paragraph), chapters: []chapter{{
 		href: "capitulo.xhtml", paragraphs: []string{paragraph},
 	}}}
-	r := reader{data: t.TempDir(), style: style, labels: translations["pt"], panel: &testDisplay{}}
+	data := t.TempDir()
+	state := filepath.Join(data, "integracao", "estado.json")
+	device := pairedDevice{
+		DeviceID:   "ACDEFGHJK7",
+		Account:    "c_1234567890abcdef",
+		Token:      "fkd_teste",
+		BookSecret: strings.Repeat("a", 64),
+	}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	client, err := newIntegrationSync(nil, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{data: data, integrationSync: client, style: style, labels: translations["pt"], panel: &testDisplay{}}
 	r.loadBook("livro.epub", volume)
 	r.reading = true
 	r.current = len(r.pages) / 2
@@ -59,7 +74,7 @@ func TestTipografiaPreservaAncoraEPreferencias(t *testing.T) {
 	if err := r.saveReading(); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.setAutoSync(true); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := r.setAutoSync(true); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.setDeviceOptions(deviceOptions{ShowClock: true}); err != nil {
@@ -114,7 +129,8 @@ func TestTipografiaPreservaAncoraEPreferencias(t *testing.T) {
 	if err != nil || string(after) != string(before) {
 		t.Fatalf("alteração do arquivo de posição: %v", err)
 	}
-	if prefs := loadReaderPreferences(r.data); prefs.Reading != options || prefs.AutoSync || !prefs.Device.ShowClock {
+	if prefs := loadReaderPreferences(r.data); prefs.Reading != options || !prefs.AutoSync ||
+		prefs.AutoSyncAccount != device.Account || prefs.AutoSyncDevice != device.DeviceID || !prefs.Device.ShowClock {
 		t.Fatalf("preferências salvas incorretamente: %+v", prefs)
 	}
 }

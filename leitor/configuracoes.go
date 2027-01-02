@@ -745,6 +745,9 @@ func (r *reader) finishManualSync(ctx context.Context, completed manualSyncResul
 	var quota *deviceQuotaError
 	switch {
 	case errors.Is(err, errDeviceToken):
+		if clearErr := r.clearAutoSync(); clearErr != nil {
+			log.Printf("limpar sincronização automática após revogação: %v", clearErr)
+		}
 		notice = r.revokedMessage()
 	case errors.Is(err, errDevicePaused):
 		notice = r.pausedSyncNotice()

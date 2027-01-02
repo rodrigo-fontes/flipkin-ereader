@@ -215,7 +215,7 @@ func (s *restSync) syncBeforeProtectedExit(parent context.Context, app *reader, 
 		app.shelf == nil || app.shelf.dir == "" || app.network == nil {
 		return
 	}
-	client := *app.integrationSync
+	client := app.integrationSync.captureAuthorizedPairing()
 	if client.quotaWaitAt(time.Now()) > 0 || !client.pendingAutoProgress() {
 		return
 	}
@@ -225,7 +225,7 @@ func (s *restSync) syncBeforeProtectedExit(parent context.Context, app *reader, 
 		return
 	}
 	current, err := loadPairedDevice(client.statePath)
-	if err != nil || !current.samePairing(client.device) {
+	if err != nil || !current.samePairing(client.device) || !app.autoSyncAuthorizedFor(client.device) {
 		return
 	}
 	result, moves, err := client.sendManual(ctx, app.shelf)
