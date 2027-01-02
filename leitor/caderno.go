@@ -20,13 +20,16 @@ func (r *reader) notebookLabel() string {
 }
 
 func (r *reader) openNotebook(ctx context.Context) error {
-	r.notebook = r.notebookEntries()
-	r.notebookScreen = 0
+	r.loadNotebook(r.readingNoteDestination())
 	r.settings = settingsNotebook
 	return r.show(ctx, true)
 }
 
-func (r *reader) notebookEntries() []notebookEntry {
+func (r *reader) loadNotebook(account string) {
+	r.notebookAccount, r.notebook, r.notebookScreen = account, r.notebookEntries(account), 0
+}
+
+func (r *reader) notebookEntries(account string) []notebookEntry {
 	chapters := make(map[string]int, len(r.book.chapters))
 	for index, section := range r.book.chapters {
 		chapters[section.href] = index
@@ -45,7 +48,7 @@ func (r *reader) notebookEntries() []notebookEntry {
 		appendEntry(mark, r.pairingText("Grifo", "Highlight", "Subrayado"), "")
 	}
 	for _, note := range r.notes {
-		if note.Deleted {
+		if !note.visibleFor(account) {
 			continue
 		}
 		label := r.pairingText("Nota", "Note", "Nota")
@@ -67,27 +70,34 @@ func (r *reader) notebookEntries() []notebookEntry {
 	return items
 }
 
-func (r *reader) notebookScreens() int {
-	return max(1, (len(r.notebook)+r.chaptersPerPage()-1)/r.chaptersPerPage())
+func (r *reader) notebookScreens(items int) int {
+	return max(1, (items+r.chaptersPerPage()-1)/r.chaptersPerPage())
 }
 
 func (r *reader) notebookCanvas(pressed image.Rectangle) *image.Gray {
 	canvas, style := blank(), r.listTypography()
 	paintSettingsHeader(canvas, style, r.notebookLabel())
-	if len(r.notebook) == 0 {
+	// A conta mudou com o Caderno aberto: a pintura já sai filtrada. Quem
+	// troca a lista é o toque, que repinta a tela inteira mesmo quando esta
+	// pintura atualizou só uma parte dela.
+	items, screen := r.notebook, r.notebookScreen
+	if account := r.readingNoteDestination(); account != r.notebookAccount {
+		items, screen = r.notebookEntries(account), 0
+	}
+	if len(items) == 0 {
 		write(canvas, style.ui, margin, 296, r.pairingText("Seus grifos, notas e citações aparecem aqui.", "Your highlights, notes and quotes appear here.", "Aquí aparecen tus subrayados, notas y citas."), ink)
 	}
-	start := r.notebookScreen * r.chaptersPerPage()
-	for i, item := range r.notebook[start:min(start+r.chaptersPerPage(), len(r.notebook))] {
+	start := screen * r.chaptersPerPage()
+	for i, item := range items[start:min(start+r.chaptersPerPage(), len(items))] {
 		paintSettingsEntry(canvas, style, r.chapterListRow(i), item.label, item.text, iconReading, pressed)
 	}
 	footer(canvas, style, jumpLabel(r.labels), pressed == footerArea)
-	if pages := r.notebookScreens(); pages > 1 {
-		write(canvas, style.settingsDetail, 445, 1552, fmt.Sprintf("%d/%d", r.notebookScreen+1, pages), muted)
-		if r.notebookScreen > 0 {
+	if pages := r.notebookScreens(len(items)); pages > 1 {
+		write(canvas, style.settingsDetail, 445, 1552, fmt.Sprintf("%d/%d", screen+1, pages), muted)
+		if screen > 0 {
 			centeredButton(canvas, style.ui, chaptersPrevious, r.labels.previousPage, pressed == chaptersPrevious)
 		}
-		if r.notebookScreen+1 < pages {
+		if screen+1 < pages {
 			centeredButton(canvas, style.ui, chaptersNext, r.labels.nextPage, pressed == chaptersNext)
 		}
 	}
@@ -99,10 +109,17 @@ func (r *reader) touchNotebook(ctx context.Context, point image.Point) error {
 	case point.In(footerArea):
 		r.settings = settingsJump
 		return r.show(ctx, true)
+	}
+	if account := r.readingNoteDestination(); account != r.notebookAccount {
+		// O toque mirou uma lista que não vale mais.
+		r.loadNotebook(account)
+		return r.show(ctx, true)
+	}
+	switch {
 	case point.In(chaptersPrevious) && r.notebookScreen > 0:
 		r.notebookScreen--
 		return r.show(ctx, false)
-	case point.In(chaptersNext) && r.notebookScreen+1 < r.notebookScreens():
+	case point.In(chaptersNext) && r.notebookScreen+1 < r.notebookScreens(len(r.notebook)):
 		r.notebookScreen++
 		return r.show(ctx, false)
 	}

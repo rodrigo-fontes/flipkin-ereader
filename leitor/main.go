@@ -39,6 +39,7 @@ type reader struct {
 	jumpOrigin           *anchor
 	notebook             []notebookEntry
 	notebookScreen       int
+	notebookAccount      string // conta para a qual r.notebook foi montado
 	epubExtras           epubExtras
 	readingReminder      readingReminder
 	readingJournal       readingJournal
