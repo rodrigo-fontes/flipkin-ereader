@@ -540,10 +540,18 @@ func (r *reader) readingNoteDestination() string {
 // annotationViewerAccount distingue "sem pareamento" ("") de "estado ilegível"
 // (unreadableAnnotationViewer), falhando fechado para não exibir nem itens com
 // dono nem itens sem dono quando estado.json está corrompido ou ilegível.
+// O mesmo vale sem pareamento enquanto a adoção não concluiu (ou não pôde ser
+// conferida): os itens sem conta já são da conta pendente.
 func (r *reader) annotationViewerAccount() string {
 	account, failed := r.readingNotePairing()
 	if failed {
 		return unreadableAnnotationViewer
+	}
+	if account == "" {
+		adoption, err := loadAnnotationAdoptionState(r.statePathForWipe())
+		if err != nil || adoption.PendingAccount != "" {
+			return unreadableAnnotationViewer
+		}
 	}
 	return account
 }

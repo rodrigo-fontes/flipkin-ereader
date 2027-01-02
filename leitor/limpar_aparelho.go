@@ -43,6 +43,11 @@ func tokenDigest(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func (st pendingWipeState) hasDigest() bool {
+	raw, err := hex.DecodeString(st.TokenDigest)
+	return err == nil && len(raw) == sha256.Size
+}
+
 func (st pendingWipeState) matchesDevice(d pairedDevice) bool {
 	return st.TokenDigest == tokenDigest(d.Token)
 }
@@ -370,23 +375,31 @@ func storePendingWipeMarker(path string, state pendingWipeState) error {
 
 func loadPendingWipeMarker(dataDir, statePath string) (pendingWipeState, bool) {
 	found := false
+	private := ""
+	if statePath != "" {
+		private = filepath.Join(filepath.Dir(statePath), pendingWipeMarker)
+	}
 	for _, path := range allPendingWipeMarkerPaths(dataDir, statePath) {
 		info, err := os.Lstat(path)
 		if err != nil {
 			continue
 		}
 		found = true
-		if !info.Mode().IsRegular() {
-			continue
-		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			continue
-		}
 		var st pendingWipeState
-		// O privado vem primeiro na lista: é o que traz o resumo.
-		if json.Unmarshal(raw, &st) == nil && st.Pending {
+		valid := false
+		if info.Mode().IsRegular() {
+			raw, err := os.ReadFile(path)
+			valid = err == nil && json.Unmarshal(raw, &st) == nil && st.Pending
+		}
+		// Só o privado traz um resumo em que se pode confiar.
+		if path != private {
+			st.TokenDigest = ""
+		}
+		if valid {
 			return st, true
+		}
+		if path == private {
+			break
 		}
 	}
 	return pendingWipeState{Pending: found}, found
@@ -548,9 +561,19 @@ func (r *reader) resumePendingWipeOnStartup() error {
 	}
 	// Nunca mexer em outro pareamento: se já existe um pareamento ativo diferente
 	// daquele que pediu a limpeza, descarta o marcador órfão sem tocar na conta nova.
+	// Sem um resumo válido não há como provar que é outro: a limpeza fica
+	// pendente (o que bloqueia parear) e nada é apagado nem despareado sozinho.
+	keepInDoubt := func() error {
+		r.wipeIncomplete = true
+		r.settingsNotice = r.wipeIncompleteNoticeText()
+		return nil
+	}
 	if statePath != "" {
 		current, err := loadPairedDevice(statePath)
 		if err == nil && current.Token != "" && !marker.matchesDevice(current) {
+			if !marker.hasDigest() {
+				return keepInDoubt()
+			}
 			_ = removePendingWipeMarkers(r.data, statePath)
 			r.wipeIncomplete = false
 			return nil
@@ -558,6 +581,9 @@ func (r *reader) resumePendingWipeOnStartup() error {
 	}
 	if r.integrationSync != nil && r.integrationSync.device.Token != "" {
 		if !marker.matchesDevice(r.integrationSync.device) {
+			if !marker.hasDigest() {
+				return keepInDoubt()
+			}
 			_ = removePendingWipeMarkers(r.data, statePath)
 			r.wipeIncomplete = false
 			return nil
