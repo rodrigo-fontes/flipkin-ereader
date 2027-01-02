@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,21 +19,32 @@ const pendingWipeMarker = "limpeza-pendente.json"
 
 var errPendingWipeBlocksPairing = errors.New("limpeza pendente bloqueia novo pareamento")
 
+// Máquina de estados da limpeza:
+//
+//   - posicoes/limpeza-pendente.json (visível por USB): só {"pendente":true}.
+//   - <diretório do pareamento>/limpeza-pendente.json: o aviso e o SHA-256 do
+//     token, para a retomada reconhecer o pareamento que pediu a limpeza.
+//
+// Desparear e apagar grava o marcador privado antes do público; sem o privado,
+// nada é desfeito. Depois vêm a credencial, posicoes/ e a integração. Os
+// marcadores só saem quando tudo foi apagado; até lá, a abertura, a biblioteca
+// e a abertura de livro retomam, e o novo pareamento fica bloqueado. Um
+// pareamento ativo com outro resumo descarta o marcador sem ser tocado.
 type pendingWipeState struct {
-	Pending  bool   `json:"pendente"`
-	DeviceID string `json:"aparelho_id,omitempty"`
-	Account  string `json:"conta_ref,omitempty"`
-	Token    string `json:"token,omitempty"`
+	Pending     bool   `json:"pendente"`
+	TokenDigest string `json:"token_sha256,omitempty"`
+}
+
+func tokenDigest(token string) string {
+	if token == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
 }
 
 func (st pendingWipeState) matchesDevice(d pairedDevice) bool {
-	if st.DeviceID != "" && d.DeviceID != "" && st.DeviceID != d.DeviceID {
-		return false
-	}
-	if st.Token == "" {
-		return d.Token == ""
-	}
-	return d.Token == st.Token && (st.Account == "" || d.Account == st.Account)
+	return st.TokenDigest == tokenDigest(d.Token)
 }
 
 var (
@@ -57,8 +70,8 @@ func (r *reader) canOpenLocalWipe() bool {
 
 func (r *reader) countAllPendingUploads() wipePendingSummary {
 	var dirs []string
-	if r.integrationSync != nil && r.integrationSync.statePath != "" {
-		dirs = append(dirs, filepath.Dir(r.integrationSync.statePath))
+	if statePath := r.statePathForWipe(); statePath != "" {
+		dirs = append(dirs, filepath.Dir(statePath))
 	}
 	if r.data != "" {
 		legacy := filepath.Join(r.data, "integracao")
@@ -296,57 +309,59 @@ func writePendingWipeMarker(dataDir, statePath string) error {
 	return writePendingWipeMarkerForDevice(dataDir, statePath, target)
 }
 
-// writePendingWipeMarkerForDevice exige ao menos um marcador gravado. Se nenhum
-// diretório aceitar escrita, desfaz qualquer tentativa parcial e retorna erro.
-// Se ao menos um marcador foi gravado (ex.: posicoes/ cheia mas diretório privado
-// gravável, ou vice-versa), prossegue sem abortar a limpeza.
+// writePendingWipeMarkerForDevice grava primeiro o marcador privado, que é
+// obrigatório enquanto há token. Sem token, basta um dos dois: disco cheio não
+// impede apagar. Em erro, não sobra marcador.
 func writePendingWipeMarkerForDevice(dataDir, statePath string, target pairedDevice) error {
-	paths := pendingWipeMarkerPaths(dataDir, statePath)
-	if len(paths) == 0 {
-		return nil
+	private := ""
+	if statePath != "" {
+		private = filepath.Join(filepath.Dir(statePath), pendingWipeMarker)
 	}
-	state := pendingWipeState{
-		Pending:  true,
-		DeviceID: target.DeviceID,
-		Account:  target.Account,
-		Token:    target.Token,
-	}
-	raw, err := json.Marshal(state)
-	if err != nil {
-		return err
-	}
-	raw = append(raw, '\n')
-
 	var errs []error
-	var writtenPaths []string
+	written := 0
+	paths := pendingWipeMarkerPaths(dataDir, statePath)
 	for _, path := range paths {
-		dir := filepath.Dir(path)
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			errs = append(errs, err)
+		state := pendingWipeState{Pending: true}
+		if path == private {
+			state.TokenDigest = tokenDigest(target.Token)
+		}
+		err := storePendingWipeMarker(path, state)
+		if err == nil {
+			written++
 			continue
 		}
-		err := writeAtomic(dir, path, func(file *os.File) error {
-			_, werr := file.Write(raw)
-			return werr
-		})
-		if err != nil {
-			errs = append(errs, err)
-			continue
+		errs = append(errs, err)
+		if path == private && target.Token != "" {
+			break
 		}
-		writtenPaths = append(writtenPaths, path)
 	}
-	if len(writtenPaths) == 0 {
-		for _, p := range paths {
-			_ = os.Remove(p)
+	// Com token, a falha do privado interrompe antes de qualquer outra gravação.
+	if len(paths) > 0 && written == 0 {
+		for _, path := range paths {
+			_ = os.Remove(path)
 		}
 		return errors.Join(errs...)
 	}
 	return nil
 }
 
+func storePendingWipeMarker(path string, state pendingWipeState) error {
+	raw, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	return writeAtomic(dir, path, func(file *os.File) error {
+		_, err := file.Write(append(raw, '\n'))
+		return err
+	})
+}
+
 func loadPendingWipeMarker(dataDir, statePath string) (pendingWipeState, bool) {
 	found := false
-	var first pendingWipeState
 	for _, path := range allPendingWipeMarkerPaths(dataDir, statePath) {
 		info, err := os.Lstat(path)
 		if err != nil {
@@ -361,15 +376,12 @@ func loadPendingWipeMarker(dataDir, statePath string) (pendingWipeState, bool) {
 			continue
 		}
 		var st pendingWipeState
-		if json.Unmarshal(raw, &st) == nil && (st.Pending || st.DeviceID != "" || st.Token != "") {
-			st.Pending = true
+		// O privado vem primeiro na lista: é o que traz o resumo.
+		if json.Unmarshal(raw, &st) == nil && st.Pending {
 			return st, true
 		}
 	}
-	if found {
-		first.Pending = true
-	}
-	return first, found
+	return pendingWipeState{Pending: found}, found
 }
 
 func hasPendingWipeMarker(dataDir, statePath string) bool {
@@ -451,6 +463,17 @@ func isBookFileByName(name string) bool {
 	return readerBookFile(name) || isPDFBook(name)
 }
 
+// isReaderDataFile reconhece o que o Reader grava, inclusive temporários de
+// writeAtomic, cópias de recuperação e arquivos isolados como .corrompido.
+func isReaderDataFile(name string) bool {
+	switch filepath.Ext(name) {
+	case ".json", ".terminado", ".corrompido":
+		return true
+	}
+	return strings.HasPrefix(name, ".escrevendo-") ||
+		strings.Contains(name, ".json.") || strings.Contains(name, ".terminado.")
+}
+
 func dirConflictsWithProtected(targetDir string, protected []string) (exactProtected, insideProtected, containsLibrary bool) {
 	candidates := []string{normalizeComparePath(targetDir)}
 	if real, err := filepath.EvalSymlinks(targetDir); err == nil && real != "" {
@@ -497,11 +520,12 @@ func isProtectedExactFile(targetPath string, protected []string) bool {
 	return false
 }
 
+// statePathForWipe vale mesmo quando a integração não abriu (estado ilegível).
 func (r *reader) statePathForWipe() string {
-	if r.integrationSync != nil {
+	if r.integrationSync != nil && r.integrationSync.statePath != "" {
 		return r.integrationSync.statePath
 	}
-	return ""
+	return r.pairingStatePath
 }
 
 func (r *reader) hasPendingWipe() bool {
@@ -637,7 +661,7 @@ func cleanPosicoesDirectory(dataDir string, protectedPaths []string) error {
 			}
 			continue
 		}
-		if exactOrInsideLib && filepath.Ext(name) != ".json" && filepath.Ext(name) != ".terminado" {
+		if exactOrInsideLib && !isReaderDataFile(name) {
 			continue
 		}
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -755,7 +779,7 @@ func cleanIntegrationDirectory(statePath string, protectedPaths ...[]string) err
 			}
 			continue
 		}
-		if exactOrInsideLib && filepath.Ext(name) != ".json" {
+		if exactOrInsideLib && !isReaderDataFile(name) {
 			continue
 		}
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -1085,10 +1109,7 @@ func (r *reader) touchWipeLocalData(ctx context.Context, point image.Point) erro
 	r.wipePending = latest
 	dataDir := r.data
 	protectedPaths := r.protectedBookPaths()
-	statePath := ""
-	if r.integrationSync != nil {
-		statePath = r.integrationSync.statePath
-	}
+	statePath := r.statePathForWipe()
 	if _, native := r.panel.(regionDisplay); !native {
 		return r.finishLocalWipe(ctx, accountWipeResult{err: wipeDeviceReadingData(dataDir, statePath, protectedPaths...)}, true)
 	}

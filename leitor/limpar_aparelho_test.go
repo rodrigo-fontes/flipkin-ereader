@@ -166,25 +166,25 @@ func populatePersonalReadingTraces(t *testing.T, booksDir, dataDir, intDir strin
 
 	// Grifos, notas (da conta e sem conta), posição, terminado, lembrete, dobras, vocabulário, Meu ano, coleções, recentes, último livro.
 	files := map[string]string{
-		filepath.Join(dataDir, "grifos", bookKey+".json"):          `[{"inicio":{"chapter":"chapter.xhtml","paragraph":0,"byte":0},"fim":{"chapter":"chapter.xhtml","paragraph":0,"byte":5},"conta":"` + device.Account + `"}]`,
-		filepath.Join(dataDir, "notas", bookKey+".json"):           `[{"id":"n1","trecho":{"inicio":{"chapter":"chapter.xhtml","paragraph":0,"byte":0},"fim":{"chapter":"chapter.xhtml","paragraph":0,"byte":5}},"texto":"SEGREDO PESSOAL DA CONTA","conta":"` + device.Account + `"},{"id":"n2","trecho":{"inicio":{"chapter":"chapter.xhtml","paragraph":0,"byte":0},"fim":{"chapter":"chapter.xhtml","paragraph":0,"byte":5}},"texto":"NOTA SEM CONTA SENSIVEL"}]`,
-		filepath.Join(dataDir, bookKey+".json"):                    `{"chapter":"chapter.xhtml","paragraph":0,"byte":4}`,
-		filepath.Join(dataDir, bookKey+".terminado"):               "concluído",
-		filepath.Join(dataDir, bookKey+".lembrete.json"):           `"Voltar no capítulo da varanda"`,
-		filepath.Join(dataDir, bookKey+".pdf-posicao.json"):        `12`,
-		filepath.Join(dataDir, "dobras.json"):                      `{"` + bookKey + `":[{"chapter":"chapter.xhtml","paragraph":0,"byte":0}]}`,
-		filepath.Join(dataDir, "vocabulario.json"):                 `[{"Word":"parapeito","Source":"pt.tsv","Definition":"Peitoril da varanda"}]`,
-		filepath.Join(dataDir, "meu-ano.json"):                     `{"Recording":true,"Days":{"2027-01-01":true},"Completed":{"2027/` + bookKey + `":2027}}`,
-		filepath.Join(dataDir, "colecoes.json"):                    `[{"nome":"Favoritos Privados","livros":["abc"]}]`,
-		filepath.Join(dataDir, "ultimo-livro.json"):                `{"path":"` + epubPath + `","key":"` + bookKey + `","title":"Dom Casmurro"}`,
-		filepath.Join(dataDir, "leituras-recentes.json"):           `{"` + epubPath + `":{"progresso":4500}}`,
-		filepath.Join(dataDir, "recentes.json"):                    `{"legado":true}`,
-		filepath.Join(dataDir, "livros.json"):                      `{"` + bookKey + `":{"roteiros":["Roteiro Secreto"]}}`,
-		filepath.Join(dataDir, "ultima-sessao.json"):               `{"livro":"` + bookKey + `","conta":"` + device.Account + `","minutos":25}`,
-		filepath.Join(dataDir, "retomada-leitura.json"):            `{"referencia":"2027-01-01T10:00:00Z"}`,
-		filepath.Join(dataDir, "miniaturas", "capa.png"):           "png-cache",
-		filepath.Join(dataDir, booksMigratedMarker):                "",
-		filepath.Join(intDir, "pet-cache.json"):                    `{"nome":"Bolinha"}`,
+		filepath.Join(dataDir, "grifos", bookKey+".json"):   `[{"inicio":{"chapter":"chapter.xhtml","paragraph":0,"byte":0},"fim":{"chapter":"chapter.xhtml","paragraph":0,"byte":5},"conta":"` + device.Account + `"}]`,
+		filepath.Join(dataDir, "notas", bookKey+".json"):    `[{"id":"n1","trecho":{"inicio":{"chapter":"chapter.xhtml","paragraph":0,"byte":0},"fim":{"chapter":"chapter.xhtml","paragraph":0,"byte":5}},"texto":"SEGREDO PESSOAL DA CONTA","conta":"` + device.Account + `"},{"id":"n2","trecho":{"inicio":{"chapter":"chapter.xhtml","paragraph":0,"byte":0},"fim":{"chapter":"chapter.xhtml","paragraph":0,"byte":5}},"texto":"NOTA SEM CONTA SENSIVEL"}]`,
+		filepath.Join(dataDir, bookKey+".json"):             `{"chapter":"chapter.xhtml","paragraph":0,"byte":4}`,
+		filepath.Join(dataDir, bookKey+".terminado"):        "concluído",
+		filepath.Join(dataDir, bookKey+".lembrete.json"):    `"Voltar no capítulo da varanda"`,
+		filepath.Join(dataDir, bookKey+".pdf-posicao.json"): `12`,
+		filepath.Join(dataDir, "dobras.json"):               `{"` + bookKey + `":[{"chapter":"chapter.xhtml","paragraph":0,"byte":0}]}`,
+		filepath.Join(dataDir, "vocabulario.json"):          `[{"Word":"parapeito","Source":"pt.tsv","Definition":"Peitoril da varanda"}]`,
+		filepath.Join(dataDir, "meu-ano.json"):              `{"Recording":true,"Days":{"2027-01-01":true},"Completed":{"2027/` + bookKey + `":2027}}`,
+		filepath.Join(dataDir, "colecoes.json"):             `[{"nome":"Favoritos Privados","livros":["abc"]}]`,
+		filepath.Join(dataDir, "ultimo-livro.json"):         `{"path":"` + epubPath + `","key":"` + bookKey + `","title":"Dom Casmurro"}`,
+		filepath.Join(dataDir, "leituras-recentes.json"):    `{"` + epubPath + `":{"progresso":4500}}`,
+		filepath.Join(dataDir, "recentes.json"):             `{"legado":true}`,
+		filepath.Join(dataDir, "livros.json"):               `{"` + bookKey + `":{"roteiros":["Roteiro Secreto"]}}`,
+		filepath.Join(dataDir, "ultima-sessao.json"):        `{"livro":"` + bookKey + `","conta":"` + device.Account + `","minutos":25}`,
+		filepath.Join(dataDir, "retomada-leitura.json"):     `{"referencia":"2027-01-01T10:00:00Z"}`,
+		filepath.Join(dataDir, "miniaturas", "capa.png"):    "png-cache",
+		filepath.Join(dataDir, booksMigratedMarker):         "",
+		filepath.Join(intDir, "pet-cache.json"):             `{"nome":"Bolinha"}`,
 	}
 	for path, content := range files {
 		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
@@ -2431,6 +2431,3 @@ func TestCopilotColisaoBibliotecaEDadosNuncaApagaEPUBs(t *testing.T) {
 		}
 	})
 }
-
-
-

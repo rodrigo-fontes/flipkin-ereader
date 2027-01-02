@@ -186,3 +186,17 @@ func syncIntegrationDirectory(path string) error {
 	defer dir.Close()
 	return dir.Sync()
 }
+
+// readerPairingStatePath diz onde está o pareamento deste modo de execução,
+// sem depender de a integração ter conseguido abri-lo.
+func readerPairingStatePath(oasis bool, explicit, data, library string) string {
+	switch {
+	case oasis:
+		return filepath.Join(oasisIntegrationDir, integrationState)
+	case explicit != "":
+		return explicit
+	case library != "":
+		return filepath.Join(data, "integracao", integrationState)
+	}
+	return ""
+}

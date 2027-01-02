@@ -554,7 +554,7 @@ func (r *reader) annotationViewerAccount() string {
 // desfecho legítimo de uma revogação.
 func (r *reader) readingNotePairing() (account string, failed bool) {
 	if r.integrationSync == nil || r.progressCapture == nil {
-		return "", false
+		return "", r.unopenedPairingUnknown()
 	}
 	device, err := loadPairedDevice(r.integrationSync.statePath)
 	if errors.Is(err, os.ErrNotExist) {
@@ -567,6 +567,30 @@ func (r *reader) readingNotePairing() (account string, failed bool) {
 		return "", false
 	}
 	return device.Account, false
+}
+
+// unopenedPairingUnknown cobre o Reader sem integração: se o estado existe mas
+// está ilegível, ou guarda um token que a integração não abriu, não se sabe de
+// quem é a tela. Estado ausente ou sem token é o Reader sem conta.
+func (r *reader) unopenedPairingUnknown() bool {
+	if r.pairingStatePath == "" {
+		return false
+	}
+	paths := []string{r.pairingStatePath}
+	if r.data != "" {
+		// Estado antigo no USB que a migração para o armazenamento interno recusou.
+		paths = append(paths, filepath.Join(r.data, "integracao", integrationState))
+	}
+	for _, path := range paths {
+		device, err := loadPairedDevice(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil || device.Token != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *reader) saveReadingNote(ctx context.Context, remove, send bool) error {

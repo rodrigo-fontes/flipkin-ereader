@@ -1,12 +1,12 @@
 package main
 
 import (
-	"os"
 	"context"
 	"encoding/json"
 	"image"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"

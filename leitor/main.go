@@ -69,6 +69,7 @@ type reader struct {
 	shelfOpeningIndex    int
 	bookPath             string
 	data                 string
+	pairingStatePath     string // conhecido mesmo se a integração não abrir
 	style                *typography
 	labels               words
 	pages                []page
@@ -426,7 +427,7 @@ func run() error {
 		language, labels = prefs.Language, savedLabels
 	}
 	folds, foldErr := loadFolds(*data)
-	app := reader{style: style, folds: folds, foldReadFailed: foldErr != nil, launchedAt: launchedAt, language: language, labels: labels, data: *data, session: localReadingSession{last: readSessionSummary(*data)}, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device, readingQuickHint: !prefs.Device.QuickControlsOpened}
+	app := reader{style: style, folds: folds, foldReadFailed: foldErr != nil, launchedAt: launchedAt, language: language, labels: labels, data: *data, session: localReadingSession{last: readSessionSummary(*data)}, saved: -1, automatic: *automatic, proofLog: *launchLog, progressCapture: capture, integrationSync: integration, pairingStatePath: readerPairingStatePath(*oasisIntegration, *pairingState, *data, *library), autoSync: prefs.AutoSync, deviceBattery: -1, deviceBatteryHealth: -1, deviceOptions: prefs.Device, readingQuickHint: !prefs.Device.QuickControlsOpened}
 	app.syncAutoSyncState()
 	if !*info {
 		if err := app.resumePendingWipeOnStartup(); err != nil {

@@ -613,11 +613,7 @@ func (r *reader) selectSettings(ctx context.Context, next settingsState, area im
 		r.refreshAccount()
 		r.retryPairedAnnotationAdoption()
 		r.refreshAccountQueue()
-		statePath := ""
-		if r.integrationSync != nil {
-			statePath = r.integrationSync.statePath
-		}
-		r.wipeIncomplete = hasPendingWipeMarker(r.data, statePath)
+		r.wipeIncomplete = r.hasPendingWipe()
 		return r.startSettingsProbe(ctx, next)
 	case settingsDisconnectAccount:
 		r.wipePending = r.flushAndCountPendingUploads()
