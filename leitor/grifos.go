@@ -17,8 +17,23 @@ import (
 
 // End is exclusive. Coordinates refer to the EPUB's normalized text, not a page.
 type readingHighlight struct {
-	Start anchor `json:"inicio"`
-	End   anchor `json:"fim"`
+	Start   anchor `json:"inicio"`
+	End     anchor `json:"fim"`
+	Account string `json:"conta,omitempty"`
+}
+
+func (h readingHighlight) sameRange(other readingHighlight) bool {
+	return h.Start == other.Start && h.End == other.End
+}
+
+func (h readingHighlight) visibleFor(account string) bool {
+	return h.Account == "" || h.Account == account
+}
+
+func hasVisibleHighlight(highlights []readingHighlight, selected readingHighlight, account string) bool {
+	return slices.ContainsFunc(highlights, func(h readingHighlight) bool {
+		return h.visibleFor(account) && h.sameRange(selected)
+	})
 }
 
 func (h readingHighlight) validFor(b *book) bool {
@@ -59,9 +74,24 @@ func loadHighlights(data string, b *book) ([]readingHighlight, error) {
 	return slices.DeleteFunc(highlights, func(h readingHighlight) bool { return !h.validFor(b) }), nil
 }
 
+func storeHighlights(data string, b *book, highlights []readingHighlight) error {
+	path := highlightsPath(data, b)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	return writeAtomic(filepath.Dir(path), path, func(file *os.File) error {
+		return json.NewEncoder(file).Encode(highlights)
+	})
+}
+
 func (r *reader) setHighlight(highlight readingHighlight, enabled bool) error {
+	highlight.Account = ""
 	if r.book == nil || !highlight.validFor(r.book) {
 		return errors.New("intervalo de grifo inválido")
+	}
+	account, failed := r.readingNotePairing()
+	if failed {
+		return errors.New("estado de pareamento indisponível")
 	}
 	highlights, err := loadHighlights(r.data, r.book)
 	if err != nil {
@@ -71,24 +101,29 @@ func (r *reader) setHighlight(highlight readingHighlight, enabled bool) error {
 		if err := r.removeReadingCitation(highlight); err != nil {
 			return err
 		}
+		if r.readingNoteDestination() != account {
+			return errDeviceStateChanged
+		}
 	}
-	index := slices.Index(highlights, highlight)
+	stored := highlight
+	stored.Account = account
+	index := slices.IndexFunc(highlights, func(h readingHighlight) bool {
+		return h.visibleFor(account) && h.sameRange(highlight)
+	})
 	switch {
 	case enabled && index < 0:
-		highlights = append(highlights, highlight)
+		highlights = append(highlights, stored)
+	case enabled && index >= 0 && highlights[index].Account == "" && account != "":
+		highlights[index].Account = account
 	case !enabled && index >= 0:
-		highlights = slices.Delete(highlights, index, index+1)
+		highlights = slices.DeleteFunc(highlights, func(h readingHighlight) bool {
+			return h.visibleFor(account) && h.sameRange(highlight)
+		})
 	default:
 		r.highlights = highlights
 		return nil
 	}
-	path := highlightsPath(r.data, r.book)
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return err
-	}
-	if err := writeAtomic(filepath.Dir(path), path, func(file *os.File) error {
-		return json.NewEncoder(file).Encode(highlights)
-	}); err != nil {
+	if err := storeHighlights(r.data, r.book, highlights); err != nil {
 		return err
 	}
 	r.highlights = highlights
@@ -131,7 +166,9 @@ func paintLineHighlights(canvas *image.Gray, face font.Face, options readingOpti
 		}
 	}
 	for _, highlight := range marks.highlights {
-		paint(highlight, false, color.Gray{Y: 204})
+		if highlight.visibleFor(marks.account) {
+			paint(highlight, false, color.Gray{Y: 204})
+		}
 	}
 	if marks.selection.Start.Chapter != "" {
 		paint(marks.selection, false, color.Gray{Y: 168})

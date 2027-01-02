@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
 	"log"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -371,9 +374,128 @@ func (r *reader) installReaderPairing(result pairingExchange) error {
 	if err := adoptProgressQueue(dir, current.Account, current.DeviceID); err != nil {
 		log.Printf("adotar fila após pareamento do FlipKin Reader: %v", err)
 	}
+	if err := r.adoptLocalAnnotations(current.Account); err != nil {
+		log.Printf("adotar anotações locais após pareamento do FlipKin Reader: %v", err)
+	}
 	client.device = current
 	client.quotaUntil = time.Time{}
 	client.queue.filename = progressQueuePath(dir, current.Account, current.DeviceID)
 	client.queue.account = current.Account
 	return nil
+}
+
+func (r *reader) adoptLocalAnnotations(account string) error {
+	if r.data == "" || !deviceAccount.MatchString(account) {
+		return nil
+	}
+	err := errors.Join(
+		adoptOwnerlessHighlights(r.data, account),
+		adoptOwnerlessNotes(r.data, account),
+	)
+	if r.book != nil {
+		if highlights, loadErr := loadHighlights(r.data, r.book); loadErr == nil {
+			r.highlights = highlights
+		}
+		if notes, loadErr := loadReadingNotes(r.data, r.book); loadErr == nil {
+			r.notes = notes
+		}
+	}
+	return err
+}
+
+func adoptOwnerlessHighlights(data, account string) error {
+	dir := filepath.Join(data, "grifos")
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, entry := range entries {
+		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" || entry.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		path := filepath.Join(dir, entry.Name())
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		var highlights []readingHighlight
+		if err := json.Unmarshal(raw, &highlights); err != nil {
+			continue
+		}
+		changed := false
+		var adopted []readingHighlight
+		for _, h := range highlights {
+			if h.Account == "" {
+				changed = true
+				h.Account = account
+				if slices.ContainsFunc(adopted, func(existing readingHighlight) bool {
+					return existing.Account == account && existing.sameRange(h)
+				}) {
+					continue
+				}
+			}
+			adopted = append(adopted, h)
+		}
+		if !changed {
+			continue
+		}
+		if err := writeAtomic(dir, path, func(file *os.File) error {
+			return json.NewEncoder(file).Encode(adopted)
+		}); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func adoptOwnerlessNotes(data, account string) error {
+	dir := filepath.Join(data, "notas")
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, entry := range entries {
+		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" || entry.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		path := filepath.Join(dir, entry.Name())
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		var notes []readingNote
+		if err := json.Unmarshal(raw, &notes); err != nil {
+			continue
+		}
+		changed := false
+		for i := range notes {
+			if notes[i].Range.Account != "" {
+				notes[i].Range.Account = ""
+				changed = true
+			}
+			if notes[i].ownerAccount() == "" {
+				notes[i].Account = account
+				changed = true
+			}
+		}
+		if !changed {
+			continue
+		}
+		if err := writeAtomic(dir, path, func(file *os.File) error {
+			return json.NewEncoder(file).Encode(notes)
+		}); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }

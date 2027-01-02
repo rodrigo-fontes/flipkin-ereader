@@ -109,7 +109,9 @@ O código vale 10 minutos desde a emissão e só pode ser usado uma vez. A tela 
 
 Quando o servidor revoga o acesso, o Reader mostra **Pareamento revogado**, inclusive ao consultar ou confirmar o vínculo de um livro. A leitura e a fila local ficam salvas. Pareie de novo em Ajustes com a mesma conta para retomar o envio.
 
-Em **Ajustes → Conta FlipKin → Desparear**, confirme a desconexão. Com Wi-Fi, o Reader remove a credencial após a confirmação do servidor ou a resposta de credencial inválida. Se o pedido falhar, mantém o pareamento. Sem Wi-Fi, remove apenas a credencial local. Revogue também o acesso do aparelho no app. Seus livros, sua posição e os envios pendentes ficam no Reader.
+Em **Ajustes → Conta FlipKin → Desparear**, escolha entre **Só desparear (manter no aparelho)** e **Desparear e apagar meus dados**. Com Wi-Fi, o Reader remove a credencial após a confirmação do servidor ou a resposta de credencial inválida; se o pedido falhar, mantém o pareamento e os dados locais. Sem Wi-Fi, remove a credencial local (revogue também o acesso do aparelho no app). Ao só desparear, os livros, as leituras, os envios pendentes e os grifos e notas da conta continuam salvos no Reader (os grifos e notas ficam ocultos enquanto a conta não reconectar). Ao escolher apagar os dados (ou, já no estado **Não pareado**, tocar em **Apagar anotações e leituras deste Reader** e confirmar), o Reader alerta caso existam registros aguardando envio e remove de `posicoes/` todos os rastros pessoais de leitura — grifos, notas, dobras, vocabulário, Meu ano, coleções, recentes, último livro, posições, lembretes, marcações de conclusão e filas/caches locais, inclusive nos arquivos visíveis por cabo USB — mantendo os arquivos dos livros em `livros/`.
+
+Ao concluir o primeiro pareamento, a fila de progresso e os grifos e notas locais sem conta existentes no aparelho são adotados automaticamente pela conta conectada.
 
 ### 3. Biblioteca e vínculo
 
@@ -137,7 +139,7 @@ Segure um trecho e solte para selecionar a frase. Use **+ Frase** para incluir a
 - **Grifar** guarda a seleção por livro no Reader. O grifo acompanha o texto quando a tipografia muda. Segure o grifo para removê-lo.
 - **Nota** abre o teclado. Com a conta disponível, escolha **Salvar só no Reader** ou **Salvar para sincronizar**. Sem pareamento, use **Salvar no Reader**. Segure o trecho marcado para editar ou apagar a nota.
 - A estrela permite enviar uma citação separadamente. Grifar um trecho não o envia ao app.
-- A nota vinculada a uma conta só aparece com ela pareada no Reader: nada de sublinhado no texto, seleção do trecho ou conteúdo no editor para as outras contas. A nota salva só no Reader, sem vínculo, continua visível a todos.
+- Grifos e notas (tanto sincronizadas quanto salvas **só no Reader** com conta conectada) pertencem localmente à conta conectada: ficam ocultos na página, na seleção, no editor e no **Caderno** quando o Reader está sem conta ou com outra conta conectada, e voltam a aparecer se a mesma conta conectar de novo (desde que os dados locais não tenham sido apagados). Grifos e notas feitos antes do primeiro pareamento são adotados automaticamente pela primeira conta que parear o Reader.
 
 ### 7. Avisos de estado
 

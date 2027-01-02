@@ -31,7 +31,7 @@ func (r *reader) activeCitationAccount(selected readingHighlight) string {
 }
 
 func (selected readingHighlight) isActiveCitation(note readingNote, account string) bool {
-	return account != "" && note.Citation && !note.Deleted && note.Range == selected &&
+	return account != "" && note.Citation && !note.Deleted && note.Range.sameRange(selected) &&
 		note.Sync != nil && note.Sync.Account == account
 }
 

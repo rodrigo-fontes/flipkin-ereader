@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"image"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -113,16 +112,21 @@ func (g *highlightGesture) open(r *reader) bool {
 	section := r.book.chapters[r.pages[r.current].chapter]
 	g.base = wordRangeAt(section, at)
 	selected := highlightSelection{value: g.base}
+	account := r.readingNoteDestination()
 	for _, h := range r.highlights {
-		if highlightContains(h, at) {
-			selected = highlightSelection{value: h, existing: true}
+		if h.visibleFor(account) && highlightContains(h, at) {
+			plain := h
+			plain.Account = ""
+			selected = highlightSelection{value: plain, existing: true}
 			break
 		}
 	}
 	for _, note := range r.notes {
-		if note.visibleFor(r.readingNoteDestination()) && highlightContains(note.Range, at) && note.Range.validFor(r.book) {
-			selected.value = note.Range
-			selected.existing = slices.Contains(r.highlights, note.Range)
+		if note.visibleFor(account) && highlightContains(note.Range, at) && note.Range.validFor(r.book) {
+			plain := note.Range
+			plain.Account = ""
+			selected.value = plain
+			selected.existing = hasVisibleHighlight(r.highlights, plain, account)
 			break
 		}
 	}
@@ -175,7 +179,7 @@ func (g *highlightGesture) update(ctx context.Context, r *reader, point image.Po
 			next := g.rangeTo(word)
 			if next != r.highlightDraft.value && next.validFor(r.book) && highlightCharCount(section, next) <= highlightMaxChars {
 				dirty = r.highlightRegion()
-				r.highlightDraft = highlightSelection{value: next, existing: slices.Contains(r.highlights, next)}
+				r.highlightDraft = highlightSelection{value: next, existing: hasVisibleHighlight(r.highlights, next, r.readingNoteDestination())}
 				if next == word {
 					r.highlightDraft.wordAt = next.Start
 					r.highlightDraft.word = dictionaryWordAt(section, next.Start)

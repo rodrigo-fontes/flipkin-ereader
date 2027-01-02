@@ -18,8 +18,8 @@ var (
 	accountPairButton     = image.Rect(margin, 560, right, 680)
 	accountResultCard     = image.Rect(margin, 846, right, 1026)
 	accountDisconnect     = image.Rect(840, footerActionY, right, footerActionY+actionHeight)
-	accountCancel         = image.Rect(margin, 918, width/2-12, 1038)
-	accountConfirm        = image.Rect(width/2+12, 918, right, 1038)
+	accountCancel         = accountModalCancel
+	accountConfirm        = accountModalConfirm
 )
 
 type accountSyncReport struct {
@@ -311,18 +311,9 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 	block := r.onlineBlock()
 
 	if r.settings == settingsDisconnectAccount {
-		write(canvas, style.shelfHeading, margin, 342, word("Desparear este FlipKin Reader?", "Unpair this FlipKin Reader?", "¿Desemparejar este FlipKin Reader?"), ink)
-		stayRows := paintSettingsTextMax(canvas, style, r.unpairRetainedText(), margin, 448, right-margin, 3)
-		warningY := unpairNextTextY(597, 448, stayRows)
-		warningRows := paintSettingsTextMax(canvas, style, r.unpairWarning(), margin, warningY, right-margin, 3)
-		completionY := unpairNextTextY(745, warningY, warningRows)
-		paintSettingsTextMax(canvas, style, r.unsentCompletionWarning(device), margin, completionY, right-margin, 3)
-		if r.disconnectWork != nil {
-			paintSettingsText(canvas, style, word("Despareando…", "Unpairing…", "Desemparejando…"), margin, 972, right-margin)
-		} else {
-			centeredButton(canvas, style.ui, accountCancel, labels.cancel, pressed == accountCancel)
-			primaryButtonState(canvas, style.action, accountConfirm, word("Desparear", "Unpair", "Desemparejar"), r.disconnectState(pressed == accountConfirm))
-		}
+		r.paintDisconnectAccountCanvas(canvas, pressed)
+	} else if r.settings == settingsWipeLocalData {
+		r.paintWipeLocalDataCanvas(canvas, pressed)
 	} else if device.Token != "" {
 		badge := image.Rect(margin, 204, margin+112, 316)
 		rect(canvas, badge, ink)
@@ -414,23 +405,46 @@ func (r *reader) accountCanvas(pressed image.Rectangle) *image.Gray {
 		detail := word("Continue lendo. Pareie com o FlipKin para sincronizar e atualizar seu pet.", "Keep reading. Pair with FlipKin to sync and update your pet.", "Sigue leyendo. Vincula con FlipKin para sincronizar y actualizar a tu mascota.")
 		if r.integrationSync == nil {
 			detail = labels.controls.syncUnavailable
-		} else {
-			if device.Revoked {
-				detail = r.revokedMessage()
-			}
-			primaryButtonState(canvas, style.action, accountPairButton, word("Parear com o app", "Pair with app", "Emparejar con la app"), r.onlineActionState(pressed == accountPairButton))
-			paintSettingsText(canvas, style, block, margin, 744, right-margin)
+		} else if device.Revoked {
+			detail = r.revokedMessage()
 		}
 		paintSettingsText(canvas, style, detail, margin, 411, right-margin)
-		if r.settingsNotice != detail && r.settingsNotice != block {
-			y := 744
-			if block != "" {
-				y += 52 * len(clippedLines(style.detail, block, right-margin))
+		nextY := 580
+		if r.integrationSync != nil {
+			primaryButtonState(canvas, style.action, accountPairButton, word("Parear com o app", "Pair with app", "Emparejar con la app"), r.onlineActionState(pressed == accountPairButton))
+			nextY = accountPairButton.Max.Y + 48
+		}
+		if r.canOpenLocalWipe() {
+			wipeArea := accountWipeButton
+			if r.integrationSync == nil {
+				wipeArea = accountPairButton
 			}
-			paintSettingsText(canvas, style, r.settingsNotice, margin, y, right-margin)
+			centeredButton(canvas, style.action, wipeArea, word("Apagar anotações e leituras deste Reader", "Delete notes and reading data from this Reader", "Borrar anotaciones y lecturas de este Reader"), pressed == wipeArea)
+			nextY = wipeArea.Max.Y + 44
+		}
+		if r.accountDataCleaned && r.settingsNotice != "" {
+			nextY = paintCompletedNoticeCard(canvas, style, nextY, word("CONCLUÍDO", "DONE", "COMPLETADO"), r.settingsNotice) + 38
+		} else if r.canOpenLocalWipe() {
+			hint := word(
+				"Vai vender ou emprestar este Reader? Apague antes os grifos, notas e histórico salvos no aparelho.",
+				"Selling or lending this Reader? First delete the highlights, notes, and reading history saved on the device.",
+				"¿Vas a vender o prestar este Reader? Borra antes los subrayados, notas e historial guardados en el dispositivo.",
+			)
+			hintLines := clippedLinesMax(style.settingsDetail, hint, right-margin, 3)
+			for i, line := range hintLines {
+				write(canvas, style.settingsDetail, margin, nextY+22+i*42, line, muted)
+			}
+			nextY += 22 + len(hintLines)*42 + 34
+		}
+		if r.integrationSync != nil && block != "" {
+			rows := paintSettingsTextMax(canvas, style, block, margin, nextY+22, right-margin, 2)
+			nextY += 22 + 52*rows + 16
+		}
+		if r.settingsNotice != "" && r.settingsNotice != detail && r.settingsNotice != block && !r.accountDataCleaned {
+			paintSettingsText(canvas, style, r.settingsNotice, margin, nextY+22, right-margin)
 		}
 	}
-	if r.settings != settingsDisconnectAccount {
+	if r.settings != settingsDisconnectAccount && r.settings != settingsWipeLocalData {
 		footer(canvas, style, labels.lighting.back, pressed == footerArea)
 	}
 	return canvas
@@ -477,11 +491,14 @@ func (r *reader) touchAccount(ctx context.Context, point image.Point) error {
 		}
 		r.captureReading()
 		return r.syncFromSettings(ctx)
+	case point.In(accountWipeButton) && r.integrationSync != nil && r.canOpenLocalWipe(),
+		point.In(accountPairButton) && r.integrationSync == nil && r.canOpenLocalWipe():
+		return r.openWipeLocalData(ctx)
 	case point.In(accountDisconnect) && r.disconnectState(false) != buttonDisabled:
 		if err := r.confirmSetting(ctx, accountDisconnect); err != nil {
 			return err
 		}
-		return r.selectSettings(ctx, settingsDisconnectAccount, accountDisconnect)
+		return r.openDisconnectAccount(ctx)
 	case point.In(footerArea):
 		return r.selectSettings(ctx, settingsReady, footerArea)
 	}
@@ -492,6 +509,9 @@ type accountDisconnectResult struct {
 	before, after pairedDevice
 	remoteErr     error
 	localErr      error
+	wipeData      bool
+	wiped         bool
+	wipeErr       error
 }
 
 func (sync *integrationSync) disconnectAccount(ctx context.Context) accountDisconnectResult {
@@ -501,7 +521,11 @@ func (sync *integrationSync) disconnectAccount(ctx context.Context) accountDisco
 // Só a falta de Wi-Fi antes do pedido permite desparear apenas no Reader.
 // Uma recusa do servidor ou falha durante a requisição mantém o pareamento.
 func (sync *integrationSync) disconnectWithNetwork(ctx context.Context, wifiErr error) accountDisconnectResult {
-	result := accountDisconnectResult{before: sync.device, after: sync.device, remoteErr: wifiErr}
+	return sync.disconnectAndMaybeWipe(ctx, wifiErr, false, "")
+}
+
+func (sync *integrationSync) disconnectAndMaybeWipe(ctx context.Context, wifiErr error, wipeData bool, dataDir string) accountDisconnectResult {
+	result := accountDisconnectResult{before: sync.device, after: sync.device, remoteErr: wifiErr, wipeData: wipeData}
 	if wifiErr != nil && !errors.Is(wifiErr, errWiFiNotConfirmed) {
 		return result
 	}
@@ -536,11 +560,30 @@ func (sync *integrationSync) disconnectWithNetwork(ctx context.Context, wifiErr 
 	}
 	result.localErr = sync.clearPairing(false)
 	result.after = sync.device
+	if wipeData && result.after.Token == "" {
+		result.wipeErr = wipeDeviceReadingData(dataDir, sync.statePath)
+		result.wiped = result.wipeErr == nil
+	}
 	return result
 }
 
 func (r *reader) touchAccountDisconnect(ctx context.Context, point image.Point) error {
 	if r.disconnectWork != nil {
+		return nil
+	}
+	if point.In(accountUnpairKeepCard) {
+		if r.unpairWipeData {
+			r.unpairWipeData = false
+			return r.show(ctx, false)
+		}
+		return nil
+	}
+	if point.In(accountUnpairWipeCard) {
+		if !r.unpairWipeData {
+			r.unpairWipeData = true
+			r.wipePending = r.countAllPendingUploads()
+			return r.show(ctx, false)
+		}
 		return nil
 	}
 	if point.In(accountCancel) {
@@ -552,13 +595,19 @@ func (r *reader) touchAccountDisconnect(ctx context.Context, point image.Point) 
 	if err := r.confirmSetting(ctx, accountConfirm); err != nil {
 		return err
 	}
+	wipeData := r.unpairWipeData
+	if wipeData {
+		r.captureReading()
+		r.finishReadingSession(time.Now())
+	}
+	dataDir := r.data
 	worker := *r.integrationSync
 	if _, native := r.panel.(regionDisplay); !native {
 		var wifiErr error
 		if r.network.wifiBlock(r.labels) != "" {
 			wifiErr = errWiFiNotConfirmed
 		}
-		return r.finishAccountDisconnect(ctx, worker.disconnectWithNetwork(ctx, wifiErr), true)
+		return r.finishAccountDisconnect(ctx, worker.disconnectAndMaybeWipe(ctx, wifiErr, wipeData, dataDir), true)
 	}
 	background, cancel := context.WithCancel(ctx)
 	results := make(chan accountDisconnectResult, 1)
@@ -570,7 +619,7 @@ func (r *reader) touchAccountDisconnect(ctx context.Context, point image.Point) 
 	}
 	network, labels := r.quickSnapshot().network, r.labels
 	go func() {
-		results <- worker.disconnectWithNetwork(background, network.verifyWiFi(background, labels))
+		results <- worker.disconnectAndMaybeWipe(background, network.verifyWiFi(background, labels), wipeData, dataDir)
 	}()
 	return nil
 }
@@ -597,23 +646,38 @@ func (r *reader) finishAccountDisconnect(ctx context.Context, result accountDisc
 		if err := r.clearAutoSync(); err != nil {
 			log.Printf("limpar sincronização automática ao desparear: %v", err)
 		}
+		if result.wiped {
+			r.resetInMemoryReadingData()
+		}
 	}
 	r.settings = settingsAutoSync
+	r.accountDataCleaned = false
 	labels := r.labels
 	switch {
 	case errors.Is(result.remoteErr, errUpdateReader):
 		return r.showUpdate(ctx, redraw)
-	case errors.Is(result.remoteErr, errWiFiNotConfirmed) && result.after.Token == "":
-		r.settingsNotice = r.unpairedOfflineNotice()
 	case result.remoteErr != nil && !errors.Is(result.remoteErr, errWiFiNotConfirmed):
 		r.settingsNotice = shelfText(labels, "Pareamento mantido. Confira o Wi-Fi e tente desparear de novo.", "Still paired. Check Wi-Fi and try unpairing again.", "Sigue emparejado. Comprueba la red Wi-Fi e intenta desemparejar de nuevo.")
 	case result.after.Token != "":
 		r.settingsNotice = shelfText(labels, "Não foi possível apagar a credencial. Tente novamente.", "Could not remove the credential. Try again.", "No se pudo borrar la credencial. Inténtalo de nuevo.")
+	case result.wipeData && result.wipeErr != nil:
+		r.settingsNotice = shelfText(labels, "Reader despareado, mas não foi possível apagar todos os dados locais. Use o botão acima para tentar de novo.", "Reader unpaired, but could not delete all local data. Use the button above to try again.", "Reader desemparejado, pero no se pudieron borrar todos los datos locales. Usa el botón de arriba para intentarlo de nuevo.")
+	case result.wiped && errors.Is(result.remoteErr, errWiFiNotConfirmed):
+		r.accountDataCleaned = true
+		r.settingsNotice = shelfText(labels, "Dados de leitura apagados deste Reader. Os livros continuam na biblioteca. Revogue o acesso também no app.", "Reading data deleted from this Reader. Your books remain in the library. Revoke access in the app too.", "Datos de lectura borrados de este Reader. Los libros continúan en la biblioteca. Revoca el acceso también en la app.")
+	case result.wiped:
+		r.accountDataCleaned = true
+		r.settingsNotice = r.wipeCleanedNoticeText()
+	case errors.Is(result.remoteErr, errWiFiNotConfirmed):
+		r.settingsNotice = r.unpairedOfflineNotice()
 	default:
 		r.settingsNotice = shelfText(labels, "FlipKin Reader despareado da conta FlipKin.", "FlipKin Reader unpaired from your FlipKin account.", "FlipKin Reader desemparejado de la cuenta FlipKin.")
 	}
 	if result.localErr != nil && !errors.Is(result.localErr, context.Canceled) {
 		log.Printf("desconectar conta do FlipKin Reader: %v", result.localErr)
+	}
+	if result.wipeErr != nil {
+		log.Printf("limpar dados locais ao desparear o FlipKin Reader: %v", result.wipeErr)
 	}
 	if redraw {
 		return r.show(ctx, false)

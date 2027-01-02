@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"image"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -208,5 +209,78 @@ func TestFraseMantemAbreviacaoEPontuacaoEExpansaoRespeita280(t *testing.T) {
 	}
 	if _, ok := extendHighlight(section, extended); ok {
 		t.Fatal("não deve ampliar a seleção para mais de 280 caracteres")
+	}
+}
+
+func TestGrifoDeOutraContaNaoPodeSerSelecionadoNemRemovido(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const paragraph = "Café na mesa, livro aberto e tempo para ler."
+	section := chapter{href: "cap.xhtml", paragraphs: []string{paragraph}}
+	volume := &book{key: "amostra-dono", length: len(paragraph), chapters: []chapter{section}}
+	data := t.TempDir()
+	state := filepath.Join(data, "estado.json")
+	owner := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_a", BookSecret: strings.Repeat("ab", 32), Account: "c_1234567890abcdef"}
+	stranger := pairedDevice{DeviceID: owner.DeviceID, Token: "fkd_b", BookSecret: strings.Repeat("cd", 32), Account: "c_234567890abcdef1"}
+	ctx := context.Background()
+
+	open := func(dev pairedDevice) *reader {
+		t.Helper()
+		if err := storePairedDevice(state, dev); err != nil {
+			t.Fatal(err)
+		}
+		client := &integrationSync{statePath: state, device: dev, queue: progressCapture{
+			filename: progressQueuePath(data, dev.Account, dev.DeviceID), statePath: state, device: dev.DeviceID,
+		}}
+		r := &reader{data: data, style: style, labels: translations["pt"], reading: true, panel: &testDisplay{},
+			integrationSync: client, progressCapture: &client.queue}
+		r.useBookPages(filepath.Join(data, "amostra.epub"), volume, paginate(volume, style))
+		return r
+	}
+
+	rA := open(owner)
+	start, end := strings.Index(paragraph, "Café"), strings.Index(paragraph, "mesa")+len("mesa")
+	fullRange := readingHighlight{Start: anchor{section.href, 0, start}, End: anchor{section.href, 0, end}}
+	if err := rA.setHighlight(fullRange, true); err != nil {
+		t.Fatal(err)
+	}
+
+	pressCafe := func(r *reader) {
+		t.Helper()
+		row := r.pages[0].lines[0]
+		left, spacing, stretch, gaps := readingLineLayout(style.book, row, defaultReadingOptions, 0)
+		x := highlightLineX(style.book, row.text, strings.Index(row.text, "Café"), left, spacing, stretch, gaps)
+		point := image.Pt(x+4, row.y-5)
+		if handled, err := releaseReading(ctx, r, point, point, time.Second); !handled || err != nil || r.settings != settingsHighlight {
+			t.Fatalf("toque longo não abriu seleção: %t %v", handled, err)
+		}
+	}
+
+	// Sem conta e na conta B: toque longo seleciona apenas a palavra "Café" (existing=false) e não apaga o grifo de A.
+	for name, dev := range map[string]pairedDevice{
+		"sem conta": {DeviceID: owner.DeviceID},
+		"conta B":   stranger,
+	} {
+		r := open(dev)
+		pressCafe(r)
+		if r.highlightDraft.existing || selectionText(volume, r.highlightDraft.value) == selectionText(volume, fullRange) {
+			t.Fatalf("%s enxergou o grifo existente de A na seleção: %+v", name, r.highlightDraft)
+		}
+		if err := r.setHighlight(fullRange, false); err != nil {
+			t.Fatal(err)
+		}
+		rawSaved, err := os.ReadFile(highlightsPath(data, volume))
+		if err != nil || !strings.Contains(string(rawSaved), `"conta":"`+owner.Account+`"`) {
+			t.Fatalf("%s conseguiu remover o grifo de A: %s (%v)", name, rawSaved, err)
+		}
+	}
+
+	// Na conta A: toque longo seleciona o grifo completo com existing=true.
+	rA = open(owner)
+	pressCafe(rA)
+	if !rA.highlightDraft.existing || selectionText(volume, rA.highlightDraft.value) != selectionText(volume, fullRange) {
+		t.Fatalf("a conta A não encontrou o próprio grifo: %+v", rA.highlightDraft)
 	}
 }

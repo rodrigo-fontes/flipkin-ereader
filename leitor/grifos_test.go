@@ -158,3 +158,89 @@ func TestGrifoComArquivoCorrompidoNaoSobrescreve(t *testing.T) {
 		t.Fatalf("arquivo anterior sobrescrito: %q, %v", got, err)
 	}
 }
+
+func TestGrifoComContaGravaDonoLocalESoPintaParaMesmaConta(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const paragraph = "Deixei-me estar alguns instantes encostado ao parapeito, olhando as laranjeiras."
+	section := chapter{href: "cap.xhtml", paragraphs: []string{paragraph}}
+	b := &book{key: "livro-dono", length: len(paragraph), chapters: []chapter{section}}
+	data := t.TempDir()
+	state := data + "/estado.json"
+	contaA := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_a", BookSecret: strings.Repeat("ab", 32), Account: "c_1111111111111111"}
+	contaB := pairedDevice{DeviceID: contaA.DeviceID, Token: "fkd_b", BookSecret: strings.Repeat("cd", 32), Account: "c_2222222222222222"}
+
+	open := func(dev pairedDevice) *reader {
+		t.Helper()
+		if err := storePairedDevice(state, dev); err != nil {
+			t.Fatal(err)
+		}
+		client := &integrationSync{statePath: state, device: dev, queue: progressCapture{
+			filename: progressQueuePath(data, dev.Account, dev.DeviceID), statePath: state, device: dev.DeviceID,
+		}}
+		r := &reader{data: data, style: style, labels: translations["pt"], reading: true, panel: &testDisplay{},
+			integrationSync: client, progressCapture: &client.queue}
+		r.useBookPages("livro.epub", b, paginate(b, style))
+		return r
+	}
+
+	r := open(contaA)
+	cleanPage := r.readingCanvas(false)
+	h := readingHighlight{Start: anchor{section.href, 0, strings.Index(paragraph, "olhando")}, End: anchor{section.href, 0, len(paragraph)}}
+	if err := r.setHighlight(h, true); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(highlightsPath(data, b))
+	if err != nil || !strings.Contains(string(raw), `"conta":"`+contaA.Account+`"`) {
+		t.Fatalf("grifo não gravou conta_ref local: %s (%v)", raw, err)
+	}
+	if queue, err := r.integrationSync.queue.loadDeviceQueue(); err != nil || len(queue.Records) != 0 {
+		t.Fatalf("grifo entrou na fila de envio: %+v (%v)", queue.Records, err)
+	}
+	markedPage := r.readingCanvas(false)
+	if bytes.Equal(cleanPage.Pix, markedPage.Pix) {
+		t.Fatal("grifo não pintou para a própria conta A")
+	}
+
+	// Sem conta e na conta B: página fica idêntica à página limpa.
+	for name, dev := range map[string]pairedDevice{
+		"sem conta": {DeviceID: contaA.DeviceID},
+		"conta B":   contaB,
+	} {
+		other := open(dev)
+		if !bytes.Equal(other.readingCanvas(false).Pix, cleanPage.Pix) {
+			t.Fatalf("grifo de A vazou na página para %s", name)
+		}
+	}
+
+	// Ao reconectar a conta A, o grifo reaparece intacto.
+	back := open(contaA)
+	if !bytes.Equal(back.readingCanvas(false).Pix, markedPage.Pix) {
+		t.Fatal("grifo de A não reapareceu ao reconectar a conta A")
+	}
+}
+
+func TestGrifoLegadoSemContaCarregaRetrocompativelComUTF8(t *testing.T) {
+	const paragraph = "Café com pão e açúcar na varanda."
+	section := chapter{href: "cap.xhtml", paragraphs: []string{paragraph}}
+	b := &book{key: "legado", length: len(paragraph), chapters: []chapter{section}}
+	data := t.TempDir()
+	path := highlightsPath(data, b)
+	if err := os.MkdirAll(data+"/grifos", 0700); err != nil {
+		t.Fatal(err)
+	}
+	start, end := strings.Index(paragraph, "açúcar"), strings.Index(paragraph, " na varanda")
+	if start != 17 || end != 25 {
+		t.Fatalf("offsets UTF-8 inesperados: start=%d end=%d", start, end)
+	}
+	rawLegacy := `[{"inicio":{"chapter":"cap.xhtml","paragraph":0,"byte":17},"fim":{"chapter":"cap.xhtml","paragraph":0,"byte":25}}]`
+	if err := os.WriteFile(path, []byte(rawLegacy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := loadHighlights(data, b)
+	if err != nil || len(loaded) != 1 || selectionText(b, loaded[0]) != "açúcar" {
+		t.Fatalf("leitura retrocompatível falhou: %+v (%v)", loaded, err)
+	}
+}

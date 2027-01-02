@@ -76,7 +76,7 @@ func TestCadernoNaoMostraNotaDeOutraConta(t *testing.T) {
 	center := func(a image.Rectangle) image.Point { return a.Min.Add(a.Max).Div(2) }
 	leaks := func(r *reader) (found []string) {
 		for _, item := range r.notebook {
-			if item.text == segredo || item.label == "Citação" {
+			if item.text == segredo || item.text == local || item.label == "Citação" || item.label == "Grifo" {
 				found = append(found, item.label+": "+item.text)
 			}
 		}
@@ -87,7 +87,7 @@ func TestCadernoNaoMostraNotaDeOutraConta(t *testing.T) {
 	first := readingHighlight{Start: anchor{href, 0, 0}, End: anchor{href, 0, 16}}
 	second := readingHighlight{Start: anchor{href, 0, 17}, End: anchor{href, 0, len(text)}}
 
-	// Conta A: uma nota enviada ao FlipKin, uma só no Reader e uma citação.
+	// Conta A: uma nota enviada ao FlipKin, uma só no Reader (1A: vinculada localmente a A), um grifo (1A) e uma citação.
 	r := open(a)
 	r.highlightDraft.value = first
 	if err := r.openReadingNote(ctx); err != nil {
@@ -125,13 +125,17 @@ func TestCadernoNaoMostraNotaDeOutraConta(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	diskHighlights, err := os.ReadFile(highlightsPath(data, r.book))
+	if err != nil {
+		t.Fatal(err)
+	}
 	dump("conta A", r)
 	wantA := slices.Clone(r.notebook)
 	if err := r.touchNotebook(ctx, center(chaptersNext)); err != nil || r.notebookScreen != 1 {
 		t.Fatalf("preparo: segunda página: tela %d, erro %v", r.notebookScreen, err)
 	}
-	if len(leaks(r)) != 2+r.chaptersPerPage() {
-		t.Fatalf("preparo: a conta A deveria ver nota e citação: %+v", r.notebook)
+	if len(leaks(r)) != 4+r.chaptersPerPage() {
+		t.Fatalf("preparo: a conta A deveria ver notas, grifo e citação: %+v", r.notebook)
 	}
 	// A deixa o Caderno aberto e o aparelho é despareado (fluxo real de logout).
 	if err := r.integrationSync.clearPairing(false); err != nil {
@@ -159,12 +163,8 @@ func TestCadernoNaoMostraNotaDeOutraConta(t *testing.T) {
 	if got := leaks(r); len(got) != 0 {
 		t.Errorf("Caderno que ficou aberto após o despareamento ainda mostra: %q", got)
 	}
-	// Grifo e nota só do Reader não têm conta e continuam.
-	has := func(r *reader, label, value string) bool {
-		return slices.ContainsFunc(r.notebook, func(e notebookEntry) bool { return e.label == label && e.text == value })
-	}
-	if !has(r, "Nota", local) || !has(r, "Grifo", "Segundo trecho.") {
-		t.Errorf("sumiu item sem conta: %+v", r.notebook)
+	if len(r.notebook) != 0 {
+		t.Errorf("Caderno sem conta deveria ficar vazio para próximo leitor: %+v", r.notebook)
 	}
 
 	for _, c := range []struct {
@@ -176,28 +176,29 @@ func TestCadernoNaoMostraNotaDeOutraConta(t *testing.T) {
 	} {
 		r := open(c.device)
 		dump(c.name, r)
-		if !has(r, "Nota", local) || !has(r, "Grifo", "Segundo trecho.") {
-			t.Errorf("%s: sumiu item sem conta: %+v", c.name, r.notebook)
+		if got := leaks(r); len(got) != 0 || len(r.notebook) != 0 {
+			t.Errorf("VAZOU para %s: %q (%+v)", c.name, got, r.notebook)
 		}
-		if got := leaks(r); len(got) != 0 {
-			t.Errorf("VAZOU para %s: %q", c.name, got)
-		}
-		// Caminhos irmãos que já filtram por conta (controle).
-		r.highlightDraft.value = first
-		if err := r.openReadingNote(ctx); err != nil {
-			t.Fatal(err)
-		}
-		if r.noteForm.note.Text != "" {
-			t.Errorf("formulário de nota mostrou %q para %s", r.noteForm.note.Text, c.name)
+		for _, sel := range []readingHighlight{first, second} {
+			r.highlightDraft.value = sel
+			if err := r.openReadingNote(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if r.noteForm.note.Text != "" {
+				t.Errorf("formulário de nota mostrou %q para %s", r.noteForm.note.Text, c.name)
+			}
 		}
 		for _, note := range r.notes {
-			if note.Text == segredo && note.visibleFor(r.readingNoteDestination()) {
+			if (note.Text == segredo || note.Text == local) && note.visibleFor(r.readingNoteDestination()) {
 				t.Errorf("sublinhado/menu mostraria a nota de A para %s", c.name)
 			}
 		}
+		if entries := r.notebookEntries(r.readingNoteDestination()); len(entries) != 0 {
+			t.Errorf("Caderno mostraria itens de A para %s: %+v", c.name, entries)
+		}
 	}
 
-	// Pareamento ilegível: notas com dono ficam escondidas.
+	// Pareamento ilegível: notas e grifos com dono ficam escondidos.
 	r = open(a)
 	if err := r.openNotebook(ctx); err != nil {
 		t.Fatal(err)
@@ -211,12 +212,12 @@ func TestCadernoNaoMostraNotaDeOutraConta(t *testing.T) {
 	if err := r.openNotebook(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := leaks(r); len(got) != 0 || !has(r, "Nota", local) {
+	if got := leaks(r); len(got) != 0 || len(r.notebook) != 0 {
 		t.Errorf("pareamento ilegível: %+v", r.notebook)
 	}
 
-	// A mesma conta volta: vê as suas, inclusive no Caderno que mostrava B,
-	// e nada mudou no disco.
+	// A mesma conta volta: vê as suas (sincronizadas, só no Reader e grifos),
+	// inclusive no Caderno que mostrava B, e nada mudou no disco.
 	r = open(contaB)
 	if err := r.openNotebook(ctx); err != nil {
 		t.Fatal(err)
@@ -232,6 +233,9 @@ func TestCadernoNaoMostraNotaDeOutraConta(t *testing.T) {
 	}
 	if after, err := os.ReadFile(notesPath(data, r.book)); err != nil || !bytes.Equal(after, disk) {
 		t.Errorf("o arquivo de notas mudou (erro %v)", err)
+	}
+	if afterH, err := os.ReadFile(highlightsPath(data, r.book)); err != nil || !bytes.Equal(afterH, diskHighlights) {
+		t.Errorf("o arquivo de grifos mudou (erro %v)", err)
 	}
 
 	// Sincronização: a conta B não enfileira as anotações de A.

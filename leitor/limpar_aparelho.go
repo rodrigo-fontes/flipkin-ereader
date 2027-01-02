@@ -1,0 +1,695 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+var (
+	accountWipeButton     = image.Rect(margin, 708, right, 828)
+	accountUnpairKeepCard = image.Rect(margin, 326, right, 556)
+	accountUnpairWipeCard = image.Rect(margin, 580, right, 848)
+	accountModalCancel    = image.Rect(margin, 1480, width/2-12, 1600)
+	accountModalConfirm   = image.Rect(width/2+12, 1480, right, 1600)
+)
+
+type wipePendingSummary struct {
+	count int
+	err   error
+}
+
+type accountWipeResult struct {
+	err error
+}
+
+func (r *reader) canOpenLocalWipe() bool {
+	return r.data != "" && r.accountDevice().Token == "" && r.wipeWork == nil && r.disconnectWork == nil
+}
+
+func (r *reader) countAllPendingUploads() wipePendingSummary {
+	var dirs []string
+	if r.integrationSync != nil && r.integrationSync.statePath != "" {
+		dirs = append(dirs, filepath.Dir(r.integrationSync.statePath))
+	}
+	if r.data != "" {
+		legacy := filepath.Join(r.data, "integracao")
+		if len(dirs) == 0 || filepath.Clean(dirs[0]) != filepath.Clean(legacy) {
+			dirs = append(dirs, legacy)
+		}
+	}
+	var summary wipePendingSummary
+	for _, dir := range dirs {
+		count, err := countIntegrationDirPending(dir)
+		summary.count += count
+		if err != nil && summary.err == nil {
+			summary.err = err
+		}
+	}
+	pendingNotes, err := countUnsentSyncedNotes(r.data, dirs)
+	summary.count += pendingNotes
+	if err != nil && summary.err == nil {
+		summary.err = err
+	}
+	return summary
+}
+
+func countIntegrationDirPending(dir string) (int, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	total := 0
+	var firstErr error
+	for _, entry := range entries {
+		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" {
+			continue
+		}
+		name := entry.Name()
+		path := filepath.Join(dir, name)
+		switch {
+		case strings.HasPrefix(name, "fila-"):
+			_, items, err := readOfflineQueue(path, "")
+			if err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+			total += len(items)
+		case strings.HasPrefix(name, "conclusoes-"):
+			completions, err := loadPendingCompletions(path)
+			if err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+			total += len(completions)
+		case strings.HasPrefix(name, "sessoes-"):
+			sessions, err := loadPendingReadingSessions(path)
+			if err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+			for _, s := range sessions {
+				if s.ReadingActivity || s.StartProgress != s.EndProgress {
+					total++
+				}
+			}
+		}
+	}
+	return total, firstErr
+}
+
+// countUnsentSyncedNotes soma notas/citações marcadas para sincronizar que ainda
+// não entraram (ou têm edição mais nova que a versão registrada) na fila offline.
+func countUnsentSyncedNotes(data string, integrationDirs []string) (int, error) {
+	if data == "" {
+		return 0, nil
+	}
+	notesDir := filepath.Join(data, "notas")
+	files, err := os.ReadDir(notesDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	stagedByAccount := make(map[string]map[string]queuedNoteState)
+	for _, dir := range integrationDirs {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.HasPrefix(entry.Name(), "fila-") || filepath.Ext(entry.Name()) != ".json" {
+				continue
+			}
+			queue, _, err := readOfflineQueue(filepath.Join(dir, entry.Name()), "")
+			if err != nil || len(queue.Notes) == 0 {
+				continue
+			}
+			target := stagedByAccount[queue.Account]
+			if target == nil {
+				target = make(map[string]queuedNoteState, len(queue.Notes))
+				stagedByAccount[queue.Account] = target
+			}
+			for id, st := range queue.Notes {
+				if st.Version > target[id].Version {
+					target[id] = st
+				}
+			}
+		}
+	}
+	total := 0
+	var firstErr error
+	for _, file := range files {
+		if file.IsDir() || filepath.Ext(file.Name()) != ".json" || file.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(notesDir, file.Name()))
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		var notes []readingNote
+		if err := json.Unmarshal(raw, &notes); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		for _, note := range notes {
+			if note.Sync == nil || note.Sync.Account == "" || note.Sync.Version == 0 {
+				continue
+			}
+			st := stagedByAccount[note.Sync.Account][note.ID]
+			if st.Version >= note.Sync.Version {
+				continue
+			}
+			if note.Deleted && st.RemoteID == "" {
+				continue
+			}
+			total++
+		}
+	}
+	return total, firstErr
+}
+
+func (r *reader) pendingWipeWarningText(summary wipePendingSummary) string {
+	if summary.count > 0 {
+		if summary.count == 1 {
+			return r.pairingText(
+				"1 registro ainda não foi enviado ao app. Se apagar agora, ele será perdido. Cancele para sincronizar antes.",
+				"1 record has not been uploaded to the app yet. If you delete now, it will be lost. Cancel to sync first.",
+				"1 registro aún no se envió a la app. Si borras ahora, se perderá. Cancela para sincronizar antes.",
+			)
+		}
+		return fmt.Sprintf(r.pairingText(
+			"%d registros ainda não foram enviados ao app. Se apagar agora, eles serão perdidos. Cancele para sincronizar antes.",
+			"%d records have not been uploaded to the app yet. If you delete now, they will be lost. Cancel to sync first.",
+			"%d registros aún no se enviaron a la app. Si borras ahora, se perderán. Cancela para sincronizar antes.",
+		), summary.count)
+	}
+	if summary.err != nil {
+		return r.pairingText(
+			"Não foi possível conferir todos os envios pendentes. Se apagar agora, registros não sincronizados serão perdidos.",
+			"Could not check all pending uploads. If you delete now, unsynced records will be lost.",
+			"No se pudieron comprobar todos los envíos pendientes. Si borras ahora, los registros sin sincronizar se perderán.",
+		)
+	}
+	return ""
+}
+
+func (summary wipePendingSummary) hasWarning() bool {
+	return summary.count > 0 || summary.err != nil
+}
+
+func wipeDeviceReadingData(dataDir, statePath string) error {
+	var errs []error
+	if dataDir != "" {
+		if err := cleanPosicoesDirectory(dataDir); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if statePath != "" {
+		if err := cleanIntegrationDirectory(statePath); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	legacyState := ""
+	if dataDir != "" {
+		legacyState = filepath.Join(dataDir, "integracao", integrationState)
+	}
+	if legacyState != "" && filepath.Clean(legacyState) != filepath.Clean(statePath) {
+		if _, err := os.Lstat(filepath.Dir(legacyState)); err == nil {
+			if err := cleanIntegrationDirectory(legacyState); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func cleanPosicoesDirectory(dataDir string) error {
+	entries, err := os.ReadDir(dataDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, entry := range entries {
+		name := entry.Name()
+		path := filepath.Join(dataDir, name)
+		switch name {
+		case booksMigratedMarker:
+			continue
+		case settingsFilename:
+			if err := clearAutoSyncPreferences(dataDir); err != nil {
+				errs = append(errs, err)
+			}
+			continue
+		case "integracao":
+			if entry.IsDir() {
+				if err := cleanIntegrationDirectory(filepath.Join(path, integrationState)); err != nil {
+					errs = append(errs, err)
+				}
+				continue
+			}
+		}
+		if entry.IsDir() {
+			if err := os.RemoveAll(path); err != nil {
+				errs = append(errs, err)
+			}
+			continue
+		}
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func cleanIntegrationDirectory(statePath string) error {
+	dir := filepath.Dir(statePath)
+	if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	unlock, err := lockOfflineQueue(dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	stateName := filepath.Base(statePath)
+	var errs []error
+	current, stateErr := loadPairedDevice(statePath)
+	if stateErr == nil && validDeviceID(current.DeviceID) {
+		cleared := pairedDevice{DeviceID: current.DeviceID, Name: current.Name, deviceClock: current.deviceClock}
+		if err := storePairedDevice(statePath, cleared); err != nil {
+			errs = append(errs, err)
+		}
+	} else if stateErr != nil && !errors.Is(stateErr, os.ErrNotExist) {
+		if err := os.Remove(statePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return errors.Join(append(errs, err)...)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if name == stateName || name == "fila.lock" {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		if entry.IsDir() {
+			if err := os.RemoveAll(path); err != nil {
+				errs = append(errs, err)
+			}
+			continue
+		}
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (r *reader) resetInMemoryReadingData() {
+	r.pageSaveDue = time.Time{}
+	if r.pageSaveWork != nil {
+		<-r.pageSaveWork
+		r.pageSaveWork = nil
+	}
+	r.readingPending = false
+	r.readingAnchorPending = false
+	r.positionRecovery = false
+	r.deferredRemoteMove = nil
+	r.readingWarning = ""
+	r.notice = ""
+	r.highlights = nil
+	r.highlightDraft = highlightSelection{}
+	r.notes = nil
+	r.noteForm = readingNoteForm{}
+	r.notebook = nil
+	r.notebookScreen = 0
+	r.notebookAccount = ""
+	r.folds = make(map[string][]anchor)
+	r.foldReadFailed = false
+	r.foldsScreen = 0
+	r.vocabulary = vocabularyReview{}
+	r.readingJournal = readingJournal{}
+	r.readingReminder = readingReminder{}
+	r.session = localReadingSession{}
+	r.finishBook = bookFinish{}
+	r.pendingResume = nil
+	r.retomada = retomadaLeituraEstado{}
+	r.accountPending = 0
+	r.accountPendingKnown = false
+	r.autoSync = false
+	r.idleSleepCover.schedule(sleepCoverSource{})
+	if r.integrationSync != nil {
+		r.integrationSync.links = editionLinks{}
+		r.integrationSync.readingTotals = nil
+		r.integrationSync.quotaUntil = time.Time{}
+		if r.integrationSync.statePath != "" {
+			if current, err := loadPairedDevice(r.integrationSync.statePath); err == nil {
+				r.integrationSync.device = current
+				r.integrationSync.queue.filename = progressQueuePath(filepath.Dir(r.integrationSync.statePath), current.Account, current.DeviceID)
+				r.integrationSync.queue.account = current.Account
+			}
+		}
+	}
+	if r.book != nil {
+		r.current = 0
+		r.saved = -1
+		if len(r.pages) > 0 {
+			r.viewAnchor = r.pages[0].start
+		} else {
+			r.viewAnchor = anchor{}
+		}
+	}
+	if r.shelf != nil {
+		r.shelf.last = lastBook{}
+		r.shelf.continueView = false
+		r.shelf.recentDirty = false
+		r.shelf.collections = nil
+		r.shelf.collectionsError = nil
+		r.shelf.metadata = nil
+		r.shelf.setShelfFilter(shelfAll, "")
+		for i := range r.shelf.books {
+			r.shelf.books[i].savedPage = -1
+			r.shelf.books[i].progress = 0
+			r.shelf.books[i].completed = false
+			r.shelf.books[i].readAt = time.Time{}
+			r.shelf.books[i].counted = false
+			r.shelf.books[i].positionKnown = false
+		}
+		_ = r.shelf.refresh()
+	}
+}
+
+func paintChoiceCard(canvas *image.Gray, style *typography, area image.Rectangle, selected, disabled bool, pressed bool, title, detail string, maxDetailRows int) {
+	border, fg, sub := ink, ink, muted
+	fill := white
+	if selected {
+		fill = color.Gray{Y: 238}
+	}
+	if disabled {
+		border, fg, sub = rule, color.Gray{Y: 102}, color.Gray{Y: 102}
+	} else if pressed {
+		fill, fg, sub = ink, white, white
+	}
+	roundedAction(canvas, area, 12, border)
+	roundedAction(canvas, area.Inset(3), 9, fill)
+
+	box := image.Rect(area.Min.X+28, area.Min.Y+30, area.Min.X+72, area.Min.Y+74)
+	roundedAction(canvas, box, 6, fg)
+	if selected {
+		checkShade := white
+		if !disabled && pressed {
+			checkShade = ink
+		}
+		paintControlIcon(canvas, box.Inset(4), iconCheck, checkShade)
+	} else {
+		roundedAction(canvas, box.Inset(3), 3, fill)
+	}
+	titleX := box.Max.X + 20
+	write(canvas, style.ui, titleX, area.Min.Y+64, ellipsis(style.ui, title, area.Max.X-titleX-24), fg)
+	for i, line := range clippedLinesMax(style.settingsDetail, detail, area.Max.X-titleX-24, maxDetailRows) {
+		write(canvas, style.settingsDetail, titleX, area.Min.Y+112+i*40, line, sub)
+	}
+}
+
+func paintAlertBox(canvas *image.Gray, style *typography, top int, text string, maxRows int) int {
+	if text == "" {
+		return top
+	}
+	textWidth := right - margin - 116
+	lines := clippedLinesMax(style.settingsDetail, text, textWidth, maxRows)
+	boxHeight := max(108, 48+len(lines)*42)
+	area := image.Rect(margin, top, right, top+boxHeight)
+	roundedAction(canvas, area, 10, ink)
+	roundedAction(canvas, area.Inset(3), 7, color.Gray{Y: 245})
+	iconArea := image.Rect(area.Min.X+24, area.Min.Y+24, area.Min.X+72, area.Min.Y+72)
+	paintControlIcon(canvas, iconArea, iconAlert, ink)
+	for i, line := range lines {
+		write(canvas, style.settingsDetail, area.Min.X+92, area.Min.Y+56+i*42, line, ink)
+	}
+	return area.Max.Y
+}
+
+func paintCompletedNoticeCard(canvas *image.Gray, style *typography, top int, label, message string) int {
+	textWidth := right - margin - 56
+	lines := clippedLinesMax(style.settingsDetail, message, textWidth, 3)
+	boxHeight := 84 + len(lines)*42
+	area := image.Rect(margin, top, right, top+boxHeight)
+	roundedAction(canvas, area, 10, rule)
+	roundedAction(canvas, area.Inset(2), 8, white)
+	write(canvas, style.groupLabel, area.Min.X+28, area.Min.Y+44, label, muted)
+	for i, line := range lines {
+		write(canvas, style.settingsDetail, area.Min.X+28, area.Min.Y+90+i*42, line, ink)
+	}
+	return area.Max.Y
+}
+
+func (r *reader) wipeCleanedNoticeText() string {
+	return r.pairingText(
+		"Dados de leitura apagados deste Reader. Os livros continuam na biblioteca.",
+		"Reading data deleted from this Reader. Your books remain in the library.",
+		"Datos de lectura borrados de este Reader. Los libros continúan en la biblioteca.",
+	)
+}
+
+func (r *reader) paintDisconnectAccountCanvas(canvas *image.Gray, pressed image.Rectangle) {
+	labels, style := r.labels, r.style
+	word := func(pt, en, es string) string { return shelfText(labels, pt, en, es) }
+	device := r.accountDevice()
+	busy := r.disconnectWork != nil
+
+	write(canvas, style.shelfHeading, margin, 276, word("Desparear este FlipKin Reader?", "Unpair this FlipKin Reader?", "¿Desemparejar este FlipKin Reader?"), ink)
+
+	paintChoiceCard(canvas, style, accountUnpairKeepCard, !r.unpairWipeData, busy, pressed == accountUnpairKeepCard,
+		word("Só desparear (manter no aparelho)", "Unpair only (keep on device)", "Solo desemparejar (mantener en el dispositivo)"),
+		word(
+			"Seus grifos e notas ficam escondidos e voltam se você conectar sua conta de novo. Livros ficam aqui.",
+			"Your highlights and notes stay hidden and return if you reconnect your account. Books stay here.",
+			"Tus subrayados y notas quedan ocultos y vuelven si conectas tu cuenta de nuevo. Los libros quedan aquí.",
+		),
+		2,
+	)
+
+	paintChoiceCard(canvas, style, accountUnpairWipeCard, r.unpairWipeData, busy, pressed == accountUnpairWipeCard,
+		word("Desparear e apagar meus dados", "Unpair and delete my data", "Desemparejar y borrar mis datos"),
+		word(
+			"Para vender ou emprestar: apaga grifos, notas, páginas marcadas, vocabulário, Meu ano e posições (inclusive por cabo USB). Os livros ficam.",
+			"To sell or lend: deletes highlights, notes, bookmarks, vocabulary, My year, and positions (including via USB cable). Books stay.",
+			"Para vender o prestar: borra subrayados, notas, páginas marcadas, vocabulario, Mi año y posiciones (incluso por cable USB). Los libros quedan.",
+		),
+		3,
+	)
+
+	nextY := accountUnpairWipeCard.Max.Y + 28
+	if r.unpairWipeData && r.wipePending.hasWarning() && !r.updateRequired {
+		nextY = paintAlertBox(canvas, style, nextY, r.pendingWipeWarningText(r.wipePending), 3) + 24
+	}
+	warningRows := paintSettingsTextMax(canvas, style, r.unpairWarning(), margin, nextY+30, right-margin, 2)
+	if !r.unpairWipeData && !r.updateRequired {
+		completionY := unpairNextTextY(nextY+124, nextY+30, warningRows)
+		paintSettingsTextMax(canvas, style, r.unsentCompletionWarning(device), margin, completionY, right-margin, 2)
+	}
+
+	cancelState := buttonPressState(pressed == accountModalCancel)
+	if busy {
+		cancelState = buttonDisabled
+	}
+	centeredButtonState(canvas, style.ui, accountModalCancel, labels.cancel, cancelState)
+
+	confirmLabel := word("Só desparear", "Unpair only", "Solo desemparejar")
+	if r.unpairWipeData {
+		confirmLabel = word("Desparear e apagar", "Unpair and delete", "Desemparejar y borrar")
+		if r.wipePending.hasWarning() {
+			confirmLabel = word("Apagar mesmo assim", "Delete anyway", "Borrar de todos modos")
+		}
+	}
+	confirmState := r.disconnectState(pressed == accountModalConfirm)
+	if busy {
+		confirmState = buttonDisabled
+		if r.unpairWipeData {
+			confirmLabel = word("Despareando e apagando…", "Unpairing and deleting…", "Desemparejando y borrando…")
+		} else {
+			confirmLabel = word("Despareando…", "Unpairing…", "Desemparejando…")
+		}
+	}
+	confirmFace := style.action
+	if measure(confirmFace, confirmLabel) > accountModalConfirm.Dx()-32 {
+		confirmFace = style.ui
+	}
+	if measure(confirmFace, confirmLabel) > accountModalConfirm.Dx()-32 {
+		confirmFace = style.settingsDetail
+	}
+	primaryButtonState(canvas, confirmFace, accountModalConfirm, confirmLabel, confirmState)
+}
+
+func (r *reader) paintWipeLocalDataCanvas(canvas *image.Gray, pressed image.Rectangle) {
+	labels, style := r.labels, r.style
+	word := func(pt, en, es string) string { return shelfText(labels, pt, en, es) }
+	busy := r.wipeWork != nil
+
+	headingLines := clippedLinesMax(style.shelfHeading, word("Apagar anotações e leituras deste Reader?", "Delete notes and reading data from this Reader?", "¿Borrar anotaciones y lecturas de este Reader?"), right-margin, 2)
+	for i, line := range headingLines {
+		write(canvas, style.shelfHeading, margin, 276+i*62, line, ink)
+	}
+	descTop := 276 + (len(headingLines)-1)*62 + 86
+
+	rows1 := paintSettingsTextMax(canvas, style, word(
+		"Remove definitivamente deste aparelho grifos, notas, páginas marcadas, vocabulário, Meu ano, coleções e posições de leitura (inclusive por cabo USB).",
+		"Permanently removes highlights, notes, bookmarks, vocabulary, My year, collections, and reading positions from this device (including via USB cable).",
+		"Elimina definitivamente de este dispositivo subrayados, notas, páginas marcadas, vocabulario, Mi año, colecciones y posiciones de lectura (incluso por cable USB).",
+	), margin, descTop, right-margin, 4)
+
+	booksY := unpairNextTextY(descTop+158, descTop, rows1)
+	booksText := word(
+		"Os arquivos dos livros continuam no aparelho. Para removê-los também, apague a pasta livros pelo cabo USB.",
+		"Book files stay on the device. To remove them too, delete the livros folder via USB cable.",
+		"Los archivos de los libros continúan en el dispositivo. Para quitarlos también, borra la carpeta livros por cable USB.",
+	)
+	booksLines := clippedLinesMax(style.detail, booksText, right-margin, 3)
+	for i, line := range booksLines {
+		write(canvas, style.detail, margin, booksY+i*46, line, muted)
+	}
+
+	boxTop := unpairNextTextY(booksY+162, booksY, len(booksLines))
+	if r.wipePending.hasWarning() {
+		boxTop = paintAlertBox(canvas, style, boxTop, r.pendingWipeWarningText(r.wipePending), 3) + 22
+	}
+	afterWarn := paintAlertBox(canvas, style, boxTop, word(
+		"Esta ação não pode ser desfeita no aparelho.",
+		"This action cannot be undone on the device.",
+		"Esta acción no se puede deshacer en el dispositivo.",
+	), 2)
+	if r.settingsNotice != "" {
+		paintSettingsTextMax(canvas, style, r.settingsNotice, margin, afterWarn+56, right-margin, 2)
+	}
+
+	cancelState := buttonPressState(pressed == accountModalCancel)
+	confirmState := buttonPressState(pressed == accountModalConfirm)
+	confirmLabel := word("Apagar dados", "Delete data", "Borrar datos")
+	if r.wipePending.hasWarning() {
+		confirmLabel = word("Apagar mesmo assim", "Delete anyway", "Borrar de todos modos")
+	}
+	if busy {
+		cancelState, confirmState = buttonDisabled, buttonDisabled
+		confirmLabel = word("Apagando…", "Deleting…", "Borrando…")
+	}
+	confirmFace := style.action
+	if measure(confirmFace, confirmLabel) > accountModalConfirm.Dx()-32 {
+		confirmFace = style.ui
+	}
+	centeredButtonState(canvas, style.ui, accountModalCancel, labels.cancel, cancelState)
+	primaryButtonState(canvas, confirmFace, accountModalConfirm, confirmLabel, confirmState)
+}
+
+func (r *reader) openDisconnectAccount(ctx context.Context) error {
+	r.unpairWipeData = false
+	r.accountDataCleaned = false
+	r.wipePending = r.countAllPendingUploads()
+	return r.selectSettings(ctx, settingsDisconnectAccount, accountDisconnect)
+}
+
+func (r *reader) openWipeLocalData(ctx context.Context) error {
+	if !r.canOpenLocalWipe() {
+		return nil
+	}
+	if err := r.confirmSetting(ctx, accountWipeButton); err != nil {
+		return err
+	}
+	r.accountDataCleaned = false
+	r.wipePending = r.countAllPendingUploads()
+	r.settings, r.settingsNotice = settingsWipeLocalData, ""
+	return r.show(ctx, false)
+}
+
+func (r *reader) touchWipeLocalData(ctx context.Context, point image.Point) error {
+	if r.wipeWork != nil {
+		return nil
+	}
+	if point.In(accountModalCancel) {
+		return r.selectSettings(ctx, settingsAutoSync, accountModalCancel)
+	}
+	if !point.In(accountModalConfirm) {
+		return nil
+	}
+	if err := r.confirmSetting(ctx, accountModalConfirm); err != nil {
+		return err
+	}
+	if r.accountDevice().Token != "" {
+		r.settings = settingsAutoSync
+		return r.show(ctx, false)
+	}
+	r.captureReading()
+	r.finishReadingSession(time.Now())
+	dataDir := r.data
+	statePath := ""
+	if r.integrationSync != nil {
+		statePath = r.integrationSync.statePath
+	}
+	if _, native := r.panel.(regionDisplay); !native {
+		return r.finishLocalWipe(ctx, accountWipeResult{err: wipeDeviceReadingData(dataDir, statePath)}, true)
+	}
+	results := make(chan accountWipeResult, 1)
+	r.wipeWork = results
+	if err := r.show(ctx, false); err != nil {
+		r.wipeWork = nil
+		return err
+	}
+	go func() {
+		results <- accountWipeResult{err: wipeDeviceReadingData(dataDir, statePath)}
+	}()
+	return nil
+}
+
+func (r *reader) finishLocalWipe(ctx context.Context, result accountWipeResult, redraw bool) error {
+	r.wipeWork = nil
+	if result.err != nil {
+		r.settingsNotice = r.pairingText(
+			"Não foi possível apagar todos os dados de leitura. Tente novamente.",
+			"Could not delete all reading data. Try again.",
+			"No se pudieron borrar todos los datos de lectura. Inténtalo de nuevo.",
+		)
+		if redraw {
+			return r.show(ctx, false)
+		}
+		return nil
+	}
+	r.resetInMemoryReadingData()
+	r.settings = settingsAutoSync
+	r.accountDataCleaned = true
+	r.settingsNotice = r.wipeCleanedNoticeText()
+	if redraw {
+		return r.show(ctx, false)
+	}
+	return nil
+}

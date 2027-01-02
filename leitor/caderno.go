@@ -45,6 +45,9 @@ func (r *reader) notebookEntries(account string) []notebookEntry {
 		items = append(items, notebookEntry{mark.Start, chapters[mark.Start.Chapter], label, strings.Join(strings.Fields(value), " ")})
 	}
 	for _, mark := range r.highlights {
+		if !mark.visibleFor(account) {
+			continue
+		}
 		appendEntry(mark, r.pairingText("Grifo", "Highlight", "Subrayado"), "")
 	}
 	for _, note := range r.notes {

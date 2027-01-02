@@ -59,6 +59,7 @@ const (
 	settingsVocabulary
 	settingsPDF
 	settingsDisconnectWiFi
+	settingsWipeLocalData
 )
 
 var (
@@ -168,7 +169,7 @@ func (r *reader) settingsCanvas(pressed image.Rectangle) *image.Gray {
 	if r.settings == settingsPairing {
 		return r.pairCanvas(pressed)
 	}
-	if r.settings == settingsAutoSync || r.settings == settingsDisconnectAccount ||
+	if r.settings == settingsAutoSync || r.settings == settingsDisconnectAccount || r.settings == settingsWipeLocalData ||
 		r.settings == settingsSyncing && r.manualSyncBack == settingsAutoSync {
 		return r.accountCanvas(pressed)
 	}
@@ -473,6 +474,8 @@ func (r *reader) touchSettings(ctx context.Context, point image.Point) error {
 		return r.touchReaderPairing(ctx, point)
 	case settingsDisconnectAccount:
 		return r.touchAccountDisconnect(ctx, point)
+	case settingsWipeLocalData:
+		return r.touchWipeLocalData(ctx, point)
 	case settingsQuickPending:
 		if !point.In(image.Rect(0, 0, r.screenGeometry().w, quickHandle.Max.Y)) {
 			r.cancelQuickProbe()
@@ -606,10 +609,12 @@ func (r *reader) selectSettings(ctx context.Context, next settingsState, area im
 	case settingsBluetooth:
 		r.bluetooth.refresh(ctx)
 	case settingsAutoSync:
+		r.accountDataCleaned = false
 		r.refreshAccount()
 		r.refreshAccountQueue()
 		return r.startSettingsProbe(ctx, next)
 	case settingsDisconnectAccount:
+		r.wipePending = r.countAllPendingUploads()
 		return r.startSettingsProbe(ctx, next)
 	}
 	return r.show(ctx, false)

@@ -121,6 +121,10 @@ type reader struct {
 	accountProfileCancel context.CancelFunc
 	disconnectWork       <-chan accountDisconnectResult
 	disconnectCancel     context.CancelFunc
+	unpairWipeData       bool
+	wipePending          wipePendingSummary
+	wipeWork             <-chan accountWipeResult
+	accountDataCleaned   bool
 	manualSync           <-chan manualSyncResult
 	manualSyncCancel     context.CancelFunc
 	manualSyncCancelled  bool

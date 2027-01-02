@@ -681,3 +681,101 @@ func TestNotaApagadaAntesDoEnvioNaoBloqueiaPrimeiroRegistro(t *testing.T) {
 		t.Fatalf("fila recuperada inválida: %+v (%v)", queue, err)
 	}
 }
+
+func TestNotaSoNoReaderComContaGravaDonoLocalSemSubirEInvisivelParaOutraConta(t *testing.T) {
+	const paragraph = "Há lembranças que só valem enquanto ninguém mais as lê por cima do nosso ombro."
+	section := chapter{href: "c.xhtml", paragraphs: []string{paragraph}}
+	b := &book{key: "nota-local-dono", length: len(paragraph), chapters: []chapter{section}}
+	selected := readingHighlight{
+		Start: anchor{section.href, 0, strings.Index(paragraph, "só valem")},
+		End:   anchor{section.href, 0, strings.Index(paragraph, "ombro") + len("ombro")},
+	}
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := t.TempDir()
+	state := filepath.Join(data, "estado.json")
+	contaA := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_a", BookSecret: strings.Repeat("ab", 32), Account: "c_1234567890abcdef"}
+	contaB := pairedDevice{DeviceID: contaA.DeviceID, Token: "fkd_b", BookSecret: strings.Repeat("cd", 32), Account: "c_234567890abcdef1"}
+	ctx := context.Background()
+
+	open := func(dev pairedDevice) *reader {
+		t.Helper()
+		if err := storePairedDevice(state, dev); err != nil {
+			t.Fatal(err)
+		}
+		client := &integrationSync{statePath: state, device: dev, queue: progressCapture{
+			filename: progressQueuePath(data, dev.Account, dev.DeviceID), statePath: state, device: dev.DeviceID,
+		}}
+		r := &reader{data: data, style: style, labels: translations["pt"], reading: true, panel: &testDisplay{},
+			integrationSync: client, progressCapture: &client.queue}
+		r.useBookPages(filepath.Join(data, "livro.epub"), b, paginate(b, style))
+		return r
+	}
+
+	r := open(contaA)
+	cleanPage := r.readingCanvas(false)
+	r.highlightDraft.value = selected
+	if err := r.openReadingNote(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r.noteForm.note.Text = "Lembrança da casa da avó em Campinas"
+	// Toca em noteSave ("Salvar só no Reader"), não em noteSyncSave.
+	if err := r.touchReadingNote(ctx, noteSave.Min.Add(image.Pt(10, 10))); err != nil {
+		t.Fatal(err)
+	}
+	r.readingWarning = ""
+	notes, err := loadReadingNotes(data, b)
+	if err != nil || len(notes) != 1 || notes[0].Sync != nil {
+		t.Fatalf("nota só no Reader deveria ter Sync=nil: %+v (%v)", notes, err)
+	}
+	rawNotes, err := os.ReadFile(notesPath(data, b))
+	if err != nil || !strings.Contains(string(rawNotes), `"conta":"`+contaA.Account+`"`) {
+		t.Fatalf("nota só no Reader deveria gravar conta_ref local em disco: %s (%v)", rawNotes, err)
+	}
+	if err := r.integrationSync.stageReadingNotes(data); err != nil {
+		t.Fatal(err)
+	}
+	if queue, err := r.integrationSync.queue.loadDeviceQueue(); err != nil || len(queue.Records) != 0 {
+		t.Fatalf("nota só no Reader entrou na fila de envio ao servidor: %+v (%v)", queue.Records, err)
+	}
+	underlinedPage := r.readingCanvas(false)
+	if string(underlinedPage.Pix) == string(cleanPage.Pix) {
+		t.Fatal("sublinhado da nota só no Reader não pintou para a conta A")
+	}
+
+	// Sem conta e na conta B: sublinhado oculto, formulário vazio e Caderno vazio.
+	for name, dev := range map[string]pairedDevice{
+		"sem conta": {DeviceID: contaA.DeviceID},
+		"conta B":   contaB,
+	} {
+		other := open(dev)
+		if string(other.readingCanvas(false).Pix) != string(cleanPage.Pix) {
+			t.Fatalf("sublinhado da nota só no Reader vazou para %s", name)
+		}
+		other.highlightDraft.value = selected
+		if err := other.openReadingNote(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if other.noteForm.note.ID != "" || other.noteForm.note.Text != "" {
+			t.Fatalf("editor abriu nota só no Reader de A para %s: %+v", name, other.noteForm.note)
+		}
+		if entries := other.notebookEntries(other.readingNoteDestination()); len(entries) != 0 {
+			t.Fatalf("Caderno mostrou nota só no Reader de A para %s: %+v", name, entries)
+		}
+	}
+
+	// Reconectando a conta A: nota e sublinhado voltam intactos.
+	back := open(contaA)
+	if string(back.readingCanvas(false).Pix) != string(underlinedPage.Pix) {
+		t.Fatal("sublinhado da nota só no Reader não voltou para a conta A")
+	}
+	back.highlightDraft.value = selected
+	if err := back.openReadingNote(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if back.noteForm.note.Text != "Lembrança da casa da avó em Campinas" {
+		t.Fatalf("conta A não recuperou sua nota só no Reader: %+v", back.noteForm.note)
+	}
+}

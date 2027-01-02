@@ -653,6 +653,10 @@ func runOasis(ctx context.Context, app *reader, lease, bootMarker, volumeMarker,
 			if err := app.finishAccountDisconnect(ctx, result, !asleep && !usb && wake == nil); err != nil {
 				return err
 			}
+		case result := <-app.wipeWork:
+			if err := app.finishLocalWipe(ctx, result, !asleep && !usb && wake == nil); err != nil {
+				return err
+			}
 		case snapshot := <-app.quickProbe:
 			if err := app.finishQuickProbe(ctx, snapshot, !asleep && !usb && wake == nil); err != nil {
 				return err

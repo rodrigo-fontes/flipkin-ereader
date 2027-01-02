@@ -98,7 +98,7 @@ func TestCitacaoPorContaNoMesmoGrifo(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkA()
-	if len(r.highlights) != 1 || r.notes[1].Deleted || r.highlightDraft.confirmRemoval {
+	if !hasVisibleHighlight(r.highlights, selected, other.Account) || !hasVisibleHighlight(r.highlights, selected, a.Account) || r.notes[1].Deleted || r.highlightDraft.confirmRemoval {
 		t.Fatal("a troca deve cancelar a confirmação de B")
 	}
 	pairCitationReader(t, r, other)
@@ -109,7 +109,7 @@ func TestCitacaoPorContaNoMesmoGrifo(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkA()
-	if len(r.highlights) != 0 || !r.notes[1].Deleted || r.notes[1].Sync.Version != 2 {
+	if hasVisibleHighlight(r.highlights, selected, other.Account) || !hasVisibleHighlight(r.highlights, selected, a.Account) || !r.notes[1].Deleted || r.notes[1].Sync.Version != 2 {
 		t.Fatal("B não apagou a própria citação")
 	}
 	pairCitationReader(t, r, a)

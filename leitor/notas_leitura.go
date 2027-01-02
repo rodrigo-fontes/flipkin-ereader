@@ -23,20 +23,30 @@ type readingNote struct {
 	ID       string           `json:"id"`
 	Range    readingHighlight `json:"trecho"`
 	Text     string           `json:"texto"`
+	Account  string           `json:"conta,omitempty"`
 	Sync     *readingNoteSync `json:"sincronizacao,omitempty"`
 	Deleted  bool             `json:"apagada,omitempty"`
 	Hidden   bool             `json:"oculta_no_reader,omitempty"`
 	Citation bool             `json:"citacao,omitempty"`
 }
 
+func (note readingNote) ownerAccount() string {
+	if note.Sync != nil && note.Sync.Account != "" {
+		return note.Sync.Account
+	}
+	return note.Account
+}
+
 func (note readingNote) visible() bool {
 	return !note.Deleted && !note.Hidden
 }
 
-// A nota vinculada a uma conta só aparece com ela pareada; a nota só do
-// Reader (sem vínculo) continua visível a todos.
+// A nota com dono (sincronizada ou salva só no Reader com conta pareada) só
+// aparece com ela conectada; a nota anterior sem conta continua visível até
+// ser adotada no primeiro pareamento.
 func (note readingNote) visibleFor(account string) bool {
-	return note.visible() && (note.Sync == nil || note.Sync.Account == account)
+	owner := note.ownerAccount()
+	return note.visible() && (owner == "" || owner == account)
 }
 
 // Se a conta da nota em edição deixou de ser a pareada (revogação ou troca
@@ -44,7 +54,8 @@ func (note readingNote) visibleFor(account string) bool {
 // fecha sem gravar nada e a nota original fica intacta.
 func (r *reader) closeExposedReadingNote() bool {
 	account, failed := r.readingNotePairing()
-	if r.noteForm.note.Sync == nil || failed || r.noteForm.note.Sync.Account == account {
+	owner := r.noteForm.note.ownerAccount()
+	if owner == "" || failed || owner == account {
 		return false
 	}
 	r.closeReadingNote()
@@ -114,17 +125,22 @@ func (r *reader) openReadingNote(ctx context.Context) error {
 		return r.show(ctx, false)
 	}
 	selected := r.highlightDraft.value
+	selected.Account = ""
 	draft := readingNote{Range: selected}
 	account := r.readingNoteDestination()
 	for _, note := range notes {
-		if !note.visibleFor(account) || note.Citation || note.Range != selected {
+		if !note.visibleFor(account) || note.Citation || !note.Range.sameRange(selected) {
 			continue
 		}
 		if note.Sync != nil && note.Sync.Account == account {
 			draft = note
 			break
 		}
-		if draft.ID == "" || (draft.Sync != nil && note.Sync == nil) {
+		if account != "" && note.Account == account {
+			draft = note
+			continue
+		}
+		if draft.ID == "" || (draft.Sync != nil && note.Sync == nil && draft.Account == "") {
 			draft = note
 		}
 	}
@@ -154,7 +170,7 @@ func (r *reader) readingNoteCanvas(pressed image.Rectangle) *image.Gray {
 		return canvas
 	}
 	account, failed := r.readingNotePairing()
-	if failed && form.note.Sync != nil {
+	if failed && form.note.ownerAccount() != "" {
 		paintSettingsText(canvas, style, r.pairingText(
 			"Não foi possível ler o pareamento. O texto da nota fica guardado no aparelho, sem alterações, até a leitura voltar.",
 			"Could not read pairing. The note text stays stored on the device, unchanged, until it can be read again.",
@@ -359,7 +375,7 @@ func (r *reader) touchReadingNote(ctx context.Context, point image.Point) error 
 		}
 		return r.show(ctx, false)
 	}
-	if _, failed := r.readingNotePairing(); failed && form.note.Sync != nil {
+	if _, failed := r.readingNotePairing(); failed && form.note.ownerAccount() != "" {
 		if !point.In(footerArea) {
 			return nil
 		}
@@ -537,24 +553,39 @@ func (r *reader) readingNotePairing() (account string, failed bool) {
 func (r *reader) saveReadingNote(ctx context.Context, remove, send bool) error {
 	form := &r.noteForm
 	note := form.note
+	note.Range.Account = ""
 	note.Text = strings.TrimSpace(note.Text)
 	if !remove && note.Text == "" {
 		r.settingsNotice = r.pairingText("Escreva algo antes de salvar.", "Write something before saving.", "Escribe algo antes de guardar.")
 		return r.show(ctx, false)
 	}
 	notes, err := loadReadingNotes(r.data, r.book)
-	account := r.readingNoteDestination()
+	account, failed := r.readingNotePairing()
+	if err == nil && failed {
+		err = errDeviceStateChanged
+	}
 	if err == nil && send {
 		note.Sync, err = r.currentAnnotationSync(note.Range.Start)
 		if err == nil && (note.Sync.Account != form.syncAccount || note.Sync.Account != account) {
 			err = errDeviceStateChanged
 		}
+		if err == nil {
+			note.Account = note.Sync.Account
+		}
 	}
 	if err == nil {
-		if account != form.syncAccount || (remove && account != form.deleteAccount) {
-			account = ""
+		targetAccount := account
+		if targetAccount != form.syncAccount {
+			targetAccount = ""
 		}
-		notes, note, err = changeReadingNoteForAccount(notes, r.book, note, remove, account)
+		if remove {
+			if note.Sync != nil && account != form.deleteAccount {
+				targetAccount = ""
+			} else if note.Sync == nil && note.Account != "" && account != note.Account {
+				targetAccount = ""
+			}
+		}
+		notes, note, err = changeReadingNoteForAccount(notes, r.book, note, remove, targetAccount)
 	}
 	if err == nil {
 		err = storeReadingNotes(r.data, r.book, notes)
@@ -579,15 +610,21 @@ func (r *reader) saveReadingNote(ctx context.Context, remove, send bool) error {
 }
 
 func changeReadingNoteForAccount(notes []readingNote, b *book, note readingNote, remove bool, account string) ([]readingNote, readingNote, error) {
+	note.Range.Account = ""
 	index := slices.IndexFunc(notes, func(current readingNote) bool { return current.ID == note.ID })
 	if index >= 0 {
 		original := notes[index]
-		if original.Sync != nil && original.Sync.Account != account {
+		owner := original.ownerAccount()
+		if owner != "" && owner != account {
 			if remove {
 				return nil, readingNote{}, errors.New("nota de outra conta")
 			}
-			note.ID, note.Sync = "", nil
+			note.ID, note.Sync, note.Account = "", nil, account
+		} else if !remove && note.Sync == nil && account != "" {
+			note.Account = account
 		}
+	} else if !remove && note.Sync == nil && account != "" {
+		note.Account = account
 	}
 	updated, err := changeReadingNote(notes, b, note, remove)
 	return updated, note, err

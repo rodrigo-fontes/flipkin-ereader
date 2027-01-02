@@ -94,7 +94,7 @@ func TestContextoVoltaAoMesmoGrifoSemMudarBuscaOuPaginas(t *testing.T) {
 	r.useBookPages("livro.epub", volume, paginate(volume, style))
 	r.bookSearch = bookSearch{query: "Ana", page: 2, show: true}
 	search, position := r.bookSearch, r.activeAnchor()
-	r.highlights = []readingHighlight{{anchor{"cap", 4, 0}, anchor{"cap", 4, len(paragraph)}}}
+	r.highlights = []readingHighlight{{Start: anchor{"cap", 4, 0}, End: anchor{"cap", 4, len(paragraph)}}}
 	row := r.pages[0].lines[4]
 	left, spacing, stretch, gaps := readingLineLayout(style.book, row, defaultReadingOptions, 0)
 	x := highlightLineX(style.book, row.text, strings.LastIndex(row.text, "Ana"), left, spacing, stretch, gaps)
