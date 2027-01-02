@@ -351,30 +351,64 @@ func TestBookLinkSemAgoraNaoQuandoJaVinculado(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := reader{style: style, labels: translations["pt"], panel: &testDisplay{}, shelf: &shelf{selected: -1}}
-	view := &bookLinkView{entry: shelfBook{title: "Livro", path: "/tmp/livro.epub", savedPage: 3}}
-	view.suggestion.Status = "confirmado"
-	r.bookLink = view
-	canvas := r.bookLinkCanvas()
-	_ = canvas
-	// O rótulo principal deve ser de leitura, não "Agora não".
-	label := r.labels.resumeTitle
-	if view.entry.savedPage < 0 {
-		label = r.labels.start
+	paintReadButton := func(r *reader, label string) *image.Gray {
+		ref := blank()
+		shade := lightButtons.paintPrimary(ref, bookLinkRead, buttonReady)
+		centeredText(ref, r.style.action, bookLinkRead, label, centeredBaseline(r.style.action, bookLinkRead), shade)
+		return ref
 	}
-	// Simula o que o canvas faz.
-	got := r.labels.resumeTitle
-	if view.entry.savedPage < 0 {
-		got = r.labels.start
+	sameRegion := func(a, b *image.Gray, box image.Rectangle) bool {
+		for y := box.Min.Y; y < box.Max.Y; y++ {
+			for x := box.Min.X; x < box.Max.X; x++ {
+				if a.GrayAt(x, y) != b.GrayAt(x, y) {
+					return false
+				}
+			}
+		}
+		return true
 	}
-	if !r.bookLinkKnown(view) && (view.suggestion.Status == "" || view.suggestion.Status == "sugerido") {
-		got = r.bookLinkSkipLabel()
-	}
-	if got == r.bookLinkSkipLabel() {
-		t.Fatalf("não deveria mostrar Agora não quando já vinculado: %q", got)
-	}
-	if got != label {
-		t.Fatalf("rótulo esperado %q, obteve %q", label, got)
+
+	for _, lang := range []string{"pt", "en", "es"} {
+		for _, tc := range []struct {
+			name      string
+			savedPage int
+			status    string
+			notice    string
+			wantSkip  bool
+		}{
+			{"convite inicial", 3, "", "", true},
+			{"sugestao pronta", 3, "sugerido", "", true},
+			{"vinculo confirmado retomar", 3, "confirmado", "", false},
+			{"vinculo confirmado comecar", -1, "confirmado", "", false},
+			{"ja vinculado", 2, "ja_vinculado", "", false},
+			{"erro de rede", 3, "", "Sem rede", false},
+		} {
+			r := reader{style: style, language: lang, labels: translations[lang], panel: &testDisplay{}, shelf: &shelf{selected: -1}}
+			view := &bookLinkView{entry: shelfBook{title: "Livro", path: "/tmp/livro.epub", savedPage: tc.savedPage}, notice: tc.notice}
+			view.suggestion.Status = tc.status
+			if tc.status == "sugerido" {
+				view.suggestion.Candidate = &bookLinkCandidate{Card: "d157cb66-f4ae-41a7-8655-faaeb25038ba", Title: "Livro"}
+			}
+			r.bookLink = view
+			canvas := r.bookLinkCanvas()
+
+			wantLabel := r.labels.resumeTitle
+			if tc.savedPage < 0 {
+				wantLabel = r.labels.start
+			}
+			if tc.wantSkip {
+				wantLabel = r.bookLinkSkipLabel()
+			}
+			want := paintReadButton(&r, wantLabel)
+			skip := paintReadButton(&r, r.bookLinkSkipLabel())
+
+			if !sameRegion(canvas, want, bookLinkRead) {
+				t.Fatalf("%s/%s: botão principal pintado no canvas não corresponde a %q", lang, tc.name, wantLabel)
+			}
+			if !tc.wantSkip && sameRegion(canvas, skip, bookLinkRead) {
+				t.Fatalf("%s/%s: canvas pintou indevidamente %q", lang, tc.name, r.bookLinkSkipLabel())
+			}
+		}
 	}
 }
 
@@ -389,10 +423,31 @@ func TestConviteVinculoPNG(t *testing.T) {
 	} else if err := os.MkdirAll(out, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	api, err := newDeviceAPI("https://example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &integrationSync{
+		api:    api,
+		device: pairedDevice{Account: "c_0123456789abcdef", DeviceID: "ACDEFGHJK7", Token: "fkd_sintetico"},
+	}
 	for _, lang := range []string{"pt", "en", "es"} {
-		r := reader{style: style, labels: translations[lang], language: lang, panel: &testDisplay{}, shelf: &shelf{selected: -1}}
+		r := reader{
+			style: style, labels: translations[lang], language: lang,
+			panel: &testDisplay{}, shelf: &shelf{selected: -1}, integrationSync: client,
+		}
 		r.bookLink = &bookLinkView{entry: shelfBook{title: "Dom Casmurro", author: "Machado de Assis", path: "/tmp/livro.epub"}}
+		if !r.bookLinkActionAvailable(r.bookLink) {
+			t.Fatalf("%s: ação Ligar à conta deveria estar disponível no convite", lang)
+		}
 		canvas := r.bookLinkCanvas()
+		// Confere que os dois botões ("Agora não" e "Ligar à conta") foram pintados no canvas.
+		if darkBounds(canvas, bookLinkRead.Inset(16)).Empty() {
+			t.Fatalf("%s: botão Agora não ausente", lang)
+		}
+		if darkBounds(canvas, bookLinkAction.Inset(16)).Empty() {
+			t.Fatalf("%s: botão Ligar à conta ausente no canvas", lang)
+		}
 		name := filepath.Join(out, "convite-vinculo-"+lang+".png")
 		f, err := os.Create(name)
 		if err != nil {
@@ -415,19 +470,52 @@ func TestBookLinkAgoraNaoFechaConviteESemBloquear(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	view := &bookLinkView{entry: shelfBook{title: "Livro sem vínculo", path: "/tmp/livro.epub"}}
-	r := reader{style: style, labels: translations["pt"], panel: &testDisplay{}, bookLink: view, shelf: &shelf{selected: -1}}
+	dir := t.TempDir()
+	epub := filepath.Join(dir, "livro.epub")
+	writeIntegrationEPUB(t, epub, "Livro sem vínculo")
+	info, err := os.Stat(epub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(dir, "estado.json")
+	device := pairedDevice{Account: "c_0123456789abcdef", DeviceID: "ACDEFGHJK7", Token: "fkd_sintetico", BookSecret: strings.Repeat("a", 64)}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	api, err := newDeviceAPI("https://example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := newIntegrationSync(api, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := shelfBook{title: "Livro sem vínculo", path: epub, info: info, savedPage: -1}
+	r := reader{
+		style: style, data: dir, labels: translations["pt"], language: "pt",
+		panel: &testDisplay{}, integrationSync: client,
+		shelf: &shelf{dir: dir, data: dir, selected: -1, books: []shelfBook{entry}},
+	}
+	if err := r.showBookLinkEntry(ctx, 0, false); err != nil || r.bookLink == nil {
+		t.Fatalf("deveria abrir o convite de vínculo: %v", err)
+	}
 	if got := r.bookLinkCaption(); got != "Ligar à conta" {
 		t.Fatalf("caption: %q", got)
 	}
 	if got := r.bookLinkSkipLabel(); got != "Agora não" {
 		t.Fatalf("skip: %q", got)
 	}
-	// "Agora não" fecha o convite e não bloqueia a leitura.
-	if err := r.touchBookLink(ctx, bookLinkRead.Min.Add(image.Pt(1, 1))); err != nil {
+	// "Agora não" fecha o convite e abre a leitura do livro sem bloquear nem registrar vínculo.
+	if err := r.touchBookLink(ctx, bookLinkRead.Min.Add(image.Pt(8, 8))); err != nil {
 		t.Fatal(err)
 	}
 	if r.bookLink != nil {
 		t.Fatal("convite deveria fechar")
+	}
+	if !r.reading || r.book == nil || len(r.pages) == 0 || r.bookPath != epub {
+		t.Fatalf("Agora não deveria abrir a leitura do livro: reading=%v book=%v pages=%d path=%q", r.reading, r.book, len(r.pages), r.bookPath)
+	}
+	if r.sessionBookLinked() || len(client.links.books) != 0 {
+		t.Fatal("livro aberto por Agora não deve continuar sem vínculo")
 	}
 }

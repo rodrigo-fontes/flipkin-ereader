@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/image/font"
 )
 
 func TestDescansoSemPet(t *testing.T) {
@@ -446,7 +448,7 @@ func TestPetRestProgressMarkers(t *testing.T) {
 		}
 		for _, bp := range []int{0, 1, 99, 2500, 4999, 5000, 7500, 10000} {
 			frame := blank()
-			paintPetProgress(frame, style, "Teste", &bp, reading, art, source, 0)
+			paintPetProgress(frame, style, "Teste", &bp, reading, art, source, 0, 0)
 			x := 120 + (1016*bp+5000)/10000
 			if frame.GrayAt(x, y+12) != shade {
 				t.Fatalf("sem pet na posição %d, livro=%v", bp, reading)
@@ -461,10 +463,10 @@ func TestPetRestProgressMarkers(t *testing.T) {
 			}
 		}
 		empty := blank()
-		paintPetProgress(empty, style, "Teste", nil, reading, art, source, 0)
+		paintPetProgress(empty, style, "Teste", nil, reading, art, source, 0, 0)
 		for _, bp := range []int{-1, 10001} {
 			frame := blank()
-			paintPetProgress(frame, style, "Teste", &bp, reading, art, source, 0)
+			paintPetProgress(frame, style, "Teste", &bp, reading, art, source, 0, 0)
 			if !bytes.Equal(frame.Pix, empty.Pix) || frame.GrayAt(628, y+37) != white {
 				t.Fatal("marco sem progresso válido")
 			}
@@ -884,6 +886,233 @@ func darkBounds(canvas *image.Gray, area image.Rectangle) image.Rectangle {
 	return b
 }
 
+func TestDescansoCacheOutraDataOmiteProgressoDaConta(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(t.TempDir(), "estado.json")
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_teste", Account: "c_1234567890abcdef", BookSecret: strings.Repeat("ab", 32)}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	client, err := newIntegrationSync(nil, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	art := blank()
+	rect(art, image.Rect(367, 370, 897, 930), color.Gray{Y: 140})
+	var petPNG bytes.Buffer
+	if err := png.Encode(&petPNG, art); err != nil {
+		t.Fatal(err)
+	}
+	oldDate := time.Now().AddDate(0, 0, -5).Format(time.DateOnly)
+	today, seq, folgas, progress := 42, 12, 2, 6200
+	goalV, goalD := 30, 42
+	week := []petDayPages{
+		{Day: "2026-12-27", Pages: intPtr(10)},
+		{Day: "2026-12-28", Pages: intPtr(8)},
+		{Day: "2026-12-29", Pages: intPtr(5)},
+		{Day: "2026-12-30", Pages: intPtr(12)},
+		{Day: "2026-12-31", Pages: intPtr(0)},
+		{Day: "2027-01-01", Pages: intPtr(7)},
+		{Day: "2027-01-02", Pages: intPtr(42)},
+	}
+	cached := petPresentation{
+		Name: "Traça", Date: oldDate, Health: "bem", Progress: &progress,
+		Today: &today, Sequence: &seq, TimeOff: &folgas,
+		Goals: &petGoals{Day: &petGoal{Value: &goalV, Done: &goalD}},
+		Week:  week,
+		Total: petReadingStats{Minutes: intPtr(120), Days: intPtr(18)},
+	}
+	if err := client.updatePetCache(petCachePath(state, device), petCache{
+		Version: "0123456789ab", PNG: petPNG.Bytes(), Presentation: &cached,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	client.preparedPet = loadPreparedRestPet(state, nil)
+
+	want := cached
+	want.Today, want.Goals, want.Week, want.Sequence, want.TimeOff = nil, nil, nil, nil, nil
+
+	for _, lang := range []string{"pt", "en", "es"} {
+		r := reader{style: style, language: lang, labels: translations[lang], integrationSync: client}
+		r.deviceOptions.RestMode = restPet
+		got := r.sleepCanvas()
+		expected := r.paintPetRest(art, &want, "", false)
+		if !bytes.Equal(got.Pix, expected.Pix) {
+			t.Fatalf("%s: cache de outra data (%s) não pode exibir hoje, meta, semana, sequência ou folgas como atuais", lang, oldDate)
+		}
+		withStale := r.paintPetRest(art, &cached, "", false)
+		if bytes.Equal(got.Pix, withStale.Pix) {
+			t.Fatalf("%s: sleepCanvas exibiu dados antigos da conta", lang)
+		}
+	}
+	if client.preparedPet.cache.Presentation.Today == nil || len(client.preparedPet.cache.Presentation.Week) != 7 {
+		t.Fatal("a sanitização da tela não deve mutar o cache em memória")
+	}
+}
+
+func TestDescansoSingularPaginasMetasFolgasSequencia(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	art := blank()
+	rect(art, image.Rect(367, 370, 897, 930), color.Gray{Y: 140})
+	one, two, progress := 1, 2, 5000
+	data1 := petPresentation{
+		Name: "Traça", Date: "2027-01-02", Progress: &progress,
+		Today: &one, Sequence: &one, TimeOff: &one,
+		Goals: &petGoals{Day: &petGoal{Value: &one, Done: &one}},
+	}
+	data2 := petPresentation{
+		Name: "Traça", Date: "2027-01-02", Progress: &progress,
+		Today: &two, Sequence: &two, TimeOff: &two,
+		Goals: &petGoals{Day: &petGoal{Value: &two, Done: &two}},
+	}
+	findDivY := func(canvas *image.Gray) int {
+		paintedTop := 0
+		for y := 820; y < 1200; y++ {
+			if canvas.GrayAt(100, y).Y < 50 && canvas.GrayAt(1150, y).Y < 50 && canvas.GrayAt(600, y).Y < 50 {
+				paintedTop = y
+				break
+			}
+		}
+		if paintedTop == 0 {
+			return 0
+		}
+		for y := paintedTop + 120; y < paintedTop+400; y++ {
+			// A linha divisória tem x=96..1156 escuro com 4px maciços (y..y+3) e x=84 branco interno.
+			if canvas.GrayAt(98, y).Y < 50 && canvas.GrayAt(1154, y).Y < 50 && canvas.GrayAt(98, y+2).Y < 50 && canvas.GrayAt(84, y).Y == white.Y {
+				return y
+			}
+		}
+		return 0
+	}
+	containsGlyphBox := func(canvas *image.Gray, face font.Face, text string, shade color.Gray, search image.Rectangle) bool {
+		ref := blank()
+		write(ref, face, 100, 100, text, shade)
+		gb := darkBounds(ref, image.Rect(0, 0, 1200, 200))
+		if gb.Empty() {
+			return false
+		}
+		w, h := gb.Dx(), gb.Dy()
+		for sy := search.Min.Y; sy <= search.Max.Y-h; sy++ {
+			for sx := search.Min.X; sx <= search.Max.X-w; sx++ {
+				match := true
+				for dy := 0; dy < h && match; dy++ {
+					for dx := 0; dx < w; dx++ {
+						if canvas.GrayAt(sx+dx, sy+dy) != ref.GrayAt(gb.Min.X+dx, gb.Min.Y+dy) {
+							match = false
+							break
+						}
+					}
+				}
+				if match {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	for _, tc := range []struct {
+		lang                 string
+		wantPage1, badPage1  string
+		wantGoal1, badGoal1  string
+		wantOff1, badOff1    string
+		wantPage2, wantGoal2 string
+	}{
+		{"pt", "1 pág.", "", "meta de 1 pág.", "", "Folgas: 1 disponível", "Folgas: 1 disponíveis", "2 pág.", "meta de 2 pág."},
+		{"en", "1 page", "1 pages", "goal 1 page", "goal 1 pages", "Time off: 1 available", "", "2 pages", "goal 2 pages"},
+		{"es", "1 pág.", "1 págs.", "meta 1 pág.", "meta 1 págs.", "Días libres: 1 disponible", "Días libres: 1 disponibles", "2 págs.", "meta 2 págs."},
+	} {
+		r := reader{style: style, language: tc.lang, labels: translations[tc.lang]}
+		c1 := r.paintPetRest(art, &data1, "", false)
+		div1 := findDivY(c1)
+		if div1 == 0 {
+			t.Fatalf("%s: divisória não encontrada", tc.lang)
+		}
+		band1 := image.Rect(90, div1, 1164, div1+220)
+		if !containsGlyphBox(c1, style.shelfHeading, tc.wantPage1, ink, band1) {
+			t.Fatalf("%s: canvas não contém %q", tc.lang, tc.wantPage1)
+		}
+		if tc.badPage1 != "" && containsGlyphBox(c1, style.shelfHeading, tc.badPage1, ink, band1) {
+			t.Fatalf("%s: canvas contém plural indevido %q", tc.lang, tc.badPage1)
+		}
+		if !containsGlyphBox(c1, style.detail, tc.wantGoal1, muted, band1) {
+			t.Fatalf("%s: canvas não contém %q", tc.lang, tc.wantGoal1)
+		}
+		if tc.badGoal1 != "" && containsGlyphBox(c1, style.detail, tc.badGoal1, muted, band1) {
+			t.Fatalf("%s: canvas contém meta plural indevida %q", tc.lang, tc.badGoal1)
+		}
+		if !containsGlyphBox(c1, style.detail, tc.wantOff1, ink, band1) {
+			t.Fatalf("%s: canvas não contém %q", tc.lang, tc.wantOff1)
+		}
+		if tc.badOff1 != "" && containsGlyphBox(c1, style.detail, tc.badOff1, ink, band1) {
+			t.Fatalf("%s: canvas contém folga plural indevida %q", tc.lang, tc.badOff1)
+		}
+
+		c2 := r.paintPetRest(art, &data2, "", false)
+		div2 := findDivY(c2)
+		band2 := image.Rect(90, div2+4, 1164, div2+200)
+		if !containsGlyphBox(c2, style.shelfHeading, tc.wantPage2, ink, band2) {
+			t.Fatalf("%s: canvas não contém %q", tc.lang, tc.wantPage2)
+		}
+		if !containsGlyphBox(c2, style.detail, tc.wantGoal2, muted, band2) {
+			t.Fatalf("%s: canvas não contém %q", tc.lang, tc.wantGoal2)
+		}
+	}
+}
+
+func TestDescansoMetaSemValorFeitoOmiteHojeEBarra(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	art := blank()
+	rect(art, image.Rect(367, 370, 897, 930), color.Gray{Y: 140})
+	goalV, seq, folgas, progress := 30, 1, 1, 6200
+	data := petPresentation{
+		Name: "Traça", Date: "2027-01-02", Health: "fome", Progress: &progress,
+		Sequence: &seq, TimeOff: &folgas,
+		Goals: &petGoals{Day: &petGoal{Value: &goalV}},
+		Total: petReadingStats{Minutes: intPtr(120), Days: intPtr(18)},
+	}
+	for _, lang := range []string{"pt", "en", "es"} {
+		r := reader{style: style, language: lang, labels: translations[lang]}
+		canvas := r.paintPetRest(art, &data, "", false)
+		paintedTop, divY := 0, 0
+		for y := 820; y < 1200; y++ {
+			if canvas.GrayAt(100, y).Y < 50 && canvas.GrayAt(1150, y).Y < 50 && canvas.GrayAt(600, y).Y < 50 {
+				paintedTop = y
+				break
+			}
+		}
+		for y := paintedTop + 120; y < paintedTop+400; y++ {
+			if canvas.GrayAt(98, y).Y < 50 && canvas.GrayAt(1154, y).Y < 50 && canvas.GrayAt(98, y+2).Y < 50 && canvas.GrayAt(84, y).Y == white.Y {
+				divY = y
+				break
+			}
+		}
+		if divY == 0 {
+			t.Fatalf("%s: divisória não encontrada", lang)
+		}
+		// Na primeira faixa abaixo da divisória (onde ficaria "HOJE" e a barra da meta),
+		// à esquerda (x=96..500) não pode haver tinta ("HOJE" nem barra vazia).
+		leftSide := darkBounds(canvas, image.Rect(96, divY+6, 500, divY+45))
+		if !leftSide.Empty() {
+			t.Fatalf("%s: meta sem valor feito pintou HOJE ou barra vazia à esquerda: %v", lang, leftSide)
+		}
+		// À direita deve aparecer somente o texto da meta.
+		rightSide := darkBounds(canvas, image.Rect(700, divY+6, 1160, divY+45))
+		if rightSide.Empty() {
+			t.Fatalf("%s: meta sem valor feito deveria exibir o texto da meta à direita", lang)
+		}
+	}
+}
+
 func TestDescansoQuadro1SemSobreposicao(t *testing.T) {
 	style, err := newTypography()
 	if err != nil {
@@ -891,11 +1120,11 @@ func TestDescansoQuadro1SemSobreposicao(t *testing.T) {
 	}
 	art := blank()
 	rect(art, image.Rect(367, 370, 897, 930), color.Gray{Y: 140})
-	today, seq, folgas, progress := 42, 12, 2, 6200
+	today, seq, folgas, progress, one := 42, 12, 2, 6200, 1
 	goalV, goalD := 30, 42
 	goal := petGoal{Value: &goalV, Done: &goalD}
 	base := petPresentation{
-		Name: "Traça", Date: "2027-01-02", Health: "bem", Progress: &progress,
+		Name: "Traça", Date: "2027-01-02", Health: "fome", Progress: &progress,
 		Today: &today, Sequence: &seq, TimeOff: &folgas,
 		Goals: &petGoals{Day: &goal},
 		Week: []petDayPages{
@@ -913,13 +1142,54 @@ func TestDescansoQuadro1SemSobreposicao(t *testing.T) {
 		name string
 		data petPresentation
 	}
-	variants := []variant{{"completo", base}}
+	variants := []variant{{"full", base}}
+
+	singular := base
+	singular.Today, singular.Sequence, singular.TimeOff = &one, &one, &one
+	singular.Goals = &petGoals{Day: &petGoal{Value: &one, Done: &one}}
+	variants = append(variants, variant{"singular", singular})
+
+	noprog := base
+	noprog.Progress = nil
+	variants = append(variants, variant{"noprog", noprog})
+
 	noWeek := base
 	noWeek.Week = nil
-	variants = append(variants, variant{"sem semana", noWeek})
+	variants = append(variants, variant{"noweek", noWeek})
+
 	noFolgas := base
 	noFolgas.TimeOff = nil
-	variants = append(variants, variant{"sem folgas", noFolgas})
+	variants = append(variants, variant{"nofolgas", noFolgas})
+
+	partial := base
+	partial.Week, partial.TimeOff, partial.Goals = nil, nil, nil
+	partial.Sequence = &one
+	variants = append(variants, variant{"partial", partial})
+
+	seqOnly := base
+	seqOnly.Today, seqOnly.Goals, seqOnly.Week, seqOnly.TimeOff = nil, nil, nil, nil
+	seqOnly.Sequence = &one
+	variants = append(variants, variant{"seqonly", seqOnly})
+
+	goalNoDone := base
+	goalNoDone.Today = nil
+	goalNoDone.Sequence, goalNoDone.TimeOff = &one, &one
+	goalNoDone.Goals = &petGoals{Day: &petGoal{Value: &goalV}}
+	variants = append(variants, variant{"goalnodone", goalNoDone})
+
+	noCards := base
+	noCards.Total = petReadingStats{}
+	noCards.Health = ""
+	noCards.Sequence, noCards.TimeOff = &one, &one
+	variants = append(variants, variant{"nocards", noCards})
+
+	legacy := base
+	legacy.Today, legacy.Goals, legacy.Week, legacy.TimeOff, legacy.Sequence = nil, nil, nil, nil, nil
+	variants = append(variants, variant{"legacy", legacy})
+
+	empty := petPresentation{Name: "Traça", Date: "2027-01-02"}
+	variants = append(variants, variant{"empty", empty})
+
 	zero := 0
 	zeroed := base
 	zeroed.Today, zeroed.Sequence, zeroed.TimeOff = &zero, &zero, &zero
@@ -934,110 +1204,172 @@ func TestDescansoQuadro1SemSobreposicao(t *testing.T) {
 	}
 	zeroed.Week = zeroWeek
 	variants = append(variants, variant{"zeros", zeroed})
-	onlySeq := petPresentation{Name: "Traça", Date: "2027-01-02", Health: "bem", Progress: &progress, Sequence: &seq, Total: petReadingStats{Minutes: intPtr(120), Days: intPtr(18)}}
-	variants = append(variants, variant{"so sequencia", onlySeq})
+
+	out := os.Getenv("CR900000023_PNG_OUT")
+	if out != "" {
+		if err := os.MkdirAll(out, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	for _, lang := range []string{"pt", "en", "es"} {
 		for _, v := range variants {
-			r := reader{style: style, language: lang, labels: translations[lang]}
-			canvas := r.paintPetRest(art, &v.data, "", false)
+			t.Run(lang+"/"+v.name, func(t *testing.T) {
+				r := reader{style: style, language: lang, labels: translations[lang]}
+				canvas := r.paintPetRest(art, &v.data, "", false)
 
-			// Mesmo retângulo pintado por paintProgressPanel (moldura real).
-			labels := petRestTranslations[lang]
-			cards := petRestCards(labels, v.data.Total, v.data.Health, lang)
-			panelTop, panelBottom := 1100, 1412
-			if v.data.hasAccountProgress() {
-				accountH := petAccountProgressHeight(&v.data)
-				extra := 0
-				if len(cards) > 0 {
-					extra = 118
-				}
-				contentStart := 1282
-				if contentStart+accountH+extra+16 > 1500 {
-					contentStart = 1110
-				}
-				want := contentStart + accountH + 24
-				if len(cards) > 0 {
-					want = contentStart + accountH + extra + 16
-				}
-				if want > panelBottom {
-					panelBottom = want
-				}
-				if panelBottom > 1420 {
-					panelTop = 930
-				}
-			}
-			panel := image.Rect(64, panelTop, 1188, panelBottom)
-
-			// Conteúdo do bloco de conta deve ficar dentro da moldura pintada.
-			content := darkBounds(canvas, image.Rect(96, 1244, 1160, panel.Max.Y-12))
-			if content.Empty() {
-				t.Fatalf("%s/%s: sem conteúdo de conta", lang, v.name)
-			}
-			if content.Min.X < panel.Min.X || content.Max.X > panel.Max.X {
-				t.Fatalf("%s/%s: conteúdo fora da moldura horizontal: conteúdo=%v moldura=%v", lang, v.name, content, panel)
-			}
-			// Linha divisória não pode ter texto colado/por cima.
-			contentStart := 1282
-			if v.data.hasAccountProgress() {
-				accountH := petAccountProgressHeight(&v.data)
-				extra := 0
-				if len(cards) > 0 {
-					extra = 118
-				}
-				if 1268+accountH+extra+16 > 1500 {
-					contentStart = 1110
-				}
-			}
-			divY := 1244
-			if v.data.hasAccountProgress() {
-				divY = contentStart - 8
-			}
-			divider := darkBounds(canvas, image.Rect(96, divY, 1160, divY+8))
-			if divider.Empty() {
-				t.Fatalf("%s/%s: sem linha divisória", lang, v.name)
-			}
-			if divY >= 1240 && divY <= 1250 { // modo normal: garante folga entre divisor e texto
-				tooClose := darkBounds(canvas, image.Rect(96, divider.Max.Y, 1160, divider.Max.Y+10))
-				if !tooClose.Empty() {
-					t.Fatalf("%s/%s: texto sobre a linha divisória: y=%d", lang, v.name, tooClose.Min.Y)
-				}
-			}
-			date := darkBounds(canvas, image.Rect(64, panel.Max.Y+12, 1200, 1600))
-			if date.Empty() {
-				t.Fatalf("%s/%s: sem data", lang, v.name)
-			}
-
-			// Detecta a borda inferior real da moldura pintada (última linha escura larga acima da data).
-			paintedBottom := 0
-			for y := date.Min.Y - 2; y > 1200; y-- {
-				dark := 0
-				for x := 72; x < 1180; x++ {
-					if canvas.GrayAt(x, y).Y < 50 {
-						dark++
+				if out != "" {
+					name := filepath.Join(out, v.name+"-"+lang+".png")
+					f, err := os.Create(name)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := png.Encode(f, canvas); err != nil {
+						f.Close()
+						t.Fatal(err)
+					}
+					if err := f.Close(); err != nil {
+						t.Fatal(err)
 					}
 				}
-				if dark > 800 {
-					paintedBottom = y + 1
-					break
+
+				// 1. Detecta o topo real da moldura pintada (linha escura larga >= 800 px abaixo do pet).
+				paintedTop := 0
+				for y := 820; y < 1200; y++ {
+					dark := 0
+					for x := 72; x < 1180; x++ {
+						if canvas.GrayAt(x, y).Y < 50 {
+							dark++
+						}
+					}
+					if dark > 800 {
+						paintedTop = y
+						break
+					}
 				}
-			}
-			if paintedBottom == 0 {
-				t.Fatalf("%s/%s: borda inferior da moldura não encontrada", lang, v.name)
-			}
-			// O conteúdo não pode atravessar a borda inferior real da moldura.
-			fullContent := darkBounds(canvas, image.Rect(96, 1244, 1160, date.Min.Y-2))
-			if fullContent.Max.Y > paintedBottom {
-				t.Fatalf("%s/%s: conteúdo cruza borda inferior da moldura: conteúdo até %d, moldura pintada até %d", lang, v.name, fullContent.Max.Y, paintedBottom)
-			}
-			if date.Min.X < 64 || date.Max.X > 1200 {
-				t.Fatalf("%s/%s: data fora da moldura horizontal: %v", lang, v.name, date)
-			}
-			// Nada cruza a borda inferior da tela.
-			all := darkBounds(canvas, image.Rect(0, 1244, width, height))
-			if !all.Empty() && all.Max.Y > height-20 {
-				t.Fatalf("%s/%s: conteúdo cruza borda inferior da tela: %v", lang, v.name, all)
-			}
+				if paintedTop == 0 {
+					t.Fatalf("%s/%s: borda superior da moldura não encontrada", lang, v.name)
+				}
+
+				// 2. O pet e o nome "Traça" devem estar visíveis e inteiramente acima da moldura, com folga, sem sobreposição (inclusive na faixa y=800..1100).
+				spriteBottom := 0
+				for y := 400; y < paintedTop; y++ {
+					if canvas.GrayAt(width/2, y).Y == 140 {
+						spriteBottom = y + 1
+					}
+				}
+				if spriteBottom == 0 {
+					t.Fatalf("%s/%s: sprite do pet não encontrado acima da moldura (topo=%d)", lang, v.name, paintedTop)
+				}
+				gapSpriteToName := darkBounds(canvas, image.Rect(200, spriteBottom, width-200, spriteBottom+10))
+				if !gapSpriteToName.Empty() {
+					t.Fatalf("%s/%s: nome ou moldura sobrepõe a arte do pet (spriteBottom=%d, topo moldura=%d): %v", lang, v.name, spriteBottom, paintedTop, gapSpriteToName)
+				}
+				nameY := 1060
+				if paintedTop < 1000 {
+					nameY = 850
+				}
+				nameRef := blank()
+				write(nameRef, style.shelfHeading, (width-measure(style.shelfHeading, v.data.Name))/2, nameY, v.data.Name, ink)
+				nameBounds := darkBounds(nameRef, image.Rect(200, spriteBottom+10, width-200, paintedTop-10))
+				if nameBounds.Empty() {
+					t.Fatalf("%s/%s: nome do pet fora da faixa entre sprite (%d) e moldura (%d)", lang, v.name, spriteBottom, paintedTop)
+				}
+				for py := nameBounds.Min.Y - 4; py < nameBounds.Max.Y+4; py++ {
+					for px := nameBounds.Min.X - 4; px < nameBounds.Max.X+4; px++ {
+						if canvas.GrayAt(px, py) != nameRef.GrayAt(px, py) {
+							t.Fatalf("%s/%s: nome do pet coberto ou sobreposto em (%d,%d) (moldura topo=%d)", lang, v.name, px, py, paintedTop)
+						}
+					}
+				}
+				gapBeforePanel := darkBounds(canvas, image.Rect(64, paintedTop-12, 1188, paintedTop))
+				if !gapBeforePanel.Empty() {
+					t.Fatalf("%s/%s: pet ou nome encosta no topo da moldura (y=%d): %v", lang, v.name, paintedTop, gapBeforePanel)
+				}
+
+				// 3. Detecta a linha divisória horizontal pintada dentro da moldura (largura ~1060 px, abaixo do título/barra de progresso).
+				divY := 0
+				for y := paintedTop + 120; y < paintedTop+400; y++ {
+					// A linha divisória começa em x=96..1156, com 4px maciços e x=84 branco dentro da moldura.
+					if canvas.GrayAt(98, y).Y < 50 && canvas.GrayAt(1154, y).Y < 50 && canvas.GrayAt(98, y+2).Y < 50 && canvas.GrayAt(84, y).Y == white.Y {
+						divY = y
+						break
+					}
+				}
+				if divY == 0 {
+					t.Fatalf("%s/%s: linha divisória não encontrada abaixo do progresso (moldura topo=%d)", lang, v.name, paintedTop)
+				}
+				afterDivider := darkBounds(canvas, image.Rect(96, divY+4, 1156, divY+12))
+				if !afterDivider.Empty() {
+					t.Fatalf("%s/%s: texto encosta ou cruza a linha divisória (divY=%d): %v", lang, v.name, divY, afterDivider)
+				}
+
+				// 4. Se houver barra da meta (retângulo largo entre x=96 e x=1156 abaixo do texto HOJE), exige faixa branca contínua acima e abaixo dela.
+				hasDone := v.data.Today != nil || (v.data.Goals != nil && v.data.Goals.Day != nil && v.data.Goals.Day.Done != nil)
+				hasGoal := v.data.Goals != nil && v.data.Goals.Day != nil && v.data.Goals.Day.Value != nil
+				if v.data.hasAccountProgress() && hasDone && hasGoal {
+					barTop := 0
+					for y := divY + 20; y < divY+100; y++ {
+						if canvas.GrayAt(96, y).Y < 50 && canvas.GrayAt(1155, y).Y < 50 && canvas.GrayAt(600, y).Y < 50 {
+							barTop = y
+							break
+						}
+					}
+					if barTop == 0 {
+						t.Fatalf("%s/%s: barra da meta não encontrada abaixo de divY=%d", lang, v.name, divY)
+					}
+					aboveBar := darkBounds(canvas, image.Rect(96, barTop-6, 1156, barTop))
+					if !aboveBar.Empty() {
+						t.Fatalf("%s/%s: descendente do texto invade a barra da meta (barTop=%d): %v", lang, v.name, barTop, aboveBar)
+					}
+					belowBar := darkBounds(canvas, image.Rect(96, barTop+14, 1156, barTop+20))
+					if !belowBar.Empty() {
+						t.Fatalf("%s/%s: linha abaixo encosta na barra da meta (barBottom=%d): %v", lang, v.name, barTop+14, belowBar)
+					}
+				}
+
+				// 5. Detecta a borda inferior real da sombra da moldura e a data logo abaixo.
+				shadowBottom := 0
+				for y := height - 1; y > divY+50; y-- {
+					dark := 0
+					for x := 76; x < 1188; x++ {
+						if canvas.GrayAt(x, y).Y < 50 {
+							dark++
+						}
+					}
+					if dark > 800 {
+						shadowBottom = y + 1
+						break
+					}
+				}
+				if shadowBottom == 0 {
+					t.Fatalf("%s/%s: sombra inferior da moldura não encontrada", lang, v.name)
+				}
+				panelBottom := shadowBottom - 12
+				date := darkBounds(canvas, image.Rect(64, shadowBottom, 1200, height))
+				if date.Empty() {
+					t.Fatalf("%s/%s: sem data abaixo da moldura (sombra=%d)", lang, v.name, shadowBottom)
+				}
+				if date.Min.Y-shadowBottom < 20 {
+					t.Fatalf("%s/%s: data muito próxima da sombra da moldura: sombra=%d data.Min.Y=%d (folga=%d px)", lang, v.name, shadowBottom, date.Min.Y, date.Min.Y-shadowBottom)
+				}
+				if date.Max.Y > height-20 {
+					t.Fatalf("%s/%s: data cruza a borda inferior da tela: %v", lang, v.name, date)
+				}
+
+				// 6. Conteúdo interno não vaza nem encosta na borda inferior interna da moldura (panelBottom-6).
+				innerContent := darkBounds(canvas, image.Rect(96, divY+4, 1156, panelBottom-6))
+				if innerContent.Empty() {
+					t.Fatalf("%s/%s: sem conteúdo abaixo da divisória", lang, v.name)
+				}
+				if innerContent.Min.X < 76 || innerContent.Max.X > 1176 {
+					t.Fatalf("%s/%s: conteúdo fora da moldura horizontal: %v", lang, v.name, innerContent)
+				}
+				beforeBottomBorder := darkBounds(canvas, image.Rect(96, panelBottom-12, 1156, panelBottom-6))
+				if !beforeBottomBorder.Empty() {
+					t.Fatalf("%s/%s: conteúdo encosta na borda inferior interna da moldura: %v", lang, v.name, beforeBottomBorder)
+				}
+			})
 		}
 	}
 }

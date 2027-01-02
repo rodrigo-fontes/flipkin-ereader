@@ -407,7 +407,7 @@ func (r *reader) bookLinkCanvas() *image.Gray {
 		if view.entry.savedPage < 0 {
 			label = r.labels.start
 		}
-		if !r.bookLinkKnown(view) && (view.suggestion.Status == "" || view.suggestion.Status == "sugerido") {
+		if !r.bookLinkKnown(view) && view.notice == "" && (view.suggestion.Status == "" || view.suggestion.Status == "sugerido") {
 			label = r.bookLinkSkipLabel()
 		}
 		shade := lightButtons.paintPrimary(canvas, bookLinkRead, buttonReady)

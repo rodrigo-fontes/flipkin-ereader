@@ -186,14 +186,8 @@ func normalizePetPresentation(data *petPresentation) {
 		if data.Goals.Day != nil {
 			if data.Goals.Day.Value == nil || *data.Goals.Day.Value < 0 {
 				data.Goals.Day = nil
-			} else {
-				if data.Goals.Day.Done != nil && *data.Goals.Day.Done < 0 {
-					data.Goals.Day.Done = nil
-				}
-				// Sem "feito" e sem "hoje" não há valor confirmado para exibir.
-				if data.Goals.Day.Done == nil && data.Today == nil {
-					// mantém a meta (valor) mas sem número fabricado; render usará só meta.
-				}
+			} else if data.Goals.Day.Done != nil && *data.Goals.Day.Done < 0 {
+				data.Goals.Day.Done = nil
 			}
 		}
 		if data.Goals.Day == nil {
