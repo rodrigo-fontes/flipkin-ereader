@@ -345,7 +345,11 @@ func (r *reader) finishBookLink(ctx context.Context, result bookLinkResult, redr
 }
 
 func (r *reader) bookLinkCaption() string {
-	return r.pairingText("Vincular este livro", "Link this book", "Vincular este libro")
+	return r.pairingText("Ligar à conta", "Link account", "Vincular cuenta")
+}
+
+func (r *reader) bookLinkSkipLabel() string {
+	return r.pairingText("Agora não", "Not now", "Ahora no")
 }
 
 func (r *reader) bookLinkCanvas() *image.Gray {
@@ -398,10 +402,8 @@ func (r *reader) bookLinkCanvas() *image.Gray {
 		centeredText(canvas, r.style.detail, canvas.Bounds(), line, 755+i*55, ink)
 	}
 	if view.work == nil {
-		label := r.labels.resumeTitle
-		if view.entry.savedPage < 0 {
-			label = r.labels.start
-		}
+		// "Agora não" fecha o convite e segue para a leitura sem bloquear.
+		label := r.bookLinkSkipLabel()
 		shade := lightButtons.paintPrimary(canvas, bookLinkRead, buttonReady)
 		centeredText(canvas, r.style.action, bookLinkRead, label, centeredBaseline(r.style.action, bookLinkRead), shade)
 		if r.bookLinkActionAvailable(view) {

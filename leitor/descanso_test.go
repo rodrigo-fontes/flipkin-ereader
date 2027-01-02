@@ -862,3 +862,103 @@ func TestDescansoQuadro1SemanaMetasFolgasPTENES(t *testing.T) {
 		t.Logf("png: %s", name)
 	}
 }
+
+func darkBounds(canvas *image.Gray, area image.Rectangle) image.Rectangle {
+	b := image.Rectangle{}
+	for y := area.Min.Y; y < area.Max.Y && y < canvas.Bounds().Max.Y; y++ {
+		for x := area.Min.X; x < area.Max.X && x < canvas.Bounds().Max.X; x++ {
+			if canvas.GrayAt(x, y).Y < 250 {
+				p := image.Pt(x, y)
+				r := image.Rectangle{Min: p, Max: p.Add(image.Pt(1, 1))}
+				if b.Empty() {
+					b = r
+				} else {
+					b = b.Union(r)
+				}
+			}
+		}
+	}
+	return b
+}
+
+func TestDescansoQuadro1SemSobreposicao(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	art := blank()
+	rect(art, image.Rect(367, 370, 897, 930), color.Gray{Y: 140})
+	today, seq, folgas, progress := 42, 12, 2, 6200
+	goal := petGoal{Value: 30, Done: 42}
+	base := petPresentation{
+		Name: "Traça", Date: "2027-01-02", Health: "bem", Progress: &progress,
+		Today: &today, Sequence: &seq, TimeOff: &folgas,
+		Goals: &petGoals{Day: &goal},
+		Week: []petDayPages{
+			{Day: "2026-12-27", Pages: intPtr(10)},
+			{Day: "2026-12-28", Pages: intPtr(8)},
+			{Day: "2026-12-29", Pages: intPtr(5)},
+			{Day: "2026-12-30", Pages: intPtr(12)},
+			{Day: "2026-12-31", Pages: intPtr(0)},
+			{Day: "2027-01-01", Pages: intPtr(7)},
+			{Day: "2027-01-02", Pages: intPtr(42)},
+		},
+		Total: petReadingStats{Minutes: intPtr(120), Days: intPtr(18)},
+	}
+	type variant struct {
+		name string
+		data petPresentation
+	}
+	variants := []variant{{"completo", base}}
+	noWeek := base
+	noWeek.Week = nil
+	variants = append(variants, variant{"sem semana", noWeek})
+	noFolgas := base
+	noFolgas.TimeOff = nil
+	variants = append(variants, variant{"sem folgas", noFolgas})
+	zero := 0
+	zeroed := base
+	zeroed.Today, zeroed.Sequence, zeroed.TimeOff = &zero, &zero, &zero
+	zeroGoal := petGoal{Value: 30, Done: 0}
+	zeroed.Goals = &petGoals{Day: &zeroGoal}
+	zeroWeek := make([]petDayPages, len(base.Week))
+	copy(zeroWeek, base.Week)
+	for i := range zeroWeek {
+		v := 0
+		zeroWeek[i].Pages = &v
+	}
+	zeroed.Week = zeroWeek
+	variants = append(variants, variant{"zeros", zeroed})
+	onlySeq := petPresentation{Name: "Traça", Date: "2027-01-02", Health: "bem", Progress: &progress, Sequence: &seq, Total: petReadingStats{Minutes: intPtr(120), Days: intPtr(18)}}
+	variants = append(variants, variant{"so sequencia", onlySeq})
+
+	for _, lang := range []string{"pt", "en", "es"} {
+		for _, v := range variants {
+			r := reader{style: style, language: lang, labels: translations[lang]}
+			canvas := r.paintPetRest(art, &v.data, "", false)
+			// Conteúdo da conta fica abaixo do painel de progresso e acima da data.
+			stats := darkBounds(canvas, image.Rect(64, 1244, 1200, 1480))
+			date := darkBounds(canvas, image.Rect(64, 1480, 1200, 1600))
+			if stats.Empty() {
+				t.Fatalf("%s/%s: sem conteúdo de conta", lang, v.name)
+			}
+			if date.Empty() {
+				t.Fatalf("%s/%s: sem data", lang, v.name)
+			}
+			if stats.Max.Y >= date.Min.Y {
+				t.Fatalf("%s/%s: sobreposição conteúdo/data: conteúdo até %d, data desde %d", lang, v.name, stats.Max.Y, date.Min.Y)
+			}
+			if stats.Min.X < 64 || stats.Max.X > 1200 {
+				t.Fatalf("%s/%s: conteúdo fora da moldura horizontal: %v", lang, v.name, stats)
+			}
+			if date.Min.X < 64 || date.Max.X > 1200 {
+				t.Fatalf("%s/%s: data fora da moldura horizontal: %v", lang, v.name, date)
+			}
+			// Nada do bloco novo cruza a borda inferior da tela.
+			all := darkBounds(canvas, image.Rect(0, 1244, width, height))
+			if !all.Empty() && all.Max.Y > height-20 {
+				t.Fatalf("%s/%s: conteúdo cruza borda inferior: %v", lang, v.name, all)
+			}
+		}
+	}
+}

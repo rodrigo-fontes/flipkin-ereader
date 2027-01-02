@@ -344,3 +344,26 @@ func TestBookLinkNoticesFitAndIdentifyInvalidBook(t *testing.T) {
 		}
 	}
 }
+
+func TestBookLinkAgoraNaoFechaConviteESemBloquear(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	view := &bookLinkView{entry: shelfBook{title: "Livro sem vínculo", path: "/tmp/livro.epub"}}
+	r := reader{style: style, labels: translations["pt"], panel: &testDisplay{}, bookLink: view, shelf: &shelf{selected: -1}}
+	if got := r.bookLinkCaption(); got != "Ligar à conta" {
+		t.Fatalf("caption: %q", got)
+	}
+	if got := r.bookLinkSkipLabel(); got != "Agora não" {
+		t.Fatalf("skip: %q", got)
+	}
+	// "Agora não" fecha o convite e não bloqueia a leitura.
+	if err := r.touchBookLink(ctx, bookLinkRead.Min.Add(image.Pt(1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	if r.bookLink != nil {
+		t.Fatal("convite deveria fechar")
+	}
+}

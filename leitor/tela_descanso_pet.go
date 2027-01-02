@@ -147,7 +147,7 @@ func paintPetAccountProgress(canvas *image.Gray, style *typography, labels petRe
 
 	// Meta do dia (hoje + metas.dia), em páginas.
 	if data.Today != nil || (data.Goals != nil && data.Goals.Day != nil) {
-		write(canvas, style.label, left, y+34, labels.today, ink)
+		write(canvas, style.label, left, y+30, labels.today, ink)
 		valueX := left + measure(style.label, labels.today) + 24
 		done, hasDone := 0, false
 		if data.Today != nil {
@@ -156,12 +156,12 @@ func paintPetAccountProgress(canvas *image.Gray, style *typography, labels petRe
 			done, hasDone = data.Goals.Day.Done, true
 		}
 		if hasDone {
-			write(canvas, style.shelfHeading, valueX, y+38, fmt.Sprintf(labels.pages, done), ink)
+			write(canvas, style.shelfHeading, valueX, y+34, fmt.Sprintf(labels.pages, done), ink)
 		}
 		if data.Goals != nil && data.Goals.Day != nil {
 			goal := fmt.Sprintf(labels.goal, data.Goals.Day.Value)
-			write(canvas, style.detail, right-measure(style.detail, goal), y+34, goal, muted)
-			bar := image.Rect(left, y+58, right, y+72)
+			write(canvas, style.detail, right-measure(style.detail, goal), y+30, goal, muted)
+			bar := image.Rect(left, y+48, right, y+62)
 			rect(canvas, bar, ink)
 			rect(canvas, bar.Inset(2), white)
 			if data.Goals.Day.Value > 0 {
@@ -178,19 +178,21 @@ func paintPetAccountProgress(canvas *image.Gray, style *typography, labels petRe
 			} else if done > 0 {
 				rect(canvas, image.Rect(bar.Min.X+2, bar.Min.Y+2, bar.Max.X-2, bar.Max.Y-2), ink)
 			}
+			y += 84
+		} else {
+			y += 50
 		}
-		y += 96
 	}
 
 	// Semana (7 dias) e dias lidos.
 	if len(data.Week) == 7 {
-		write(canvas, style.label, left, y+28, labels.week, ink)
-		boxW, gap := 32, 10
+		write(canvas, style.label, left, y+24, labels.week, ink)
+		boxW, gap := 30, 8
 		sx := left
-		sy := y + 44
+		sy := y + 38
 		for i, d := range data.Week {
 			x := sx + i*(boxW+gap)
-			cell := image.Rect(x, sy, x+boxW, sy+24)
+			cell := image.Rect(x, sy, x+boxW, sy+22)
 			rect(canvas, cell, ink)
 			if d.Pages == nil || *d.Pages <= 0 {
 				rect(canvas, cell.Inset(3), white)
@@ -198,11 +200,11 @@ func paintPetAccountProgress(canvas *image.Gray, style *typography, labels petRe
 		}
 		read := petWeekReadDays(data.Week)
 		summary := fmt.Sprintf(labels.readDays+": "+labels.of, read, len(data.Week))
-		write(canvas, style.detail, sx+7*(boxW+gap)+16, y+62, summary, muted)
-		y += 88
+		write(canvas, style.detail, sx+7*(boxW+gap)+14, y+56, summary, muted)
+		y += 76
 	}
 
-	// Sequência e folgas.
+	// Sequência e folgas (uma linha, sem empilhar).
 	type kv struct{ k, v string }
 	var items []kv
 	if data.Sequence != nil {
@@ -216,12 +218,11 @@ func paintPetAccountProgress(canvas *image.Gray, style *typography, labels petRe
 		items = append(items, kv{labels.timeOff, fmt.Sprintf(labels.available, *data.TimeOff)})
 	}
 	if len(items) > 0 {
-		col := (right - left) / 2
+		col := (right - left) / len(items)
 		for i, item := range items {
 			x := left + i*col
-			label := item.k
-			write(canvas, style.detail, x, y+28, label, muted)
-			write(canvas, style.ui, x, y+66, item.v, ink)
+			text := item.k + ": " + item.v
+			write(canvas, style.detail, x, y+26, ellipsis(style.detail, text, col-20), ink)
 		}
 	}
 }
@@ -305,6 +306,7 @@ func (r *reader) paintPetRest(art *image.Gray, data *petPresentation, key string
 		rect(canvas, image.Rect(96, 1244, 1156, 1248), ink)
 		if data.hasAccountProgress() {
 			paintPetAccountProgress(canvas, style, labels, data)
+			updatedY = 1530
 		} else if len(cards) == 0 {
 			paintRestPending(canvas, style, labels.pending)
 		} else {
