@@ -105,6 +105,9 @@ func (sync *integrationSync) sendCompletions(ctx context.Context, data string) e
 	if data == "" {
 		return nil
 	}
+	if err := sync.confirmPairing(); err != nil {
+		return err
+	}
 	path := completionQueuePath(sync.statePath, sync.device)
 	entries, err := sync.completionBatchSnapshot(path)
 	if err != nil {
@@ -130,6 +133,9 @@ func (sync *integrationSync) sendCompletions(ctx context.Context, data string) e
 		}{records}
 		var response struct {
 			Results []completionResponse `json:"resultados"`
+		}
+		if err := sync.confirmPairing(); err != nil {
+			return err
 		}
 		err := sync.api.post(ctx, "livros/fim", sync.device.Token, request, &response)
 		if errors.Is(err, deviceHTTPError(http.StatusNotFound)) {

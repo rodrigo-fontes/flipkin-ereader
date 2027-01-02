@@ -234,6 +234,65 @@ func TestAutoSyncLegadoPareamentoIlegivelEDespareamento(t *testing.T) {
 			t.Fatal("reabrir após repareamento da mesma conta não deve reativar AutoSync sem escolha")
 		}
 	})
+
+	t.Run("401 cancelado apaga pareamento antes de reparear", func(t *testing.T) {
+		data := t.TempDir()
+		state := filepath.Join(data, "integracao", "estado.json")
+		accountA := testAutoSyncPairing("c_1111111111111111", "ACDEFGHJK7", "fkd_token_a")
+		r := newTestAutoSyncReader(t, data, state, accountA)
+		if err := r.setAutoSync(true); err != nil {
+			t.Fatal(err)
+		}
+		// O 401 remove o estado do disco; o cancelamento deixa a preferência antiga.
+		if err := os.Remove(state); err != nil {
+			t.Fatal(err)
+		}
+		// O novo pareamento começa com um estado local pendente para o mesmo aparelho.
+		if err := storePairedDevice(state, pairedDevice{DeviceID: accountA.DeviceID}); err != nil {
+			t.Fatal(err)
+		}
+		exchange := pairingExchange{Status: "pareado", Token: "fkd_token_a_novo", Account: accountA.Account, BookSecret: accountA.BookSecret}
+		if err := r.installReaderPairing(exchange); err != nil {
+			t.Fatal(err)
+		}
+		if r.autoSync || r.autoSyncAuthorized() || accountSwitchShowsEnabled(t, r) || readAutoSync(data) {
+			t.Fatal("reparear após 401 cancelado deve exigir nova ativação explícita")
+		}
+	})
+
+	t.Run("falha ao limpar AutoSync nao instala pareamento nem reativa envio", func(t *testing.T) {
+		data := t.TempDir()
+		state := filepath.Join(data, "integracao", "estado.json")
+		accountA := testAutoSyncPairing("c_1111111111111111", "ACDEFGHJK7", "fkd_token_a")
+		r := newTestAutoSyncReader(t, data, state, accountA)
+		if err := r.setAutoSync(true); err != nil {
+			t.Fatal(err)
+		}
+		// 401 remove o pareamento no disco; a preferência antiga fica gravada.
+		cleared := pairedDevice{DeviceID: accountA.DeviceID, Revoked: true}
+		if err := storePairedDevice(state, cleared); err != nil {
+			t.Fatal(err)
+		}
+		// Torna a gravação da preferência impossível; a pasta de integração segue gravável.
+		if err := os.Chmod(data, 0555); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(data, 0755) })
+		exchange := pairingExchange{Status: "pareado", Token: "fkd_token_a_novo", Account: accountA.Account, BookSecret: accountA.BookSecret}
+		err := r.installReaderPairing(exchange)
+		_ = os.Chmod(data, 0755)
+		if err == nil {
+			t.Fatal("installReaderPairing deve falhar quando não consegue limpar o AutoSync")
+		}
+		if r.autoSync || r.autoSyncAuthorized() {
+			t.Fatal("falha ao limpar AutoSync não pode reativar envio automático")
+		}
+		prefs := loadReaderPreferences(data)
+		device, loadErr := loadPairedDevice(state)
+		if loadErr == nil && prefs.autoSyncMatches(device) {
+			t.Fatal("não pode deixar pareamento instalado com preferência antiga de AutoSync ativa")
+		}
+	})
 }
 
 func TestAutoSyncBloqueiaTrocaDeContaConcorrente(t *testing.T) {

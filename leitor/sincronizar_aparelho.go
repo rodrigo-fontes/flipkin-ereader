@@ -168,6 +168,20 @@ type syncDeviceStatus struct {
 	Quota      deviceQuota `json:"cota"`
 }
 
+func (sync *integrationSync) confirmPairing() error {
+	if sync.statePath == "" {
+		return nil
+	}
+	current, err := loadPairedDevice(sync.statePath)
+	if err != nil {
+		return err
+	}
+	if !current.samePairing(sync.device) {
+		return errDeviceStateChanged
+	}
+	return nil
+}
+
 func (sync *integrationSync) prepareSend(ctx context.Context) (syncDeviceStatus, error) {
 	var status syncDeviceStatus
 	current, err := loadPairedDevice(sync.statePath)
@@ -190,6 +204,9 @@ func (sync *integrationSync) prepareSend(ctx context.Context) (syncDeviceStatus,
 	}
 	if status.DeviceID != current.DeviceID {
 		return status, errors.New("a API informou outro aparelho")
+	}
+	if err := sync.confirmPairing(); err != nil {
+		return status, err
 	}
 	return status, sync.bindQueue()
 }
@@ -306,6 +323,9 @@ func (sync *integrationSync) progressBookKey(key string) (string, error) {
 }
 
 func (sync *integrationSync) sendProgressBatch(ctx context.Context, shelf *shelf, batch batchPayload, result *syncResult, blocked map[string]string) error {
+	if err := sync.confirmPairing(); err != nil {
+		return err
+	}
 	wire := batchPayload{ID: batch.ID, Records: make([]json.RawMessage, 0, len(batch.Records))}
 	needed := make(map[string]bool)
 	keys := make(map[string]string, len(batch.Records))
@@ -338,6 +358,9 @@ func (sync *integrationSync) sendProgressBatch(ctx context.Context, shelf *shelf
 		needed[record.BookKey] = true
 	}
 	if err := sync.ensureBookCards(ctx, shelf, needed); err != nil {
+		return err
+	}
+	if err := sync.confirmPairing(); err != nil {
 		return err
 	}
 
@@ -478,6 +501,9 @@ func (sync *integrationSync) sendBookCard(ctx context.Context, entry shelfBook, 
 	}
 	if cached.estimatedPages == 0 && expectedCard != "" {
 		return false, nil
+	}
+	if err := sync.confirmPairing(); err != nil {
+		return false, err
 	}
 	var result struct {
 		ID      string `json:"ficha_id"`

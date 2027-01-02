@@ -361,6 +361,9 @@ func (r *reader) installReaderPairing(result pairingExchange) error {
 	clock := current.deviceClock
 	current = result.pairedDevice(current.DeviceID, pairingDeviceName(current))
 	current.deviceClock = clock
+	if err := r.clearAutoSync(); err != nil {
+		return err
+	}
 	if err := storePairedDevice(client.statePath, current); err != nil {
 		return err
 	}
@@ -372,6 +375,5 @@ func (r *reader) installReaderPairing(result pairingExchange) error {
 	client.quotaUntil = time.Time{}
 	client.queue.filename = progressQueuePath(dir, current.Account, current.DeviceID)
 	client.queue.account = current.Account
-	r.syncAutoSyncState()
 	return nil
 }

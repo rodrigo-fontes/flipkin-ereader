@@ -71,6 +71,9 @@ func (sync *integrationSync) sendReadingSessions(ctx context.Context, result *sy
 		Quota      deviceQuota    `json:"cota"`
 		ServerTime time.Time      `json:"hora_servidor"`
 	}
+	if err := sync.confirmPairing(); err != nil {
+		return err
+	}
 	if err := sync.api.post(ctx, "lote", sync.device.Token, batch, &response); err != nil {
 		var quota *deviceQuotaError
 		if errors.As(err, &quota) && quota.Delay > 0 {

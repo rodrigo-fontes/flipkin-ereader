@@ -98,6 +98,9 @@ func (sync *integrationSync) libraryLinks(shelf *shelf, now time.Time) (deviceLi
 }
 
 func (sync *integrationSync) sendLinks(ctx context.Context, shelf *shelf, now time.Time) error {
+	if err := sync.confirmPairing(); err != nil {
+		return err
+	}
 	list, err := sync.libraryLinks(shelf, now)
 	if err != nil {
 		return err
