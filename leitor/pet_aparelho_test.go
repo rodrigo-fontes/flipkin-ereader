@@ -233,3 +233,381 @@ func TestRejectsInvalidPetPNGDimensionsFormatAndSize(t *testing.T) {
 		t.Fatal("PNG maior que 400 KiB aceito")
 	}
 }
+
+func intPtr(v int) *int { return &v }
+
+func TestPetDescansoSemanaFolgasEMetas(t *testing.T) {
+	makePNG := func(gray uint8) []byte {
+		art := image.NewGray(image.Rect(0, 0, width, height))
+		art.SetGray(0, 0, color.Gray{Y: gray})
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, art); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	pngBytes := makePNG(90)
+	state := filepath.Join(t.TempDir(), "estado.json")
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_teste", Account: "c_1234567890abcdef", BookSecret: strings.Repeat("ab", 32)}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+
+	type step struct {
+		name    string
+		desc    map[string]any
+		noPet   bool
+		wantNil bool
+		check   func(*testing.T, *petPresentation)
+	}
+	week := []map[string]any{
+		{"dia": "2026-12-10", "paginas": 12},
+		{"dia": "2026-12-11", "paginas": 0},
+		{"dia": "2026-12-12", "paginas": 5},
+		{"dia": "2026-12-13", "paginas": 0},
+		{"dia": "2026-12-14", "paginas": 20},
+		{"dia": "2026-12-15", "paginas": 3},
+		{"dia": "2026-12-16", "paginas": 2},
+	}
+	steps := []step{
+		{
+			name: "resposta completa",
+			desc: map[string]any{
+				"nome": "Pipo", "data": "2026-12-16", "saude": "bem",
+				"hoje": 42, "sequencia": 5, "folgas": 2,
+				"metas":  map[string]any{"dia": map[string]any{"valor": 30, "feito": 42}},
+				"semana": week,
+				"total":  map[string]int{"minutos": 45, "dias": 3},
+			},
+			check: func(t *testing.T, p *petPresentation) {
+				if p.Today == nil || *p.Today != 42 {
+					t.Fatalf("hoje: %#v", p.Today)
+				}
+				if p.Sequence == nil || *p.Sequence != 5 {
+					t.Fatalf("sequencia: %#v", p.Sequence)
+				}
+				if p.TimeOff == nil || *p.TimeOff != 2 {
+					t.Fatalf("folgas: %#v", p.TimeOff)
+				}
+				if p.Goals == nil || p.Goals.Day == nil || p.Goals.Day.Value != 30 || p.Goals.Day.Done != 42 {
+					t.Fatalf("metas: %#v", p.Goals)
+				}
+				if len(p.Week) != 7 || p.Week[0].Day != "2026-12-10" || p.Week[6].Day != "2026-12-16" {
+					t.Fatalf("semana: %#v", p.Week)
+				}
+				if p.Week[1].Pages == nil || *p.Week[1].Pages != 0 {
+					t.Fatalf("zero confirmado na semana: %#v", p.Week[1].Pages)
+				}
+				if petWeekReadDays(p.Week) != 5 {
+					t.Fatalf("dias lidos: %d", petWeekReadDays(p.Week))
+				}
+			},
+		},
+		{
+			name: "sem semana",
+			desc: map[string]any{
+				"nome": "Pipo", "data": "2026-12-16", "saude": "bem",
+				"hoje": 10, "sequencia": 3, "folgas": 1,
+				"metas": map[string]any{"dia": map[string]any{"valor": 20, "feito": 10}},
+				"total": map[string]int{"minutos": 10, "dias": 1},
+			},
+			check: func(t *testing.T, p *petPresentation) {
+				if p.Week != nil {
+					t.Fatalf("semana deveria estar ausente: %#v", p.Week)
+				}
+				if p.TimeOff == nil || *p.TimeOff != 1 {
+					t.Fatalf("folgas: %#v", p.TimeOff)
+				}
+			},
+		},
+		{
+			name: "sem folgas",
+			desc: map[string]any{
+				"nome": "Pipo", "data": "2026-12-16", "saude": "bem",
+				"hoje": 10, "sequencia": 3,
+				"metas":  map[string]any{"dia": map[string]any{"valor": 20, "feito": 10}},
+				"semana": week,
+				"total":  map[string]int{"minutos": 10, "dias": 1},
+			},
+			check: func(t *testing.T, p *petPresentation) {
+				if p.TimeOff != nil {
+					t.Fatalf("folgas deveria estar ausente: %#v", p.TimeOff)
+				}
+				if len(p.Week) != 7 {
+					t.Fatalf("semana: %#v", p.Week)
+				}
+			},
+		},
+		{
+			name: "folgas zero",
+			desc: map[string]any{
+				"nome": "Pipo", "data": "2026-12-16", "saude": "bem",
+				"hoje": 0, "sequencia": 0, "folgas": 0,
+				"metas":  map[string]any{"dia": map[string]any{"valor": 30, "feito": 0}},
+				"semana": week,
+				"total":  map[string]int{"minutos": 0, "dias": 0},
+			},
+			check: func(t *testing.T, p *petPresentation) {
+				if p.TimeOff == nil || *p.TimeOff != 0 {
+					t.Fatalf("folgas zero deve ser mantido: %#v", p.TimeOff)
+				}
+				if p.Today == nil || *p.Today != 0 {
+					t.Fatalf("hoje zero deve ser mantido: %#v", p.Today)
+				}
+				if p.Sequence == nil || *p.Sequence != 0 {
+					t.Fatalf("sequencia zero deve ser mantida: %#v", p.Sequence)
+				}
+			},
+		},
+		{
+			name: "semana curta omitida",
+			desc: map[string]any{
+				"nome": "Pipo", "data": "2026-12-16", "hoje": 1, "folgas": 1,
+				"semana": []map[string]any{{"dia": "2026-12-16", "paginas": 1}},
+				"total":  map[string]int{"minutos": 1, "dias": 1},
+			},
+			check: func(t *testing.T, p *petPresentation) {
+				if p.Week != nil {
+					t.Fatalf("semana incompleta deveria ser omitida: %#v", p.Week)
+				}
+			},
+		},
+		{
+			name: "semana fora de ordem omitida",
+			desc: map[string]any{
+				"nome": "Pipo", "data": "2026-12-16", "hoje": 1, "folgas": 1,
+				"semana": []map[string]any{
+					{"dia": "2026-12-11", "paginas": 1},
+					{"dia": "2026-12-10", "paginas": 1},
+					{"dia": "2026-12-12", "paginas": 1},
+					{"dia": "2026-12-13", "paginas": 1},
+					{"dia": "2026-12-14", "paginas": 1},
+					{"dia": "2026-12-15", "paginas": 1},
+					{"dia": "2026-12-16", "paginas": 1},
+				},
+				"total": map[string]int{"minutos": 1, "dias": 1},
+			},
+			check: func(t *testing.T, p *petPresentation) {
+				if p.Week != nil {
+					t.Fatalf("semana fora de ordem deveria ser omitida: %#v", p.Week)
+				}
+			},
+		},
+		{
+			name: "semana com paginas negativas omitida",
+			desc: map[string]any{
+				"nome": "Pipo", "data": "2026-12-16", "hoje": 1, "folgas": 1,
+				"semana": []map[string]any{
+					{"dia": "2026-12-10", "paginas": 1},
+					{"dia": "2026-12-11", "paginas": -1},
+					{"dia": "2026-12-12", "paginas": 1},
+					{"dia": "2026-12-13", "paginas": 1},
+					{"dia": "2026-12-14", "paginas": 1},
+					{"dia": "2026-12-15", "paginas": 1},
+					{"dia": "2026-12-16", "paginas": 1},
+				},
+				"total": map[string]int{"minutos": 1, "dias": 1},
+			},
+			check: func(t *testing.T, p *petPresentation) {
+				if p.Week != nil {
+					t.Fatalf("semana com paginas negativas deveria ser omitida: %#v", p.Week)
+				}
+			},
+		},
+		{
+			name: "sem pet",
+			desc: map[string]any{
+				"data": "2026-12-16", "hoje": 3, "sequencia": 2, "folgas": 1,
+				"metas":  map[string]any{"dia": map[string]any{"valor": 10, "feito": 3}},
+				"semana": week,
+				"total":  map[string]int{"minutos": 0, "dias": 0},
+			},
+			noPet:   true,
+			wantNil: true, // cache de imagem limpo; não deve quebrar
+		},
+	}
+
+	var currentDesc map[string]any
+	noPet := false
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reply := map[string]any{"hora_servidor": time.Now()}
+		switch r.URL.Path {
+		case "/aparelho/verificar":
+			reply["aparelho_id"] = device.DeviceID
+		case "/vinculos/resumo":
+			reply["lista"] = "igual"
+		case "/pet":
+			if noPet {
+				reply["versao"], reply["sem_pet"], reply["png_bytes"] = "sem_pet", true, 0
+				if currentDesc != nil {
+					reply["descanso"] = currentDesc
+				}
+			} else {
+				reply["versao"], reply["png_bytes"] = "0123456789ab", len(pngBytes)
+				reply["descanso"] = currentDesc
+			}
+		case "/pet/png":
+			w.Header().Set("Content-Type", "image/png")
+			w.Header().Set("ETag", `"0123456789ab"`)
+			w.Write(pngBytes)
+			return
+		default:
+			t.Errorf("rota inesperada: %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		json.NewEncoder(w).Encode(reply)
+	}))
+	defer server.Close()
+	api, err := newDeviceAPI(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api.client.Transport = server.Client().Transport
+	sync, err := newIntegrationSync(api, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range steps {
+		t.Run(tc.name, func(t *testing.T) {
+			currentDesc = tc.desc
+			noPet = tc.noPet
+			if _, err := sync.send(context.Background(), &shelf{}); err != nil {
+				t.Fatal(err)
+			}
+			cache, _ := loadPetCache(petCachePath(state, device))
+			if tc.wantNil {
+				if cache.Presentation != nil {
+					t.Fatalf("não esperava apresentação em cache: %#v", cache.Presentation)
+				}
+				return
+			}
+			if cache.Presentation == nil {
+				t.Fatal("apresentação ausente")
+			}
+			tc.check(t, cache.Presentation)
+		})
+	}
+}
+
+func TestPetDescansoCamposNovosNaoVazamEntrePareamentos(t *testing.T) {
+	makePNG := func(gray uint8) []byte {
+		art := image.NewGray(image.Rect(0, 0, width, height))
+		art.SetGray(0, 0, color.Gray{Y: gray})
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, art); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	pngBytes := makePNG(90)
+	state := filepath.Join(t.TempDir(), "estado.json")
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_teste", Account: "c_1234567890abcdef", BookSecret: strings.Repeat("ab", 32)}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	desc := map[string]any{
+		"nome": "Pipo", "data": "2026-12-16", "hoje": 9, "sequencia": 2, "folgas": 1,
+		"semana": []map[string]any{
+			{"dia": "2026-12-10", "paginas": 1},
+			{"dia": "2026-12-11", "paginas": 1},
+			{"dia": "2026-12-12", "paginas": 1},
+			{"dia": "2026-12-13", "paginas": 1},
+			{"dia": "2026-12-14", "paginas": 1},
+			{"dia": "2026-12-15", "paginas": 1},
+			{"dia": "2026-12-16", "paginas": 3},
+		},
+		"total": map[string]int{"minutos": 0, "dias": 0},
+	}
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reply := map[string]any{"hora_servidor": time.Now()}
+		switch r.URL.Path {
+		case "/aparelho/verificar":
+			reply["aparelho_id"] = device.DeviceID
+		case "/vinculos/resumo":
+			reply["lista"] = "igual"
+		case "/pet":
+			reply["versao"], reply["png_bytes"] = "0123456789ab", len(pngBytes)
+			reply["descanso"] = desc
+		case "/pet/png":
+			w.Header().Set("Content-Type", "image/png")
+			w.Header().Set("ETag", `"0123456789ab"`)
+			w.Write(pngBytes)
+			return
+		}
+		json.NewEncoder(w).Encode(reply)
+	}))
+	defer server.Close()
+	api, err := newDeviceAPI(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api.client.Transport = server.Client().Transport
+	sync, err := newIntegrationSync(api, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sync.send(context.Background(), &shelf{}); err != nil {
+		t.Fatal(err)
+	}
+	cache, _ := loadPetCache(petCachePath(state, device))
+	if cache.Presentation == nil || cache.Presentation.TimeOff == nil || len(cache.Presentation.Week) != 7 {
+		t.Fatalf("cache esperado: %#v", cache.Presentation)
+	}
+
+	// Troca de pareamento: outro token/conta não deve ver cache anterior.
+	other := device
+	other.Token = "fkd_outro"
+	other.Account = "c_9999999999abcdef"
+	if err := storePairedDevice(state, other); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := loadPetCache(petCachePath(state, other)); got.Presentation != nil {
+		t.Fatalf("outro pareamento viu dados antigos: %#v", got.Presentation)
+	}
+	if got, _ := loadPetCache(petCachePath(state, device)); got.Presentation == nil || got.Presentation.TimeOff == nil {
+		t.Fatal("cache do pareamento original não deveria ser apagado pela troca")
+	}
+}
+
+func TestPetDescansoCacheAntigoSemCamposNovos(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "estado.json")
+	device := pairedDevice{DeviceID: "ACDEFGHJK7", Token: "fkd_teste", Account: "c_1234567890abcdef"}
+	if err := storePairedDevice(state, device); err != nil {
+		t.Fatal(err)
+	}
+	// Cache antigo: sem semana/folgas/hoje/metas/sequencia.
+	art := image.NewGray(image.Rect(0, 0, width, height))
+	art.SetGray(0, 0, color.Gray{Y: 90})
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, art); err != nil {
+		t.Fatal(err)
+	}
+	old := petCache{Version: "0123456789ab", PNG: buf.Bytes(), Presentation: &petPresentation{
+		Name: "Pipo", Date: "2026-12-16", Health: "bem",
+		Total: petReadingStats{Minutes: intPtr(45), Days: intPtr(3)},
+	}}
+	if err := writeAtomic(filepath.Dir(state), petCachePath(state, device), func(file *os.File) error {
+		return json.NewEncoder(file).Encode(old)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cache, art := loadPetCache(petCachePath(state, device))
+	if art == nil || cache.Presentation == nil {
+		t.Fatal("cache antigo deveria carregar")
+	}
+	if cache.Presentation.Week != nil || cache.Presentation.TimeOff != nil || cache.Presentation.Today != nil || cache.Presentation.Goals != nil || cache.Presentation.Sequence != nil {
+		t.Fatalf("campos novos deveriam estar ausentes: %#v", cache.Presentation)
+	}
+	// Renderização antiga continua funcionando (sem dados novos).
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := reader{style: style, language: "pt", labels: translations["pt"]}
+	canvas := r.paintPetRest(art, cache.Presentation, "", false)
+	if canvas == nil {
+		t.Fatal("tela ausente")
+	}
+}

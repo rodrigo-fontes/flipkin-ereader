@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -802,5 +803,62 @@ func TestFechoConvitePintadoNaTela(t *testing.T) {
 	expired := fora.paintBookRest(0, now, nil)
 	if tintaNaFaixa(expired, 1515, 1600) != 0 {
 		t.Fatal("fora da janela não há convite na tela")
+	}
+}
+
+func TestDescansoQuadro1SemanaMetasFolgasPTENES(t *testing.T) {
+	style, err := newTypography()
+	if err != nil {
+		t.Fatal(err)
+	}
+	art := blank()
+	rect(art, image.Rect(367, 370, 897, 930), color.Gray{Y: 140})
+	today, seq, folgas, progress := 42, 12, 2, 6200
+	goal := petGoal{Value: 30, Done: 42}
+	data := petPresentation{
+		Name: "Traça", Date: "2027-01-02", Health: "bem", Progress: &progress,
+		Today: &today, Sequence: &seq, TimeOff: &folgas,
+		Goals: &petGoals{Day: &goal},
+		Week: []petDayPages{
+			{Day: "2026-12-27", Pages: intPtr(10)},
+			{Day: "2026-12-28", Pages: intPtr(8)},
+			{Day: "2026-12-29", Pages: intPtr(5)},
+			{Day: "2026-12-30", Pages: intPtr(12)},
+			{Day: "2026-12-31", Pages: intPtr(0)},
+			{Day: "2027-01-01", Pages: intPtr(7)},
+			{Day: "2027-01-02", Pages: intPtr(42)},
+		},
+		Total: petReadingStats{Minutes: intPtr(120), Days: intPtr(18)},
+	}
+	out := "/tmp/cr-900000023"
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"pt", "en", "es"} {
+		r := reader{style: style, language: lang, labels: translations[lang]}
+		canvas := r.paintPetRest(art, &data, "", false)
+		if canvas == nil {
+			t.Fatalf("%s: sem canvas", lang)
+		}
+		// Confirma que a composição mudou em relação ao caso sem campos novos.
+		legacy := data
+		legacy.Today, legacy.Sequence, legacy.TimeOff, legacy.Goals, legacy.Week = nil, nil, nil, nil, nil
+		old := r.paintPetRest(art, &legacy, "", false)
+		if bytes.Equal(canvas.Pix, old.Pix) {
+			t.Fatalf("%s: quadro com semana/metas/folgas não deveria ser igual ao legado", lang)
+		}
+		name := filepath.Join(out, "quadro1-descanso-"+lang+".png")
+		f, err := os.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, canvas); err != nil {
+			f.Close()
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("png: %s", name)
 	}
 }

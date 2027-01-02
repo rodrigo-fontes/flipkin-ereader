@@ -93,6 +93,10 @@ As artes com o sapo são referências de layout. A espécie e a fase vêm do app
 - A espécie vem sempre do app. O aparelho não troca de espécie.
 - Formato da imagem: PNG de 8 bits em escala de cinza, no tamanho exato da tela.
 
+Com dados de conta disponíveis no `GET /pet` (`X-FK-Descanso: 1`, `X-FK-Cliente: wing`), o descanso do pet sem leitura ativa também mostra, quando presentes: meta do dia (`hoje` e `metas.dia`, em páginas), semana de 7 dias (dias com páginas > 0), sequência e folgas disponíveis. Zero confirmado aparece como `0`; campo ausente some da tela, sem reaproveitar valor antigo de outra conta ou data. Sem pet, sem meta ou com servidor anterior, o descanso continua como hoje no que faltar; o Reader não concede folga.
+
+Livro sem vínculo mostra convite em texto para vincular no app FlipKin (a leitura segue e nada é contado nem somado em dobro). Em descanso o convite é textual; sem toque no descanso, ações de "Ligar à conta"/"Agora não" dependem de tela com toque.
+
 ### 2. Pareamento
 
 A leitura local está disponível desde a primeira abertura e o pareamento é opcional.

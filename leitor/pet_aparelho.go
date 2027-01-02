@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"time"
 )
 
 const petMaxBytes = 400 * 1024
@@ -42,6 +43,20 @@ type petReadingStats struct {
 	Days    *int `json:"dias"`
 }
 
+type petGoal struct {
+	Value int `json:"valor"`
+	Done  int `json:"feito"`
+}
+
+type petGoals struct {
+	Day *petGoal `json:"dia"`
+}
+
+type petDayPages struct {
+	Day   string `json:"dia"`
+	Pages *int   `json:"paginas"`
+}
+
 type petPresentation struct {
 	Species  string          `json:"especie,omitempty"`
 	Phase    *int            `json:"fase,omitempty"`
@@ -49,6 +64,11 @@ type petPresentation struct {
 	Date     string          `json:"data"`
 	Health   string          `json:"saude"`
 	Progress *int            `json:"progresso_bp"`
+	Today    *int            `json:"hoje,omitempty"`
+	Sequence *int            `json:"sequencia,omitempty"`
+	Goals    *petGoals       `json:"metas,omitempty"`
+	Week     []petDayPages   `json:"semana,omitempty"`
+	TimeOff  *int            `json:"folgas,omitempty"`
 	Total    petReadingStats `json:"total"`
 	BookKey  string          `json:"chave_livro"`
 	Book     petReadingStats `json:"livro"`
@@ -141,6 +161,66 @@ func removePairingCache(path string) error {
 	return err
 }
 
+func validPetDay(day string) (time.Time, bool) {
+	date, err := time.Parse(time.DateOnly, day)
+	if err != nil || date.Format(time.DateOnly) != day {
+		return time.Time{}, false
+	}
+	return date, true
+}
+
+func normalizePetPresentation(data *petPresentation) {
+	if data == nil {
+		return
+	}
+	if data.Today != nil && *data.Today < 0 {
+		data.Today = nil
+	}
+	if data.Sequence != nil && *data.Sequence < 0 {
+		data.Sequence = nil
+	}
+	if data.TimeOff != nil && (*data.TimeOff < 0 || *data.TimeOff > 3) {
+		data.TimeOff = nil
+	}
+	if data.Goals != nil {
+		if data.Goals.Day != nil && (data.Goals.Day.Value < 0 || data.Goals.Day.Done < 0) {
+			data.Goals.Day = nil
+		}
+		if data.Goals.Day == nil {
+			data.Goals = nil
+		}
+	}
+	data.Week = normalizePetWeek(data.Date, data.Week)
+}
+
+func normalizePetWeek(date string, week []petDayPages) []petDayPages {
+	if len(week) != 7 {
+		return nil
+	}
+	end, ok := validPetDay(date)
+	if !ok {
+		return nil
+	}
+	start := end.AddDate(0, 0, -6)
+	out := make([]petDayPages, 0, 7)
+	for i, item := range week {
+		day, ok := validPetDay(item.Day)
+		if !ok || day.Format(time.DateOnly) != item.Day {
+			return nil
+		}
+		want := start.AddDate(0, 0, i)
+		if !day.Equal(want) {
+			return nil
+		}
+		if item.Pages == nil || *item.Pages < 0 {
+			return nil
+		}
+		pages := *item.Pages
+		out = append(out, petDayPages{Day: item.Day, Pages: &pages})
+	}
+	return out
+}
+
 func petBookKey(path, secret string) string {
 	file, err := os.Open(path)
 	if err != nil {
@@ -193,6 +273,7 @@ func (sync *integrationSync) refreshPet(ctx context.Context, shelf *shelf) error
 			data.BookKey = ""
 			data.Book = petReadingStats{}
 		}
+		normalizePetPresentation(data)
 	}
 	cached, _ := loadPetCache(path)
 	if cached.Version == pet.Version {

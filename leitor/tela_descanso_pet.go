@@ -15,16 +15,20 @@ import (
 
 type petRestLabels struct {
 	rest, reading, progress, hours, days, health, sync, pending, halfway string
+	today, goal, pages, week, readDays, streak, timeOff, available, of   string
 	states                                                               map[string]string
 }
 
 var petRestTranslations = map[string]petRestLabels{
-	"pt": {"Em descanso", "Leitura atual", "Progresso geral", "Horas", "Dias", "Saúde", "Atualizado em %s", "Horas, dias e saúde aparecem depois da próxima sincronização.", "Você chegou à metade!",
-		map[string]string{"bem": "Bem", "ovo": "Ovo", "fome": "Com fome", "doente": "Baixa", "hiberna": "Hibernando"}},
-	"en": {"Resting", "Current reading", "Overall progress", "Hours", "Days", "Health", "Updated %s", "Hours, days and health will appear after the next sync.", "Halfway there!",
-		map[string]string{"bem": "Well", "ovo": "Egg", "fome": "Hungry", "doente": "Low", "hiberna": "Hibernating"}},
-	"es": {"En reposo", "Lectura actual", "Progreso general", "Horas", "Días", "Salud", "Actualizado el %s", "Las horas, los días y la salud aparecerán tras la próxima sincronización.", "¡Llegaste a la mitad!",
-		map[string]string{"bem": "Bien", "ovo": "Huevo", "fome": "Con hambre", "doente": "Baja", "hiberna": "Hibernando"}},
+	"pt": {rest: "Em descanso", reading: "Leitura atual", progress: "Progresso geral", hours: "Horas", days: "Dias", health: "Saúde", sync: "Atualizado em %s", pending: "Horas, dias e saúde aparecem depois da próxima sincronização.", halfway: "Você chegou à metade!",
+		today: "Hoje", goal: "meta de %d pág.", pages: "%d pág.", week: "Semana", readDays: "Dias lidos", streak: "Sequência", timeOff: "Folgas", available: "%d disponíveis", of: "%d de %d",
+		states: map[string]string{"bem": "Bem", "ovo": "Ovo", "fome": "Com fome", "doente": "Baixa", "hiberna": "Hibernando"}},
+	"en": {rest: "Resting", reading: "Current reading", progress: "Overall progress", hours: "Hours", days: "Days", health: "Health", sync: "Updated %s", pending: "Hours, days and health will appear after the next sync.", halfway: "Halfway there!",
+		today: "Today", goal: "goal %d pages", pages: "%d pages", week: "Week", readDays: "Days read", streak: "Streak", timeOff: "Time off", available: "%d available", of: "%d of %d",
+		states: map[string]string{"bem": "Well", "ovo": "Egg", "fome": "Hungry", "doente": "Low", "hiberna": "Hibernating"}},
+	"es": {rest: "En reposo", reading: "Lectura actual", progress: "Progreso general", hours: "Horas", days: "Días", health: "Salud", sync: "Actualizado el %s", pending: "Las horas, los días y la salud aparecerán tras la próxima sincronización.", halfway: "¡Llegaste a la mitad!",
+		today: "Hoy", goal: "meta %d págs.", pages: "%d págs.", week: "Semana", readDays: "Días leídos", streak: "Racha", timeOff: "Folgas", available: "%d disponibles", of: "%d de %d",
+		states: map[string]string{"bem": "Bien", "ovo": "Huevo", "fome": "Con hambre", "doente": "Baja", "hiberna": "Hibernando"}},
 }
 
 func petRestPanel(canvas *image.Gray, area image.Rectangle) {
@@ -120,6 +124,108 @@ func (r *reader) crossedRestHalf(bp *int, reading bool, key string) bool {
 	return r.restBelowHalf(target, *bp < fullReadingProgress/2)
 }
 
+func petWeekReadDays(week []petDayPages) int {
+	n := 0
+	for _, d := range week {
+		if d.Pages != nil && *d.Pages > 0 {
+			n++
+		}
+	}
+	return n
+}
+
+func (data *petPresentation) hasAccountProgress() bool {
+	if data == nil {
+		return false
+	}
+	return data.Today != nil || (data.Goals != nil && data.Goals.Day != nil) || len(data.Week) == 7 || data.Sequence != nil || data.TimeOff != nil
+}
+
+func paintPetAccountProgress(canvas *image.Gray, style *typography, labels petRestLabels, data *petPresentation) {
+	left, right := 96, 1156
+	y := 1252
+
+	// Meta do dia (hoje + metas.dia), em páginas.
+	if data.Today != nil || (data.Goals != nil && data.Goals.Day != nil) {
+		write(canvas, style.label, left, y+34, labels.today, ink)
+		valueX := left + measure(style.label, labels.today) + 24
+		done, hasDone := 0, false
+		if data.Today != nil {
+			done, hasDone = *data.Today, true
+		} else if data.Goals != nil && data.Goals.Day != nil {
+			done, hasDone = data.Goals.Day.Done, true
+		}
+		if hasDone {
+			write(canvas, style.shelfHeading, valueX, y+38, fmt.Sprintf(labels.pages, done), ink)
+		}
+		if data.Goals != nil && data.Goals.Day != nil {
+			goal := fmt.Sprintf(labels.goal, data.Goals.Day.Value)
+			write(canvas, style.detail, right-measure(style.detail, goal), y+34, goal, muted)
+			bar := image.Rect(left, y+58, right, y+72)
+			rect(canvas, bar, ink)
+			rect(canvas, bar.Inset(2), white)
+			if data.Goals.Day.Value > 0 {
+				filled := done * (bar.Dx() - 4) / data.Goals.Day.Value
+				if filled < 0 {
+					filled = 0
+				}
+				if filled > bar.Dx()-4 {
+					filled = bar.Dx() - 4
+				}
+				if filled > 0 {
+					rect(canvas, image.Rect(bar.Min.X+2, bar.Min.Y+2, bar.Min.X+2+filled, bar.Max.Y-2), ink)
+				}
+			} else if done > 0 {
+				rect(canvas, image.Rect(bar.Min.X+2, bar.Min.Y+2, bar.Max.X-2, bar.Max.Y-2), ink)
+			}
+		}
+		y += 96
+	}
+
+	// Semana (7 dias) e dias lidos.
+	if len(data.Week) == 7 {
+		write(canvas, style.label, left, y+28, labels.week, ink)
+		boxW, gap := 32, 10
+		sx := left
+		sy := y + 44
+		for i, d := range data.Week {
+			x := sx + i*(boxW+gap)
+			cell := image.Rect(x, sy, x+boxW, sy+24)
+			rect(canvas, cell, ink)
+			if d.Pages == nil || *d.Pages <= 0 {
+				rect(canvas, cell.Inset(3), white)
+			}
+		}
+		read := petWeekReadDays(data.Week)
+		summary := fmt.Sprintf(labels.readDays+": "+labels.of, read, len(data.Week))
+		write(canvas, style.detail, sx+7*(boxW+gap)+16, y+62, summary, muted)
+		y += 88
+	}
+
+	// Sequência e folgas.
+	type kv struct{ k, v string }
+	var items []kv
+	if data.Sequence != nil {
+		dayWord := strings.ToLower(labels.days)
+		if *data.Sequence == 1 {
+			dayWord = map[string]string{"dias": "dia", "days": "day", "días": "día"}[dayWord]
+		}
+		items = append(items, kv{labels.streak, fmt.Sprintf("%d %s", *data.Sequence, dayWord)})
+	}
+	if data.TimeOff != nil {
+		items = append(items, kv{labels.timeOff, fmt.Sprintf(labels.available, *data.TimeOff)})
+	}
+	if len(items) > 0 {
+		col := (right - left) / 2
+		for i, item := range items {
+			x := left + i*col
+			label := item.k
+			write(canvas, style.detail, x, y+28, label, muted)
+			write(canvas, style.ui, x, y+66, item.v, ink)
+		}
+	}
+}
+
 func (r *reader) paintPetRest(art *image.Gray, data *petPresentation, key string, reading bool) *image.Gray {
 	source := petRestArt(art)
 	if source.Empty() {
@@ -197,15 +303,18 @@ func (r *reader) paintPetRest(art *image.Gray, data *petPresentation, key string
 		updatedY = pageY + 62
 	} else {
 		rect(canvas, image.Rect(96, 1244, 1156, 1248), ink)
-		if len(cards) == 0 {
+		if data.hasAccountProgress() {
+			paintPetAccountProgress(canvas, style, labels, data)
+		} else if len(cards) == 0 {
 			paintRestPending(canvas, style, labels.pending)
-		}
-		for i, card := range cards {
-			x := 96 + i*1068/len(cards)
-			if i > 0 {
-				rect(canvas, image.Rect(x-28, 1264, x-24, 1388), ink)
+		} else {
+			for i, card := range cards {
+				x := 96 + i*1068/len(cards)
+				if i > 0 {
+					rect(canvas, image.Rect(x-28, 1264, x-24, 1388), ink)
+				}
+				paintRestCard(canvas, style, card, x, 1068/len(cards)-40)
 			}
-			paintRestCard(canvas, style, card, x, 1068/len(cards)-40)
 		}
 	}
 	if date, err := time.Parse(time.DateOnly, data.Date); err == nil {
